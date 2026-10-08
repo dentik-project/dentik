@@ -1,0 +1,16 @@
+# Server-only secrets — never commit
+public_html/config.php
+
+# Backups and data dumps (contain customer data)
+backups/
+*.sql.gz
+*.dump
+/database-dumps/
+
+# Logs, sessions, editor junk
+*.log
+error_log
+sess_*
+.DS_Store
+.idea/
+.vscode/
