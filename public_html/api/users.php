@@ -1,0 +1,210 @@
+<?php
+// Dentik API — ورود، کاربرها، نقش‌ها و دسترسی‌ها
+// Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
+
+switch ($action) {
+    // ---------- AUTH ----------
+    case 'login': {
+        $in = input();
+        $username = trim($in['username'] ?? '');
+        $password = $in['password'] ?? '';
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE username=? AND active=1");
+        $stmt->execute([$username]);
+        $user = $stmt->fetch();
+        if (!$user || !password_verify($password, $user['password_hash'])) {
+            fail('نام کاربری یا رمز عبور اشتباه است', 401);
+        }
+        $_SESSION['user_id'] = $user['id'];
+        $_SESSION['role_id'] = $user['role_id'];
+        $AUDIT_USER_ID = $user['id'];
+        reply([
+            'id' => $user['id'], 'fullName' => $user['full_name'], 'username' => $user['username'],
+            'roleId' => $user['role_id'], 'permissions' => user_permissions($pdo, $user['role_id']),
+            'department' => $user['department'] ?? null,
+        ]);
+    }
+
+    case 'logout':
+        session_destroy();
+        reply(['ok' => true]);
+
+    case 'me': {
+        require_login();
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE id=?");
+        $stmt->execute([$_SESSION['user_id']]);
+        $user = $stmt->fetch();
+        if (!$user) fail('کاربر یافت نشد', 404);
+        $layout = null;
+        if (!empty($user['dashboard_layout'])) {
+            $decoded = json_decode($user['dashboard_layout'], true);
+            if (is_array($decoded)) $layout = $decoded;
+        }
+        reply([
+            'id' => $user['id'], 'fullName' => $user['full_name'], 'username' => $user['username'],
+            'roleId' => $user['role_id'], 'permissions' => user_permissions($pdo, $user['role_id']),
+            'department' => $user['department'] ?? null,
+            'dashboardLayout' => $layout,
+        ]);
+    }
+
+    case 'dashboard_layout_save': {
+        require_login();
+        $in = input();
+        $rows = [];
+        foreach ((array)($in['rows'] ?? []) as $row) {
+            if (!is_array($row)) continue;
+            $clean = array_values(array_filter(array_map('strval', $row), 'strlen'));
+            if ($clean) $rows[] = array_slice($clean, 0, 3);
+        }
+        $layout = ['rows' => $rows, 'hidden' => array_values(array_map('strval', (array)($in['hidden'] ?? [])))];
+        $stmt = $pdo->prepare("UPDATE users SET dashboard_layout=? WHERE id=?");
+        $stmt->execute([json_encode($layout, JSON_UNESCAPED_UNICODE), $_SESSION['user_id']]);
+        reply(['ok' => true]);
+    }
+
+    case 'change_password': {
+        require_login();
+        $in = input();
+        $current = $in['currentPassword'] ?? '';
+        $next = $in['newPassword'] ?? '';
+        if (!$current || !$next) fail('لطفاً همهٔ فیلدها را پر کنید', 400);
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE id=?");
+        $stmt->execute([$_SESSION['user_id']]);
+        $user = $stmt->fetch();
+        if (!$user || !password_verify($current, $user['password_hash'])) {
+            fail('رمز فعلی درست نیست', 401);
+        }
+        $stmt = $pdo->prepare("UPDATE users SET password_hash=? WHERE id=?");
+        $stmt->execute([password_hash($next, PASSWORD_DEFAULT), $user['id']]);
+        reply(['ok' => true]);
+    }
+
+    case 'update_my_profile': {
+        require_login();
+        $in = input();
+        $fullName = trim($in['fullName'] ?? '');
+        if (!$fullName) fail('نام را وارد کنید', 400);
+        $stmt = $pdo->prepare("UPDATE users SET full_name=? WHERE id=?");
+        $stmt->execute([$fullName, $_SESSION['user_id']]);
+        reply(['ok' => true, 'fullName' => $fullName]);
+    }
+
+    // ---------- USERS (admin only) ----------
+    case 'users_list': {
+        require_login();
+        reply($pdo->query("SELECT id, full_name, username, role_id, active, department, level FROM users")->fetchAll());
+    }
+
+    case 'users_save': {
+        require_role('admin');
+        $in = input();
+        $department = $in['department'] ?? null;
+        $level = $in['level'] ?? 'staff';
+        if (!empty($in['id'])) {
+            // edit
+            if (!empty($in['password'])) {
+                $stmt = $pdo->prepare("UPDATE users SET full_name=?, username=?, role_id=?, password_hash=?, department=?, level=? WHERE id=?");
+                $stmt->execute([$in['fullName'], $in['username'], $in['roleId'], password_hash($in['password'], PASSWORD_DEFAULT), $department, $level, $in['id']]);
+            } else {
+                $stmt = $pdo->prepare("UPDATE users SET full_name=?, username=?, role_id=?, department=?, level=? WHERE id=?");
+                $stmt->execute([$in['fullName'], $in['username'], $in['roleId'], $department, $level, $in['id']]);
+            }
+        } else {
+            // create
+            $stmt = $pdo->prepare("INSERT INTO users (full_name, username, password_hash, role_id, active, department, level) VALUES (?,?,?,?,1,?,?)");
+            $stmt->execute([$in['fullName'], $in['username'], password_hash($in['password'], PASSWORD_DEFAULT), $in['roleId'], $department, $level]);
+        }
+        reply(['ok' => true]);
+    }
+
+    case 'users_toggle_active': {
+        require_role('admin');
+        $in = input();
+        $stmt = $pdo->prepare("UPDATE users SET active = NOT active WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    case 'users_delete': {
+        require_role('admin');
+        $in = input();
+        $checks = [
+            "SELECT COUNT(*) c FROM customers WHERE owner_user_id=?",
+            "SELECT COUNT(*) c FROM activities WHERE owner_user_id=?",
+            "SELECT COUNT(*) c FROM meeting_actions WHERE owner_user_id=? OR observer_user_id=?",
+        ];
+        foreach ($checks as $i => $sql) {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($i === 2 ? [$in['id'], $in['id']] : [$in['id']]);
+            if ($stmt->fetch()['c'] > 0) fail('این کاربر در رکوردهای دیگری استفاده شده و قابل حذف نیست', 409);
+        }
+        $stmt = $pdo->prepare("DELETE FROM users WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- ROLES & PERMISSIONS (admin only) ----------
+    case 'roles_list': {
+        require_login();
+        $roles = $pdo->query("SELECT * FROM roles")->fetchAll();
+        $perms = $pdo->query("SELECT * FROM role_permissions")->fetchAll();
+        foreach ($roles as &$r) {
+            $r['permissions'] = [];
+            foreach ($perms as $p) {
+                if ((string)$p['role_id'] === (string)$r['id']) $r['permissions'][$p['page_id']] = (bool)$p['allowed'];
+            }
+        }
+        reply($roles);
+    }
+
+    case 'roles_save': {
+        require_role('admin');
+        $in = input();
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE roles SET name=? WHERE id=?");
+            $stmt->execute([$in['name'], $in['id']]);
+        } else {
+            $id = preg_replace('/[^a-z0-9_]/', '', strtolower(str_replace(' ', '_', $in['name']))) . '_' . substr(uniqid(), -4);
+            $stmt = $pdo->prepare("INSERT INTO roles (id, name) VALUES (?, ?)");
+            $stmt->execute([$id, $in['name']]);
+        }
+        reply(['ok' => true]);
+    }
+
+    case 'roles_delete': {
+        require_role('admin');
+        $in = input();
+        $stmt = $pdo->prepare("SELECT COUNT(*) c FROM users WHERE role_id=?");
+        $stmt->execute([$in['id']]);
+        if ($stmt->fetch()['c'] > 0) fail('این نقش به یک یا چند کاربر اختصاص دارد', 409);
+        $stmt = $pdo->prepare("DELETE FROM roles WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    case 'audit_log_list': {
+        require_role('admin');
+        $where = [];
+        $params = [];
+        if (!empty($_GET['userId'])) { $where[] = 'l.user_id=?'; $params[] = $_GET['userId']; }
+        if (!empty($_GET['from'])) { $where[] = 'l.created_at >= ?'; $params[] = $_GET['from'] . ' 00:00:00'; }
+        if (!empty($_GET['to'])) { $where[] = 'l.created_at <= ?'; $params[] = $_GET['to'] . ' 23:59:59'; }
+        $sql = "SELECT l.*, u.full_name AS user_name FROM activity_audit_log l LEFT JOIN users u ON u.id=l.user_id";
+        if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
+        $sql .= ' ORDER BY l.id DESC LIMIT 500';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        reply($stmt->fetchAll());
+    }
+
+    case 'permission_toggle': {
+        require_role('admin');
+        $in = input(); // {roleId, pageId, allowed}
+        $stmt = $pdo->prepare("
+            INSERT INTO role_permissions (role_id, page_id, allowed) VALUES (?,?,?)
+            ON DUPLICATE KEY UPDATE allowed=VALUES(allowed)
+        ");
+        $stmt->execute([$in['roleId'], $in['pageId'], $in['allowed'] ? 1 : 0]);
+        reply(['ok' => true]);
+    }
+}

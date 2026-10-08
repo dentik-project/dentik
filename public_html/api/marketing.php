@@ -1,0 +1,586 @@
+<?php
+// Dentik API — بازاریابی: کانال‌ها، تبلیغات، کمپین‌ها، بخش‌بندی، برندینگ، بازاریابی آزمایشی
+// Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
+
+switch ($action) {
+    // ---------- CHANNEL DATA (funnel entry + reports) ----------
+    case 'channel_data_get': {
+        require_login();
+        $year = (int)($_GET['year'] ?? 0);
+        if ($year) {
+            $stmt = $pdo->prepare("SELECT * FROM channel_data WHERE year=?");
+            $stmt->execute([$year]);
+        } else {
+            $stmt = $pdo->query("SELECT * FROM channel_data");
+        }
+        reply($stmt->fetchAll());
+    }
+
+    case 'channel_data_save': {
+        require_login();
+        $rows = input(); // array of {channel, year, month, ad_spend, visitors, leads, sales_count, sales_amount}
+        $stmt = $pdo->prepare("
+            INSERT INTO channel_data (channel, year, month, ad_spend, visitors, leads, sales_count, sales_amount)
+            VALUES (:channel, :year, :month, :ad_spend, :visitors, :leads, :sales_count, :sales_amount)
+            ON DUPLICATE KEY UPDATE
+              ad_spend=VALUES(ad_spend), visitors=VALUES(visitors), leads=VALUES(leads),
+              sales_count=VALUES(sales_count), sales_amount=VALUES(sales_amount)
+        ");
+        $pdo->beginTransaction();
+        foreach ($rows as $r) {
+            $stmt->execute([
+                'channel' => $r['channel'], 'year' => (int)$r['year'], 'month' => (int)$r['month'],
+                'ad_spend' => (int)($r['ad_spend'] ?? 0),
+                'visitors' => (int)($r['visitors'] ?? 0), 'leads' => (int)($r['leads'] ?? 0),
+                'sales_count' => (int)($r['sales_count'] ?? 0), 'sales_amount' => (int)($r['sales_amount'] ?? 0),
+            ]);
+        }
+        $pdo->commit();
+        reply(['ok' => true, 'saved' => count($rows)]);
+    }
+
+    // ---------- ADS (تبلیغات) ----------
+    case 'ads_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM ads ORDER BY year DESC, id DESC")->fetchAll());
+    }
+
+    case 'ads_save': {
+        require_login();
+        $in = input();
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE ads SET year=?, month=?, day=?, channel=?, cost=?, type=?, output=?, note=? WHERE id=?");
+            $stmt->execute([$in['year'], $in['month'], $in['day'], $in['channel'], (int)$in['cost'], $in['type'] ?? '', (int)($in['output'] ?? 0), $in['note'] ?? '', $in['id']]);
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO ads (year, month, day, channel, cost, type, output, note) VALUES (?,?,?,?,?,?,?,?)");
+            $stmt->execute([$in['year'], $in['month'], $in['day'], $in['channel'], (int)$in['cost'], $in['type'] ?? '', (int)($in['output'] ?? 0), $in['note'] ?? '']);
+        }
+        reply(['ok' => true]);
+    }
+
+    case 'ads_delete': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("DELETE FROM ads WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- MARKETING CHANNELS (dynamic list) ----------
+    case 'mkt_channels_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM mkt_channels ORDER BY sort_order, name")->fetchAll());
+    }
+
+    case 'mkt_channels_reorder': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("UPDATE mkt_channels SET sort_order=? WHERE id=?");
+        foreach ($in['order'] as $item) {
+            $stmt->execute([(int)$item['sortOrder'], (int)$item['id']]);
+        }
+        reply(['ok' => true]);
+    }
+
+    case 'mkt_channels_save': {
+        require_login();
+        $in = input();
+        $isAcq = array_key_exists('isAcquisition', $in) ? (!empty($in['isAcquisition']) ? 1 : 0) : 1;
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE mkt_channels SET name=?, is_acquisition=? WHERE id=?");
+            $stmt->execute([$in['name'], $isAcq, $in['id']]);
+        } else {
+            $maxRow = $pdo->query("SELECT COALESCE(MAX(sort_order),0) mx FROM mkt_channels")->fetch();
+            $stmt = $pdo->prepare("INSERT INTO mkt_channels (name, is_acquisition, sort_order) VALUES (?,?,?)");
+            $stmt->execute([$in['name'], $isAcq, (int)$maxRow['mx'] + 1]);
+        }
+        reply(['ok' => true]);
+    }
+
+    case 'mkt_channels_delete': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("SELECT COUNT(*) c FROM customers WHERE channel_id=?");
+        $stmt->execute([$in['id']]);
+        if ($stmt->fetch()['c'] > 0) fail('این کانال برای مشتریان استفاده شده و قابل حذف نیست', 409);
+        $stmt = $pdo->prepare("SELECT COUNT(*) c FROM mkt_ads WHERE channel_id=?");
+        $stmt->execute([$in['id']]);
+        if ($stmt->fetch()['c'] > 0) fail('این کانال در تبلیغات استفاده شده و قابل حذف نیست', 409);
+        $stmt = $pdo->prepare("DELETE FROM mkt_channels WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- CHANNEL STATS (visitors/leads per channel per month) ----------
+    case 'channel_stats_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM channel_stats")->fetchAll());
+    }
+
+    case 'channel_stats_save': {
+        require_login();
+        $in = input();
+        require_cap($pdo, ['customers__channelstats', 'customers__chupload']);
+        // ردیف قدیمیِ همین ماه که سالش با ارقام فارسی ذخیره شده، به ارقام انگلیسی منتقل می‌شود تا تکراری ساخته نشود
+        $faYear = strtr((string)$in['year'], ['0'=>'۰','1'=>'۱','2'=>'۲','3'=>'۳','4'=>'۴','5'=>'۵','6'=>'۶','7'=>'۷','8'=>'۸','9'=>'۹']);
+        if ($faYear !== $in['year']) {
+            try { $pdo->prepare("UPDATE IGNORE channel_stats SET year=? WHERE channel_id=? AND year=? AND month=?")->execute([$in['year'], (int)$in['channelId'], $faYear, $in['month']]); }
+            catch (PDOException $e) {}
+        }
+        $stmt = $pdo->prepare("
+            INSERT INTO channel_stats (channel_id, year, month, visitors, leads) VALUES (?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE visitors=VALUES(visitors), leads=VALUES(leads)
+        ");
+        $stmt->execute([(int)$in['channelId'], $in['year'], $in['month'], (int)($in['visitors'] ?? 0), (int)($in['leads'] ?? 0)]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- MARKETING ADS (تبلیغات — واحد بازاریابی و فروش) ----------
+    case 'mkt_ads_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM mkt_ads ORDER BY year DESC, id DESC")->fetchAll());
+    }
+
+    case 'mkt_ads_save': {
+        require_login();
+        $in = input();
+        require_cap($pdo, !empty($in['id']) ? ['ads__edit', 'customers__editad'] : ['ads__add', 'customers__addad', 'customers__adupload']);
+        $campaignId = !empty($in['campaignId']) ? (int)$in['campaignId'] : null;
+        $inputVal = ($in['input'] !== '' && isset($in['input'])) ? (int)$in['input'] : null;
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE mkt_ads SET year=?, month=?, day=?, year_to=?, month_to=?, day_to=?, title=?, channel_id=?, campaign_id=?, type=?, input=?, input_type=?, cost=?, output=?, output_type=?, note=? WHERE id=?");
+            $stmt->execute([$in['year'], $in['month'], $in['day'], $in['yearTo'] ?: null, $in['monthTo'] ?: null, $in['dayTo'] ?: null, $in['title'] ?? '', (int)$in['channelId'], $campaignId, $in['type'] ?? '', $inputVal, $in['inputType'] ?? '', (int)$in['cost'], (int)($in['output'] ?? 0), $in['outputType'] ?? '', $in['note'] ?? '', $in['id']]);
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO mkt_ads (year, month, day, year_to, month_to, day_to, title, channel_id, campaign_id, type, input, input_type, cost, output, output_type, note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+            $stmt->execute([$in['year'], $in['month'], $in['day'], $in['yearTo'] ?: null, $in['monthTo'] ?: null, $in['dayTo'] ?: null, $in['title'] ?? '', (int)$in['channelId'], $campaignId, $in['type'] ?? '', $inputVal, $in['inputType'] ?? '', (int)$in['cost'], (int)($in['output'] ?? 0), $in['outputType'] ?? '', $in['note'] ?? '']);
+            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+        }
+        reply(['ok' => true, 'id' => (int)$in['id']]);
+    }
+
+    // ---------- AD TYPES (انواع تبلیغات) ----------
+    case 'ad_types_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM ad_types ORDER BY sort_order, name")->fetchAll());
+    }
+    case 'ad_types_reorder': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("UPDATE ad_types SET sort_order=? WHERE id=?");
+        foreach ($in['order'] as $item) {
+            $stmt->execute([(int)$item['sortOrder'], (int)$item['id']]);
+        }
+        reply(['ok' => true]);
+    }
+    case 'ad_types_save': {
+        require_login();
+        $in = input();
+        if (!empty($in['id'])) {
+            $old = $pdo->prepare("SELECT name FROM ad_types WHERE id=?");
+            $old->execute([$in['id']]);
+            $oldName = $old->fetchColumn();
+            $stmt = $pdo->prepare("UPDATE ad_types SET name=? WHERE id=?");
+            $stmt->execute([$in['name'], $in['id']]);
+            if ($oldName !== false && $oldName !== $in['name']) {
+                $upd = $pdo->prepare("UPDATE mkt_ads SET type=? WHERE type=?");
+                $upd->execute([$in['name'], $oldName]);
+            }
+            reply(['ok' => true, 'id' => (int)$in['id']]);
+        } else {
+            $maxRow = $pdo->query("SELECT COALESCE(MAX(sort_order),0) mx FROM ad_types")->fetch();
+            $stmt = $pdo->prepare("INSERT INTO ad_types (name, sort_order) VALUES (?,?)");
+            $stmt->execute([$in['name'], (int)$maxRow['mx'] + 1]);
+            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+        }
+    }
+    case 'ad_types_delete': {
+        require_login();
+        $in = input();
+        $row = $pdo->prepare("SELECT name FROM ad_types WHERE id=?");
+        $row->execute([$in['id']]);
+        $name = $row->fetchColumn();
+        if ($name !== false && $name !== '') {
+            $chk = $pdo->prepare("SELECT COUNT(*) c FROM mkt_ads WHERE type=?");
+            $chk->execute([$name]);
+            if ($chk->fetch()['c'] > 0) fail('این روش تبلیغ در تبلیغات ثبت‌شده استفاده شده و قابل حذف نیست', 409);
+        }
+        $stmt = $pdo->prepare("DELETE FROM ad_types WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    case 'mkt_ads_delete': {
+        require_login();
+        $in = input();
+        require_cap($pdo, ['ads__delete', 'customers__deletead']);
+        $stmt = $pdo->prepare("DELETE FROM mkt_ads WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- CAMPAIGNS (کمپین — فعلاً سبک) ----------
+    case 'campaigns_list': {
+        require_login();
+        try {
+            reply($pdo->query("SELECT c.*, (SELECT GROUP_CONCAT(channel_id) FROM campaign_channels WHERE campaign_id=c.id) AS channel_ids FROM campaigns c ORDER BY c.name")->fetchAll());
+        } catch (Exception $e) {
+            reply($pdo->query("SELECT * FROM campaigns ORDER BY name")->fetchAll());
+        }
+    }
+    case 'campaigns_save': {
+        require_login();
+        $in = input();
+        if (!empty($in['id'])) {
+            $id = (int)$in['id'];
+            $pdo->prepare("UPDATE campaigns SET name=? WHERE id=?")->execute([$in['name'], $id]);
+        } else {
+            $pdo->prepare("INSERT INTO campaigns (name) VALUES (?)")->execute([$in['name']]);
+            $id = (int)$pdo->lastInsertId();
+        }
+        // Optional parts: only touched when the caller sends them (the ads page sends just a name).
+        if (array_key_exists('processId', $in)) {
+            $pdo->prepare("UPDATE campaigns SET process_id=? WHERE id=?")->execute([!empty($in['processId']) ? (int)$in['processId'] : null, $id]);
+        }
+        if (array_key_exists('extra', $in)) {
+            $pdo->prepare("UPDATE campaigns SET extra=? WHERE id=?")->execute([$in['extra'], $id]);
+        }
+        if (array_key_exists('channelIds', $in) && is_array($in['channelIds'])) {
+            $pdo->prepare("DELETE FROM campaign_channels WHERE campaign_id=?")->execute([$id]);
+            $ins = $pdo->prepare("INSERT IGNORE INTO campaign_channels (campaign_id, channel_id) VALUES (?,?)");
+            foreach ($in['channelIds'] as $cid) $ins->execute([$id, (int)$cid]);
+        }
+        reply(['ok' => true, 'id' => $id]);
+    }
+    case 'campaign_fields_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM campaign_fields ORDER BY sort_order, id")->fetchAll());
+    }
+    case 'campaign_fields_save': {
+        require_login();
+        $in = input();
+        $fields = is_array($in['fields'] ?? null) ? $in['fields'] : [];
+        $keep = [];
+        foreach ($fields as $i => $f) {
+            $opts = isset($f['options']) ? json_encode($f['options'], JSON_UNESCAPED_UNICODE) : null;
+            if (!empty($f['id'])) {
+                $pdo->prepare("UPDATE campaign_fields SET label=?, type=?, options=?, required=?, sort_order=? WHERE id=?")
+                    ->execute([$f['label'], $f['type'], $opts, !empty($f['required']) ? 1 : 0, $i, (int)$f['id']]);
+                $keep[] = (int)$f['id'];
+            } else {
+                $pdo->prepare("INSERT INTO campaign_fields (label, type, options, required, sort_order) VALUES (?,?,?,?,?)")
+                    ->execute([$f['label'], $f['type'], $opts, !empty($f['required']) ? 1 : 0, $i]);
+                $keep[] = (int)$pdo->lastInsertId();
+            }
+        }
+        if ($keep) {
+            $pdo->exec("DELETE FROM campaign_fields WHERE id NOT IN (" . implode(',', $keep) . ")");
+        } else {
+            $pdo->exec("DELETE FROM campaign_fields");
+        }
+        reply(['ok' => true]);
+    }
+    case 'campaigns_delete': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("DELETE FROM campaigns WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- CUSTOMER SEGMENTS ----------
+    case 'segment_groups_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM segment_groups ORDER BY sort_order, id")->fetchAll());
+    }
+    case 'segment_groups_save': {
+        require_login();
+        $in = input();
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE segment_groups SET name=? WHERE id=?");
+            $stmt->execute([$in['name'], $in['id']]);
+            reply(['ok'=>true, 'id'=>(int)$in['id']]);
+        } else {
+            $maxRow = $pdo->query("SELECT COALESCE(MAX(sort_order),0) mx FROM segment_groups")->fetch();
+            $stmt = $pdo->prepare("INSERT INTO segment_groups (name, sort_order) VALUES (?,?)");
+            $stmt->execute([$in['name'], (int)$maxRow['mx']+1]);
+            reply(['ok'=>true, 'id'=>(int)$pdo->lastInsertId()]);
+        }
+    }
+    case 'segment_groups_delete': {
+        require_login();
+        $in = input();
+        $segIds = $pdo->prepare("SELECT id FROM customer_segments WHERE group_id=?");
+        $segIds->execute([$in['id']]);
+        foreach ($segIds->fetchAll() as $row) {
+            $pdo->prepare("DELETE FROM customer_segment_members WHERE segment_id=?")->execute([$row['id']]);
+        }
+        $pdo->prepare("DELETE FROM customer_segments WHERE group_id=?")->execute([$in['id']]);
+        $pdo->prepare("DELETE FROM segment_groups WHERE id=?")->execute([$in['id']]);
+        reply(['ok'=>true]);
+    }
+    case 'segment_groups_reorder': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("UPDATE segment_groups SET sort_order=? WHERE id=?");
+        foreach ($in['order'] as $item) {
+            $stmt->execute([(int)$item['sortOrder'], (int)$item['id']]);
+        }
+        reply(['ok' => true]);
+    }
+    case 'segments_list': {
+        require_login();
+        $segments = $pdo->query("SELECT * FROM customer_segments ORDER BY sort_order, id")->fetchAll();
+        reply($segments);
+    }
+    case 'segments_reorder': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("UPDATE customer_segments SET sort_order=? WHERE id=?");
+        foreach ($in['order'] as $item) {
+            $stmt->execute([(int)$item['sortOrder'], (int)$item['id']]);
+        }
+        reply(['ok' => true]);
+    }
+    case 'segments_save': {
+        require_login();
+        $in = input();
+        $groupId = !empty($in['groupId']) ? (int)$in['groupId'] : null;
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE customer_segments SET group_id=?, name=?, needs=?, value_proposition=? WHERE id=?");
+            $stmt->execute([$groupId, $in['name'], $in['needs'] ?? '', $in['valueProposition'] ?? '', $in['id']]);
+            reply(['ok'=>true, 'id'=>(int)$in['id']]);
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO customer_segments (group_id, name, needs, value_proposition, status) VALUES (?,?,?,?,'active')");
+            $stmt->execute([$groupId, $in['name'], $in['needs'] ?? '', $in['valueProposition'] ?? '']);
+            reply(['ok'=>true, 'id'=>(int)$pdo->lastInsertId()]);
+        }
+    }
+    case 'segments_delete': {
+        require_login();
+        $in = input();
+        $pdo->prepare("DELETE FROM customer_segment_members WHERE segment_id=?")->execute([$in['id']]);
+        $pdo->prepare("DELETE FROM customer_segments WHERE id=?")->execute([$in['id']]);
+        reply(['ok'=>true]);
+    }
+
+    // ---------- BRANDING ----------
+    case 'branding_get': {
+        require_login();
+        $row = $pdo->query("SELECT * FROM branding_doc WHERE id=1")->fetch() ?: [];
+        // Dynamic field titles (branding_fields); needs add_branding_fields.sql. Degrades to the old fixed fields if not run yet.
+        try {
+            $fields = $pdo->query("SELECT * FROM branding_fields ORDER BY sort_order, id")->fetchAll();
+            $row['fields'] = $fields;
+            if (!empty($row['extra'])) {
+                $row['extra_obj'] = json_decode($row['extra'], true) ?: [];
+            } else {
+                // first run after the migration: seed extra from the old fixed columns, keyed by the default field ids (1..7)
+                $row['extra_obj'] = [
+                    '1' => $row['mission'] ?? '', '2' => $row['vision'] ?? '', '3' => $row['core_values'] ?? '',
+                    '4' => $row['uvp'] ?? '', '5' => $row['persona'] ?? '', '6' => $row['tone'] ?? '', '7' => $row['visual_identity'] ?? '',
+                ];
+            }
+        } catch (Exception $e) {
+            $row['fields'] = [];
+            $row['extra_obj'] = [];
+        }
+        reply($row);
+    }
+    case 'branding_save': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("UPDATE branding_doc SET extra=?, updated_year=?, updated_month=?, updated_day=? WHERE id=1");
+        $stmt->execute([
+            $in['extra'] ?? null, $in['updatedYear'] ?? '', $in['updatedMonth'] ?? '', $in['updatedDay'] ?? '',
+        ]);
+        reply(['ok'=>true]);
+    }
+    case 'branding_fields_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM branding_fields ORDER BY sort_order, id")->fetchAll());
+    }
+    case 'branding_fields_save': {
+        require_login();
+        $in = input();
+        $fields = is_array($in['fields'] ?? null) ? $in['fields'] : [];
+        $keep = [];
+        foreach ($fields as $i => $f) {
+            if (!empty($f['id'])) {
+                $pdo->prepare("UPDATE branding_fields SET label=?, sort_order=? WHERE id=?")->execute([$f['label'], $i, (int)$f['id']]);
+                $keep[] = (int)$f['id'];
+            } else {
+                $pdo->prepare("INSERT INTO branding_fields (label, sort_order) VALUES (?,?)")->execute([$f['label'], $i]);
+                $keep[] = (int)$pdo->lastInsertId();
+            }
+        }
+        if ($keep) {
+            $pdo->exec("DELETE FROM branding_fields WHERE id NOT IN (" . implode(',', $keep) . ")");
+        } else {
+            $pdo->exec("DELETE FROM branding_fields");
+        }
+        reply(['ok'=>true]);
+    }
+
+    // ---------- بازاریابی (آزمایشی): جدول‌های جانبی mk_* (database/migrations/add_marketing_lab.sql) ----------
+    case 'mk_data': {
+        require_cap($pdo, 'marketingLab');
+        $out = ['ready' => true];
+        foreach (['leads' => 'SELECT * FROM mk_leads ORDER BY id DESC', 'channel_meta' => 'SELECT * FROM mk_channel_meta', 'ad_meta' => 'SELECT * FROM mk_ad_meta',
+                  'campaign_meta' => 'SELECT * FROM mk_campaign_meta', 'attribution' => 'SELECT * FROM mk_attribution', 'settings' => 'SELECT * FROM mk_settings',
+                  'interactions' => 'SELECT * FROM mk_interactions ORDER BY id', 'notes' => 'SELECT * FROM notes ORDER BY id'] as $k => $sql) {
+            try { $out[$k] = $pdo->query($sql)->fetchAll(); }
+            catch (PDOException $e) { $out[$k] = []; $out['ready'] = false; }
+        }
+        reply($out);
+    }
+    case 'mk_leads_save': {
+        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
+        $in = input();
+        $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 150);
+        if ($name === '' && !empty($in['customerId'])) {
+            $st = $pdo->prepare("SELECT name FROM customers WHERE id=?"); $st->execute([(int)$in['customerId']]); $name = (string)($st->fetchColumn() ?: '');
+        }
+        if ($name === '') fail('شخص فرصت مشخص نیست');
+        $stages = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
+        $stage = in_array($in['stage'] ?? '', $stages, true) ? $in['stage'] : 'new';
+        $intOrNull = function ($v) { return !empty($v) ? (int)$v : null; };
+        $vals = [$name, mb_substr((string)($in['phone'] ?? ''), 0, 30), $in['year'] ?? null, $in['month'] ?? null, $in['day'] ?? null,
+            $intOrNull($in['channelId'] ?? null), $intOrNull($in['campaignId'] ?? null), $intOrNull($in['adId'] ?? null), $intOrNull($in['productId'] ?? null),
+            $intOrNull($in['ownerId'] ?? null), $stage, $stage === 'lost' ? mb_substr((string)($in['lostReason'] ?? ''), 0, 150) : null,
+            $intOrNull($in['customerId'] ?? null), (string)($in['note'] ?? '')];
+        // فرصت: چند محصول و نوع (جدید / خرید مجدد) — فقط اگر add_opportunities.sql اجرا شده باشد
+        $hasOpp = false;
+        try { $hasOpp = (bool)$pdo->query("SHOW COLUMNS FROM mk_leads LIKE 'product_ids'")->fetch(); } catch (PDOException $e) {}
+        $pids = implode(',', array_filter(array_map('intval', is_array($in['productIds'] ?? null) ? $in['productIds'] : [])));
+        $kind = ($in['oppKind'] ?? '') === 'repeat' ? 'repeat' : 'new';
+        try {
+            if (!empty($in['id'])) {
+                $vals[] = (int)$in['id'];
+                $pdo->prepare("UPDATE mk_leads SET name=?, phone=?, year=?, month=?, day=?, channel_id=?, campaign_id=?, ad_id=?, product_id=?, owner_user_id=?, stage=?, lost_reason=?, customer_id=?, note=? WHERE id=?")->execute($vals);
+                $leadId = (int)$in['id'];
+            } else {
+                $vals[] = $_SESSION['user_id'] ?? null;
+                $pdo->prepare("INSERT INTO mk_leads (name, phone, year, month, day, channel_id, campaign_id, ad_id, product_id, owner_user_id, stage, lost_reason, customer_id, note, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute($vals);
+                $leadId = (int)$pdo->lastInsertId();
+            }
+            if ($hasOpp && array_key_exists('productIds', $in)) $pdo->prepare("UPDATE mk_leads SET product_ids=?, opp_kind=? WHERE id=?")->execute([$pids ?: null, $kind, $leadId]);
+            reply(['ok' => true, 'id' => $leadId]);
+        } catch (PDOException $e) { fail('جدول‌های بازاریابی آزمایشی ساخته نشده‌اند — add_marketing_lab.sql را اجرا کنید', 500); }
+    }
+    case 'mk_leads_delete': {
+        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
+        $in = input();
+        $lid = (int)($in['id'] ?? 0);
+        $pdo->prepare("DELETE FROM mk_leads WHERE id=?")->execute([$lid]);
+        try { $pdo->prepare("DELETE FROM mk_interactions WHERE lead_id=?")->execute([$lid]); } catch (PDOException $e) {}
+        try { $pdo->prepare("DELETE FROM notes WHERE entity_type='opportunity' AND entity_id=?")->execute([$lid]); } catch (PDOException $e) {}
+        reply(['ok' => true]);
+    }
+    // تعامل‌های یک فرصت (تماس، مراجعه، جلسه، واتس‌آپ، پیگیری)
+    case 'mk_interactions_save': {
+        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
+        $in = input();
+        $kinds = ['تماس', 'مراجعه', 'جلسه', 'واتس‌آپ', 'پیگیری'];
+        $kind = in_array($in['kind'] ?? '', $kinds, true) ? $in['kind'] : 'تماس';
+        $done = !empty($in['done']) ? 1 : 0;
+        $vals = [(int)($in['oppId'] ?? 0), $kind, (string)($in['text'] ?? ''), $in['dueYear'] ?: null, $in['dueMonth'] ?: null, $in['dueDay'] ?: null,
+            preg_match('/^\d{2}:\d{2}$/', (string)($in['dueTime'] ?? '')) ? $in['dueTime'] : null, $done];
+        try {
+            if (!empty($in['id'])) {
+                $vals[] = (int)$in['id'];
+                $pdo->prepare("UPDATE mk_interactions SET lead_id=?, kind=?, text=?, due_year=?, due_month=?, due_day=?, due_time=?, done=?, done_at=IF(?=1, IFNULL(done_at, NOW()), NULL) WHERE id=?")
+                    ->execute([$vals[0], $vals[1], $vals[2], $vals[3], $vals[4], $vals[5], $vals[6], $vals[7], $done, $vals[8]]);
+                reply(['ok' => true, 'id' => (int)$in['id']]);
+            }
+            $pdo->prepare("INSERT INTO mk_interactions (lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id) VALUES (?,?,?,?,?,?,?,?,IF(?=1,NOW(),NULL),?)")
+                ->execute([$vals[0], $vals[1], $vals[2], $vals[3], $vals[4], $vals[5], $vals[6], $vals[7], $done, $_SESSION['user_id'] ?? null]);
+            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+        } catch (PDOException $e) { fail('جدول تعامل‌ها ساخته نشده — add_opportunities.sql را اجرا کنید', 500); }
+    }
+    case 'mk_interactions_delete': {
+        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
+        $in = input();
+        try { $pdo->prepare("DELETE FROM mk_interactions WHERE id=?")->execute([(int)($in['id'] ?? 0)]); } catch (PDOException $e) {}
+        reply(['ok' => true]);
+    }
+    // بانک یادداشت‌ها: هر یادداشت به یک موجودیت وصل است (فعلاً فرصت و شخص)
+    case 'notes_save': {
+        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
+        $in = input();
+        $type = in_array($in['entityType'] ?? '', ['opportunity', 'person'], true) ? $in['entityType'] : null;
+        $text = trim((string)($in['text'] ?? ''));
+        if (!$type || $text === '') fail('یادداشت نامعتبر است');
+        try {
+            if (!empty($in['id'])) {
+                $pdo->prepare("UPDATE notes SET text=? WHERE id=?")->execute([$text, (int)$in['id']]);
+                reply(['ok' => true, 'id' => (int)$in['id']]);
+            }
+            $pdo->prepare("INSERT INTO notes (entity_type, entity_id, text, user_id) VALUES (?,?,?,?)")->execute([$type, (int)($in['entityId'] ?? 0), $text, $_SESSION['user_id'] ?? null]);
+            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+        } catch (PDOException $e) { fail('جدول یادداشت‌ها ساخته نشده — add_opportunities.sql را اجرا کنید', 500); }
+    }
+    case 'notes_delete': {
+        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
+        $in = input();
+        try { $pdo->prepare("DELETE FROM notes WHERE id=?")->execute([(int)($in['id'] ?? 0)]); } catch (PDOException $e) {}
+        reply(['ok' => true]);
+    }
+    case 'mk_channel_meta_save': {
+        require_cap($pdo, 'marketingLab__manage');
+        $in = input();
+        try {
+            $pdo->prepare("INSERT INTO mk_channel_meta (channel_id, grp, is_paid) VALUES (?,?,?) ON DUPLICATE KEY UPDATE grp=VALUES(grp), is_paid=VALUES(is_paid)")
+                ->execute([(int)$in['channelId'], mb_substr((string)($in['grp'] ?? ''), 0, 30), !empty($in['isPaid']) ? 1 : 0]);
+        } catch (PDOException $e) { fail('جدول‌های بازاریابی آزمایشی ساخته نشده‌اند — add_marketing_lab.sql را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
+    case 'mk_ad_meta_save': {
+        require_cap($pdo, 'marketingLab__manage');
+        $in = input();
+        try {
+            $pdo->prepare("INSERT INTO mk_ad_meta (ad_id, campaign_id, impressions, clicks) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE campaign_id=VALUES(campaign_id), impressions=VALUES(impressions), clicks=VALUES(clicks)")
+                ->execute([(int)$in['adId'], !empty($in['campaignId']) ? (int)$in['campaignId'] : null, max(0, (int)($in['impressions'] ?? 0)), max(0, (int)($in['clicks'] ?? 0))]);
+        } catch (PDOException $e) { fail('جدول‌های بازاریابی آزمایشی ساخته نشده‌اند — add_marketing_lab.sql را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
+    case 'mk_campaign_meta_save': {
+        require_cap($pdo, 'marketingLab__manage');
+        $in = input();
+        $ids = function ($v) { return implode(',', array_filter(array_map('intval', is_array($v) ? $v : []))); };
+        try {
+            $pdo->prepare("INSERT INTO mk_campaign_meta (run_id, objective, start_year, start_month, start_day, end_year, end_month, end_day, budget, channel_ids, segment_id, product_ids, target_leads, target_revenue, manual_leads, owner_user_id)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON DUPLICATE KEY UPDATE objective=VALUES(objective), start_year=VALUES(start_year), start_month=VALUES(start_month), start_day=VALUES(start_day),
+                  end_year=VALUES(end_year), end_month=VALUES(end_month), end_day=VALUES(end_day), budget=VALUES(budget), channel_ids=VALUES(channel_ids),
+                  segment_id=VALUES(segment_id), product_ids=VALUES(product_ids), target_leads=VALUES(target_leads), target_revenue=VALUES(target_revenue),
+                  manual_leads=VALUES(manual_leads), owner_user_id=VALUES(owner_user_id)")
+                ->execute([(int)$in['runId'], mb_substr((string)($in['objective'] ?? ''), 0, 20),
+                    $in['startYear'] ?: null, $in['startMonth'] ?: null, $in['startDay'] ?: null, $in['endYear'] ?: null, $in['endMonth'] ?: null, $in['endDay'] ?: null,
+                    max(0, (int)($in['budget'] ?? 0)), $ids($in['channelIds'] ?? []), !empty($in['segmentId']) ? (int)$in['segmentId'] : null, $ids($in['productIds'] ?? []),
+                    max(0, (int)($in['targetLeads'] ?? 0)), max(0, (int)($in['targetRevenue'] ?? 0)), max(0, (int)($in['manualLeads'] ?? 0)),
+                    !empty($in['ownerId']) ? (int)$in['ownerId'] : null]);
+        } catch (PDOException $e) { fail('جدول‌های بازاریابی آزمایشی ساخته نشده‌اند — add_marketing_lab.sql را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
+    case 'mk_attribution_save': {
+        require_cap($pdo, 'marketingLab__manage');
+        $in = input();
+        $cid = (int)($in['customerId'] ?? 0);
+        $ch = !empty($in['channelId']) ? (int)$in['channelId'] : null;
+        $cp = !empty($in['campaignId']) ? (int)$in['campaignId'] : null;
+        try {
+            if ($ch === null && $cp === null) $pdo->prepare("DELETE FROM mk_attribution WHERE customer_id=?")->execute([$cid]);
+            else $pdo->prepare("INSERT INTO mk_attribution (customer_id, channel_id, campaign_id) VALUES (?,?,?) ON DUPLICATE KEY UPDATE channel_id=VALUES(channel_id), campaign_id=VALUES(campaign_id)")->execute([$cid, $ch, $cp]);
+        } catch (PDOException $e) { fail('جدول‌های بازاریابی آزمایشی ساخته نشده‌اند — add_marketing_lab.sql را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
+    case 'mk_settings_save': {
+        require_cap($pdo, 'marketingLab__manage');
+        $in = input();
+        $k = mb_substr(trim((string)($in['key'] ?? '')), 0, 60);
+        if ($k === '') fail('کلید لازم است');
+        try { $pdo->prepare("INSERT INTO mk_settings (k, v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)")->execute([$k, json_encode($in['value'] ?? null, JSON_UNESCAPED_UNICODE)]); }
+        catch (PDOException $e) { fail('جدول‌های بازاریابی آزمایشی ساخته نشده‌اند — add_marketing_lab.sql را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
+}

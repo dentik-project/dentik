@@ -1,0 +1,539 @@
+<?php
+// Dentik API — عملکرد: فعالیت‌ها و فرایندها، اجراها، فرم‌ها، چک‌لیست‌ها، جلسات و تسک‌ها، اهداف، آپلود فایل
+// Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
+
+switch ($action) {
+    // ---------- ACTIVITIES (definition, reports, logs) ----------
+    case 'activities_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM activities ORDER BY department, title")->fetchAll());
+    }
+
+    case 'activities_save': {
+        require_login();
+        $in = input();
+        if (!empty($in['id'])) require_cap($pdo, ['activities__edit', 'activities__protocol']); else require_cap($pdo, !empty($in['parentId']) ? 'activities__addstep' : 'activities__add');
+        $parentId = !empty($in['parentId']) ? (int)$in['parentId'] : null;
+        $stepOrder = isset($in['stepOrder']) && $in['stepOrder'] !== '' ? (int)$in['stepOrder'] : null;
+        $protocolId = !empty($in['protocolId']) ? (int)$in['protocolId'] : null;
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("
+                UPDATE activities SET parent_id=?, type=?, run_mode=?, exec_mode=?, department=?, title=?, purpose=?, protocol=?, protocol_id=?, schedule_type=?, sch_year=?, sch_month=?, sch_day=?, weekday=?, month_day=?, time_from=?, time_to=?, process_start_condition=?, step_order=?,
+                    owner_role_id=?, kpi=?, active=?, checklist=?, form_fields=? WHERE id=?
+            ");
+            $stmt->execute([
+                $parentId, $in['type'] ?? null, $in['runMode'] ?: 'staged', $in['execMode'] ?: 'parallel', $in['department'], $in['title'], $in['purpose'] ?? '', $in['protocol'] ?? '', $protocolId, $in['scheduleType'] ?? null,
+                $in['schYear'] ?: null, $in['schMonth'] ?: null, $in['schDay'] ?: null, $in['weekday'] ?: null, $in['monthDay'] ?: null,
+                $in['timeFrom'] ?: null, $in['timeTo'] ?: null, $in['processStartCondition'] ?? null, $stepOrder,
+                $in['ownerRoleId'] ?? null, $in['kpi'] ?? '', !empty($in['active']) ? 1 : 0, $in['checklist'] ?? null, $in['formFields'] ?? null, $in['id'],
+            ]);
+            save_activity_checklist($pdo, (int)$in['id'], $in);
+            reply(['ok' => true, 'id' => (int)$in['id']]);
+        } else {
+            $stmt = $pdo->prepare("
+                INSERT INTO activities (parent_id, type, run_mode, exec_mode, department, title, purpose, protocol, protocol_id, schedule_type, sch_year, sch_month, sch_day, weekday, month_day, time_from, time_to, process_start_condition, step_order, owner_role_id, kpi, active, checklist, form_fields)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ");
+            $stmt->execute([
+                $parentId, $in['type'] ?? null, $in['runMode'] ?: 'staged', $in['execMode'] ?: 'parallel', $in['department'], $in['title'], $in['purpose'] ?? '', $in['protocol'] ?? '', $protocolId, $in['scheduleType'] ?? null,
+                $in['schYear'] ?: null, $in['schMonth'] ?: null, $in['schDay'] ?: null, $in['weekday'] ?: null, $in['monthDay'] ?: null,
+                $in['timeFrom'] ?: null, $in['timeTo'] ?: null, $in['processStartCondition'] ?? null, $stepOrder,
+                $in['ownerRoleId'] ?? null, $in['kpi'] ?? '', !empty($in['active']) ? 1 : 0, $in['checklist'] ?? null, $in['formFields'] ?? null,
+            ]);
+            $newId = (int)$pdo->lastInsertId();
+            save_activity_checklist($pdo, $newId, $in);
+            reply(['ok' => true, 'id' => $newId]);
+        }
+    }
+
+    case 'activities_delete': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'activities__delete');
+        $chk = $pdo->prepare("SELECT COUNT(*) c FROM activity_logs WHERE activity_id=? AND result LIKE '%\"status\":\"in_progress\"%'");
+        $chk->execute([$in['id']]);
+        if ($chk->fetch()['c'] > 0) fail('این فرایند در حال اجراست و قابل حذف نیست — ابتدا اجرای آن را لغو کنید', 409);
+        $stmt = $pdo->prepare("DELETE FROM activities WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    case 'protocols_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM protocols ORDER BY title")->fetchAll());
+    }
+
+    case 'protocols_save': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'activities__protocol');
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE protocols SET title=?, body=? WHERE id=?");
+            $stmt->execute([$in['title'], $in['body'] ?? '', $in['id']]);
+            $savedId = (int)$in['id'];
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO protocols (title, body) VALUES (?,?)");
+            $stmt->execute([$in['title'], $in['body'] ?? '']);
+            $savedId = (int)$pdo->lastInsertId();
+        }
+        // form_key is optional (needs add_form_key_to_protocols.sql); only touched when the client sends it.
+        if (array_key_exists('formKey', $in)) {
+            $formKey = trim((string)($in['formKey'] ?? ''));
+            try {
+                $pdo->prepare("UPDATE protocols SET form_key=? WHERE id=?")->execute([$formKey !== '' ? mb_substr($formKey, 0, 60) : null, $savedId]);
+            } catch (Exception $e) {
+                fail('ستون form_key در جدول protocols وجود ندارد — مایگریشن add_form_key_to_protocols.sql را اجرا کنید', 500);
+            }
+        }
+        reply(['ok' => true, 'id' => $savedId]);
+    }
+
+    case 'protocols_set_form': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'activities__protocol');
+        $formKey = trim((string)($in['formKey'] ?? ''));
+        try {
+            $pdo->prepare("UPDATE protocols SET form_key=? WHERE id=?")->execute([$formKey !== '' ? mb_substr($formKey, 0, 60) : null, (int)($in['id'] ?? 0)]);
+        } catch (Exception $e) {
+            fail('ستون form_key در جدول protocols وجود ندارد — مایگریشن add_form_key_to_protocols.sql را اجرا کنید', 500);
+        }
+        reply(['ok' => true]);
+    }
+
+    case 'protocols_delete': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'activities__protocol');
+        $chk = $pdo->prepare("SELECT COUNT(*) c FROM activities WHERE protocol_id=?");
+        $chk->execute([$in['id']]);
+        if ($chk->fetch()['c'] > 0) fail('این پروتکل روی یک یا چند فعالیت استفاده شده است — ابتدا آن‌ها را جدا کنید', 409);
+        try {
+            $chk = $pdo->prepare("SELECT COUNT(*) c FROM form_links WHERE protocol_id=?");
+            $chk->execute([$in['id']]);
+            if ($chk->fetch()['c'] > 0) fail('این پروتکل روی یک یا چند فرم استفاده شده است — ابتدا آن‌ها را جدا کنید', 409);
+        } catch (PDOException $e) {}
+        $stmt = $pdo->prepare("DELETE FROM protocols WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- CHECKLISTS (بانک چک‌لیست‌ها — needs processes_four_entities.sql) ----------
+    case 'checklists_list': {
+        require_login();
+        try { reply($pdo->query("SELECT * FROM checklists ORDER BY title")->fetchAll()); }
+        catch (PDOException $e) { reply([]); }
+    }
+
+    case 'checklists_save': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'activities__protocol');
+        $items = is_array($in['items'] ?? null) ? json_encode(array_values($in['items']), JSON_UNESCAPED_UNICODE) : '[]';
+        if (!empty($in['id'])) {
+            $pdo->prepare("UPDATE checklists SET title=?, items=? WHERE id=?")->execute([$in['title'], $items, (int)$in['id']]);
+            $savedId = (int)$in['id'];
+        } else {
+            $pdo->prepare("INSERT INTO checklists (title, items) VALUES (?,?)")->execute([$in['title'], $items]);
+            $savedId = (int)$pdo->lastInsertId();
+        }
+        reply(['ok' => true, 'id' => $savedId]);
+    }
+
+    case 'checklists_delete': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'activities__protocol');
+        $chk = $pdo->prepare("SELECT (SELECT COUNT(*) FROM activities WHERE checklist_id=?) + (SELECT COUNT(*) FROM form_links WHERE checklist_id=?) c");
+        $chk->execute([$in['id'], $in['id']]);
+        if ($chk->fetch()['c'] > 0) fail('این چک‌لیست روی یک یا چند فعالیت یا فرم استفاده شده است — ابتدا آن‌ها را جدا کنید', 409);
+        $pdo->prepare("DELETE FROM checklists WHERE id=?")->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- CUSTOM FORMS (فرم‌های ساخته‌شده در تب فرم‌ها — needs add_custom_forms.sql) ----------
+    case 'custom_forms_list': {
+        require_login();
+        try { reply($pdo->query("SELECT * FROM custom_forms ORDER BY title")->fetchAll()); }
+        catch (PDOException $e) { reply([]); }
+    }
+
+    case 'custom_forms_save': {
+        require_login();
+        $in = input();
+        require_cap($pdo, ['activityForms', 'activities__edit']);
+        $fields = json_encode(array_values(is_array($in['fields'] ?? null) ? $in['fields'] : []), JSON_UNESCAPED_UNICODE);
+        if (!empty($in['id'])) {
+            $pdo->prepare("UPDATE custom_forms SET title=?, fields=? WHERE id=?")->execute([$in['title'], $fields, (int)$in['id']]);
+            $savedId = (int)$in['id'];
+        } else {
+            $pdo->prepare("INSERT INTO custom_forms (title, fields) VALUES (?,?)")->execute([$in['title'], $fields]);
+            $savedId = (int)$pdo->lastInsertId();
+        }
+        reply(['ok' => true, 'id' => $savedId]);
+    }
+
+    case 'custom_forms_delete': {
+        require_login();
+        $in = input();
+        require_cap($pdo, ['activityForms', 'activities__delete']);
+        $pdo->prepare("DELETE FROM custom_forms WHERE id=?")->execute([(int)$in['id']]);
+        try { $pdo->prepare("DELETE FROM form_links WHERE form_key=?")->execute(['cf:' . (int)$in['id']]); } catch (PDOException $e) {}
+        reply(['ok' => true]);
+    }
+
+    // ---------- APP FORM EXTRA FIELDS + VALUES (فیلدهای اضافهٔ فرم‌های نرم‌افزار) ----------
+    case 'app_form_fields_list': {
+        require_login();
+        try { reply($pdo->query("SELECT * FROM app_form_fields")->fetchAll()); }
+        catch (PDOException $e) { reply([]); }
+    }
+    case 'app_form_fields_save': {
+        require_login();
+        $in = input();
+        require_cap($pdo, ['activityForms', 'activities__edit']);
+        $key = mb_substr(trim((string)($in['formKey'] ?? '')), 0, 60);
+        if ($key === '') fail('کلید فرم لازم است');
+        $fields = json_encode(array_values(is_array($in['fields'] ?? null) ? $in['fields'] : []), JSON_UNESCAPED_UNICODE);
+        $pdo->prepare("INSERT INTO app_form_fields (form_key, fields) VALUES (?,?) ON DUPLICATE KEY UPDATE fields=VALUES(fields)")->execute([$key, $fields]);
+        reply(['ok' => true]);
+    }
+    case 'form_values_list': {
+        require_login();
+        $key = mb_substr(trim((string)($_GET['formKey'] ?? '')), 0, 60);
+        try {
+            $stmt = $pdo->prepare("SELECT record_id, data FROM form_values WHERE form_key=?");
+            $stmt->execute([$key]);
+            reply($stmt->fetchAll());
+        } catch (PDOException $e) { reply([]); }
+    }
+    case 'form_values_save': {
+        require_login();
+        $in = input();
+        $key = mb_substr(trim((string)($in['formKey'] ?? '')), 0, 60);
+        $rid = mb_substr(trim((string)($in['recordId'] ?? '')), 0, 40);
+        if ($key === '' || $rid === '') fail('کلید فرم و شناسهٔ رکورد لازم است');
+        $data = json_encode(is_array($in['data'] ?? null) ? $in['data'] : new stdClass(), JSON_UNESCAPED_UNICODE);
+        $pdo->prepare("INSERT INTO form_values (form_key, record_id, data) VALUES (?,?,?) ON DUPLICATE KEY UPDATE data=VALUES(data)")->execute([$key, $rid, $data]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- FORM LINKS: هر فرم نرم‌افزار ← یک پروتکل و یک چک‌لیست ----------
+    case 'form_links_list': {
+        require_login();
+        try { reply($pdo->query("SELECT * FROM form_links")->fetchAll()); }
+        catch (PDOException $e) { reply([]); }
+    }
+
+    case 'form_links_set': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'activities__protocol');
+        $key = mb_substr(trim((string)($in['formKey'] ?? '')), 0, 60);
+        if ($key === '') fail('کلید فرم لازم است');
+        $field = ($in['kind'] ?? '') === 'checklist' ? 'checklist_id' : 'protocol_id';
+        $val = !empty($in['id']) ? (int)$in['id'] : null;
+        $pdo->prepare("INSERT INTO form_links (form_key, $field) VALUES (?,?) ON DUPLICATE KEY UPDATE $field=VALUES($field)")->execute([$key, $val]);
+        reply(['ok' => true]);
+    }
+
+    case 'activity_logs_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM activity_logs ORDER BY id")->fetchAll());
+    }
+
+    case 'activity_logs_save': {
+        require_login();
+        $in = input();
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE activity_logs SET activity_id=?, log_date=?, note=?, result=? WHERE id=?");
+            $stmt->execute([$in['activityId'], $in['date'], $in['note'] ?? '', $in['result'] ?? '', $in['id']]);
+            reply(['ok' => true, 'id' => (int)$in['id']]);
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO activity_logs (activity_id, log_date, user_id, note, result) VALUES (?,?,?,?,?)");
+            $stmt->execute([$in['activityId'], $in['date'], $_SESSION['user_id'], $in['note'] ?? '', $in['result'] ?? '']);
+            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+        }
+    }
+
+    case 'activity_logs_delete': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("DELETE FROM activity_logs WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- MEETINGS (صورتجلسات) ----------
+    case 'meetings_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM meetings ORDER BY year DESC, id DESC")->fetchAll());
+    }
+
+    case 'meetings_save': {
+        require_login();
+        $in = input();
+        require_cap($pdo, !empty($in['id']) ? 'meetings__edit' : 'meetings__add');
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE meetings SET year=?, month=?, day=?, department=?, title=?, attendees=?, summary=? WHERE id=?");
+            $stmt->execute([$in['year'], $in['month'], $in['day'], $in['department'], $in['title'] ?? '', $in['attendees'] ?? '', $in['summary'] ?? '', $in['id']]);
+            reply(['ok' => true, 'id' => (int)$in['id']]);
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO meetings (year, month, day, department, title, attendees, summary) VALUES (?,?,?,?,?,?,?)");
+            $stmt->execute([$in['year'], $in['month'], $in['day'], $in['department'], $in['title'] ?? '', $in['attendees'] ?? '', $in['summary'] ?? '']);
+            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+        }
+    }
+
+    case 'meetings_delete': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'meetings__delete');
+        $stmt = $pdo->prepare("DELETE FROM meetings WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    case 'meeting_actions_list': {
+        require_login();
+        if (has_cap($pdo, 'meetingActionsAdmin__viewall')) reply($pdo->query("SELECT * FROM meeting_actions ORDER BY id DESC")->fetchAll());
+        // Without «مشاهدهٔ تسک‌های همه»: own/observed/created tasks, plus tasks that belong to a meeting/process/objective
+        // (those pages are gated by their own permissions and show every participant's tasks).
+        $uid = (int)$_SESSION['user_id'];
+        try {
+            $stmt = $pdo->prepare("SELECT * FROM meeting_actions WHERE owner_user_id=? OR observer_user_id=? OR created_by_user_id=? OR origin_type IS NOT NULL ORDER BY id DESC");
+            $stmt->execute([$uid, $uid, $uid]);
+        } catch (Exception $e) {
+            // created_by_user_id missing (add_created_by_to_meeting_actions.sql not run yet)
+            $stmt = $pdo->prepare("SELECT * FROM meeting_actions WHERE owner_user_id=? OR observer_user_id=? OR origin_type IS NOT NULL ORDER BY id DESC");
+            $stmt->execute([$uid, $uid]);
+        }
+        reply($stmt->fetchAll());
+    }
+
+    case 'meeting_actions_save': {
+        require_login();
+        $in = input();
+        if (!empty($in['id'])) require_cap($pdo, ['meetingActionsAdmin__edit', 'meetingActionsAdmin__status', 'meetings__addaction', 'meetings__status', 'myMeetingActions__status']);
+        elseif (($in['originType'] ?? null) !== 'activity_process' || !empty($in['observerId'])) require_cap($pdo, ['meetingActionsAdmin__add', 'myMeetingActions__add', 'meetings__addaction', 'okr__addaction', 'activities__refer']);
+        $meetingId = !empty($in['meetingId']) ? (int)$in['meetingId'] : null;
+        $processId = !empty($in['processId']) ? (int)$in['processId'] : null;
+        $krId = !empty($in['krId']) ? (int)$in['krId'] : null;
+        $sourceActivityId = !empty($in['sourceActivityId']) ? (int)$in['sourceActivityId'] : null;
+        $observerId = !empty($in['observerId']) ? (int)$in['observerId'] : null;
+        $stepOrder = isset($in['stepOrder']) && $in['stepOrder'] !== '' ? (int)$in['stepOrder'] : null;
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("
+                UPDATE meeting_actions SET meeting_id=?, process_id=?, kr_id=?, source_activity_id=?, origin_type=?, department=?, title=?, description=?, protocol=?, checklist=?, kpi=?, owner_user_id=?, observer_user_id=?, step_order=?, schedule_type=?, sch_year=?, sch_month=?, sch_day=?, weekday=?, month_day=?, sch_time=?, status=?
+                WHERE id=?
+            ");
+            $stmt->execute([$meetingId, $processId, $krId, $sourceActivityId, $in['originType'] ?? null, $in['department'] ?? null, $in['title'] ?? '', $in['description'] ?? '', $in['protocol'] ?? '', $in['checklist'] ?? null, $in['kpi'] ?? '', (int)$in['ownerId'], $observerId, $stepOrder, $in['scheduleType'], $in['schYear'] ?: null, $in['schMonth'] ?: null, $in['schDay'] ?: null, $in['weekday'] ?: null, $in['monthDay'] ?: null, $in['schTime'] ?: null, $in['status'] ?? 'pending', $in['id']]);
+        } else {
+            $stmt = $pdo->prepare("
+                INSERT INTO meeting_actions (meeting_id, process_id, kr_id, source_activity_id, origin_type, department, title, description, protocol, checklist, kpi, owner_user_id, observer_user_id, step_order, schedule_type, sch_year, sch_month, sch_day, weekday, month_day, sch_time, status)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ");
+            $stmt->execute([$meetingId, $processId, $krId, $sourceActivityId, $in['originType'] ?? null, $in['department'] ?? null, $in['title'] ?? '', $in['description'] ?? '', $in['protocol'] ?? '', $in['checklist'] ?? null, $in['kpi'] ?? '', (int)$in['ownerId'], $observerId, $stepOrder, $in['scheduleType'], $in['schYear'] ?: null, $in['schMonth'] ?: null, $in['schDay'] ?: null, $in['weekday'] ?: null, $in['monthDay'] ?: null, $in['schTime'] ?: null, $in['status'] ?? 'pending']);
+        }
+        $savedId = (int)($in['id'] ?? $pdo->lastInsertId());
+        // created_by_user_id is optional (needs add_created_by_to_meeting_actions.sql); set once, on insert only.
+        if (empty($in['id'])) {
+            try { $pdo->prepare("UPDATE meeting_actions SET created_by_user_id=? WHERE id=?")->execute([(int)$_SESSION['user_id'], $savedId]); } catch (Exception $e) {}
+        }
+        // done_at is optional (needs add_done_at_to_meeting_actions.sql); never let it break saving.
+        try {
+            $pdo->prepare("UPDATE meeting_actions SET done_at = IF(?='done', COALESCE(done_at, NOW()), NULL) WHERE id=?")->execute([$in['status'] ?? 'pending', $savedId]);
+        } catch (Exception $e) {}
+        reply(['ok' => true, 'id' => $savedId]);
+    }
+
+    case 'meeting_action_form_save': {
+        require_login();
+        $in = input();
+        require_cap($pdo, ['myMeetingActions__report', 'meetingActionsAdmin__report', 'meetings__report']);
+        if (empty($in['id'])) reply(['error' => 'شناسه لازم است'], 400);
+        $stmt = $pdo->prepare("UPDATE meeting_actions SET form_data=? WHERE id=?");
+        $stmt->execute([$in['formData'] ?? null, (int)$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- PROCESSES (فرایندها) ----------
+    case 'processes_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM processes ORDER BY id DESC")->fetchAll());
+    }
+    case 'processes_save': {
+        require_login();
+        $in = input();
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE processes SET department=?, title=?, description=? WHERE id=?");
+            $stmt->execute([$in['department'], $in['title'], $in['description'] ?? '', $in['id']]);
+            reply(['ok'=>true, 'id'=>(int)$in['id']]);
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO processes (department, title, description) VALUES (?,?,?)");
+            $stmt->execute([$in['department'], $in['title'], $in['description'] ?? '']);
+            reply(['ok'=>true, 'id'=>(int)$pdo->lastInsertId()]);
+        }
+    }
+    case 'processes_delete': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("DELETE FROM processes WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok'=>true]);
+    }
+
+    // ---------- PROCESS RUNS (اجرای فرایند + سوابق) ----------
+    case 'process_runs_list': {
+        require_login();
+        $processId = !empty($_GET['process_id']) ? (int)$_GET['process_id'] : null;
+        $sql = "
+            SELECT r.*, u.full_name AS started_by_name,
+                (SELECT COUNT(*) FROM process_run_steps WHERE run_id=r.id) AS steps_total,
+                (SELECT COUNT(*) FROM process_run_steps WHERE run_id=r.id AND done=1) AS steps_done
+            FROM process_runs r LEFT JOIN users u ON u.id = r.started_by
+        ";
+        if ($processId) {
+            $stmt = $pdo->prepare($sql . " WHERE r.process_id=? ORDER BY r.id DESC");
+            $stmt->execute([$processId]);
+        } else {
+            $stmt = $pdo->query($sql . " ORDER BY r.id DESC");
+        }
+        reply($stmt->fetchAll());
+    }
+
+    case 'process_run_start': {
+        require_login();
+        $in = input();
+        $processId = (int)($in['processId'] ?? 0);
+        $process = $pdo->prepare("SELECT * FROM processes WHERE id=?");
+        $process->execute([$processId]);
+        if (!$process->fetch()) fail('فرایند یافت نشد', 404);
+
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare("INSERT INTO process_runs (process_id, started_by, start_year, start_month, start_day) VALUES (?,?,?,?,?)");
+            $stmt->execute([$processId, $_SESSION['user_id'], $in['year'], $in['month'], $in['day']]);
+            $runId = (int)$pdo->lastInsertId();
+
+            $steps = $pdo->prepare("SELECT * FROM meeting_actions WHERE process_id=? AND origin_type='process' ORDER BY step_order, id");
+            $steps->execute([$processId]);
+            $stepStmt = $pdo->prepare("INSERT INTO process_run_steps (run_id, step_id, title, step_order) VALUES (?,?,?,?)");
+            foreach ($steps->fetchAll() as $s) {
+                $stepStmt->execute([$runId, $s['id'], $s['title'] ?: $s['description'], $s['step_order']]);
+            }
+            $pdo->commit();
+        } catch (Exception $e) {
+            $pdo->rollBack();
+            fail('خطا در شروع اجرا', 500);
+        }
+        reply(get_process_run($pdo, $runId));
+    }
+
+    case 'process_run_get': {
+        require_login();
+        $runId = (int)($_GET['id'] ?? 0);
+        $run = get_process_run($pdo, $runId);
+        if (!$run) fail('اجرا یافت نشد', 404);
+        reply($run);
+    }
+
+    case 'process_run_step_update': {
+        require_login();
+        $in = input();
+        $stepRowId = (int)($in['id'] ?? 0);
+        if (array_key_exists('done', $in)) {
+            if (!empty($in['done'])) {
+                $pdo->prepare("UPDATE process_run_steps SET done=1, done_by=?, done_at=NOW() WHERE id=?")
+                    ->execute([$_SESSION['user_id'], $stepRowId]);
+            } else {
+                $pdo->prepare("UPDATE process_run_steps SET done=0, done_by=NULL, done_at=NULL WHERE id=?")
+                    ->execute([$stepRowId]);
+            }
+        }
+        if (array_key_exists('note', $in)) {
+            $pdo->prepare("UPDATE process_run_steps SET note=? WHERE id=?")->execute([$in['note'], $stepRowId]);
+        }
+        reply(['ok' => true]);
+    }
+
+    case 'process_run_finish': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("UPDATE process_runs SET status='done', finished_year=?, finished_month=?, finished_day=? WHERE id=?");
+        $stmt->execute([$in['year'], $in['month'], $in['day'], $in['id']]);
+        reply(get_process_run($pdo, (int)$in['id']));
+    }
+
+    case 'process_run_delete': {
+        require_login();
+        $in = input();
+        $pdo->prepare("DELETE FROM process_runs WHERE id=?")->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- OKR (اهداف) ----------
+    case 'okr_objectives_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM okr_objectives ORDER BY sort_order, id DESC")->fetchAll());
+    }
+    case 'okr_objectives_save': {
+        require_login();
+        $in = input();
+        require_cap($pdo, !empty($in['id']) ? 'okr__editobj' : 'okr__addobj');
+        $baseline = ($in['baseline'] ?? '') !== '' ? $in['baseline'] : null;
+        $target = ($in['target'] ?? '') !== '' ? $in['target'] : null;
+        $current = ($in['current'] ?? '') !== '' ? $in['current'] : null;
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE okr_objectives SET department=?, title=?, unit=?, baseline=?, target=?, current_value=?, due_year=?, due_month=?, due_day=?, status=? WHERE id=?");
+            $stmt->execute([$in['department'], $in['title'], $in['unit'] ?? '', $baseline, $target, $current, ($in['dueYear'] ?? '') ?: null, ($in['dueMonth'] ?? '') ?: null, ($in['dueDay'] ?? '') ?: null, ($in['status'] ?? '') ?: null, $in['id']]);
+            reply(['ok'=>true, 'id'=>(int)$in['id']]);
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO okr_objectives (department, title, unit, baseline, target, current_value, due_year, due_month, due_day, status) VALUES (?,?,?,?,?,?,?,?,?,?)");
+            $stmt->execute([$in['department'], $in['title'], $in['unit'] ?? '', $baseline, $target, $current, ($in['dueYear'] ?? '') ?: null, ($in['dueMonth'] ?? '') ?: null, ($in['dueDay'] ?? '') ?: null, ($in['status'] ?? '') ?: null]);
+            reply(['ok'=>true, 'id'=>(int)$pdo->lastInsertId()]);
+        }
+    }
+    case 'okr_objectives_delete': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'okr__deleteobj');
+        $stmt = $pdo->prepare("DELETE FROM okr_objectives WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok'=>true]);
+    }
+    case 'okr_objectives_reorder': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'okr__editobj');
+        $stmt = $pdo->prepare("UPDATE okr_objectives SET sort_order=? WHERE id=?");
+        foreach ($in['order'] as $item) {
+            $stmt->execute([(int)$item['sortOrder'], (int)$item['id']]);
+        }
+        reply(['ok' => true]);
+    }
+
+    // ---------- FILE UPLOAD (فیلد نوع فایل در فرم اجرا) ----------
+    case 'upload_file': {
+        require_login();
+        if (empty($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) fail('آپلود فایل ناموفق بود', 400);
+        $file = $_FILES['file'];
+        if ($file['size'] > 10 * 1024 * 1024) fail('حجم فایل نباید بیشتر از ۱۰ مگابایت باشد', 400);
+
+        $allowedExt = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'zip'];
+        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, $allowedExt, true)) fail('نوع فایل مجاز نیست', 400);
+
+        $uploadDir = dirname(__DIR__) . '/uploads';
+        if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+        $htaccess = $uploadDir . '/.htaccess';
+        if (!file_exists($htaccess)) {
+            file_put_contents($htaccess, "php_flag engine off\n<FilesMatch \"\\.(php|phtml|php[0-9]|pht|phar|cgi|pl)\$\">\nDeny from all\n</FilesMatch>\n");
+        }
+
+        $safeName = bin2hex(random_bytes(16)) . '.' . $ext;
+        if (!move_uploaded_file($file['tmp_name'], $uploadDir . '/' . $safeName)) fail('ذخیره فایل ناموفق بود', 500);
+
+        reply(['ok' => true, 'path' => 'uploads/' . $safeName, 'name' => $file['name']]);
+    }
+}

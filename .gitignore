@@ -14,3 +14,6 @@ sess_*
 .DS_Store
 .idea/
 .vscode/
+
+# Files users upload through the app (live only on the server)
+public_html/uploads/

@@ -1,0 +1,210 @@
+<?php
+// Dentik API — shared helpers (input, replies, audit log, permissions, finance/inventory helpers). Included by api.php.
+
+// ارقام فارسی/عربی → انگلیسی
+function fa2en($s) {
+    return strtr((string)$s, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9',
+        '٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']);
+}
+function input() {
+    static $cached = null;
+    if ($cached === null) {
+        $raw = file_get_contents('php://input');
+        $data = json_decode($raw, true);
+        $cached = is_array($data) ? $data : [];
+        // تاریخ، تلفن و کد ملی همیشه با ارقام انگلیسی ذخیره می‌شوند (همان قانون index.php → digitsOut)
+        foreach ($cached as $k => $v) {
+            if (is_string($v) && preg_match('/^(year|day|date|phone|nationalId|monthDay|yearTo|dayTo|[a-z]+(Year|Day)(To)?)$/', $k)) $cached[$k] = fa2en($v);
+        }
+    }
+    return $cached;
+}
+function humanize_audit_action($action) {
+    $special = ['login' => 'ورود به سیستم', 'logout' => 'خروج از سیستم', 'permission_toggle' => 'تغییر دسترسی نقش',
+        'db_backup' => 'بکاپ دیتابیس', 'db_migrate' => 'به‌روزرسانی دیتابیس'];
+    if (isset($special[$action])) return $special[$action];
+    $entityLabels = [
+        'meeting_actions' => 'تسک', 'customers' => 'مشتری', 'sales' => 'فروش', 'users' => 'کاربر', 'roles' => 'نقش',
+        'business_units' => 'واحد', 'mkt_channels' => 'کانال بازاریابی', 'ad_types' => 'روش تبلیغ', 'activities' => 'فرایند/فعالیت',
+        'campaigns' => 'کمپین', 'meetings' => 'صورت‌جلسه', 'mkt_ads' => 'تبلیغ', 'ads' => 'تبلیغ', 'products' => 'محصول',
+        'segments' => 'بخش مشتریان', 'branding_fields' => 'برندینگ', 'feedback' => 'بازخورد', 'okr_objectives' => 'هدف',
+        'okr_key_results' => 'KR', 'processes' => 'فرایند', 'activity_logs' => 'اجرای فرایند', 'meeting_action_logs' => 'گزارش تسک',
+        'product_categories' => 'دسته‌بندی محصول', 'sourcing_decisions' => 'تصمیم تأمین', 'price_settings' => 'تنظیمات قیمت',
+        'mk_leads' => 'فرصت', 'mk_channel_meta' => 'کانال (بازاریابی آزمایشی)', 'mk_ad_meta' => 'تبلیغ (بازاریابی آزمایشی)',
+        'mk_campaign_meta' => 'کمپین (بازاریابی آزمایشی)', 'mk_interactions' => 'تعامل', 'notes' => 'یادداشت', 'mk_attribution' => 'منبع مشتری', 'mk_settings' => 'تنظیمات بازاریابی',
+        'fin_txn' => 'سند دریافت/پرداخت', 'fin_account' => 'حساب نقد و بانک', 'fin_category' => 'سرفصل مالی', 'fin_budget' => 'بودجه', 'fin_settings' => 'تنظیمات مالی', 'inv_purchase' => 'فاکتور خرید', 'inv_adjust' => 'اصلاح موجودی',
+    ];
+    // _save با id = ویرایش رکورد موجود، بدون id = ثبت رکورد جدید
+    $in = input();
+    $suffixVerbs = ['_save' => (!empty($in['id']) ? 'ویرایش' : 'ثبت'), '_delete' => 'حذف', '_toggle_active' => 'تغییر وضعیت', '_reorder' => 'تغییر ترتیب', '_upload' => 'آپلود'];
+    foreach ($suffixVerbs as $suffix => $verb) {
+        if (substr($action, -strlen($suffix)) === $suffix) {
+            $entity = substr($action, 0, -strlen($suffix));
+            $label = $entityLabels[$entity] ?? null;
+            if ($label === null) return null;
+            return "$verb $label";
+        }
+    }
+    return null;
+}
+function log_audit($pdo, $userId, $action, $label) {
+    if (!$userId || !$label) return;
+    try {
+        $in = input();
+        $entityLabel = $in['title'] ?? $in['name'] ?? $in['fullName'] ?? $in['label'] ?? null;
+        if (is_string($entityLabel)) $entityLabel = mb_substr($entityLabel, 0, 250);
+        $stmt = $pdo->prepare("INSERT INTO activity_audit_log (user_id, action, label, entity_label) VALUES (?,?,?,?)");
+        $stmt->execute([$userId, $action, $label, $entityLabel]);
+    } catch (Exception $e) { /* never let audit logging break the real request */ }
+}
+function reply($data, $code = 200) {
+    global $pdo, $action, $AUDIT_USER_ID;
+    if ($code < 400 && isset($pdo) && isset($action)) {
+        $label = humanize_audit_action($action);
+        if ($label) log_audit($pdo, $AUDIT_USER_ID ?? null, $action, $label);
+    }
+    http_response_code($code);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+function fail($message, $code = 400) { reply(['error' => $message], $code); }
+function require_login() {
+    if (empty($_SESSION['user_id'])) fail('وارد نشده‌اید', 401);
+}
+function require_role($roles) {
+    require_login();
+    if (!in_array($_SESSION['role_id'], (array)$roles, true)) fail('دسترسی ندارید', 403);
+}
+function user_permissions($pdo, $roleId) {
+    $stmt = $pdo->prepare("SELECT page_id FROM role_permissions WHERE role_id=? AND allowed=1");
+    $stmt->execute([$roleId]);
+    return array_column($stmt->fetchAll(), 'page_id');
+}
+function has_cap($pdo, $key) {
+    if (($_SESSION['role_id'] ?? null) === 'admin') return true;
+    $stmt = $pdo->prepare("SELECT allowed FROM role_permissions WHERE role_id=? AND page_id=?");
+    $stmt->execute([$_SESSION['role_id'] ?? '', $key]);
+    $row = $stmt->fetch();
+    return $row && (int)$row['allowed'] === 1;
+}
+// Fine-grained capability check (keys are the "page__cap" ids from the permissions page); any one of $keys is enough.
+function require_cap($pdo, $keys) {
+    require_login();
+    foreach ((array)$keys as $k) if (has_cap($pdo, $k)) return;
+    fail('دسترسی این کار را ندارید', 403);
+}
+// customers.person_type / referrer_id (add_opportunities.sql) — only touched when the column exists and the client sends it.
+function save_person_extras($pdo, $id, $in) {
+    try {
+        if (array_key_exists('personType', $in) && $pdo->query("SHOW COLUMNS FROM customers LIKE 'person_type'")->fetch())
+            $pdo->prepare("UPDATE customers SET person_type=? WHERE id=?")->execute([$in['personType'] === 'supplier' ? 'supplier' : null, $id]);
+        if (array_key_exists('referrerId', $in) && $pdo->query("SHOW COLUMNS FROM customers LIKE 'referrer_id'")->fetch())
+            $pdo->prepare("UPDATE customers SET referrer_id=? WHERE id=?")->execute([!empty($in['referrerId']) && (int)$in['referrerId'] !== (int)$id ? (int)$in['referrerId'] : null, $id]);
+    } catch (PDOException $e) {}
+}
+// activities.checklist_id is optional (needs processes_four_entities.sql); only touched when the client sends it.
+function save_activity_checklist($pdo, $id, $in) {
+    if (array_key_exists('checklistId', $in)) {
+        try { $pdo->prepare("UPDATE activities SET checklist_id=? WHERE id=?")->execute([!empty($in['checklistId']) ? (int)$in['checklistId'] : null, $id]); }
+        catch (PDOException $e) {}
+    }
+    // activities.form_id is optional (forms_everywhere_and_feedback.sql)
+    if (array_key_exists('formId', $in)) {
+        try { $pdo->prepare("UPDATE activities SET form_id=? WHERE id=?")->execute([!empty($in['formId']) ? (int)$in['formId'] : null, $id]); }
+        catch (PDOException $e) {}
+    }
+}
+function get_process_run($pdo, $runId) {
+    $stmt = $pdo->prepare("
+        SELECT r.*, u.full_name AS started_by_name, p.title AS process_title
+        FROM process_runs r
+        LEFT JOIN users u ON u.id = r.started_by
+        LEFT JOIN processes p ON p.id = r.process_id
+        WHERE r.id=?
+    ");
+    $stmt->execute([$runId]);
+    $run = $stmt->fetch();
+    if (!$run) return null;
+    $stepsStmt = $pdo->prepare("
+        SELECT s.*, u.full_name AS done_by_name, m.protocol AS step_protocol, m.checklist AS step_checklist
+        FROM process_run_steps s
+        LEFT JOIN users u ON u.id = s.done_by
+        LEFT JOIN meeting_actions m ON m.id = s.step_id
+        WHERE s.run_id=? ORDER BY s.step_order, s.id
+    ");
+    $stepsStmt->execute([$runId]);
+    $run['steps'] = $stepsStmt->fetchAll();
+    return $run;
+}
+
+// ---------- مالی (database/migrations/add_finance.sql) ----------
+const FIN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+function fin_date_key($y, $m, $d) {
+    $i = array_search($m, FIN_MONTHS, true);
+    return (int)fa2en($y) * 10000 + ($i === false ? 0 : $i + 1) * 100 + (int)fa2en($d);
+}
+// واحد کاربر = واحدی که نامش با «واحد/دپارتمان» کاربر یکی است
+function fin_my_unit($pdo) {
+    static $u = null;
+    if ($u === null) {
+        $st = $pdo->prepare("SELECT b.id FROM users u JOIN business_units b ON b.name = u.department WHERE u.id=?");
+        $st->execute([$_SESSION['user_id'] ?? 0]);
+        $u = (int)($st->fetchColumn() ?: 0);
+    }
+    return $u;
+}
+// products.is_stock (add_purchases_inventory.sql): کالای انباری یا خدمت
+function save_product_stock_flag($pdo, $id, $in) {
+    if (!array_key_exists('isStock', $in)) return;
+    try { $pdo->prepare("UPDATE products SET is_stock=? WHERE id=?")->execute([!empty($in['isStock']) ? 1 : 0, $id]); } catch (PDOException $e) {}
+}
+function fin_all_units($pdo) { return has_cap($pdo, 'finance__allunits'); }
+function fin_account_ok($pdo, $accountId) {
+    $st = $pdo->prepare("SELECT unit_id FROM fin_accounts WHERE id=?");
+    $st->execute([(int)$accountId]);
+    $row = $st->fetch();
+    if (!$row) return false;
+    return fin_all_units($pdo) || ((int)$row['unit_id'] === fin_my_unit($pdo) && fin_my_unit($pdo) > 0);
+}
+// پرداخت به تأمین‌کننده بابت فاکتور خرید (ستون purchase_id از add_purchases_inventory.sql)
+function fin_txn_link_purchase($pdo, $id, $kind, $in) {
+    if (!array_key_exists('purchaseId', $in)) return;
+    try { $pdo->prepare("UPDATE fin_transactions SET purchase_id=? WHERE id=?")->execute([$kind === 'payment' && !empty($in['purchaseId']) ? (int)$in['purchaseId'] : null, $id]); }
+    catch (PDOException $e) {}
+}
+function fin_lock_key($pdo) {
+    try {
+        $rows = $pdo->query("SELECT k, v FROM fin_settings WHERE k IN ('lockYear','lockMonth','lockDay')")->fetchAll(PDO::FETCH_KEY_PAIR);
+        return !empty($rows['lockYear']) ? fin_date_key($rows['lockYear'], $rows['lockMonth'] ?? '', $rows['lockDay'] ?? '0') : 0;
+    } catch (PDOException $e) { return 0; }
+}
+// پرداخت یا خرید از سرفصلِ «کنترلی» بیش از بودجهٔ انباشتهٔ واحد تا پایان همان ماه مجاز نیست (مگر با دسترسی پرداخت بیش از بودجه)
+// مصرف = پرداخت‌ها با همان سرفصل + ردیف‌های فاکتور خرید (هزینه با همان سرفصل؛ کالا برای سرفصل «خرید کالا») بدون مالیات
+function fin_budget_spent($pdo, $cat, $unitId, $year, $uptoKey, $txnId, $purchaseId) {
+    $st = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fin_transactions WHERE kind='payment' AND category_id=? AND unit_id=? AND year=? AND date_key<=? AND id<>?");
+    $st->execute([$cat['id'], (int)$unitId, $year, $uptoKey, (int)$txnId]);
+    $spent = (int)$st->fetchColumn();
+    try {
+        $cond = $cat['sys'] === 'stock' ? "i.kind='stock'" : "i.kind='expense' AND i.category_id=" . (int)$cat['id'];
+        $st = $pdo->prepare("SELECT COALESCE(SUM(i.qty*i.unit_cost - i.discount),0) FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE $cond AND p.unit_id=? AND p.year=? AND p.date_key<=? AND p.id<>?");
+        $st->execute([(int)$unitId, $year, $uptoKey, (int)$purchaseId]);
+        $spent += (int)round($st->fetchColumn());
+    } catch (PDOException $e) {}
+    return $spent;
+}
+function fin_budget_guard($pdo, $catId, $unitId, $year, $dk, $amount, $id, $purchaseId = 0) {
+    if (!$catId || has_cap($pdo, 'finance__overbudget')) return;
+    $st = $pdo->prepare("SELECT id, ctrl, type, name, sys FROM fin_categories WHERE id=?");
+    $st->execute([$catId]);
+    $cat = $st->fetch();
+    if (!$cat || (int)$cat['ctrl'] !== 1 || !in_array($cat['type'], ['expense', 'purchase'], true)) return;
+    $st = $pdo->prepare("SELECT COUNT(*) FROM fin_budgets WHERE year=? AND category_id=? AND unit_id=?");
+    $st->execute([$year, $catId, (int)$unitId]);
+    if (!(int)$st->fetchColumn()) return;
+    $m = intdiv($dk % 10000, 100);
+    $st = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fin_budgets WHERE year=? AND category_id=? AND unit_id=? AND month<=?");
+    $st->execute([$year, $catId, (int)$unitId, $m]);
+    $budget = (int)$st->fetchColumn();
+    $spent = fin_budget_spent($pdo, $cat, $unitId, $year, (int)$year * 10000 + $m * 100 + 99, $id, $purchaseId);
+    if ($spent + $amount > $budget) fail('این مبلغ از بودجهٔ «' . $cat['name'] . '» بیشتر است — مانده: ' . number_format(max(0, $budget - $spent)) . ' تومان');
+}

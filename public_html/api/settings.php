@@ -1,0 +1,215 @@
+<?php
+// Dentik API — تنظیمات: جدول‌ها، بازخوردها، واحدها، دیتابیس
+// Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
+
+switch ($action) {
+    // ---------- TABLE SETTINGS (تنظیمات جدول‌ها — needs add_table_settings.sql) ----------
+    case 'table_settings_list': {
+        require_login();
+        try { reply($pdo->query("SELECT * FROM table_settings")->fetchAll()); }
+        catch (PDOException $e) { reply([]); }
+    }
+
+    case 'menu_settings_save': {
+        require_cap($pdo, 'menuSettings');
+        $in = input();
+        $cfg = is_array($in['config'] ?? null) ? $in['config'] : [];
+        $clean = ['items' => [], 'tabs' => new stdClass()];
+        foreach ((array)($cfg['items'] ?? []) as $it) {
+            $id = mb_substr((string)($it['id'] ?? ''), 0, 60);
+            if (!preg_match('/^[pf]:[A-Za-z0-9_]+$/', $id)) continue;
+            $row = ['id' => $id];
+            if (!empty($it['label'])) $row['label'] = mb_substr((string)$it['label'], 0, 60);
+            if (!empty($it['hidden'])) $row['hidden'] = true;
+            $clean['items'][] = $row;
+        }
+        $tabs = [];
+        foreach ((array)($cfg['tabs'] ?? []) as $setter => $list) {
+            if (!preg_match('/^set[A-Za-z]+$/', (string)$setter)) continue;
+            $tabs[$setter] = [];
+            foreach ((array)$list as $t) {
+                $tid = (string)($t['id'] ?? '');
+                if (!preg_match('/^[A-Za-z0-9_]+$/', $tid)) continue;
+                $row = ['id' => $tid];
+                if (!empty($t['label'])) $row['label'] = mb_substr((string)$t['label'], 0, 60);
+                if (!empty($t['hidden'])) $row['hidden'] = true;
+                $tabs[$setter][] = $row;
+            }
+        }
+        if ($tabs) $clean['tabs'] = $tabs;
+        try { $pdo->prepare("INSERT INTO table_settings (table_key, config) VALUES (?,?) ON DUPLICATE KEY UPDATE config=VALUES(config)")->execute(['menu:main', json_encode($clean, JSON_UNESCAPED_UNICODE)]); }
+        catch (PDOException $e) { fail('جدول table_settings ساخته نشده — add_table_settings.sql را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
+
+    case 'invoice_template_save': {
+        require_cap($pdo, 'sales__invoicetpl');
+        $in = input();
+        $html = (string)($in['html'] ?? '');
+        if (strlen($html) > 200000) fail('قالب خیلی بزرگ است');
+        // اسکریپت و رویدادهای on* از قالب حذف می‌شوند
+        $html = preg_replace('#<script\b[^>]*>.*?</script>#is', '', $html);
+        $html = preg_replace('#\son[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)#i', '', $html);
+        try { $pdo->prepare("INSERT INTO table_settings (table_key, config) VALUES (?,?) ON DUPLICATE KEY UPDATE config=VALUES(config)")->execute(['tpl:saleInvoice', json_encode(['html' => $html], JSON_UNESCAPED_UNICODE)]); }
+        catch (PDOException $e) { fail('جدول table_settings ساخته نشده — add_table_settings.sql را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
+
+    case 'table_settings_save': {
+        require_login();
+        $in = input();
+        require_cap($pdo, 'tablesSettings');
+        $key = mb_substr(trim((string)($in['key'] ?? '')), 0, 60);
+        if ($key === '') fail('کلید جدول لازم است');
+        $config = json_encode(is_array($in['config'] ?? null) ? $in['config'] : new stdClass(), JSON_UNESCAPED_UNICODE);
+        $pdo->prepare("INSERT INTO table_settings (table_key, config) VALUES (?,?) ON DUPLICATE KEY UPDATE config=VALUES(config)")->execute([$key, $config]);
+        reply(['ok' => true]);
+    }
+
+    // Print settings (which fields/columns a form or table prints) — shared by all users, stored per form/table.
+    case 'print_settings_save': {
+        require_login();
+        $in = input();
+        $key = mb_substr(trim((string)($in['key'] ?? '')), 0, 60);
+        if (strpos($key, 'print:') !== 0) fail('کلید نامعتبر است');
+        $hidden = array_values(array_map('strval', (array)(($in['config'] ?? [])['hidden'] ?? [])));
+        $config = json_encode(['hidden' => $hidden], JSON_UNESCAPED_UNICODE);
+        try {
+            $pdo->prepare("INSERT INTO table_settings (table_key, config) VALUES (?,?) ON DUPLICATE KEY UPDATE config=VALUES(config)")->execute([$key, $config]);
+        } catch (PDOException $e) { fail('جدول table_settings وجود ندارد — مایگریشن add_table_settings.sql را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
+
+    // ---------- FEEDBACK (گزارش بهبود نرم‌افزار) ----------
+    case 'feedback_save': {
+        require_login();
+        $in = input();
+        if (!empty($in['id'])) {
+            require_role('admin');
+            $pdo->prepare("UPDATE feedback SET text=? WHERE id=?")->execute([$in['text'], (int)$in['id']]);
+            $savedId = (int)$in['id'];
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO feedback (user_id, text, year, month, day, status) VALUES (?,?,?,?,?,?)");
+            $stmt->execute([$_SESSION['user_id'], $in['text'], $in['year'] ?? '', $in['month'] ?? '', $in['day'] ?? '', 'review']);
+            $savedId = (int)$pdo->lastInsertId();
+        }
+        // title / assignee are optional columns (forms_everywhere_and_feedback.sql)
+        try {
+            $assignee = !empty($in['assigneeId']) ? (int)$in['assigneeId'] : null;
+            if ($assignee === null && empty($in['id'])) {
+                $row = $pdo->query("SELECT id FROM users WHERE role_id='admin' ORDER BY id LIMIT 1")->fetch();
+                if ($row) $assignee = (int)$row['id'];
+            }
+            $pdo->prepare("UPDATE feedback SET title=?, assignee_user_id=COALESCE(?, assignee_user_id) WHERE id=?")->execute([$in['title'] ?? null, $assignee, $savedId]);
+        } catch (PDOException $e) {}
+        reply(['ok' => true, 'id' => $savedId]);
+    }
+    case 'feedback_delete': {
+        require_role('admin');
+        $in = input();
+        $pdo->prepare("DELETE FROM feedback WHERE id=?")->execute([(int)$in['id']]);
+        reply(['ok' => true]);
+    }
+    case 'feedback_list': {
+        require_role('admin');
+        $rows = $pdo->query("
+            SELECT f.*, u.full_name
+            FROM feedback f LEFT JOIN users u ON u.id = f.user_id
+            ORDER BY f.id DESC
+        ")->fetchAll();
+        reply($rows);
+    }
+    case 'feedback_list_mine': {
+        require_login();
+        $stmt = $pdo->prepare("SELECT id, text, status, year, month, day FROM feedback WHERE user_id=? ORDER BY id DESC");
+        $stmt->execute([$_SESSION['user_id']]);
+        reply($stmt->fetchAll());
+    }
+    case 'feedback_changelog': {
+        require_login();
+        $rows = $pdo->query("SELECT id, resolution_note, resolved_year, resolved_month, resolved_day FROM feedback WHERE status='done' AND resolution_note IS NOT NULL AND resolution_note != ''")->fetchAll();
+        reply($rows);
+    }
+    case 'feedback_set_status': {
+        require_role('admin');
+        $in = input();
+        if ($in['status'] === 'done') {
+            $stmt = $pdo->prepare("UPDATE feedback SET status=?, resolution_note=?, resolved_year=?, resolved_month=?, resolved_day=? WHERE id=?");
+            $stmt->execute([$in['status'], $in['resolutionNote'] ?? '', $in['resolvedYear'] ?? '', $in['resolvedMonth'] ?? '', $in['resolvedDay'] ?? '', $in['id']]);
+        } else {
+            $stmt = $pdo->prepare("UPDATE feedback SET status=? WHERE id=?");
+            $stmt->execute([$in['status'], $in['id']]);
+        }
+        reply(['ok' => true]);
+    }
+
+    // ---------- BUSINESS UNITS (واحدهای کسب‌وکار) ----------
+    case 'business_units_list': {
+        require_login();
+        reply($pdo->query("SELECT * FROM business_units ORDER BY sort_order, id")->fetchAll());
+    }
+    case 'business_units_save': {
+        require_login();
+        $in = input();
+        if (!empty($in['id'])) {
+            $stmt = $pdo->prepare("UPDATE business_units SET name=? WHERE id=?");
+            $stmt->execute([$in['name'], $in['id']]);
+        } else {
+            $maxRow = $pdo->query("SELECT COALESCE(MAX(sort_order),0) mx FROM business_units")->fetch();
+            $nextOrder = (int)$maxRow['mx'] + 1;
+            $stmt = $pdo->prepare("INSERT INTO business_units (name, sort_order) VALUES (?,?)");
+            $stmt->execute([$in['name'], $nextOrder]);
+        }
+        reply(['ok' => true]);
+    }
+    case 'business_units_delete': {
+        require_login();
+        $in = input();
+        $row = $pdo->prepare("SELECT name FROM business_units WHERE id=?");
+        $row->execute([$in['id']]);
+        $name = $row->fetchColumn();
+        if ($name !== false) {
+            foreach (['activities', 'meetings', 'meeting_actions', 'okr_objectives', 'processes', 'users'] as $tbl) {
+                $chk = $pdo->prepare("SELECT COUNT(*) c FROM `$tbl` WHERE department=?");
+                $chk->execute([$name]);
+                if ($chk->fetch()['c'] > 0) fail('این واحد در جای دیگری استفاده شده و قابل حذف نیست', 409);
+            }
+        }
+        $stmt = $pdo->prepare("DELETE FROM business_units WHERE id=?");
+        $stmt->execute([$in['id']]);
+        reply(['ok' => true]);
+    }
+    case 'business_units_reorder': {
+        require_login();
+        $in = input();
+        $stmt = $pdo->prepare("UPDATE business_units SET sort_order=? WHERE id=?");
+        foreach ($in['order'] as $item) {
+            $stmt->execute([(int)$item['sortOrder'], (int)$item['id']]);
+        }
+        reply(['ok' => true]);
+    }
+
+    // ---------- DATABASE MAINTENANCE (Settings > Database — admin only; engine in database/lib.php) ----------
+    case 'db_status': {
+        require_role('admin');
+        require_once dirname(__DIR__) . '/database/lib.php';
+        try { reply(dk_status($pdo) + ['backups' => dk_backups_list()]); }
+        catch (Throwable $e) { fail($e->getMessage(), 500); }
+    }
+    case 'db_backup': {
+        require_role('admin');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        require_once dirname(__DIR__) . '/database/lib.php';
+        @set_time_limit(600);
+        try { $b = dk_backup($pdo, 'manual'); unset($b['path'], $b['counts']); reply($b); }
+        catch (Throwable $e) { fail('بکاپ گرفته نشد: ' . $e->getMessage(), 500); }
+    }
+    case 'db_migrate': {
+        require_role('admin');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        require_once dirname(__DIR__) . '/database/lib.php';
+        @set_time_limit(600);
+        try { reply(dk_migrate($pdo, (int)$_SESSION['user_id'])); }
+        catch (Throwable $e) { fail($e->getMessage(), 500); }
+    }
+}
