@@ -1,330 +1,6 @@
 /* ======================= PAGE: REPORTS ======================= */
 
 /* ======================= PAGE: MARKETING & SALES FUNNEL ======================= */
-function renderFunnelDiagram(d, contextLabel){
-  const convRate = rate(d.customers, d.leads);
-  const avgBasket = d.customers>0 ? d.amount/d.customers : 0;
-  return `
-  <div class="funnel-scroll">
-    <div class="funnel-canvas" style="height:500px;width:600px">
-      <svg width="600" height="500" style="position:absolute;inset:0;z-index:1">
-        <defs>
-          <marker id="arrowhead2" markerWidth="9" markerHeight="9" refX="6" refY="4" orient="auto">
-            <path d="M0,0 L8,4 L0,8 z" fill="var(--ink-faint)"/>
-          </marker>
-        </defs>
-        <line x1="300" y1="110" x2="300" y2="190" stroke="var(--border-strong)" stroke-width="2" marker-end="url(#arrowhead2)"/>
-        <line x1="300" y1="300" x2="300" y2="380" stroke="var(--border-strong)" stroke-width="2" marker-end="url(#arrowhead2)"/>
-      </svg>
-      <div class="funnel-box" style="left:130px;top:0;width:340px;z-index:2">
-        <div class="fb-eyebrow">سطح ۱ · ورودی</div>
-        <div class="fb-name">تعداد سرنخ (لید)</div>
-        <div class="fb-io" style="justify-content:center">
-          <div class="cell"><div class="n num" style="font-size:26px">${fmtNum(d.leads)}</div><div class="l">${contextLabel}</div></div>
-        </div>
-      </div>
-      <div class="funnel-badge" style="left:400px;top:135px;z-index:3">${ICO.down}نرخ تبدیل: ${convRate}٪</div>
-
-      <div class="funnel-box" style="left:130px;top:190px;width:340px;z-index:2">
-        <div class="fb-eyebrow">سطح ۲ · مشتری</div>
-        <div class="fb-name">تعداد مشتری (فروش)</div>
-        <div class="fb-io" style="justify-content:center">
-          <div class="cell"><div class="n num" style="font-size:26px">${fmtNum(d.customers)}</div><div class="l">${contextLabel}</div></div>
-        </div>
-      </div>
-      <div class="funnel-badge" style="left:400px;top:325px;z-index:3">${ICO.down}میانگین سبد: ${d.customers>0? fmtNum(avgBasket) : '—'}</div>
-
-      <div class="funnel-box dark" style="left:130px;top:380px;width:340px;z-index:2">
-        <div class="fb-eyebrow">سطح ۳ · فروش نهایی</div>
-        <div class="fb-name">مبلغ فروش</div>
-        <div class="fb-io" style="justify-content:center">
-          <div class="cell"><div class="n num" style="font-size:22px">${fmtNum(d.amount)}</div><div class="l">${contextLabel}</div></div>
-        </div>
-      </div>
-    </div>
-  </div>`;
-}
-function renderMonthlyRows(year){
-  return MONTHS.map(m=>{
-    const d = monthAgg(year, m);
-    const r = rate(d.customers, d.leads);
-    const avg = d.customers>0 ? d.amount/d.customers : 0;
-    const cpl = d.leads>0 ? (d.adSpend||0)/d.leads : 0;
-    const cac = d.customers>0 ? (d.adSpend||0)/d.customers : 0;
-    const adRatio = d.amount>0 ? Math.round(((d.adSpend||0)/d.amount)*1000)/10 : 0;
-    return `<tr>
-      <td style="font-weight:700">${m}</td>
-      <td class="num">${fmtNum(d.leads)}</td>
-      <td class="num">${fmtPct(r)}</td>
-      <td class="num">${fmtNum(d.customers)}</td>
-      <td class="num">${d.customers>0?fmtNum(avg):'—'}</td>
-      <td class="num">${fmtNum(d.amount)}</td>
-      <td class="num">${fmtNum(d.adSpend||0)}</td>
-      <td class="num">${d.leads>0?fmtNum(cpl):'—'}</td>
-      <td class="num">${d.customers>0?fmtNum(cac):'—'}</td>
-      <td class="num">${d.amount>0?fmtPct(adRatio):'—'}</td>
-    </tr>`;
-  }).join('');
-}
-function renderMonthlyFooterRow(year){
-  const t = yearTotals(year);
-  return `<tr>
-    <td style="font-weight:800">جمع / میانگین</td>
-    <td class="num" style="font-weight:800">${fmtNum(t.leads)}</td>
-    <td class="num" style="font-weight:800">${fmtPct(avgMonthlyRate(year))}</td>
-    <td class="num" style="font-weight:800">${fmtNum(t.customers)}</td>
-    <td class="num" style="font-weight:800">${t.customers>0?fmtNum(t.amount/t.customers):'—'}</td>
-    <td class="num" style="font-weight:800">${fmtNum(t.amount)}</td>
-    <td class="num" style="font-weight:800">${fmtNum(t.adSpend)}</td>
-    <td class="num" style="font-weight:800">${t.leads>0?fmtNum(t.adSpend/t.leads):'—'}</td>
-    <td class="num" style="font-weight:800">${t.customers>0?fmtNum(t.adSpend/t.customers):'—'}</td>
-    <td class="num" style="font-weight:800">${t.amount>0?fmtPct(Math.round((t.adSpend/t.amount)*1000)/10):'—'}</td>
-  </tr>`;
-}
-function renderTrendChart(year){
-  const vals = MONTHS.map(m=> monthAgg(year,m).amount);
-  const max = Math.max(...vals, 1);
-  return `<div style="display:flex;align-items:flex-end;gap:8px;height:160px;padding:10px 4px 0;">
-    ${MONTHS.map((m,i)=>`<div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1">
-      <div style="width:100%;max-width:34px;height:${Math.max(4, vals[i]/max*120)}px;background:#000;border-radius:3px 3px 0 0" title="${fmtNum(vals[i])}"></div>
-      <div style="font-size:10.5px;color:#000;font-weight:700">${m.slice(0,3)}</div>
-    </div>`).join('')}
-  </div>`;
-}
-function setReportType(t){ state.reportType = t; generateReport(); }
-function changeReportYearFrom(sel){ state.reportYearFrom = sel.value; generateReport(); }
-function changeReportYearTo(sel){ state.reportYearTo = sel.value; generateReport(); }
-function changeReportYear(sel){ state.reportYear = sel.value; generateReport(); }
-function generateReport(){
-  state.shownReport = state.reportType==='yearly'
-    ? {type:'yearly', from:state.reportYearFrom, to:state.reportYearTo}
-    : {type:'monthly', year:state.reportYear};
-  render();
-}
-function renderYearCompareRows(years){
-  return years.map(y=>{
-    const t = yearTotals(y);
-    const r = rate(t.customers, t.leads);
-    const avg = t.customers>0 ? t.amount/t.customers : 0;
-    const cpl = t.leads>0 ? t.adSpend/t.leads : 0;
-    const cac = t.customers>0 ? t.adSpend/t.customers : 0;
-    const adRatio = t.amount>0 ? Math.round((t.adSpend/t.amount)*1000)/10 : 0;
-    return `<tr>
-      <td style="font-weight:800">${y}</td>
-      <td class="num">${fmtNum(t.leads)}</td>
-      <td class="num">${fmtPct(r)}</td>
-      <td class="num">${fmtNum(t.customers)}</td>
-      <td class="num">${t.customers>0?fmtNum(avg):'—'}</td>
-      <td class="num">${fmtNum(t.amount)}</td>
-      <td class="num">${fmtNum(t.adSpend)}</td>
-      <td class="num">${t.leads>0?fmtNum(cpl):'—'}</td>
-      <td class="num">${t.customers>0?fmtNum(cac):'—'}</td>
-      <td class="num">${t.amount>0?fmtPct(adRatio):'—'}</td>
-    </tr>`;
-  }).join('');
-}
-function renderYearCompareFooterRow(years){
-  const agg = {leads:0,customers:0,amount:0,adSpend:0};
-  years.forEach(y=>{ const t=yearTotals(y); agg.leads+=t.leads; agg.customers+=t.customers; agg.amount+=t.amount; agg.adSpend+=t.adSpend; });
-  const r = rate(agg.customers, agg.leads);
-  const avg = agg.customers>0 ? agg.amount/agg.customers : 0;
-  const cpl = agg.leads>0 ? agg.adSpend/agg.leads : 0;
-  const cac = agg.customers>0 ? agg.adSpend/agg.customers : 0;
-  const adRatio = agg.amount>0 ? Math.round((agg.adSpend/agg.amount)*1000)/10 : 0;
-  return `<tr>
-    <td style="font-weight:800">جمع / میانگین</td>
-    <td class="num" style="font-weight:800">${fmtNum(agg.leads)}</td>
-    <td class="num" style="font-weight:800">${fmtPct(r)}</td>
-    <td class="num" style="font-weight:800">${fmtNum(agg.customers)}</td>
-    <td class="num" style="font-weight:800">${agg.customers>0?fmtNum(avg):'—'}</td>
-    <td class="num" style="font-weight:800">${fmtNum(agg.amount)}</td>
-    <td class="num" style="font-weight:800">${fmtNum(agg.adSpend)}</td>
-    <td class="num" style="font-weight:800">${agg.leads>0?fmtNum(cpl):'—'}</td>
-    <td class="num" style="font-weight:800">${agg.customers>0?fmtNum(cac):'—'}</td>
-    <td class="num" style="font-weight:800">${agg.amount>0?fmtPct(adRatio):'—'}</td>
-  </tr>`;
-}
-function renderYearCompareChart(years, valuesFn, formatFn, title){
-  const vals = years.map(valuesFn);
-  const max = Math.max(...vals, 1);
-  return `<div>
-    <div class="section-label" style="margin-bottom:10px">${title}</div>
-    <div style="display:flex;align-items:flex-end;gap:16px;height:150px;padding:6px 4px 0;">
-      ${years.map((y,i)=>`<div style="display:flex;flex-direction:column;align-items:center;gap:7px;flex:1">
-        <div class="num" style="font-size:11px;font-weight:800">${formatFn(vals[i])}</div>
-        <div style="width:100%;max-width:46px;height:${Math.max(4, vals[i]/max*104)}px;background:#000;border-radius:3px 3px 0 0"></div>
-        <div style="font-size:12px;color:#000;font-weight:700">${y}</div>
-      </div>`).join('')}
-    </div>
-  </div>`;
-}
-function rangeTotals(years){
-  const t = {leads:0, customers:0, amount:0, adSpend:0, visitors:0};
-  years.forEach(y=>{ const yt=yearTotals(y); t.leads+=yt.leads; t.customers+=yt.customers; t.amount+=yt.amount; t.adSpend+=yt.adSpend; t.visitors+=yt.visitors; });
-  return t;
-}
-function channelFillAttrs(idx){
-  if(idx===0) return 'fill="#FBFBFA" stroke="#000" stroke-width="1"';
-  if(idx===1) return 'fill="#fff" stroke="#000" stroke-width="1"';
-  return 'fill="url(#hatch3)" stroke="#000" stroke-width="1"';
-}
-function channelSwatchHtml(idx){
-  if(idx===0) return `<span style="width:12px;height:12px;background:#FBFBFA;border:1px solid #000;border-radius:2px;display:inline-block"></span>`;
-  if(idx===1) return `<span style="width:12px;height:12px;background:#fff;border:1px solid #000;border-radius:2px;display:inline-block"></span>`;
-  return `<span style="width:12px;height:12px;background:repeating-linear-gradient(45deg,#000,#000 2px,#fff 2px,#fff 4px);border:1px solid #000;border-radius:2px;display:inline-block"></span>`;
-}
-function renderChannelFunnel(chTotals){
-  const stages = ['visitors','leads','salesCount'];
-  const stageLabels = { visitors:'بازدیدکننده', leads:'لید', salesCount:'فروش' };
-  const totals = stages.map(s=> CHANNELS.reduce((sum,ch)=> sum + chTotals[ch][s], 0));
-  const maxTotal = Math.max(totals[0], 1);
-  const W = 600, marginX = 60, maxW = W - marginX*2;
-  const segH = 108, topY = 34;
-  const widths = totals.map(t=> Math.max(maxW*0.16, (t/maxTotal)*maxW));
-  const centerX = W/2;
-  const lefts = widths.map(w=> centerX - w/2);
-  const rights = widths.map(w=> centerX + w/2);
-  const ys = stages.map((_,i)=> topY + i*segH);
-
-  // one blended split across all stages -> straight vertical dividers instead of per-stage diagonals
-  const channelSum = CHANNELS.map(ch=> stages.reduce((s,st)=> s+chTotals[ch][st], 0));
-  const grandSum = channelSum.reduce((a,b)=>a+b,0) || 1;
-  let cum = 0;
-  const dividerX = [lefts[0]];
-  channelSum.forEach(v=>{ cum += v/grandSum; dividerX.push(lefts[0] + cum*widths[0]); });
-  const xAt = (stageIdx, k)=> Math.min(rights[stageIdx], Math.max(lefts[stageIdx], dividerX[k]));
-
-  let shapes = `<defs><pattern id="hatch3" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#fff"/><line x1="0" y1="0" x2="0" y2="6" stroke="#000" stroke-width="2"/></pattern></defs>`;
-  for(let i=0;i<stages.length-1;i++){
-    CHANNELS.forEach((ch, ci)=>{
-      const topL = xAt(i,ci), topR = xAt(i,ci+1);
-      const botL = xAt(i+1,ci), botR = xAt(i+1,ci+1);
-      const poly = `${topL},${ys[i]} ${topR},${ys[i]} ${botR},${ys[i+1]} ${botL},${ys[i+1]}`;
-      shapes += `<polygon points="${poly}" ${channelFillAttrs(ci)}/>`;
-    });
-  }
-  let outlinePts = [];
-  for(let i=0;i<stages.length;i++) outlinePts.push(`${lefts[i]},${ys[i]}`);
-  for(let i=stages.length-1;i>=0;i--) outlinePts.push(`${rights[i]},${ys[i]}`);
-  shapes += `<polygon points="${outlinePts.join(' ')}" fill="none" stroke="#000" stroke-width="1.6"/>`;
-
-  let labels = '';
-  for(let i=0;i<stages.length;i++){
-    labels += `<text x="${centerX}" y="${ys[i]-10}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#000">${stageLabels[stages[i]]} · ${fmtNum(totals[i])}</text>`;
-  }
-  for(let i=0;i<stages.length-1;i++){
-    const convPct = totals[i]>0 ? Math.round((totals[i+1]/totals[i])*1000)/10 : 0;
-    const midY = (ys[i]+ys[i+1])/2;
-    const labelX = Math.max(rights[i], rights[i+1]) + 14;
-    labels += `<text x="${labelX}" y="${midY+4}" text-anchor="start" font-size="11.5" font-weight="700" fill="#000">${fmtPct(convPct)}</text>`;
-  }
-  const totalH = ys[stages.length-1] + 30;
-  const legend = CHANNELS.map((ch,ci)=> `<span style="display:flex;align-items:center;gap:6px">${channelSwatchHtml(ci)}${CHANNEL_LABEL[ch]}</span>`).join('');
-
-  return `<div style="display:flex;gap:18px;margin-bottom:14px;font-size:12px;font-weight:700;flex-wrap:wrap">${legend}</div>
-    <div style="overflow-x:auto">
-      <svg width="${W}" height="${totalH}" viewBox="0 0 ${W} ${totalH}" style="display:block;margin:0 auto">
-        ${shapes}
-        ${labels}
-      </svg>
-    </div>`;
-}
-function renderChannelCompareRows(chTotals, overallAmount){
-  return CHANNELS.map(ch=>{
-    const t = chTotals[ch];
-    const convRate = rate(t.leads, t.visitors);
-    const cpl = t.leads>0 ? t.adSpend/t.leads : 0;
-    const share = overallAmount>0 ? Math.round((t.salesAmount/overallAmount)*1000)/10 : 0;
-    return `<tr>
-      <td style="font-weight:800">${CHANNEL_LABEL[ch]}</td>
-      <td class="num">${fmtNum(t.visitors)}</td>
-      <td class="num">${fmtNum(t.leads)}</td>
-      <td class="num">${fmtPct(convRate)}</td>
-      <td class="num">${fmtNum(t.salesCount)}</td>
-      <td class="num">${fmtNum(t.salesAmount)}</td>
-      <td class="num">${fmtNum(t.adSpend)}</td>
-      <td class="num">${t.leads>0?fmtNum(cpl):'—'}</td>
-      <td class="num">${overallAmount>0?fmtPct(share):'—'}</td>
-    </tr>`;
-  }).join('');
-}
-function renderChannelMonthlyBreakdown(channel, year){
-  const rows = MONTHS.map(m=>{
-    const d = chanMonth(channel, year, m);
-    const convRate = rate(d.leads, d.visitors);
-    const cpl = d.leads>0 ? d.adSpend/d.leads : 0;
-    return `<tr>
-      <td style="font-weight:700">${m}</td>
-      <td class="num">${fmtNum(d.visitors)}</td>
-      <td class="num">${fmtNum(d.leads)}</td>
-      <td class="num">${fmtPct(convRate)}</td>
-      <td class="num">${fmtNum(d.salesCount)}</td>
-      <td class="num">${fmtNum(d.salesAmount)}</td>
-      <td class="num">${fmtNum(d.adSpend)}</td>
-      <td class="num">${d.leads>0?fmtNum(cpl):'—'}</td>
-    </tr>`;
-  }).join('');
-  const t = channelYearTotals(channel, year);
-  const tConvRate = rate(t.leads, t.visitors);
-  const tCpl = t.leads>0 ? t.adSpend/t.leads : 0;
-  return `
-  <div class="card card-pad" style="margin-top:16px">
-    <div style="font-size:17px;font-weight:800;margin-bottom:14px">${CHANNEL_LABEL[channel]}</div>
-    <div class="xlsx-wrap">
-      <table class="xlsx">
-        <thead><tr><th>ماه</th><th>بازدیدکننده</th><th>لید</th><th>نرخ تبدیل</th><th>مشتری</th><th>مبلغ فروش</th><th>هزینه تبلیغ</th><th>هزینه هر لید</th></tr></thead>
-        <tbody>${rows}</tbody>
-        <tfoot><tr>
-          <td style="font-weight:800">جمع سال</td>
-          <td class="num" style="font-weight:800">${fmtNum(t.visitors)}</td>
-          <td class="num" style="font-weight:800">${fmtNum(t.leads)}</td>
-          <td class="num" style="font-weight:800">${fmtPct(tConvRate)}</td>
-          <td class="num" style="font-weight:800">${fmtNum(t.salesCount)}</td>
-          <td class="num" style="font-weight:800">${fmtNum(t.salesAmount)}</td>
-          <td class="num" style="font-weight:800">${fmtNum(t.adSpend)}</td>
-          <td class="num" style="font-weight:800">${t.leads>0?fmtNum(tCpl):'—'}</td>
-        </tr></tfoot>
-      </table>
-    </div>
-  </div>`;
-}
-function changeChCompareMonth(sel){ state.chCompareMonth = sel.value; render(); }
-function setReportTab(tab){ state.reportTab = tab; render(); }
-function renderAdsReportTable(year){
-  const rows = MONTHS.map(m=>{
-    const ads = adsMonthTotals(year, m);
-    const revenue = monthAgg(year, m).amount;
-    const roi = ads.cost>0 ? Math.round(((revenue-ads.cost)/ads.cost)*1000)/10 : null;
-    return `<tr>
-      <td style="font-weight:700">${m}</td>
-      <td class="num">${fmtNum(ads.cost)}</td>
-      <td class="num">${fmtNum(ads.output)}</td>
-      <td class="num">${fmtNum(revenue)}</td>
-      <td class="num">${roi===null? '—' : fmtPct(roi)}</td>
-    </tr>`;
-  }).join('');
-  const totalCost = MONTHS.reduce((s,m)=> s+adsMonthTotals(year,m).cost, 0);
-  const totalOutput = MONTHS.reduce((s,m)=> s+adsMonthTotals(year,m).output, 0);
-  const totalRevenue = yearTotals(year).amount;
-  const totalRoi = totalCost>0 ? Math.round(((totalRevenue-totalCost)/totalCost)*1000)/10 : null;
-  return `
-  <div class="card card-pad">
-    <div style="font-size:19px;font-weight:800;margin-bottom:14px">گزارش تبلیغات</div>
-    <div class="xlsx-wrap">
-      <table class="xlsx">
-        <thead><tr><th>ماه</th><th>هزینه تبلیغات</th><th>تعداد خروجی</th><th>مبلغ فروش</th><th>ROI</th></tr></thead>
-        <tbody>${rows}</tbody>
-        <tfoot><tr>
-          <td style="font-weight:800">جمع سال</td>
-          <td class="num" style="font-weight:800">${fmtNum(totalCost)}</td>
-          <td class="num" style="font-weight:800">${fmtNum(totalOutput)}</td>
-          <td class="num" style="font-weight:800">${fmtNum(totalRevenue)}</td>
-          <td class="num" style="font-weight:800">${totalRoi===null?'—':fmtPct(totalRoi)}</td>
-        </tr></tfoot>
-      </table>
-    </div>
-  </div>`;
-}
 function downloadReportExcel(){
   if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
   const wb = XLSX.utils.book_new();
@@ -481,62 +157,8 @@ function downloadCustomerReportExcel(){
   }
 }
 function downloadReportPDF(){ window.print(); }
-function renderChannelCompareFooterRow(chTotals, overallAmount){
-  const agg = {visitors:0, leads:0, salesCount:0, salesAmount:0, adSpend:0};
-  CHANNELS.forEach(ch=>{
-    const t = chTotals[ch];
-    agg.visitors+=t.visitors; agg.leads+=t.leads; agg.salesCount+=t.salesCount; agg.salesAmount+=t.salesAmount; agg.adSpend+=t.adSpend;
-  });
-  const convRate = rate(agg.leads, agg.visitors);
-  const cpl = agg.leads>0 ? agg.adSpend/agg.leads : 0;
-  const share = overallAmount>0 ? Math.round((agg.salesAmount/overallAmount)*1000)/10 : 0;
-  return `<tr>
-    <td style="font-weight:800">جمع</td>
-    <td class="num" style="font-weight:800">${fmtNum(agg.visitors)}</td>
-    <td class="num" style="font-weight:800">${fmtNum(agg.leads)}</td>
-    <td class="num" style="font-weight:800">${fmtPct(convRate)}</td>
-    <td class="num" style="font-weight:800">${fmtNum(agg.salesCount)}</td>
-    <td class="num" style="font-weight:800">${fmtNum(agg.salesAmount)}</td>
-    <td class="num" style="font-weight:800">${fmtNum(agg.adSpend)}</td>
-    <td class="num" style="font-weight:800">${agg.leads>0?fmtNum(cpl):'—'}</td>
-    <td class="num" style="font-weight:800">${overallAmount>0?fmtPct(share):'—'}</td>
-  </tr>`;
-}
 
 /* ======================= PAGE: DATA ENTRY (monthly sheet) ======================= */
-function avgMonthlyRate(year){
-  const rates = MONTHS.map(m=>monthAgg(year,m)).filter(d=>d.leads>0).map(d=>rate(d.customers,d.leads));
-  if(rates.length===0) return 0;
-  return Math.round((rates.reduce((a,b)=>a+b,0)/rates.length)*10)/10;
-}
-function renderChannelRows(channel, year){
-  const y = CHANNEL_DATA[channel][year];
-  return MONTHS.map(m=>{
-    const d = y[m];
-    const adSpend = adsSumFor(channel, year, m);
-    return `<tr>
-      <td class="month-cell">${m}</td>
-      <td class="readonly num" id="ca-${channel}-${m}">${adSpend? fmtNum(adSpend):'—'}</td>
-      <td><input type="text" inputmode="numeric" value="${d.visitors? fmtNum(d.visitors):''}" placeholder="۰" oninput="onChanInput('${channel}','${m}','visitors',this)"/></td>
-      <td><input type="text" inputmode="numeric" value="${d.leads? fmtNum(d.leads):''}" placeholder="۰" oninput="onChanInput('${channel}','${m}','leads',this)"/></td>
-      <td><input type="text" inputmode="numeric" value="${d.salesCount? fmtNum(d.salesCount):''}" placeholder="۰" oninput="onChanInput('${channel}','${m}','salesCount',this)"/></td>
-      <td><input type="text" inputmode="numeric" value="${d.salesAmount? fmtNum(d.salesAmount):''}" placeholder="۰" oninput="onChanInput('${channel}','${m}','salesAmount',this)"/></td>
-    </tr>`;
-  }).join('');
-}
-function renderChannelFooterRow(channel, year){
-  const t = channelYearTotals(channel, year);
-  return `<tr>
-    <td style="font-weight:800">جمع سال</td>
-    <td class="num" style="font-weight:800" id="fa-${channel}">${fmtNum(t.adSpend)}</td>
-    <td class="num" style="font-weight:800" id="fv-${channel}">${fmtNum(t.visitors)}</td>
-    <td class="num" style="font-weight:800" id="fl-${channel}">${fmtNum(t.leads)}</td>
-    <td class="num" style="font-weight:800" id="fs-${channel}">${fmtNum(t.salesCount)}</td>
-    <td class="num" style="font-weight:800" id="fm-${channel}">${fmtNum(t.salesAmount)}</td>
-  </tr>`;
-}
-function openAdModal(){ state.adModal = 'new'; render(); }
-function editAd(id){ state.adModal = id; render(); }
 function closeAdModal(){ state.adModal = null; render(); }
 function adModalHtml(){
   if(!state.adModal) return '';
@@ -603,7 +225,6 @@ function mktAdsMonthTotals(channelId, year, month){
   const rows = MKT_ADS.filter(a=> (!channelId || a.channelId===String(channelId)) && a.year===year && (month===null || a.month===month));
   return { cost: rows.reduce((s,a)=>s+a.cost,0), output: rows.reduce((s,a)=>s+a.output,0) };
 }
-function setDataentryTab(t){ state.dataentryTab = t; render(); }
 function changeMktEntryYear(v){ state.mktEntryYear = v; render(); }
 
 function pageCustomers(){
@@ -695,12 +316,6 @@ function onChannelStatInput(channelId, month, field, el){
 function openChannelMgmt(){ state.channelMgmtOpen = true; render(); }
 function closeChannelMgmt(){ state.channelMgmtOpen = false; render(); }
 function channelMgmtModalHtml(){ return state.channelMgmtOpen ? listManagerHtml('channel', 'closeChannelMgmt') : ''; }
-async function addMktChannel(){
-  const name = document.getElementById('new-channel-name').value.trim();
-  if(!name) return;
-  try{ await saveMktChannelApi({name, isAcquisition:true}); await loadMktChannels(); render(); }
-  catch(e){ alert(e.message||'خطا'); }
-}
 async function toggleChannelAcquisition(id, checked){
   const c = MKT_CHANNELS.find(x=>x.id===id); if(!c) return;
   try{ await saveMktChannelApi({id, name:c.name, isAcquisition:checked}); c.isAcquisition = checked; render(); }
@@ -751,9 +366,6 @@ function pagePersons(){
   })}
   ` });
 }
-function togglePersonMenu(id){ state.personsMenuOpenId = state.personsMenuOpenId===id ? null : id; render(); }
-function changePersonsSearch(v){ state.personsSearch = v; render(); }
-function changePersonsYearFilter(sel){ state.personsYearFilter = sel.value; render(); }
 function openPersonHistory(id){ state.personsMenuOpenId = null; state.personHistoryId = id; render(); }
 function closePersonHistory(){ state.personHistoryId = null; render(); }
 /* شمارهٔ فاکتور: پشت‌سرهم از ستون invoice_no؛ تا اجرای migration، شناسهٔ فروش */
@@ -781,7 +393,6 @@ function saleSums(items, cfg){
   return r;
 }
 function saleTotal(saleId){ return saleSums(saleItemsFor(saleId), saleCfgOf(SALES.find(s=>s.id===saleId))).payable; }
-function toggleSaleDetail(id){ state.saleDetailOpenId = state.saleDetailOpenId===id ? null : id; render(); }
 /* تراکنش‌های یک مشتری: فروش‌ها، اجرای فرایندها (خدمات، کمپین، …) و تسک‌هایی که مشتری در فیلدهایشان انتخاب شده */
 function valueHasName(v, name){
   if(v===null || v===undefined || !name) return false;
@@ -1297,7 +908,6 @@ function selectProductForLine(idx, productId){
   render();
   setTimeout(()=>{ const n = document.getElementById(`sale-item-${idx}-serial`); if(n) n.focus(); }, 0);
 }
-function onSaleProductChange(idx, productId){ selectProductForLine(idx, productId); }
 /* ردیف محصول: # · محصول · شرح · تعداد · مبلغ واحد · [تخفیف] · [مالیات] · مبلغ کل · حذف */
 function productComboRowHtml(idx, it){
   const cfg = state.saleCfg || {};
@@ -1375,11 +985,6 @@ function customerComboListHtml(prefix, query){
   const q = (query||'').toLowerCase();
   const filtered = CUSTOMERS.filter(c=> !q || (c.name||'').toLowerCase().includes(q));
   return filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.name}</button>`).join('') || `<div style="padding:8px 12px;color:var(--ink-faint);font-size:12px">یافت نشد</div>`;
-}
-function showCustomerCombo(prefix){
-  document.querySelectorAll('[id^="cc-"][id$="-combo"]').forEach(el=>{ if(el.id!==`cc-${prefix}-combo`) el.style.display='none'; });
-  const panel = document.getElementById(`cc-${prefix}-combo`);
-  if(panel){ panel.style.display='block'; const list=document.getElementById(`cc-${prefix}-combo-list`); if(list) list.innerHTML = customerComboListHtml(prefix, ''); }
 }
 function filterCustomerCombo(prefix, query){
   const panel = document.getElementById(`cc-${prefix}-combo`);
@@ -1533,8 +1138,6 @@ function pageAds(){
   })}
   ` });
 }
-function changeAdsMonthFilter(sel){ state.adsMonthFilter = sel.value; render(); }
-function changeAdsYearFilter(sel){ state.adsYearFilter = sel.value; render(); }
 function campaignName(id){
   if(!id) return '';
   const proc = campaignProcess();

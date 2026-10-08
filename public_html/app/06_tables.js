@@ -17,13 +17,7 @@ function activityScheduleLabel(a){
   return '—';
 }
 function toggleActRowExpand(id){ state.actExpandedId = state.actExpandedId===id ? null : id; render(); }
-function setActSort(col){
-  if(state.actSortCol===col) state.actSortDir = state.actSortDir==='asc'?'desc':'asc';
-  else { state.actSortCol = col; state.actSortDir = 'asc'; }
-  render();
-}
 function changeActFilter(col, value){ state.actFilters[col] = value; render(); }
-function sortArrow(col){ return state.actSortCol===col ? (state.actSortDir==='asc'?' ▲':' ▼') : ''; }
 
 /* ======================= SHARED DATA-TABLE UTILITY (pagination + sort) ======================= */
 /* ======================================================================
@@ -326,17 +320,6 @@ function getTableState(key){
   if(!state.tableStates[key]) state.tableStates[key] = { page:1, pageSize:20, sortCol:null, sortDir:'asc', filters:{} };
   return state.tableStates[key];
 }
-function tableSetFilter(key, col, value){
-  const st = getTableState(key);
-  st.filters[col] = value;
-  st.page = 1;
-  render();
-}
-function filterThHtml(key, col, placeholder){
-  const st = getTableState(key);
-  const v = st.filters[col] || '';
-  return `<th style="padding:4px;background:#fff"><input type="text" placeholder="${placeholder||''}" value="${v}" oninput="tableSetFilter('${key}','${col}', this.value)" style="width:100%;font-family:inherit;font-size:11px;padding:4px;border:1px solid rgba(0,0,0,.14);border-radius:3px;background:#fff"/></th>`;
-}
 function tableSetSort(key, col){
   const st = getTableState(key);
   if(st.sortCol===col) st.sortDir = st.sortDir==='asc'?'desc':'asc';
@@ -383,12 +366,6 @@ function tableFooterHtml(key, pageInfo){
     ${totalPages>1 ? `<span class="dt-foot-sep"></span>${pageBtns}<span class="pg-of">صفحهٔ ${fmtNum(page)} از ${fmtNum(totalPages)}</span>` : ''}
   </div>`;
 }
-function sortableTh(key, label, colKey, alignRight){
-  const st = getTableState(key);
-  const active = st.sortCol===colKey;
-  const arrow = active ? (st.sortDir==='asc' ? '▲' : '▼') : '⇅';
-  return `<th style="${alignRight?'text-align:right;':''}cursor:pointer;white-space:nowrap" onclick="tableSetSort('${key}','${colKey}')"><span style="${active?'color:#000':'color:var(--ink-faint)'};font-size:10px">${arrow}</span> ${label}</th>`;
-}
 function sortList(key, list, getters){
   const st = getTableState(key);
   if(!st.sortCol || !getters[st.sortCol]) return list;
@@ -398,16 +375,6 @@ function sortList(key, list, getters){
     const va=getter(a)||'', vb=getter(b)||'';
     if(va<vb) return -1*dir; if(va>vb) return 1*dir; return 0;
   });
-}
-function rowMenuHtml(rowId, menuStateKey, items){
-  const isOpen = state[menuStateKey]===rowId;
-  const btnId = `row-menu-btn-${menuStateKey}-${rowId}`;
-  return `<td style="text-align:center;position:relative">
-    <button id="${btnId}" class="icon-only-btn" style="width:32px;height:32px" onclick="event.stopPropagation();toggleRowMenu('${menuStateKey}',${rowId})">⋮</button>
-    ${isOpen ? `<div class="row-menu-panel" data-btn-id="${btnId}" style="visibility:hidden;position:fixed;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:500;min-width:110px;text-align:right;overflow:hidden">
-      ${items.map((it,i)=>`<button onclick="event.stopPropagation();${it.onclick}" style="display:block;width:100%;padding:9px 14px;background:none;border:none;text-align:right;cursor:pointer;font-family:inherit;font-size:12.5px;color:${it.danger?'#c0392b':'#000'};${i>0?'border-top:1px solid var(--border)':''}">${it.label}</button>`).join('')}
-    </div>` : ''}
-  </td>`;
 }
 function closeAllDropdownsGlobal(){
   let changed = false;
@@ -594,7 +561,6 @@ function processAggregateViewModalHtml(){
   return stdFormHtml({ entity:titleMap[v.kind], isEdit:true, name:a.title, width:560, readOnly:true, onClose:'closeProcessAggregateView', body:`
     ${steps.map(row).join('') || '<div style="color:var(--ink-faint)">این فرایند مرحله‌ای ندارد</div>'}` });
 }
-function secTitle(s){ return (!s.parentId && s.type==='process') ? '' : s.title; }
 function docHead(isSelf, title, idx){
   if(isSelf) return '';
   return `${idx===1?'<div class="doc-big">مراحل فرایند</div>':''}<div class="doc-sec-title">${title}</div>`;
@@ -1234,27 +1200,6 @@ async function setActivityRunStatus(v){
   state.activityRunStatus = v;
   await persistActivityRun(v);
   showToast('وضعیت: '+ACTION_STATUS_LABEL[v]);
-  render();
-}
-async function cancelActivityRun(){
-  if(!confirm('این اجرا کلاً لغو شود؟')) return;
-  const doneCount = computeRunDoneCount(ACTIVITY_RUN_STEPS);
-  if(doneCount===0 && state.activityRunLogId){
-    const log = ACTIVITY_LOGS.find(l=>l.id===state.activityRunLogId);
-    try{ await deleteActivityLogApi(state.activityRunLogId, log?activityLogDisplayTitle(log):(state.activityRunTitle||'')); ACTIVITY_LOGS = await loadActivityLogs(); }
-    catch(e){ showToast('خطا در حذف سابقهٔ اجرا'); }
-    showToast('اجرا لغو شد');
-    closeActivityRunModal();
-    return;
-  }
-  state.activityRunStatus = 'cancelled';
-  await persistActivityRun('cancelled');
-  showToast('اجرا لغو شد');
-  closeActivityRunModal();
-}
-async function reopenActivityRun(){
-  state.activityRunStatus = 'in_progress';
-  await persistActivityRun('in_progress');
   render();
 }
 function setRunStepDueDate(idx, from){

@@ -29,7 +29,6 @@ async function loadStockLevels(){ try{ const r = await api('stock_levels'); STOC
 const invPurchase = id => INV.purchases.find(p=>p.id===+id);
 const invItemsOf = pid => INV.items.filter(i=>i.purchaseId===+pid);
 const invLineNet = i => Math.round(i.qty*i.unitCost) - i.discount;
-const invLineTotal = i => invLineNet(i) + i.tax;
 function invTotals(items){ const r = { gross:0, disc:0, tax:0, total:0, stock:0, expense:0 }; items.forEach(i=>{ const g = Math.round(i.qty*i.unitCost); r.gross += g; r.disc += i.discount; r.tax += i.tax; r.total += g - i.discount + i.tax; r[i.kind] += g - i.discount; }); return r; }
 function invPurchaseTotal(pid){ return invTotals(invItemsOf(pid)).total; }
 function invPaid(pid){ return INV.paid[+pid] || { paid:0, open:0 }; }

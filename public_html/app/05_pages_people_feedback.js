@@ -2,9 +2,6 @@
 
 /* ======================= PAGE: OBJECTIVES LIST ======================= */
 
-function emptyState(t,d,btn){
-  return `<div class="card empty-state"><div class="t">${t}</div><div class="d">${d}</div><button class="btn">${btn}</button></div>`;
-}
 
 /* ======================= PAGE: OBJECTIVE DETAIL ======================= */
 
@@ -22,24 +19,7 @@ function calPageNavDate(dir){
   }
   render();
 }
-function toggleCalViewMenu(){ state.calViewMenuOpen = !state.calViewMenuOpen; render(); }
 function setCalPageView(v){ state.calPageView = v; state.calViewMenuOpen = false; render(); }
-function calMiniNav(dir){
-  let idx = MONTHS.indexOf(state.calPageDate.month) + dir, yIdx = YEARS.indexOf(state.calPageDate.year);
-  if(idx<0){ idx=11; yIdx--; } if(idx>11){ idx=0; yIdx++; }
-  yIdx = Math.max(0, Math.min(YEARS.length-1, yIdx));
-  state.calPageDate = {year:YEARS[yIdx], month:MONTHS[idx], day: state.calPageDate.day};
-  render();
-}
-function calMiniHeaderPick(part, value){
-  if(part==='month') state.calPageDate.month = value; else state.calPageDate.year = value;
-  render();
-}
-function calMiniPickDay(d){
-  state.calPageDate = {year:state.calPageDate.year, month:state.calPageDate.month, day:fmtNum(d)};
-  state.calDatePickerOpen = false;
-  render();
-}
 function calMonthDayClick(d){
   state.calPageDate = {year:state.calPageDate.year, month:state.calPageDate.month, day:fmtNum(d)};
   state.calPageView = 'day';
@@ -59,37 +39,6 @@ function calPageTitleLabel(){
 function actionChipHtml(a, compact){
   const label = a.title || a.description || 'تسک';
   return `<div onclick="event.stopPropagation();openActionDetail(${a.id})" style="background:#F0F0EE;border-radius:4px;padding:${compact?'2px 5px':'6px 9px'};font-size:${compact?'10.5px':'12px'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer" title="${label.replace(/"/g,'&quot;')}">${label}</div>`;
-}
-function toggleCalDatePicker(){ state.calDatePickerOpen = !state.calDatePickerOpen; render(); }
-function calDateDropdownHtml(){
-  return `<div style="position:relative;display:inline-block">
-    <button type="button" style="height:34px;width:34px;border:1px solid rgba(0,0,0,.16);background:#fff;color:#000;border-radius:var(--radius);cursor:pointer;display:flex;align-items:center;justify-content:center" onclick="event.stopPropagation();toggleCalDatePicker()">
-      <span style="display:inline-flex;width:16px;height:16px">${ICO.calendar||''}</span>
-    </button>
-    ${state.calDatePickerOpen ? `<div style="position:absolute;top:calc(100% + 6px);right:0;z-index:100;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:12px;width:260px" onclick="event.stopPropagation()">${calendarMiniHtml()}</div>` : ''}
-  </div>`;
-}
-function calendarMiniHtml(){
-  const year = state.calPageDate.year, month = state.calPageDate.month;
-  const len = calendarMonthLength(month);
-  const day1Weekday = persianDateWeekdayIndex(year, month, '۱');
-  const today = getCurrentPersianYMD();
-  let cells = '';
-  for(let i=0;i<day1Weekday;i++) cells += `<div></div>`;
-  for(let d=1; d<=len; d++){
-    const isToday = today.year===year && today.month===month && parseFa(today.day)===d;
-    const isFocused = state.calPageDate.year===year && state.calPageDate.month===month && parseFa(state.calPageDate.day)===d;
-    let style = `width:100%;aspect-ratio:1;border:none;background:${isFocused?'#000':'transparent'};color:${isFocused?'#fff':'#000'};border-radius:50%;font-size:12px;cursor:pointer;font-family:inherit;box-sizing:border-box`;
-    if(isToday && !isFocused) style += `;box-shadow:inset 0 0 0 1.5px #000`;
-    cells += `<button type="button" onclick="calMiniPickDay(${d})" style="${style}">${faDigits(d)}</button>`;
-  }
-  return `<div>
-    ${calNavHeaderHtml('mini', year, month, YEARS, `calMiniNav(-1)`, `calMiniNav(1)`, `calMiniHeaderPick('month',this.value)`, `calMiniHeaderPick('year',this.value)`)}
-    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:4px">
-      ${WEEKDAY_LABELS_FA.map(w=>`<div style="text-align:center;font-size:8.5px;color:var(--ink-faint);font-weight:700;white-space:nowrap;overflow:hidden">${w}</div>`).join('')}
-    </div>
-    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">${cells}</div>
-  </div>`;
 }
 function calendarMonthViewHtml(){
   const year = state.calPageDate.year, month = state.calPageDate.month;
@@ -223,44 +172,6 @@ function calendarAgendaViewHtml(){
     </div>`;
   }
   return `<div>${groups || `<div style="color:var(--ink-faint);font-size:12.5px">کاری برای این ماه ثبت نشده</div>`}</div>`;
-}
-function calendarViewMenuHtml(){
-  const labels = {day:'روز', week:'هفته', month:'ماه', agenda:'برنامه کاری'};
-  return `<div style="position:relative;display:inline-block">
-    <button type="button" style="height:34px;padding:0 12px;border:1px solid rgba(0,0,0,.16);background:#fff;color:#000;border-radius:var(--radius);font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px" onclick="event.stopPropagation();toggleCalViewMenu()">
-      ${labels[state.calPageView]} <span style="font-size:10px">▾</span>
-    </button>
-    ${state.calViewMenuOpen ? `<div style="position:absolute;top:calc(100% + 4px);right:0;z-index:100;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:8px;box-shadow:0 8px 20px rgba(0,0,0,.14);min-width:130px;overflow:hidden" onclick="event.stopPropagation()">
-      ${['day','week','month','agenda'].map(v=>`<button type="button" onclick="setCalPageView('${v}')" style="display:block;width:100%;text-align:right;padding:10px 14px;border:none;background:#F5F5F3;color:#000;font-family:inherit;font-size:12.5px;font-weight:${state.calPageView===v?'800':'600'};cursor:pointer">${labels[v]}</button>`).join('')}
-    </div>` : ''}
-  </div>`;
-}
-function pageCalendarWork(){
-  if(!state.calPageDate) state.calPageDate = getCurrentPersianYMD();
-  if(!state.calPageView) state.calPageView = 'month';
-  const view = state.calPageView;
-  let mainContent = '';
-  if(view==='day') mainContent = calendarDayViewHtml();
-  else if(view==='week') mainContent = calendarWeekViewHtml();
-  else if(view==='agenda') mainContent = calendarAgendaViewHtml();
-  else mainContent = calendarMonthViewHtml();
-  return `
-  <div class="page-title-top">تقویم</div>
-  <div class="toolbar-row" style="margin-bottom:14px;align-items:center">
-    <div style="flex:1;display:flex;justify-content:flex-start">${calendarViewMenuHtml()}</div>
-    <div style="flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center">
-      ${calDateDropdownHtml()}
-      <button class="icon-only-btn" style="width:34px;height:34px" onclick="calPageNavDate(-1)">&lt;</button>
-      <button type="button" class="chip-filter" style="padding:7px 12px;font-size:12px" onclick="calPageGoToday()">امروز</button>
-      <button class="icon-only-btn" style="width:34px;height:34px" onclick="calPageNavDate(1)">&gt;</button>
-      <div style="font-weight:800;font-size:15px;white-space:nowrap">${calPageTitleLabel()}</div>
-    </div>
-    <div style="flex:1;display:flex;justify-content:flex-end">
-      ${taskScopeSelectHtml('calScope')}
-    </div>
-  </div>
-  ${mainContent}
-  `;
 }
 
 /* ======================= PAGE: PEOPLE ======================= */
@@ -492,170 +403,13 @@ async function saveBrandingCell(fieldId, value){
   try{ await saveBrandingApi({ extra: JSON.stringify(BRANDING.extra), updatedYear:today.year, updatedMonth:today.month, updatedDay:today.day }); dentikToast('ذخیره شد'); }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
-function openBrandFieldsModal(){ state.brandFieldsDraft = BRANDING_FIELDS.map(f=>({...f})); render(); }
 function closeBrandFieldsModal(){ state.brandFieldsDraft = null; render(); }
 function brandFieldsHarvest(){
   const d = state.brandFieldsDraft; if(!d) return;
   d.forEach((f,i)=>{ const el = document.getElementById('bf-label-'+i); if(el) f.label = el.value; });
 }
-function brandFieldsAdd(){ brandFieldsHarvest(); state.brandFieldsDraft.push({ id:null, label:'' }); render(); }
-function brandFieldsRemove(i){ brandFieldsHarvest(); state.brandFieldsDraft.splice(i,1); render(); }
 DND_HANDLERS.bf = (g, from, to)=>{ brandFieldsHarvest(); arrMove(state.brandFieldsDraft, from, to); sfForgetInputs('closeBrandFieldsModal'); render(); };
-async function saveBrandFields(){
-  brandFieldsHarvest();
-  const fields = state.brandFieldsDraft.filter(f=>f.label.trim());
-  try{
-    await api('branding_fields_save', {method:'POST', body:{fields}});
-    await loadBranding();
-    dentikToast('عنوان‌ها ذخیره شد');
-    state.brandFieldsDraft = null; render();
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
-}
-function brandFieldsModalHtml(){
-  const d = state.brandFieldsDraft;
-  if(!d) return '';
-  const arrow = (up) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="${up?'6 15 12 9 18 15':'6 9 12 15 18 9'}"/></svg>`;
-  const rows = d.map((f,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--border)" ${dndRow('bf', i)}>
-    ${dndGrip('bf', i)}
-    <input id="bf-label-${i}" value="${f.label.replace(/"/g,'&quot;')}" placeholder="مثلاً: پرسونای مخاطب" style="flex:1;min-width:0;border:1px solid var(--border-strong);border-radius:var(--radius);padding:7px 9px;font-size:12.5px;font-family:inherit;background:var(--bg);color:var(--ink)"/>
-    <button class="icon-only-btn" style="width:28px;height:28px;flex:none" onclick="brandFieldsRemove(${i})">${ICO.trash}</button>
-  </div>`).join('') || `<div style="color:var(--ink-faint);font-size:13px;padding:8px 4px">هنوز عنوانی نیست</div>`;
-  return stdFormHtml({ entity:'عنوان‌های سند برندینگ', isEdit:true, name:'', width:520, onSave:`saveBrandFields()`, onClose:'closeBrandFieldsModal', body:`<div class="tf-note">هر عنوانی که اضافه یا حذف کنید، خودکار در جدول برندینگ ظاهر می‌شود.</div>
-      <div style="max-height:50vh;overflow-y:auto;margin-top:10px">${rows}</div>
-      <button class="btn small secondary" style="width:100%;margin:10px 0 4px" onclick="brandFieldsAdd()">+ افزودن عنوان</button>` });
-}
 
-function openSourcingModal(){ state.sourcingModal = 'new'; render(); }
-function editSourcingDecision(id){ state.sourcingModal = id; render(); }
-function closeSourcingModal(){ state.sourcingModal = null; render(); }
-function sourcingModalHtml(){
-  if(!state.sourcingModal) return '';
-  const isEdit = state.sourcingModal!=='new';
-  const d = isEdit ? SOURCING_DECISIONS.find(x=>x.id===state.sourcingModal) : null;
-  const today = getCurrentPersianYMD();
-  if(isEdit && !d){ state.sourcingModal = null; return ''; }
-  return stdFormHtml({ recordId: d? d.id : null, entity:'تصمیم تأمین', isEdit:isEdit, name:d? ((PRODUCTS.find(p=>String(p.id)===d.productId)||{}).name||'') : '', formKey:'sourcing', onSave:`saveSourcingModal()`, onClose:'closeSourcingModal', onDelete:d? `deleteSourcingDecision(${d.id})` : null, body:`
-      <div class="field"><label>محصول</label><select id="src-product">
-        <option value="">— انتخاب محصول —</option>
-        ${PRODUCTS.map(p=>`<option value="${p.id}" ${d&&d.productId===String(p.id)?'selected':''}>${p.name}</option>`).join('')}
-      </select></div>
-      <div class="field"><label>بخش هدف (اختیاری)</label><select id="src-segment">
-        <option value="">—</option>
-        ${CUSTOMER_SEGMENTS.map(s=>`<option value="${s.id}" ${d&&d.segmentId===String(s.id)?'selected':''}>${s.name}</option>`).join('')}
-      </select></div>
-      <div class="field">
-        <div style="display:flex;gap:8px">
-          <div style="flex:1"><label>تصمیم این دوره</label><select id="src-decision">
-            ${Object.entries(SOURCING_DECISION_LABEL).map(([k,l])=>`<option value="${k}" ${d&&d.decision===k?'selected':''}>${l}</option>`).join('')}
-          </select></div>
-          <div style="flex:1"><label>میزان تغییر (اختیاری)</label><input id="src-amount" value="${d?d.decisionAmount:''}" placeholder="مثلاً ۳۰٪"/></div>
-        </div>
-      </div>
-      <div class="field"><label>دلیل</label><textarea id="src-reason" style="min-height:70px">${d?d.reason:''}</textarea></div>
-      <div class="field"><label>تاریخ تصمیم</label>${calendarPopupHtml('src-date', d&&d.year?d.year:today.year, d&&d.month?d.month:today.month, d&&d.day?d.day:today.day)}</div>` });
-}
-async function saveSourcingModal(){
-  const day = document.getElementById('cal-date-day-src-date').value.trim();
-  if(!day){ alert('تاریخ را انتخاب کنید.'); return; }
-  const isEdit = state.sourcingModal!=='new';
-  const body = {
-    productId: document.getElementById('src-product').value,
-    segmentId: document.getElementById('src-segment').value,
-    decision: document.getElementById('src-decision').value,
-    decisionAmount: document.getElementById('src-amount').value,
-    reason: document.getElementById('src-reason').value,
-    year: document.getElementById('cal-date-year-src-date').value,
-    month: document.getElementById('cal-date-month-src-date').value,
-    day: fmtNum(parseFa(day)),
-    status: isEdit ? SOURCING_DECISIONS.find(x=>x.id===state.sourcingModal).status : 'pending',
-  };
-  if(isEdit) body.id = state.sourcingModal;
-  try{
-    await saveSourcingApi(body);
-    showToast(isEdit?'تصمیم به‌روزرسانی شد':'تصمیم ثبت شد');
-    state.sourcingModal = null;
-    await loadSourcingDecisions();
-    render();
-  }catch(e){ alert(e.message||'خطا در ثبت'); }
-}
-async function toggleSourcingStatus(id, checked){
-  try{ await api('sourcing_set_status', {method:'POST', body:{id, status: checked?'done':'pending'}}); const d=SOURCING_DECISIONS.find(x=>x.id===id); if(d) d.status = checked?'done':'pending'; render(); }
-  catch(e){ showToast('خطا در ذخیره'); }
-}
-async function deleteSourcingDecision(id){
-  if(!confirm('این تصمیم حذف شود؟')) return;
-  try{ await deleteSourcingApi(id); await loadSourcingDecisions(); render(); }
-  catch(e){ showToast('خطا در حذف'); }
-}
-let segGroupDragId = null;
-function segGroupPointerDown(e, id){
-  e.preventDefault(); e.stopPropagation();
-  segGroupDragId = id;
-  document.addEventListener('pointermove', segGroupPointerMove);
-  document.addEventListener('pointerup', segGroupPointerUp);
-}
-function segGroupPointerMove(e){
-  if(segGroupDragId===null) return;
-  const el = document.elementFromPoint(e.clientX, e.clientY);
-  if(!el) return;
-  const row = el.closest('[data-group-id]');
-  if(!row) return;
-  const targetId = parseInt(row.getAttribute('data-group-id'), 10);
-  if(targetId===segGroupDragId) return;
-  const fromIdx = SEGMENT_GROUPS.findIndex(g=>g.id===segGroupDragId);
-  const toIdx = SEGMENT_GROUPS.findIndex(g=>g.id===targetId);
-  if(fromIdx<0||toIdx<0) return;
-  const [moved] = SEGMENT_GROUPS.splice(fromIdx,1);
-  SEGMENT_GROUPS.splice(toIdx,0,moved);
-  render();
-}
-async function segGroupPointerUp(){
-  document.removeEventListener('pointermove', segGroupPointerMove);
-  document.removeEventListener('pointerup', segGroupPointerUp);
-  if(segGroupDragId===null) return;
-  segGroupDragId = null;
-  try{ await api('segment_groups_reorder', {method:'POST', body:{order: SEGMENT_GROUPS.map((g,i)=>({id:g.id, sortOrder:i}))}}); }
-  catch(e){ showToast('خطا در ذخیرهٔ ترتیب گروه‌ها'); }
-}
-let segDragId = null;
-function segPointerDown(e, id){
-  e.preventDefault(); e.stopPropagation();
-  segDragId = id;
-  document.addEventListener('pointermove', segPointerMove);
-  document.addEventListener('pointerup', segPointerUp);
-}
-function segPointerMove(e){
-  if(segDragId===null) return;
-  const el = document.elementFromPoint(e.clientX, e.clientY);
-  if(!el) return;
-  const row = el.closest('[data-segment-id]');
-  if(!row) return;
-  const targetId = parseInt(row.getAttribute('data-segment-id'), 10);
-  if(targetId===segDragId) return;
-  const dragged = CUSTOMER_SEGMENTS.find(s=>s.id===segDragId);
-  const target = CUSTOMER_SEGMENTS.find(s=>s.id===targetId);
-  if(!dragged || !target || dragged.groupId!==target.groupId) return;
-  const siblings = CUSTOMER_SEGMENTS.filter(s=>s.groupId===dragged.groupId).sort((a,b)=>a.sortOrder-b.sortOrder);
-  const fromIdx = siblings.findIndex(s=>s.id===segDragId);
-  const toIdx = siblings.findIndex(s=>s.id===targetId);
-  if(fromIdx<0||toIdx<0) return;
-  const [moved] = siblings.splice(fromIdx,1);
-  siblings.splice(toIdx,0,moved);
-  siblings.forEach((s,idx)=>{ s.sortOrder = idx; });
-  render();
-}
-async function segPointerUp(){
-  document.removeEventListener('pointermove', segPointerMove);
-  document.removeEventListener('pointerup', segPointerUp);
-  if(segDragId===null) return;
-  const dragged = CUSTOMER_SEGMENTS.find(s=>s.id===segDragId);
-  segDragId = null;
-  if(!dragged) return;
-  const siblings = CUSTOMER_SEGMENTS.filter(s=>s.groupId===dragged.groupId);
-  try{ await api('segments_reorder', {method:'POST', body:{order: siblings.map(s=>({id:s.id, sortOrder:s.sortOrder}))}}); }
-  catch(e){ showToast('خطا در ذخیرهٔ ترتیب بخش‌ها'); }
-}
-const DRAG_HANDLE_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`;
 function pageSegments(tabs){
   const groupOrder = id => SEGMENT_GROUPS.findIndex(g=>String(g.id)===String(id));
   const gName = gid => (SEGMENT_GROUPS.find(g=>String(g.id)===String(gid))||{}).name || '—';
@@ -840,7 +594,6 @@ async function saveBulkPrices(){
     render();
   }catch(e){ alert(e.message||'خطا در ذخیرهٔ لیست قیمت'); }
 }
-function changeProductsSearch(v){ state.productsSearch = v; render(); }
 async function deleteBusinessUnit(id){
   if(!confirm('این واحد حذف شود؟')) return;
   try{ await deleteBusinessUnitApi(id); state.simpleForm = null; await loadBusinessUnits(); render(); }
@@ -862,22 +615,6 @@ let chDragId = null;
 async function chDrop(e, targetId){ e.preventDefault(); const id=chDragId; chDragId=null; await genericReorderDrop(MKT_CHANNELS, id, targetId, 'mkt_channels_reorder', loadMktChannels); }
 let atDragId = null;
 async function atDrop(e, targetId){ e.preventDefault(); const id=atDragId; atDragId=null; await genericReorderDrop(AD_TYPES_LIST, id, targetId, 'ad_types_reorder', loadAdTypes); }
-async function moveBusinessUnitUp(id){
-  const idx = BUSINESS_UNITS.findIndex(u=>u.id===id);
-  if(idx<=0) return;
-  BUSINESS_UNITS.forEach((u,i)=>{ u.sortOrder = i+1; });
-  const tmp = BUSINESS_UNITS[idx].sortOrder; BUSINESS_UNITS[idx].sortOrder = BUSINESS_UNITS[idx-1].sortOrder; BUSINESS_UNITS[idx-1].sortOrder = tmp;
-  try{ await api('business_units_reorder', {method:'POST', body:{order: BUSINESS_UNITS.map(u=>({id:u.id, sortOrder:u.sortOrder}))}}); await loadBusinessUnits(); render(); }
-  catch(e){ showToast('خطا در جابه‌جایی'); }
-}
-async function moveBusinessUnitDown(id){
-  const idx = BUSINESS_UNITS.findIndex(u=>u.id===id);
-  if(idx<0 || idx>=BUSINESS_UNITS.length-1) return;
-  BUSINESS_UNITS.forEach((u,i)=>{ u.sortOrder = i+1; });
-  const tmp = BUSINESS_UNITS[idx].sortOrder; BUSINESS_UNITS[idx].sortOrder = BUSINESS_UNITS[idx+1].sortOrder; BUSINESS_UNITS[idx+1].sortOrder = tmp;
-  try{ await api('business_units_reorder', {method:'POST', body:{order: BUSINESS_UNITS.map(u=>({id:u.id, sortOrder:u.sortOrder}))}}); await loadBusinessUnits(); render(); }
-  catch(e){ showToast('خطا در جابه‌جایی'); }
-}
 function openProductModal(forSaleLine){ state.productModal = 'new'; state.productModalForSaleLine = (forSaleLine!==undefined && forSaleLine!==null) ? forSaleLine : null; render(); }
 function editProduct(id){ state.productModal = id; render(); }
 function closeProductModal(){ state.productModal = null; state.productModalForSaleLine = null; state.productModalForFieldTarget = null; render(); }
@@ -1068,10 +805,6 @@ async function submitResolveFeedback(){
   state.resolveFeedbackId = null;
   render();
 }
-function cancelFeedback(id){
-  if(!confirm('این پیشنهاد رد شود؟')) return;
-  setFeedbackStatus(id, 'cancelled');
-}
 function setFeedbackAdminTab(t){ state.feedbackAdminTab = t; render(); }
 const FEEDBACK_STATUS = { review:'در حال بررسی', in_progress:'در حال انجام', done:'انجام شده', cancelled:'رد شده' };
 function defaultAdminUserId(){ const u = APP_USERS.find(x=>x.roleId==='admin' && x.active) || APP_USERS.find(x=>x.roleId==='admin'); return u? String(u.id) : ''; }
@@ -1121,7 +854,6 @@ function pageFeedbackAdmin(){
 /* فرم استاندارد پیشنهاد (ثبت توسط مدیر / ویرایش): عنوان، شرح، مسئول، وضعیت، نتیجه */
 function openFeedbackAdminForm(id){ state.feedbackAdminForm = { id: id||null }; render(); }
 function closeFeedbackAdminForm(){ state.feedbackAdminForm = null; render(); }
-function openFeedbackView(id){ openFeedbackAdminForm(id); }
 function feedbackAdminFormHtml(){
   const st = state.feedbackAdminForm; if(!st) return '';
   const f = st.id ? FEEDBACK_LIST.find(x=>x.id===st.id) : null;
@@ -1189,24 +921,9 @@ async function saveUserModal(){
     render();
   }catch(e){ alert(e.message || 'خطا در ذخیره کاربر'); }
 }
-async function changeUserRole(id, roleId){
-  const u = APP_USERS.find(x=>x.id===id); if(!u) return;
-  try{ await api('users_save', {method:'POST', body:{id, fullName:u.fullName, username:u.username, roleId}}); u.roleId = roleId; render(); }
-  catch(e){ showToast('خطا در تغییر نقش'); }
-}
 async function toggleUserActive(id){
   try{ await api('users_toggle_active', {method:'POST', body:{id}}); await loadUsersAndRoles(); render(); }
   catch(e){ showToast('خطا در تغییر وضعیت کاربر'); }
-}
-async function resetUserPassword(id){
-  const u = APP_USERS.find(x=>x.id===id);
-  if(!u) return;
-  const np = prompt('رمز عبور جدید برای «'+u.fullName+'» را وارد کنید:');
-  if(!np || !np.trim()) return;
-  try{
-    await api('users_save', {method:'POST', body:{id, fullName:u.fullName, username:u.username, roleId:u.roleId, password:np}});
-    showToast('رمز عبور تغییر کرد');
-  }catch(e){ alert(e.message || 'خطا در تغییر رمز'); }
 }
 async function deleteUser(id){
   const u = APP_USERS.find(x=>x.id===id);

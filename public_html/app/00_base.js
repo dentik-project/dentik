@@ -66,38 +66,9 @@ function dndEnd(){ DND_CUR = null; document.body.classList.remove('kb-dragging')
 })();
 function arrMove(a, from, to){ const [x] = a.splice(from, 1); a.splice(to, 0, x); }
 /* ======================= MOCK DATA ======================= */
-const PEOPLE = [
-  {id:'p1', name:'شاهین رادمنش', role:'مدیرعامل', dept:'مدیریت'},
-  {id:'p2', name:'نگار احمدی', role:'مدیر فروش', dept:'فروش'},
-  {id:'p3', name:'آرمین توکلی', role:'کارشناس فروش', dept:'فروش'},
-  {id:'p4', name:'سارا کریمی', role:'مدیر بازاریابی', dept:'بازاریابی'},
-  {id:'p5', name:'پویا ایزدی', role:'کارشناس بازاریابی', dept:'بازاریابی'},
-  {id:'p6', name:'الهام صادقی', role:'مدیر محصول', dept:'محصول'},
-  {id:'p7', name:'کاوه رستمی', role:'مدیر منابع انسانی', dept:'منابع انسانی'},
-];
-const byId = id => PEOPLE.find(p=>p.id===id);
 const initials = name => name.trim().split(' ').slice(0,2).map(w=>w[0]).join('');
 
 /* ======================= USERS & ROLES (access control) ======================= */
-const APP_PAGES = [
-  {id:'calendar', label:'تقویم'},
-  {id:'persons', label:'اشخاص'},
-  {id:'products', label:'محصولات'},
-  {id:'sales', label:'فروش'},
-  {id:'ads', label:'تبلیغات'},
-  {id:'marketingLab', label:'بازاریابی (آزمایشی)'},
-  {id:'customers', label:'کانال‌های بازاریابی'},
-  {id:'customerReports', label:'گزارش بازاریابی و فروش'},
-  {id:'meetings', label:'صورتجلسات'},
-  {id:'myMeetingActions', label:'کارتابل من'},
-  {id:'processes', label:'فرایندها'},
-  {id:'okr', label:'اهداف'},
-  {id:'meetingActionsAdmin', label:'تسک‌ها'},
-  {id:'activities', label:'فرایندها'},
-  {id:'users', label:'کاربران'},
-  {id:'mktSettings', label:'کسب‌وکار'},
-  {id:'feedbackAdmin', label:'نرم‌افزار'},
-];
 let ROLES = [
   {id:'admin', name:'مدیر سیستم', permissions:{calendar:true, persons:true, products:true, sales:true, ads:true, customers:true, customerReports:true, activities:true, meetings:true, processes:true, okr:true, myMeetingActions:true, meetingActionsAdmin:true, users:true, mktSettings:true, feedbackAdmin:true}},
   {id:'sales', name:'کارشناس فروش', permissions:{calendar:true, persons:true, products:true, sales:true, ads:true, dataentry:true, funnel:true, customers:true, customerReports:false, activities:true, activityReports:false, activityCalendar:true, meetings:true, processes:true, okr:true, myMeetingActions:true, meetingActionsAdmin:false, users:false, mktSettings:false, feedbackAdmin:false, dashboard:false, objectives:false, mywork:true, reports:false}},
@@ -126,25 +97,12 @@ async function loadBusinessUnits(){
 }
 async function saveBusinessUnitApi(body){ return api('business_units_save', {method:'POST', body}); }
 async function deleteBusinessUnitApi(id){ return api('business_units_delete', {method:'POST', body:{id}}); }
-const ACTIVITY_TYPE_LABEL = { process:'فرایند', project:'پروژه' };
-const FREQ_LABEL = { daily:'روزانه', weekly:'هفتگی', monthly:'ماهانه', once:'یک‌بار' };
-const ACT_SCHEDULE_LABEL = { on:'در تاریخ', until:'تا تاریخ', from:'از تاریخ', daily:'روزانه', weekly:'هفتگی', monthly:'ماهیانه', yearly:'سالیانه', processStart:'شروع فرایند' };
-const ACTIVITY_KIND_LABEL = { process:'فرایند', activity:'فعالیت' };
 function calendarMonthLength(monthName){
   const idx = MONTHS.indexOf(monthName);
   if(idx<0) return 31;
   if(idx<6) return 31;
   if(idx<11) return 30;
   return 29;
-}
-function calYearsRange(ctx){
-  if(ctx==='cubirth'){
-    const cur = parseFa(CUR_YM.year);
-    const out = [];
-    for(let y=1320; y<=cur; y++) out.push(faDigits(y));
-    return out;
-  }
-  return YEARS;
 }
 function renderCalendarGrid(ctx, year, month, selectedDay){
   const len = calendarMonthLength(month);
@@ -161,28 +119,6 @@ function calState(ctx){
   if(!state.calStates[ctx]) state.calStates[ctx] = { year:CUR_YM.year, month:CUR_YM.month };
   return state.calStates[ctx];
 }
-function calendarJump(ctx){
-  const cs = calState(ctx);
-  cs.month = document.getElementById('cal-month-select-'+ctx).value;
-  cs.year = document.getElementById('cal-year-select-'+ctx).value;
-  const dayVal = document.getElementById('cal-date-day-'+ctx).value;
-  document.getElementById('cal-grid-'+ctx).innerHTML = renderCalendarGrid(ctx, cs.year, cs.month, dayVal);
-}
-function calendarNav(ctx, dir){
-  const cs = calState(ctx);
-  const years = calYearsRange(ctx);
-  let idx = MONTHS.indexOf(cs.month);
-  let yIdx = years.indexOf(cs.year);
-  idx += dir;
-  if(idx<0){ idx=11; yIdx--; }
-  if(idx>11){ idx=0; yIdx++; }
-  yIdx = Math.max(0, Math.min(years.length-1, yIdx));
-  cs.month = MONTHS[idx]; cs.year = years[yIdx];
-  document.getElementById('cal-month-select-'+ctx).value = cs.month;
-  document.getElementById('cal-year-select-'+ctx).value = cs.year;
-  const dayVal = document.getElementById('cal-date-day-'+ctx).value;
-  document.getElementById('cal-grid-'+ctx).innerHTML = renderCalendarGrid(ctx, cs.year, cs.month, dayVal);
-}
 function pickCalendarDay(ctx, d){
   const cs = calState(ctx);
   document.getElementById('cal-date-day-'+ctx).value = fmtNum(d);
@@ -193,10 +129,6 @@ function pickCalendarDay(ctx, d){
   if(disp) disp.textContent = fmtDate(fmtNum(d), cs.month, cs.year);
   const popup = document.getElementById('cal-popup-'+ctx);
   if(popup) popup.style.display = 'none';
-}
-function toggleCalPopup(ctx){
-  const el = document.getElementById('cal-popup-'+ctx);
-  if(el) el.style.display = el.style.display==='none' ? 'block' : 'none';
 }
 function toggleCalHeaderEdit(key){
   if(!state.calHeaderEdit) state.calHeaderEdit = {};
@@ -369,7 +301,6 @@ function rangeCalendarHtml(prefix){
   </div>`;
 }
 /* ===== تقویم زمان‌بندی یکپارچه: نوع زمان‌بندی + تاریخ در یک فیلد — تقویم پیش‌فرض قابل‌فراخوانی هر جا لازم باشد ===== */
-const SCHED_TYPE_ORDER = ['on','until','range','daily','weekly','monthly','yearly'];
 function scState(ctx){
   if(!state['sc_'+ctx]) state['sc_'+ctx] = {};
   return state['sc_'+ctx];
@@ -454,7 +385,6 @@ function scPickDay(ctx, day){
 }
 function scSetWeekday(ctx, w){ scState(ctx).weekday=w; render(); }
 function scSetMonthDay(ctx, day){ scState(ctx).monthDay = fmtNum(day); render(); }
-function scSetYearMonth(ctx, m){ scState(ctx).yearMonth = m; render(); }
 function scSetYearDay(ctx, val){ scState(ctx).yearDay = fmtNum(parseFa(val||'0')); render(); }
 function scSetTime(ctx, part, val){
   const d = scState(ctx);
@@ -621,57 +551,6 @@ function readScheduleField(ctx){
   return out;
 }
 function resetScheduleField(ctx){ delete state['sc_'+ctx]; delete state['sc_'+ctx+'Init']; delete state['sc_'+ctx+'Open']; }
-function toggleSingleDateMenu(prefix){
-  state[prefix+'DateMenuOpen'] = !state[prefix+'DateMenuOpen'];
-  if(state[prefix+'DateMenuOpen']){
-    const cs = calState(prefix+'-single');
-    const anchor = state[prefix+'Date'] || getCurrentPersianYMD();
-    cs.year = anchor.year; cs.month = anchor.month;
-  }
-  render();
-}
-function singleDateCalNav(prefix, dir){
-  const cs = calState(prefix+'-single');
-  let idx = MONTHS.indexOf(cs.month) + dir, yIdx = YEARS.indexOf(cs.year);
-  if(idx<0){ idx=11; yIdx--; } if(idx>11){ idx=0; yIdx++; }
-  yIdx = Math.max(0, Math.min(YEARS.length-1, yIdx));
-  cs.month = MONTHS[idx]; cs.year = YEARS[yIdx];
-  render();
-}
-function pickSingleDate(prefix, d){
-  const cs = calState(prefix+'-single');
-  state[prefix+'Date'] = {year:cs.year, month:cs.month, day:fmtNum(d)};
-  state[prefix+'DateMenuOpen'] = false;
-  render();
-}
-function singleDateCalendarHtml(prefix){
-  const cs = calState(prefix+'-single');
-  const year = cs.year, month = cs.month;
-  const len = calendarMonthLength(month);
-  const day1Weekday = persianDateWeekdayIndex(year, month, '۱');
-  const selected = state[prefix+'Date'];
-  const today = getCurrentPersianYMD();
-  let cells = '';
-  for(let i=0;i<day1Weekday;i++) cells += `<div></div>`;
-  for(let d=1; d<=len; d++){
-    const isSelected = selected && selected.year===year && selected.month===month && parseFa(selected.day)===d;
-    const isToday = today.year===year && today.month===month && parseFa(today.day)===d;
-    let style = `width:100%;aspect-ratio:1;border:none;background:${isSelected?'#000':'transparent'};color:${isSelected?'#fff':'#000'};border-radius:50%;font-size:13px;cursor:pointer;font-family:inherit;box-sizing:border-box`;
-    if(isToday && !isSelected) style += `;box-shadow:inset 0 0 0 1.3px rgba(0,0,0,.3)`;
-    cells += `<button type="button" onclick="pickSingleDate('${prefix}',${d})" style="${style}">${faDigits(d)}</button>`;
-  }
-  return `<div onclick="event.stopPropagation()">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-      <button type="button" onclick="singleDateCalNav('${prefix}',-1)" style="border:none;background:none;cursor:pointer;font-size:16px;color:#000">&lt;</button>
-      <div style="font-weight:700;font-size:14px">${month}، ${year}</div>
-      <button type="button" onclick="singleDateCalNav('${prefix}',1)" style="border:none;background:none;cursor:pointer;font-size:16px;color:#000">&gt;</button>
-    </div>
-    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:4px">
-      ${WEEKDAY_LABELS_FA.map(w=>`<div style="text-align:center;font-size:9px;color:var(--ink-faint);font-weight:700;white-space:nowrap;overflow:hidden">${w}</div>`).join('')}
-    </div>
-    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">${cells}</div>
-  </div>`;
-}
 function singleDateDropdownHtml(prefix){
   const d = state[prefix+'Date'];
   state[prefix+'DateFrom'] = d || null; state[prefix+'DateTo'] = d || null; state[prefix+'RangeMode'] = 'custom';
@@ -713,35 +592,6 @@ function dateFilterDropdownHtml(prefix, opts){
     </div>` : ''}
   </div>`;
 }
-function dateRangeFilterHtml(prefix, fromState, toState){
-  const today = getCurrentPersianYMD();
-  const fromY = fromState? fromState.year : today.year, fromM = fromState? fromState.month : today.month, fromD = fromState? fromState.day : '';
-  const toY = toState? toState.year : today.year, toM = toState? toState.month : today.month, toD = toState? toState.day : '';
-  return `<div style="display:flex;align-items:center;gap:6px">
-    <span style="font-size:11.5px;color:var(--ink-faint)">از</span>
-    ${calendarPopupHtml(prefix+'-from', fromY, fromM, fromD)}
-    <span style="font-size:11.5px;color:var(--ink-faint)">تا</span>
-    ${calendarPopupHtml(prefix+'-to', toY, toM, toD)}
-    <button class="icon-only-btn" title="اعمال بازهٔ تاریخ" style="width:32px;height:32px" onclick="applyDateRangeFilter('${prefix}')">${ICO.checkmark}</button>
-    ${(fromState||toState) ? `<button class="icon-only-btn" title="پاک‌کردن فیلتر تاریخ" style="width:32px;height:32px" onclick="clearDateRangeFilter('${prefix}')">×</button>` : ''}
-  </div>`;
-}
-function applyDateRangeFilter(prefix){
-  const fromDay = document.getElementById('cal-date-day-'+prefix+'-from').value;
-  const fromMonth = document.getElementById('cal-date-month-'+prefix+'-from').value;
-  const fromYear = document.getElementById('cal-date-year-'+prefix+'-from').value;
-  const toDay = document.getElementById('cal-date-day-'+prefix+'-to').value;
-  const toMonth = document.getElementById('cal-date-month-'+prefix+'-to').value;
-  const toYear = document.getElementById('cal-date-year-'+prefix+'-to').value;
-  state[prefix+'DateFrom'] = fromDay ? {year:fromYear,month:fromMonth,day:fromDay} : null;
-  state[prefix+'DateTo'] = toDay ? {year:toYear,month:toMonth,day:toDay} : null;
-  render();
-}
-function clearDateRangeFilter(prefix){
-  state[prefix+'DateFrom'] = null;
-  state[prefix+'DateTo'] = null;
-  render();
-}
 /* فیلد تاریخ با تقویم مرجع دنتیک؛ مقدار انتخاب‌شده در ورودی‌های مخفی cal-date-{day|month|year}-{ctx} خوانده می‌شود */
 const CAL_FIELD_CTX = new Set();
 const TIME_FIELD_IDS = new Set();
@@ -768,71 +618,7 @@ function readCalendarPopupTime(ctx){
   const prefix = 'cf_'+ctx.replace(/[^A-Za-z0-9_]/g,'_');
   return state[prefix+'Time'] || '';
 }
-function calendarWidgetHtml(ctx, selYear, selMonth, selDay){
-  const cs = calState(ctx);
-  cs.year = selYear; cs.month = selMonth;
-  const years = calYearsRange(ctx);
-  return `
-    <input type="hidden" id="cal-date-day-${ctx}" value="${fmtNum(parseFa(selDay||'0'))}"/>
-    <input type="hidden" id="cal-date-month-${ctx}" value="${selMonth}"/>
-    <input type="hidden" id="cal-date-year-${ctx}" value="${selYear}"/>
-    <div style="border:1px solid rgba(0,0,0,.14);border-radius:6px;padding:8px;max-width:220px">
-      <div style="display:flex;align-items:center;gap:4px;margin-bottom:6px">
-        <button type="button" class="icon-only-btn" style="width:22px;height:22px;flex:none;font-size:11px" onclick="calendarNav('${ctx}',-1)">&lt;</button>
-        <select id="cal-year-select-${ctx}" onchange="calendarJump('${ctx}')" style="flex:1;font-family:inherit;font-size:11px;padding:3px;min-width:0">${years.map(y=>`<option ${selYear===y?'selected':''}>${y}</option>`).join('')}</select>
-        <select id="cal-month-select-${ctx}" onchange="calendarJump('${ctx}')" style="flex:1;font-family:inherit;font-size:11px;padding:3px;min-width:0">${MONTHS.map(m=>`<option ${selMonth===m?'selected':''}>${m}</option>`).join('')}</select>
-        <button type="button" class="icon-only-btn" style="width:22px;height:22px;flex:none;font-size:11px" onclick="calendarNav('${ctx}',1)">&gt;</button>
-      </div>
-      <div id="cal-grid-${ctx}">${renderCalendarGrid(ctx, selYear, selMonth, selDay)}</div>
-    </div>`;
-}
-function timePickerHtml(idPrefix, value){
-  const parts = (value||'').split(':');
-  const h = parts[0]||'', m = parts[1]||'';
-  const hours = []; for(let i=0;i<24;i++) hours.push(String(i).padStart(2,'0'));
-  const mins = ['00','15','30','45'];
-  return `<div style="display:flex;gap:4px;align-items:center;flex:1">
-    <select id="${idPrefix}-m" onchange="updateTimeDisplay('${idPrefix}')" style="flex:1;font-family:inherit;font-size:12.5px;padding:6px;text-align:left;direction:ltr">
-      <option value="">—</option>
-      ${mins.map(mm=>`<option value="${mm}" ${m===mm?'selected':''}>${faDigits(mm)}</option>`).join('')}
-    </select>
-    <span>:</span>
-    <select id="${idPrefix}-h" onchange="updateTimeDisplay('${idPrefix}')" style="flex:1;font-family:inherit;font-size:12.5px;padding:6px;text-align:left;direction:ltr">
-      <option value="">—</option>
-      ${hours.map(hh=>`<option value="${hh}" ${h===hh?'selected':''}>${faDigits(hh)}</option>`).join('')}
-    </select>
-  </div>`;
-}
-function updateTimeDisplay(idPrefix){
-  const t = readTimePicker(idPrefix);
-  const disp = document.getElementById('time-display-'+idPrefix);
-  if(disp) disp.textContent = t ? faDigits(t) : '—:—';
-}
-function toggleTimePopup(idPrefix){
-  const el = document.getElementById('time-popup-'+idPrefix);
-  if(el) el.style.display = el.style.display==='none' ? 'flex' : 'none';
-}
 /* فیلد ساعت با ردیف ساعت تقویم مرجع؛ مقدار در ورودی‌های مخفی {id}-h و {id}-m خوانده می‌شود (readTimePicker) */
-function timePopupHtml(idPrefix, value){
-  TIME_FIELD_IDS.add(idPrefix);
-  const prefix = 'tp_'+idPrefix.replace(/[^A-Za-z0-9_]/g,'_');
-  if(state['tp_'+idPrefix+'Init']!==true){ state[prefix+'Time'] = value || ''; state['tp_'+idPrefix+'Init'] = true; }
-  const t = state[prefix+'Time'] || '';
-  const [h,m] = t.split(':');
-  CAL_OPTS[prefix] = { onPick:()=>{} };
-  return `<div style="position:relative;display:inline-block">
-    <input type="hidden" id="${idPrefix}-h" value="${h||''}"/><input type="hidden" id="${idPrefix}-m" value="${m||''}"/>
-    <button type="button" class="pg-ctl" style="border:1px solid var(--border) !important" onclick="event.stopPropagation();toggleTimeMenu('${prefix}')">${ICO.clock||''}<span>${t? faDigits(t) : '—:—'}</span></button>
-    ${state[prefix+'DateMenuOpen'] ? `<div style="position:absolute;top:calc(100% + 6px);right:0;z-index:100;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:4px 12px 12px;width:200px" onclick="event.stopPropagation()">${calTimeRowHtml(prefix)}</div>` : ''}
-  </div>`;
-}
-function toggleTimeMenu(prefix){ state[prefix+'DateMenuOpen'] = !state[prefix+'DateMenuOpen']; render(); }
-function readTimePicker(idPrefix){
-  const h = document.getElementById(idPrefix+'-h').value;
-  const m = document.getElementById(idPrefix+'-m').value;
-  return (h && m) ? `${h}:${m}` : '';
-}
-const LEVEL_LABEL = { staff:'کارمند', manager:'مدیر اجرایی', ceo:'مدیرعامل' };
 let ACTIVITIES = [];
 let ACTIVITY_LOGS = [];
 let ACTIVITY_RUN_STEPS = [];
@@ -854,7 +640,6 @@ function channelStatFor(channelId, year, month){
 
 /* ======================= MEETINGS (صورتجلسات) ======================= */
 const SCHEDULE_TYPE_LABEL = { on:'در تاریخ', until:'تا تاریخ', range:'در بازه', daily:'روزانه', weekly:'هفتگی', monthly:'ماهانه', yearly:'سالیانه' };
-const SCHEDULE_TYPE_LABEL_LEGACY = { from:'از تاریخ' };
 /* زمان‌بندی مجاز تسک‌ها (هفتگی ندارد) */
 const TASK_SCHEDULE_TYPES = ['on','until','range','daily','monthly','yearly'];
 const ACTION_STATUS_LABEL = { pending:'انجام‌نشده', in_progress:'در حال انجام', done:'انجام‌شده' };
@@ -863,10 +648,6 @@ const ACTION_STATUS_COLOR = { pending:'gray', in_progress:'amber', done:'green' 
    مقدارهای قدیمی (cancelled, on_track, achieved, stopped, …) هنگام نمایش به همین سه نگاشت می‌شوند. */
 function status3(s){ return (s==='done' || s==='achieved') ? 'done' : (s==='in_progress' || s==='on_track') ? 'in_progress' : 'pending'; }
 function statusBadge3(s){ return actionStatusBadge(status3(s)); }
-function statusSelectHtml(current, onchange, attrs){
-  const cur = status3(current);
-  return `<select class="pg-ctl sf-status" ${attrs||''} onchange="${onchange}">${Object.entries(ACTION_STATUS_LABEL).map(([k,l])=>`<option value="${k}" ${cur===k?'selected':''}>${l}</option>`).join('')}</select>`;
-}
 const WEEKDAYS_FA = ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
 let MEETINGS = [];
 let MEETING_ACTIONS = [];
@@ -1022,15 +803,6 @@ function isActionDueToday(a){
   if(a.scheduleType==='yearly') return a.schMonth===today.month && parseFa(a.schDay)===parseFa(today.day);
   return false;
 }
-function actionMatchesPeriod(a, year, month){
-  if(a.scheduleType==='range'){
-    const e = taskRangeEnd(a);
-    if(!e) return a.schYear===year && a.schMonth===month;
-    return compareYMD(year,month,'۱', a.schYear,a.schMonth,'۱') >= 0 && compareYMD(year,month,'۱', e.year,e.month,'۱') <= 0;
-  }
-  if(['on','until','from'].includes(a.scheduleType)) return a.schYear===year && a.schMonth===month;
-  return true;
-}
 function actionStatusBadge(s){
   const color = ACTION_STATUS_COLOR[s] || 'gray';
   const isOrange = s==='in_progress';
@@ -1122,18 +894,6 @@ function objProgress(o){
   const ps = o.krs.map(k=>pct(k.baseline,k.target,k.current,k.higherBetter));
   return Math.round(ps.reduce((a,b)=>a+b,0)/ps.length);
 }
-function companyProgress(){
-  const ps = OBJECTIVES.map(objProgress);
-  return Math.round(ps.reduce((a,b)=>a+b,0)/ps.length);
-}
-const STATUS_LABEL = {green:'در مسیر', amber:'در معرض ریسک', red:'خارج از مسیر', blue:'تکمیل‌شده', gray:'شروع‌نشده'};
-function statusPill(s, extra){
-  return `<span class="status ${s}"><span class="dot"></span>${STATUS_LABEL[s]}${extra?': '+extra:''}</span>`;
-}
-function progressBar(p, status){
-  const color = {green:'var(--green)',amber:'var(--amber)',red:'var(--red)',blue:'var(--blue)',gray:'var(--gray-dot)'}[status];
-  return `<div class="prog-wrap"><div class="prog-bar"><div class="prog-fill" style="width:${p}%;background:${color}"></div></div><span class="num" style="font-weight:700;font-size:12.5px;min-width:30px">${p}٪</span></div>`;
-}
 function fmtOkrNum(n, unit){
   if(n===null || n===undefined) return '';
   return fmtNum(n) + (unit? ' '+unit : '');
@@ -1158,32 +918,6 @@ function progressChartHtml(baseline, target, current, unit, progress, kind){
     </div>
     <span style="width:${labelW}px;flex:none;font-size:${labelFont}px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;padding-right:4px;box-sizing:border-box">${fmtOkrNum(target,unit)}</span>
   </div>`;
-}
-function progressStatusFor(p){ return p>=100?'green':(p>=40?'amber':'red'); }
-function ownerChip(pid){
-  const p = byId(pid);
-  return `<span class="owner"><span class="avatar">${initials(p.name)}</span>${p.name}</span>`;
-}
-function sparkline(hist, target, higherBetter, w=180,h=44){
-  const max = Math.max(...hist, target), min = Math.min(...hist, target);
-  const range = (max-min)||1;
-  const pts = hist.map((v,i)=> [ (i/(hist.length-1))*w, h - ((v-min)/range)*h ]);
-  const path = pts.map((p,i)=> (i===0?'M':'L')+p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
-  const ty = h - ((target-min)/range)*h;
-  return `<svg class="sparkline" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-    <line x1="0" y1="${ty.toFixed(1)}" x2="${w}" y2="${ty.toFixed(1)}" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="3,3"/>
-    <path d="${path}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="3.2" fill="var(--ink)"/>
-  </svg>`;
-}
-function healthRing(p, size=128){
-  const r = (size-14)/2, c = 2*Math.PI*r;
-  const color = p>=70?'var(--green)':p>=45?'var(--amber)':'var(--red)';
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--gray-bg)" stroke-width="8"/>
-    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"
-      stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p/100)}" transform="rotate(-90 ${size/2} ${size/2})"/>
-  </svg>`;
 }
 
 /* ======================= MARKETING & SALES MONTHLY DATA ======================= */

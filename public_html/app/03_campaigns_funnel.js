@@ -356,19 +356,6 @@ async function startDraftActivityRun(){
     render();
   }catch(e){ showToast('خطا در شروع اجرا'); }
 }
-async function renameProcessRun(logId){
-  const log = ACTIVITY_LOGS.find(l=>l.id===logId);
-  if(!log) return;
-  let data = {}; try{ data = JSON.parse(log.result||'{}'); }catch(e){}
-  const title = prompt('عنوان جدید:', data.title||'');
-  if(title===null) return;
-  data.title = title.trim();
-  try{
-    await logActivityApi({ id: log.id, activityId: log.activityId, date: log.date, note: log.note, result: JSON.stringify(data) });
-    ACTIVITY_LOGS = await loadActivityLogs();
-    render();
-  }catch(e){ showToast('خطا در ذخیرهٔ عنوان'); }
-}
 async function deleteProcessRun(logId){
   if(!confirm('این مورد کلاً حذف شود؟')) return;
   const log = ACTIVITY_LOGS.find(l=>l.id===logId);
@@ -495,14 +482,7 @@ function listManagerHtml(kind, closeFn){
 }
 function categoryManagerModalHtml(){ return state.categoryManagerOpen ? listManagerHtml('category', 'closeCategoryManager') : ''; }
 function adTypeManagerModalHtml(){ return state.adTypeManagerOpen ? listManagerHtml('adType', 'closeAdTypeManager') : ''; }
-function renameProductCategory(id){ openSimpleForm('category', id); }
 /* نام‌های قدیمی — همه به همان فرم استاندارد می‌روند */
-function openAdTypeAddModal(){ openSimpleForm('adType'); }
-function openBusinessUnitAddModal(){ openSimpleForm('unit'); }
-function openMktChannelAddModal(){ openSimpleForm('channel'); }
-function renameBusinessUnit(id){ openSimpleForm('unit', id); }
-function renameMktChannel(id){ openSimpleForm('channel', id); }
-function renameAdType(id){ openSimpleForm('adType', id); }
 function settingsCalendarHtml(){
   return `<div class="card card-pad" style="max-width:640px">
     <div class="settings-h" style="margin-bottom:6px">تقویم‌ها</div>
@@ -727,10 +707,6 @@ function chanMonth(channel, year, month){
 function adsSumFor(channel, year, month){
   return ADS.filter(a=> a.channel===channel && a.year===year && a.month===month).reduce((s,a)=> s+(a.cost||0), 0);
 }
-function adsMonthTotals(year, month){
-  const rows = ADS.filter(a=> a.year===year && a.month===month);
-  return { cost: rows.reduce((s,a)=>s+(a.cost||0),0), output: rows.reduce((s,a)=>s+(a.output||0),0) };
-}
 function monthAgg(year, month){
   const t = {leads:0, customers:0, amount:0, adSpend:0, visitors:0};
   CHANNELS.forEach(ch=>{
@@ -748,16 +724,5 @@ function channelYearTotals(channel, year){
   const t = {visitors:0, adSpend:0, leads:0, salesCount:0, salesAmount:0};
   MONTHS.forEach(m=>{ const d=chanMonth(channel,year,m); t.visitors+=d.visitors; t.adSpend+=d.adSpend; t.leads+=d.leads; t.salesCount+=d.salesCount; t.salesAmount+=d.salesAmount; });
   return t;
-}
-function channelRangeTotals(channel, years){
-  const t = {visitors:0, adSpend:0, leads:0, salesCount:0, salesAmount:0};
-  years.forEach(y=>{ const ct=channelYearTotals(channel,y); t.visitors+=ct.visitors; t.adSpend+=ct.adSpend; t.leads+=ct.leads; t.salesCount+=ct.salesCount; t.salesAmount+=ct.salesAmount; });
-  return t;
-}
-function yearsInRange(from, to){
-  let i1 = YEARS.indexOf(from), i2 = YEARS.indexOf(to);
-  if(i1<0) i1=0; if(i2<0) i2=YEARS.length-1;
-  if(i1>i2){ const tmp=i1; i1=i2; i2=tmp; }
-  return YEARS.slice(i1, i2+1);
 }
 

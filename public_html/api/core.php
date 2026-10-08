@@ -93,14 +93,12 @@ function require_cap($pdo, $keys) {
     foreach ((array)$keys as $k) if (has_cap($pdo, $k)) return;
     fail('دسترسی این کار را ندارید', 403);
 }
-// customers.person_type / referrer_id (add_opportunities.sql) — only touched when the column exists and the client sends it.
+// customers.person_type / referrer_id — only touched when the client sends them.
 function save_person_extras($pdo, $id, $in) {
-    try {
-        if (array_key_exists('personType', $in) && $pdo->query("SHOW COLUMNS FROM customers LIKE 'person_type'")->fetch())
-            $pdo->prepare("UPDATE customers SET person_type=? WHERE id=?")->execute([$in['personType'] === 'supplier' ? 'supplier' : null, $id]);
-        if (array_key_exists('referrerId', $in) && $pdo->query("SHOW COLUMNS FROM customers LIKE 'referrer_id'")->fetch())
-            $pdo->prepare("UPDATE customers SET referrer_id=? WHERE id=?")->execute([!empty($in['referrerId']) && (int)$in['referrerId'] !== (int)$id ? (int)$in['referrerId'] : null, $id]);
-    } catch (PDOException $e) {}
+    if (array_key_exists('personType', $in))
+        $pdo->prepare("UPDATE customers SET person_type=? WHERE id=?")->execute([$in['personType'] === 'supplier' ? 'supplier' : null, $id]);
+    if (array_key_exists('referrerId', $in))
+        $pdo->prepare("UPDATE customers SET referrer_id=? WHERE id=?")->execute([!empty($in['referrerId']) && (int)$in['referrerId'] !== (int)$id ? (int)$in['referrerId'] : null, $id]);
 }
 // activities.checklist_id is optional (needs processes_four_entities.sql); only touched when the client sends it.
 function save_activity_checklist($pdo, $id, $in) {

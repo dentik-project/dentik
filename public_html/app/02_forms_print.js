@@ -4,7 +4,6 @@
          body:'…فیلدها…', onSave:'saveX()', onClose:'closeX' (نام تابع), onDelete:'deleteX(1)' (اختیاری، فقط ویرایش),
          tools:'آیکون‌های اضافهٔ سربرگ', width:480, after:'مودال‌های تو در تو', saveLabel, readOnly, z,
          onPrint / onPdf: جایگزین پنجرهٔ چاپ عمومی برای فرم‌هایی که قالب چاپ اختصاصی دارند (مثل فاکتور فروش) } */
-const ENTITY_ICON = { protocol:()=>ICO.protocol, checklist:()=>ICO.checklist, form:()=>ICO.form, activity:()=>ICO.activity };
 /* فرم چک‌لیست ندارد؛ چک‌لیست فقط به فعالیت وصل می‌شود */
 function formChecklists(key){ return []; }
 function stdFormTitle(o){ return o.isEdit ? `${o.entity}${o.name? ` — ${String(o.name).replace(/</g,'&lt;')}` : ''}` : `ثبت ${o.entity}`; }
@@ -379,7 +378,6 @@ function pageSales(){
   })}
   ` });
 }
-function changeSalesYearFilter(sel){ state.salesYearFilter = sel.value; render(); }
 const PRODUCTS_HEADER = ['دسته‌بندی','کد','عنوان','قیمت'];
 function downloadProductsSheet(){
   if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
@@ -546,8 +544,6 @@ function handleProductsUpload(input){
 function downloadSalesSheet(){
   exportTableExcel('sales','فروش');
 }
-async function savePurchaseApi(body){ return api('purchases_save', {method:'POST', body}); }
-async function deletePurchaseApi(id){ return api('purchases_delete', {method:'POST', body:{id}}); }
 async function loadMktAds(){
   try{
     const rows = await api('mkt_ads_list');
@@ -726,8 +722,6 @@ async function loadSourcingDecisions(){
   })); }
   catch(e){ showToast('خطا در دریافت تصمیمات تأمین'); }
 }
-async function saveSourcingApi(body){ return api('sourcing_save', {method:'POST', body}); }
-async function deleteSourcingApi(id){ return api('sourcing_delete', {method:'POST', body:{id}}); }
 
 async function loadOkrKrs(){
   try{ OKR_KRS = (await api('okr_krs_list')).map(k=>({
@@ -747,7 +741,6 @@ async function loadMeetingActionLogs(){
     MEETING_ACTION_LOGS = rows.map(l=>({ id:l.id, actionId:l.action_id, year:l.year, month:l.month, day:l.day, note:l.note }));
   }catch(e){ showToast('خطا در دریافت سوابق'); }
 }
-async function saveActionLogApi(body){ return api('meeting_action_logs_save', {method:'POST', body}); }
 async function deleteMeetingActionApi(id){ return api('meeting_actions_delete', {method:'POST', body:{id}}); }
 async function checkSession(){
   try{

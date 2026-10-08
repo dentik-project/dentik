@@ -103,38 +103,31 @@ switch ($action) {
                 $stmt = $pdo->prepare("INSERT INTO sales (customer_id, owner_user_id, year, month, day, product_reason, why_us_reason) VALUES (?,?,?,?,?,?,?)");
                 $stmt->execute([(int)$in['customerId'], !empty($in['ownerId']) ? (int)$in['ownerId'] : null, $in['year'], $in['month'], $in['day'], $in['productReason'] ?? '', $in['whyUsReason'] ?? '']);
                 $saleId = (int)$pdo->lastInsertId();
-                // شمارهٔ فاکتور پشت‌سرهم (فقط اگر add_sale_invoice_no.sql اجرا شده باشد)
-                if ($pdo->query("SHOW COLUMNS FROM sales LIKE 'invoice_no'")->fetch()) {
-                    $pdo->prepare("UPDATE sales SET invoice_no = (SELECT n FROM (SELECT COALESCE(MAX(invoice_no), 0) + 1 AS n FROM sales) x) WHERE id=?")->execute([$saleId]);
-                }
+                // شمارهٔ فاکتور پشت‌سرهم
+                $pdo->prepare("UPDATE sales SET invoice_no = (SELECT n FROM (SELECT COALESCE(MAX(invoice_no), 0) + 1 AS n FROM sales) x) WHERE id=?")->execute([$saleId]);
             }
-            // تخفیف/مالیات فقط اگر add_sale_discount_tax.sql اجرا شده باشد
-            $hasAdj = (bool)$pdo->query("SHOW COLUMNS FROM sale_items LIKE 'discount'")->fetch();
+            // تخفیف/مالیات
             $modeOf = function ($v) { return in_array($v, ['amount', 'percent'], true) ? $v : null; };
             $discMode = $modeOf($in['discountMode'] ?? null);
             $taxMode = $modeOf($in['taxMode'] ?? null);
-            if ($hasAdj) $pdo->prepare("UPDATE sales SET discount_mode=?, tax_mode=? WHERE id=?")->execute([$discMode, $taxMode, $saleId]);
-            // توضیحات فاکتور فقط اگر add_sale_note.sql اجرا شده باشد
-            if ($pdo->query("SHOW COLUMNS FROM sales LIKE 'note'")->fetch()) $pdo->prepare("UPDATE sales SET note=? WHERE id=?")->execute([mb_substr((string)($in['note'] ?? ''), 0, 2000), $saleId]);
-            $itemStmt = $hasAdj
-                ? $pdo->prepare("INSERT INTO sale_items (sale_id, product_id, product_name, serial, price, qty, discount, tax) VALUES (?,?,?,?,?,?,?,?)")
-                : $pdo->prepare("INSERT INTO sale_items (sale_id, product_id, product_name, serial, price, qty) VALUES (?,?,?,?,?,?)");
+            $pdo->prepare("UPDATE sales SET discount_mode=?, tax_mode=? WHERE id=?")->execute([$discMode, $taxMode, $saleId]);
+            // توضیحات فاکتور
+            $pdo->prepare("UPDATE sales SET note=? WHERE id=?")->execute([mb_substr((string)($in['note'] ?? ''), 0, 2000), $saleId]);
+            $itemStmt = $pdo->prepare("INSERT INTO sale_items (sale_id, product_id, product_name, serial, price, qty, discount, tax) VALUES (?,?,?,?,?,?,?,?)");
             $total = 0;
             $names = [];
             foreach ($in['items'] as $item) {
                 $productId = !empty($item['productId']) ? (int)$item['productId'] : null;
                 $price = (int)$item['price'];
                 $qty = max(1, (int)$item['qty']);
-                $serial = mb_substr((string)($item['serial'] ?? ''), 0, $hasAdj ? 255 : 100);
+                $serial = mb_substr((string)($item['serial'] ?? ''), 0, 255);
                 // همان محاسبهٔ saleLineCalc در index.php: تخفیف از مبلغ ردیف، مالیات روی مبلغ پس از تخفیف
                 $base = $price * $qty;
                 $dv = max(0, (float)($item['discount'] ?? 0));
                 $tv = max(0, (float)($item['tax'] ?? 0));
-                if (!$hasAdj) { $dv = 0; $tv = 0; }
                 $disc = $discMode === null ? 0 : (int)min($base, round($discMode === 'percent' ? $base * min($dv, 100) / 100 : $dv));
                 $tax = $taxMode === null ? 0 : (int)round($taxMode === 'percent' ? ($base - $disc) * $tv / 100 : $tv);
-                if ($hasAdj) $itemStmt->execute([$saleId, $productId, $item['productName'], $serial, $price, $qty, $discMode ? $dv : 0, $taxMode ? $tv : 0]);
-                else $itemStmt->execute([$saleId, $productId, $item['productName'], $serial, $price, $qty]);
+                $itemStmt->execute([$saleId, $productId, $item['productName'], $serial, $price, $qty, $discMode ? $dv : 0, $taxMode ? $tv : 0]);
                 $total += $base - $disc + $tax;
                 $names[] = $item['productName'];
             }

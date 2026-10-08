@@ -1,19 +1,5 @@
 /* ======================= NAV / SHELL ======================= */
-const NAV_CUSTOMERS = [['persons','اشخاص',ICO.people], ['products','محصولات',ICO.funnel], ['sales','فروش',ICO.report], ['ads','تبلیغات',ICO.funnel], ['customers','کانال‌های بازاریابی',ICO.edit], ['customerReports','گزارش بازاریابی و فروش',ICO.funnel]];
-const NAV_MEETINGS = [['meetings','صورتجلسات',ICO.activity], ['activities','فرایندها',ICO.activity], ['okr','اهداف',ICO.target], ['meetingActionsAdmin','تسک‌ها',ICO.report]];
 
-function navLinks(items){
-  return items.map(([p,label,icon])=>`<a class="nav-item ${state.page===p?'active':''}" href="#/${p}" onclick="event.preventDefault();nav('${p}')">${icon}${label}</a>`).join('');
-}
-function navGroup(key, label, items){
-  if(!items.length) return '';
-  return `
-  <div class="nav-group-head ${state.navOpen[key]?'open':''}" onclick="toggleNavSection('${key}')">
-    <span>${label}</span><span class="chev">›</span>
-  </div>
-  ${state.navOpen[key] ? `<div class="nav-group-items">${navLinks(items)}</div>` : ''}
-  `;
-}
 const NAV_MAIN = [
   ['myMeetingActions','داشبورد',ICO.dash, ()=>hasPerm('myMeetingActions')],
   ['meetingActionsAdmin','تسک‌ها',ICO.checkmark, ()=>hasPerm('meetingActionsAdmin')],

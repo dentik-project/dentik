@@ -56,8 +56,6 @@ function openMeetingActionModalFor(meetingId){
   render();
 }
 function changeMeetingsFilterDept(v){ state.meetingsFilterDept = v; render(); }
-function changeMeetingsFilterYear(sel){ state.meetingsFilterYear = sel.value; render(); }
-function changeMeetingsFilterMonth(sel){ state.meetingsFilterMonth = sel.value; render(); }
 function openMeetingModal(){ state.meetingModal = 'new'; render(); }
 function closeMeetingModal(){ state.meetingModal = null; render(); }
 function meetingModalHtml(){
@@ -106,53 +104,7 @@ async function deleteMeeting(id){
   try{ await deleteMeetingApi(id); await Promise.all([loadMeetings(), loadMeetingActions()]); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
-function openMeetingDetail(id){ state.meetingDetailId = id; render(); }
-function closeMeetingDetail(){ state.meetingDetailId = null; render(); }
 function editMeeting(id){ state.meetingModal = id; render(); }
-function pageMeetingDetail(id, editable){
-  const m = MEETINGS.find(x=>x.id===id);
-  if(!m) return `<div class="page-title-top">صورتجلسه یافت نشد</div>`;
-  const actions = MEETING_ACTIONS.filter(a=>a.meetingId===id);
-  const attendeeNames = m.attendees.map(uid=>{ const u=userById(uid); return u?u.fullName:null; }).filter(Boolean).join('، ');
-  const rows = actions.map(a=>{
-    const owner = userById(a.ownerId);
-    return `<tr>
-      <td style="text-align:right;padding-right:10px">${a.title||a.description}</td>
-      <td>${owner?owner.fullName:'—'}</td>
-      <td>${scheduleLabel(a)}</td>
-      <td>${actionStatusBadge(a.status)}</td>
-      <td><button class="chip-filter" style="padding:5px 10px;font-size:11px" onclick="openActionDetail(${a.id})">مشاهده</button></td>
-      ${editable ? `<td style="text-align:center"><button class="icon-only-btn" style="width:32px;height:32px" onclick="editMeetingAction(${a.id})">${ICO.edit}</button></td>` : ''}
-      ${editable ? `<td style="text-align:center"><button class="icon-only-btn" style="width:32px;height:32px" onclick="deleteMeetingAction(${a.id})">${ICO.trash}</button></td>` : ''}
-    </tr>`;
-  }).join('');
-  return `
-  <a class="back-link" href="#" onclick="event.preventDefault();closeMeetingDetail()">‹ بازگشت به فهرست</a>
-  <div class="toolbar-row" style="margin-bottom:14px">
-    <div class="page-title-top" style="margin:0">${m.title || 'صورتجلسه'}</div>
-  </div>
-  <div class="card card-pad">
-    <div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:14px;font-size:13px;color:var(--ink-soft)">
-      <div><b>تاریخ:</b> ${fmtDate(m.day,m.month,m.year)}</div>
-      <div><b>واحد:</b> ${m.department}</div>
-      <div><b>حاضرین:</b> ${attendeeNames||'—'}</div>
-    </div>
-    ${m.summary? `<div style="font-size:13.5px;line-height:1.9">${m.summary}</div>` : ''}
-  </div>
-  <div class="toolbar-row" style="margin-top:20px">
-    <div style="font-size:19px;font-weight:800">تسک‌ها</div>
-    ${editable? `<button class="btn" onclick="openMeetingActionModal()">+ تسک جدید</button>` : ''}
-  </div>
-  <div class="card" style="overflow:hidden">
-    <div class="xlsx-wrap">
-      <table class="xlsx">
-        <thead><tr><th style="text-align:right">شرح تسک</th><th>مسئول</th><th>زمان‌بندی</th><th>وضعیت</th><th></th>${editable?'<th></th><th></th>':''}</tr></thead>
-        <tbody>${rows || `<tr><td colspan="${editable?7:5}" style="color:var(--ink-faint)">تسکی ثبت نشده</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>
-  `;
-}
 function openMeetingActionModal(){ state.meetingActionModal = 'new'; delete state['cf_ma2_dateTime']; delete state['ma2-dateCalPick']; resetScheduleField('ma2-sched'); render(); }
 function openActionModalWithOrigin(type, id){ state.actionOriginType = type; state.actionOriginId = id; state.meetingActionModal = 'new'; render(); }
 function quickAddActionForMeeting(meetingId){
@@ -168,17 +120,6 @@ function editMeetingAction(id){
   render();
 }
 function closeMeetingActionModal(){ state.meetingActionModal = null; state.actionOriginType = null; state.actionOriginId = null; resetScheduleField('ma2-sched'); render(); }
-const ORIGIN_TYPE_LABEL = { none:'مستقل', meeting:'صورت‌جلسه', objective:'هدف (KR)' };
-function originTargetOptionsHtml(type, selectedId){
-  if(type==='meeting') return MEETINGS.map(m=>`<option value="${m.id}" ${String(selectedId)===String(m.id)?'selected':''}>${m.title||m.department} — ${fmtDate(m.day,m.month,m.year)}</option>`).join('') || '<option value="">—</option>';
-  if(type==='process') return PROCESSES.map(p=>`<option value="${p.id}" ${String(selectedId)===String(p.id)?'selected':''}>${p.title}</option>`).join('') || '<option value="">—</option>';
-  if(type==='objective') return OKR_KRS.map(kr=>{ const obj=OKR_OBJECTIVES.find(o=>o.id===kr.objectiveId); return `<option value="${kr.id}" ${String(selectedId)===String(kr.id)?'selected':''}>${obj?obj.title:''} ← ${kr.title}</option>`; }).join('') || '<option value="">—</option>';
-  return '';
-}
-function toggleOriginPicker(type){
-  document.getElementById('ma-origin-target-wrap').style.display = type==='none' ? 'none' : '';
-  document.getElementById('ma2-origintarget').innerHTML = originTargetOptionsHtml(type, null);
-}
 function meetingActionModalHtml(){
   if(!state.meetingActionModal) return '';
   const isEdit = state.meetingActionModal!=='new';
@@ -271,13 +212,6 @@ async function quickSetActionStatus(id, status){
 }
 function openActionDetail(id){ state.actionDetailId = id; render(); }
 function closeActionDetail(){ state.actionDetailId = null; state.taskProtocolOpen = false; render(); }
-function actionOriginLabel(a){
-  if(a.originType==='meeting' && a.meetingId){ const m=MEETINGS.find(x=>x.id===a.meetingId); return m? `صورت‌جلسهٔ «${m.title||m.department}» — ${fmtDate(m.day,m.month,m.year)}` : 'صورت‌جلسه (حذف‌شده)'; }
-  if(a.originType==='process' && a.processId){ const p=PROCESSES.find(x=>x.id===a.processId); return p? `فرایند «${p.title}»` : 'فرایند (حذف‌شده)'; }
-  if(a.originType==='activity_process' && a.sourceActivityId){ const step=ACTIVITIES.find(x=>x.id===a.sourceActivityId); const proc=step?(step.parentId?ACTIVITIES.find(x=>x.id===step.parentId):step):null; return proc? `فرایند «${proc.title}»` : 'فرایند (حذف‌شده)'; }
-  if(a.originType==='objective' && a.krId){ const kr=OKR_KRS.find(x=>x.id===a.krId); const obj=kr?OKR_OBJECTIVES.find(o=>o.id===kr.objectiveId):null; return kr? `هدف «${obj?obj.title:''}» ← ${kr.title}` : 'هدف (حذف‌شده)'; }
-  return 'ثبت مستقیم';
-}
 function taskSourceStep(a){ return a.originType==='activity_process' && a.sourceActivityId ? (ACTIVITIES.find(x=>x.id===a.sourceActivityId)||null) : null; }
 function taskDefinition(a){
   const step = taskSourceStep(a);
@@ -326,7 +260,6 @@ async function saveActionDetailForm(id){
   showToast('ذخیره شد');
   return true;
 }
-function toggleFutureActions(){ state.futureActionsOpen = !state.futureActionsOpen; render(); }
 function dashTaskRowHtml(a, doneMode){
   const overdue = !doneMode && isActionOverdue(a);
   const ownerNm = a._follow ? ((userById(a.ownerId)||{}).fullName||'') : '';
@@ -342,18 +275,9 @@ function dashTaskRowHtml(a, doneMode){
     ${overdue ? `<span class="desk-late">تأخیر</span>` : ''}
   </div>`;
 }
-function toggleMyTasksFilterMenu(){ state.myTasksFilterMenuOpen = !state.myTasksFilterMenuOpen; render(); }
 function setMyTasksFilter(f){ state.myTasksFilter = f; state.myTasksFilterMenuOpen = false; render(); }
 
 /* ======================= داشبورد ======================= */
-function fmtShort(n, bare){
-  n = n||0;
-  const dec1 = v => v.toLocaleString('fa-IR',{minimumFractionDigits:1,maximumFractionDigits:1});
-  if(n>=1e9) return dec1(n/1e9)+(bare?'':'ب');
-  if(n>=1e6) return dec1(n/1e6)+(bare?'':'م');
-  if(n>=1e3) return fmtNum(Math.round(n/1e3))+(bare?'':'ک');
-  return fmtNum(n);
-}
 function shiftMonth(y, m, d){
   let mi = MONTHS.indexOf(m), yi = YEARS.indexOf(y);
   mi += d;
@@ -364,8 +288,6 @@ function shiftMonth(y, m, d){
 function salesOfMonth(y, m){ return SALES.filter(x=>x.year===y && x.month===m); }
 function salesRevenueOfMonth(y, m){ return salesOfMonth(y,m).reduce((t,x)=>t+saleTotal(x.id),0); }
 function pctChange(cur, prev){ if(!prev) return null; return Math.round(((cur-prev)/prev)*100); }
-function dashKpiHtml(label, value, sub){ return `<div class="kpi"><div class="kpi-l">${label}</div><div class="kpi-v">${value}</div><div class="kpi-s">${sub||'&nbsp;'}</div></div>`; }
-function dashDelta(p){ return p===null ? '' : `<span style="color:${p>=0?'var(--green)':'var(--red)'}">${p>=0?'▲':'▼'} ${fmtNum(Math.abs(p))}٪</span> نسبت به ماه قبل`; }
 /* ======================= داشبورد =======================
    چیدمان ثابت و حرفه‌ای (شبکهٔ ۱۲ ستونی): فیلتر دوره ← کارت‌های شاخص ← روند و سهم فروش ← محصولات و فروشندگان
    ← کارهای روزانه (تسک‌ها، آخرین فروش‌ها، جلسات) ← قیف، کانال‌های جذب و اهداف. هر کاربر می‌تواند ویجت‌ها را روشن/خاموش کند.
@@ -656,7 +578,6 @@ function pageMyMeetingActions(){
 }
 
 /* ---- تسک‌ها (کارتابل مدیر) ---- */
-function changeCartableAdminDept(dept){ state.cartableAdminDept = dept; render(); }
 
 /* ======================= PAGE: PROCESSES (فرایندها) ======================= */
 function toggleProcessDetail(id){ state.processDetailId = state.processDetailId===id ? null : id; render(); }
@@ -889,7 +810,6 @@ function toggleOkrObj(id){
   if(idx>=0) state.okrOpenObjIds.splice(idx,1); else state.okrOpenObjIds.push(id);
   render();
 }
-function toggleOkrKr(id){ state.okrExpandedKrId = state.okrExpandedKrId===id?null:id; render(); }
 function actionToSaveBody(a){
   return { id:a.id, meetingId:a.meetingId, processId:a.processId, krId:a.krId, originType:a.originType, department:a.department, title:a.title, description:a.description, protocol:a.protocol, kpi:a.kpi, ownerId:a.ownerId, observerId:a.observerId, stepOrder:a.stepOrder, scheduleType:a.scheduleType, schYear:a.schYear, schMonth:a.schMonth, schDay:a.schDay, weekday:a.weekday, monthDay:a.monthDay, schTime:a.schTime, status:a.status };
 }
@@ -1159,13 +1079,6 @@ function actionMatchesDateRange(a, from, to){
   if(to && compareYMD(a.schYear,a.schMonth,a.schDay, to.year,to.month,to.day) > 0) return false;
   return true;
 }
-function filterSelectThHtml(key, filterKey, options){
-  const st = getTableState(key);
-  const currentVal = st.filters[filterKey] || 'all';
-  return `<th style="padding:4px;background:#fff"><select onchange="tableSetFilter('${key}','${filterKey}', this.value)" style="width:100%;font-family:inherit;font-size:10.5px;padding:3px;border:1px solid rgba(0,0,0,.14);border-radius:3px;background:#fff">
-    ${options.map(([val,label])=>`<option value="${val}" ${currentVal===val?'selected':''}>${label}</option>`).join('')}
-  </select></th>`;
-}
 function setTasksViewTab(v){ state.tasksViewTab = v; render(); }
 function calChevronSvg(dir){ return `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="${dir<0?'15 6 9 12 15 18':'9 6 15 12 9 18'}"/></svg>`; }
 function calendarWorkToolsHtml(){
@@ -1247,7 +1160,6 @@ function pageMeetingActionsAdmin(){
     ${done.length ? `<div class="desk-sep desk-sep-toggle" onclick="toggleDoneTasksOpen()"><span class="desk-sep-chev">${doneTasksOpen()?'−':'+'}</span>انجام‌شده (${fmtNum(done.length)})</div>${doneTasksOpen()? `<div class="desk-list tasks-dense">${done.map(a=>adminTaskRowHtml(a,true)).join('')}</div>` : ''}` : ''}
   ` });
 }
-function changeDeYear(sel){ state.deYear = sel.value; render(); }
 let autoSaveTimer = null;
 function scheduleAutoSave(){
   if(autoSaveTimer) clearTimeout(autoSaveTimer);

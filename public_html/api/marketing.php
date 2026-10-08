@@ -448,9 +448,7 @@ switch ($action) {
             $intOrNull($in['channelId'] ?? null), $intOrNull($in['campaignId'] ?? null), $intOrNull($in['adId'] ?? null), $intOrNull($in['productId'] ?? null),
             $intOrNull($in['ownerId'] ?? null), $stage, $stage === 'lost' ? mb_substr((string)($in['lostReason'] ?? ''), 0, 150) : null,
             $intOrNull($in['customerId'] ?? null), (string)($in['note'] ?? '')];
-        // فرصت: چند محصول و نوع (جدید / خرید مجدد) — فقط اگر add_opportunities.sql اجرا شده باشد
-        $hasOpp = false;
-        try { $hasOpp = (bool)$pdo->query("SHOW COLUMNS FROM mk_leads LIKE 'product_ids'")->fetch(); } catch (PDOException $e) {}
+        // فرصت: چند محصول و نوع (جدید / خرید مجدد)
         $pids = implode(',', array_filter(array_map('intval', is_array($in['productIds'] ?? null) ? $in['productIds'] : [])));
         $kind = ($in['oppKind'] ?? '') === 'repeat' ? 'repeat' : 'new';
         try {
@@ -463,7 +461,7 @@ switch ($action) {
                 $pdo->prepare("INSERT INTO mk_leads (name, phone, year, month, day, channel_id, campaign_id, ad_id, product_id, owner_user_id, stage, lost_reason, customer_id, note, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute($vals);
                 $leadId = (int)$pdo->lastInsertId();
             }
-            if ($hasOpp && array_key_exists('productIds', $in)) $pdo->prepare("UPDATE mk_leads SET product_ids=?, opp_kind=? WHERE id=?")->execute([$pids ?: null, $kind, $leadId]);
+            if (array_key_exists('productIds', $in)) $pdo->prepare("UPDATE mk_leads SET product_ids=?, opp_kind=? WHERE id=?")->execute([$pids ?: null, $kind, $leadId]);
             reply(['ok' => true, 'id' => $leadId]);
         } catch (PDOException $e) { fail('جدول‌های بازاریابی آزمایشی ساخته نشده‌اند — add_marketing_lab.sql را اجرا کنید', 500); }
     }

@@ -36,7 +36,6 @@ function linkedActivitiesOf(kind, id){
   if(!id) return [];
   return ACTIVITIES.filter(a=>(kind==='protocol'? a.protocolId : a.checklistId)===String(id));
 }
-function protocolUseCount(protocolId){ return linkedActivitiesOf('protocol', protocolId).length; }
 /* آیکون استاندارد هر ارتباط: پررنگ = دارد، کم‌رنگ با + = ندارد (کلیک = ساخت/انتخاب) */
 function linkIconHtml(kind, has, onclick, title){
   return `<button class="icon-only-btn link-ico ${has?'on':'off'}" title="${title||LINK_KIND[kind].label}${has?'':' (ندارد)'}" onclick="event.stopPropagation();${onclick}">${LINK_KIND[kind].icon()}</button>`;
@@ -541,24 +540,6 @@ function sortedSteps(parentId){
     return ao-bo;
   });
 }
-async function moveActStepUp(stepId){
-  const s = ACTIVITIES.find(x=>x.id===stepId); if(!s) return;
-  const siblings = sortedSteps(s.parentId);
-  siblings.forEach((sib,idx)=>{ sib.stepOrder = idx+1; });
-  const idx = siblings.findIndex(x=>x.id===stepId);
-  if(idx>0){ const tmp=siblings[idx].stepOrder; siblings[idx].stepOrder=siblings[idx-1].stepOrder; siblings[idx-1].stepOrder=tmp; }
-  try{ await Promise.all(siblings.map(saveActStepOrder)); await loadActivities(); render(); }
-  catch(e){ showToast('خطا در جابه‌جایی'); }
-}
-async function moveActStepDown(stepId){
-  const s = ACTIVITIES.find(x=>x.id===stepId); if(!s) return;
-  const siblings = sortedSteps(s.parentId);
-  siblings.forEach((sib,idx)=>{ sib.stepOrder = idx+1; });
-  const idx = siblings.findIndex(x=>x.id===stepId);
-  if(idx>=0 && idx<siblings.length-1){ const tmp=siblings[idx].stepOrder; siblings[idx].stepOrder=siblings[idx+1].stepOrder; siblings[idx+1].stepOrder=tmp; }
-  try{ await Promise.all(siblings.map(saveActStepOrder)); await loadActivities(); render(); }
-  catch(e){ showToast('خطا در جابه‌جایی'); }
-}
 function activityToSaveBody(a, overrides){
   return Object.assign({
     id:a.id, parentId:a.parentId, type:a.type, runMode:a.runMode||'staged', execMode:a.execMode||'parallel', department:a.department, title:a.title, purpose:a.purpose, protocol:a.protocol, protocolId:a.protocolId||'',
@@ -573,7 +554,6 @@ function checklistItems(a){
   if(c) return c.items;
   try{ const v = JSON.parse(a.checklist||'[]'); return Array.isArray(v)? v : []; }catch(e){ return []; }
 }
-function hasChecklist(a){ return docSections(a).items.some(s=>checklistItems(s).length>0); }
 function hasFormFields(a){ return docSections(a).items.some(s=>activityFormFields(s).length>0); }
 function openChecklistEditor(activityId){ state.checklistEditorId = activityId; render(); }
 function closeChecklistEditor(){ state.checklistEditorId = null; render(); }
@@ -1073,13 +1053,7 @@ async function deleteActivity(id){
   catch(e){ alert(e.message || 'خطا در حذف فعالیت'); }
 }
 
-function setActivityReportsTab(t){ state.activityReportsTab = t; render(); }
-function changeActivityReportsDept(sel){ state.activityReportsDept = sel.value; render(); }
-function changeActivityReportsUser(sel){ state.activityReportsUser = sel.value; render(); }
 
-function setCalScope(s){ state.calScope = s; render(); }
-function changeCalYear(sel){ state.calYear = sel.value; render(); }
-function changeCalMonth(sel){ state.calMonth = sel.value; render(); }
 function openLogModal(activityId){ state.logModal = activityId; render(); }
 function closeLogModal(){ state.logModal = null; render(); }
 function logModalHtml(){

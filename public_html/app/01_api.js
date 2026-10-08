@@ -151,7 +151,3 @@ function formByKey(key){ return allForms().find(f=>f.key===key) || null; }
 function formProtocols(key){ if(!key) return []; const p = protocolById(targetLinkId(normTarget({type:'form', key}), 'protocol')); return p? [p] : []; }
 function openFormGuide(key){ state.formGuideKey = key; render(); }
 function closeFormGuide(){ state.formGuideKey = null; render(); }
-function formGuideBtnHtml(key){
-  if(!formProtocols(key).length) return '';
-  return `<button type="button" class="icon-only-btn" title="راهنمای انجام" style="width:26px;height:26px;border-radius:50%;flex:none" onclick="event.stopPropagation();openFormGuide('${key}')">${ICO.protocol}</button>`;
-}

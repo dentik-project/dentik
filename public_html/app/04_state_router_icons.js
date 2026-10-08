@@ -80,8 +80,6 @@ function showToast(msg){
 }
 
 
-const ROLE_USER = { ceo:'p1', manager:'p2', employee:'p3' };
-function setRole(r){ state.role = r; state.currentUser = ROLE_USER[r]; render(); }
 const HOME_PAGE = 'myMeetingActions';
 /* ===== تاریخچهٔ مرورگر: هر صفحه/تب یک آدرس دارد (#/صفحه/تب) تا دکمهٔ Back و Forward مرورگر کار کند ===== */
 const HUB_TAB_KEY = { finance:'finTab', purchasing:'invTab', marketingLab:'mkTab', marketingHub:'marketingHubTab', salesHub:'salesHubTab', settingsHub:'settingsHubTab', activities:'actMainTab', feedbackAdmin:'feedbackAdminTab', brandingSegmentation:'brandSegTab' };
@@ -180,14 +178,6 @@ function mobileMenuHtml(){
     </div>
   </div>`;
 }
-function toggleNavSection(key){
-  const wasOpen = state.navOpen[key];
-  Object.keys(state.navOpen).forEach(k=>{ state.navOpen[k] = false; });
-  state.navOpen[key] = !wasOpen;
-  render();
-}
-function openObj(id){ state.objId = id; render(); }
-function openCheckin(krId){ state.krModal = krId; render(); }
 function closeModal(){ state.krModal = null; render(); }
 
 const DRAG_GRIP_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
