@@ -1,0 +1,955 @@
+/* ======================= فرم استاندارد =======================
+   تنها سازندهٔ فرم‌های ثبت/ویرایش نرم‌افزار — هر فرم جدید فقط با همین تابع ساخته شود تا هر تغییری در ظاهر، همه‌جا اعمال شود.
+   o = { entity:'فروش', isEdit, name:'نام رکورد (حالت ویرایش)', formKey:'sale' (برای آیکون پروتکل/چک‌لیست),
+         body:'…فیلدها…', onSave:'saveX()', onClose:'closeX' (نام تابع), onDelete:'deleteX(1)' (اختیاری، فقط ویرایش),
+         tools:'آیکون‌های اضافهٔ سربرگ', width:480, after:'مودال‌های تو در تو', saveLabel, readOnly, z,
+         onPrint / onPdf: جایگزین پنجرهٔ چاپ عمومی برای فرم‌هایی که قالب چاپ اختصاصی دارند (مثل فاکتور فروش) } */
+const ENTITY_ICON = { protocol:()=>ICO.protocol, checklist:()=>ICO.checklist, form:()=>ICO.form, activity:()=>ICO.activity };
+/* فرم چک‌لیست ندارد؛ چک‌لیست فقط به فعالیت وصل می‌شود */
+function formChecklists(key){ return []; }
+function stdFormTitle(o){ return o.isEdit ? `${o.entity}${o.name? ` — ${String(o.name).replace(/</g,'&lt;')}` : ''}` : `ثبت ${o.entity}`; }
+/* ویرایش = ذخیرهٔ خودکار: در حالت ویرایش دکمهٔ ذخیره نیست؛ اگر چیزی تغییر کرده باشد، هنگام بستن (✕، کلیک بیرون، Esc) ذخیره می‌شود.
+   فقط فرم‌هایی که دکمهٔ «اقدام» دارند (saveLabel، مثل «محاسبه» یا «ثبت فروش») دکمه را نگه می‌دارند.
+   فرم‌هایی که بعد از ذخیره باز می‌مانند (stayOpen) باید در صورت موفقیت true برگردانند. */
+const SF_REG = {}, SF_DIRTY = {};
+let SF_OPEN = [];
+function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o.saveLabel); }
+/* سربرگ استاندارد:
+   ردیف ۱: عنوان (می‌شکند، حذف نمی‌شود) + وضعیت مینیمال دقیقاً کنار عنوان · (ذخیره فقط در ثبت جدید) · بستن
+   ردیف ۲ (همه از راست): پروتکل · چک‌لیست · (links دیگر) · PDF · چاپ · ویرایش · حذف · ابزارهای اضافه
+   o.status = { value, onchange }  ·  o.onEdit = 'code'  ·  o.noPrint = true برای پنجره‌های کمکی */
+function stdFormHtml(o){
+  const key = o.onClose;
+  const auto = stdFormAutoSave(o);
+  const title = stdFormTitle(o);
+  const canPrint = !o.noPrint && (o.isEdit || o.readOnly);
+  SF_REG[key] = { onSave:o.onSave, onClose:o.onClose, auto, stayOpen:!!o.stayOpen, title:title.replace(/<[^>]*>/g,''), printKey: 'form:'+(o.formKey||key) };
+  const close = `stdFormClose('${key}')`;
+  const hasProto = o.formKey && formProtocols(o.formKey).length;
+  const hasChk = o.formKey && formChecklists(o.formKey).length;
+  const width = o.width ? `width:${o.width}px;` : '';
+  const row2 = [
+    hasProto? `<button type="button" class="sf-ico" title="پروتکل" onclick="openFormGuide('${o.formKey}')">${ICO.protocol}</button>` : '',
+    hasChk? `<button type="button" class="sf-ico" title="چک‌لیست" onclick="openFormChecklist('${o.formKey}')">${ICO.checklist}</button>` : '',
+    o.links||'',
+    canPrint? `<button type="button" class="sf-ico" title="دانلود PDF" onclick="${o.onPdf || `openPrintDialog('form','${key}','pdf')`}">${ICO.pdf}</button>` : '',
+    canPrint? `<button type="button" class="sf-ico" title="چاپ" onclick="${o.onPrint || `openPrintDialog('form','${key}','print')`}">${ICO.print}</button>` : '',
+    o.onEdit? `<button type="button" class="sf-ico" title="ویرایش" onclick="${o.onEdit}">${ICO.edit}</button>` : '',
+    o.isEdit && o.onDelete? `<button type="button" class="sf-ico sf-del" title="حذف" onclick="${o.onDelete}">${ICO.trash}</button>` : '',
+    o.tools||'',
+  ].join('').trim();
+  const showSave = !o.readOnly && o.onSave && !auto;
+  /* فیلدهای اضافهٔ فرم‌های نرم‌افزار (از تب فرم‌ها) خودکار پایین فرم می‌آیند؛ مقدارها در حالت ویرایش با بستن فرم ذخیره می‌شوند */
+  const xfFields = o.formKey ? (APP_FORM_EXTRA[o.formKey]||[]) : [];
+  let extraHtml = '';
+  if(xfFields.length){
+    if(o.isEdit && o.recordId!==undefined && o.recordId!==null && o.recordId!==''){
+      const ref = xfRef(o.formKey, String(o.recordId));
+      SF_REG[key].xfRef = ref;
+      extraHtml = `<div class="sf-extra">${xfFields.map(f=>fieldHtml('xf', ref, f, XF_BUF[ref].values[f.id], false)).join('')}</div>`;
+    } else extraHtml = `<div class="de-hint sf-extra">فیلدهای اضافهٔ این فرم پس از ثبت، در حالت ویرایش قابل تکمیل‌اند.</div>`;
+  }
+  const status = o.status ? `<select class="sf-status-pill st-${status3(o.status.value)}" onchange="${o.status.onchange}">${Object.entries(ACTION_STATUS_LABEL).map(([k,l])=>`<option value="${k}" ${status3(o.status.value)===k?'selected':''}>${l}</option>`).join('')}</select>` : '';
+  return `<div class="modal-bg" ${o.z?`style="z-index:${o.z}"`:''} onclick="if(event.target===this)${close}">
+    <div class="modal tf-clean sf" data-sf="${key}" style="${width}max-width:94vw" onclick="event.stopPropagation()">
+      <div class="sf-head">
+        <div class="sf-row1">
+          <div class="sf-titlewrap"><span class="sf-title">${title}</span>${status}</div>
+          ${showSave? `<button type="button" class="btn sf-save" onclick="${o.onSave}">${o.saveLabel||'ثبت'}</button>` : ''}
+          <button type="button" class="sf-close" title="${auto?'بستن (تغییرات خودکار ذخیره می‌شود)':'بستن'}" onclick="${close}">${ICO.close}</button>
+        </div>
+        ${row2 ? `<div class="sf-row2">${row2}</div>` : ''}
+      </div>
+      <div class="sf-body">${o.body}${extraHtml}</div>
+    </div>
+    ${o.after||''}
+  </div>`;
+}
+
+/* ======================= چاپ و PDF استاندارد (فرم‌ها و جدول‌ها) =======================
+   یک پنجرهٔ مشترک: همهٔ فیلدهای فرم (یا ستون‌های جدول) با کلید روشن/خاموش؛ انتخاب‌ها برای خودِ فرم/جدول
+   (نه برای هر کاربر) در دیتابیس ذخیره می‌شود. فیلدهای فرم خودکار از روی خودِ فرمِ باز خوانده می‌شوند. */
+function printCfgKey(k){ return 'print:'+k; }
+function printHidden(k){ const c = TABLE_SETTINGS[printCfgKey(k)]; return (c && Array.isArray(c.hidden)) ? c.hidden : []; }
+function formPrintFields(sfKey){
+  const root = document.querySelector(`.sf[data-sf="${sfKey}"] .sf-body`);
+  if(!root) return [];
+  const out = [], seen = {};
+  const txt = el => (el.textContent||'').replace(/\s+/g,' ').trim();
+  const valueOf = box => {
+    const opts = [...box.querySelectorAll('label')].filter(l=>l.querySelector('input[type=checkbox],input[type=radio]'));
+    if(opts.length) return opts.filter(l=>l.querySelector('input').checked).map(txt).join('، ') || '—';
+    const parts = [];
+    box.querySelectorAll('input:not([type=hidden]):not([type=file]):not([type=checkbox]), select, textarea, [contenteditable="true"], .tf-static, .pg-ctl').forEach(el=>{
+      if(el.closest('.row-menu-panel')) return;
+      if(el.tagName==='SELECT'){ const o = el.options[el.selectedIndex]; if(o && o.value!=='' && !o.value.startsWith('__')) parts.push(o.text); }
+      else if(el.tagName==='INPUT' || el.tagName==='TEXTAREA'){ if(el.value) parts.push(el.value); }
+      else if(el.isContentEditable){ if(txt(el)) parts.push(el.innerHTML); }
+      else { const t = txt(el); if(t) parts.push(t); }
+    });
+    box.querySelectorAll('input[type=checkbox]').forEach(el=>{ if(!el.closest('label')) parts.push(el.checked? 'بله' : 'خیر'); });
+    return parts.join(' — ') || '—';
+  };
+  root.querySelectorAll('.field, [data-print]').forEach(field=>{
+    if(field.parentElement.closest('[data-print]')) return;
+    if(field.hasAttribute('data-print')){ out.push({ label:field.getAttribute('data-print'), value:field.innerHTML, html:true }); return; }
+    const labels = [...field.querySelectorAll('label')].filter(l=>!l.querySelector('input') && l.closest('.field')===field);
+    if(!labels.length) return;
+    const groups = labels.length>1 ? labels.map(l=>({ label:txt(l), box:l.parentElement })) : [{ label:txt(labels[0]), box:field }];
+    groups.forEach(g=>{ if(!g.label) return; out.push({ label:g.label, value:valueOf(g.box) }); });
+  });
+  return out.map(f=>{ const n = (seen[f.label] = (seen[f.label]||0)+1); return {...f, key: n>1? `${f.label}#${n}` : f.label, shown: n>1? `${f.label} (${fmtNum(n)})` : f.label}; });
+}
+function tablePrintCols(key){ return (DT_COLS[key]||[]).filter(c=>c.label || c.menuLabel).map(c=>({ key:c.id, shown:c.label||c.menuLabel, col:c })); }
+function openPrintDialog(kind, key, mode){
+  const src = kind==='form' ? SF_REG[key] : null;
+  state.printDlg = { kind, key, mode, pkey: kind==='form' ? src.printKey : 'table:'+key,
+    title: kind==='form' ? src.title : ((TABLE_REGISTRY.find(t=>t[0]===key)||[])[1] || document.querySelector('.page-title')?.textContent || 'جدول'),
+    fields: kind==='form' ? formPrintFields(key) : tablePrintCols(key) };
+  render();
+}
+function closePrintDialog(){ state.printDlg = null; render(); }
+async function togglePrintField(fkey){
+  const d = state.printDlg; if(!d) return;
+  const k = printCfgKey(d.pkey);
+  const hidden = printHidden(d.pkey).slice();
+  const i = hidden.indexOf(fkey); if(i>=0) hidden.splice(i,1); else hidden.push(fkey);
+  TABLE_SETTINGS[k] = { hidden };
+  render();
+  try{ await api('print_settings_save', {method:'POST', body:{key:k, config:{hidden}}}); }catch(e){ showToast('خطا در ذخیرهٔ تنظیمات چاپ'); }
+}
+function printDialogHtml(){
+  const d = state.printDlg; if(!d) return '';
+  const hidden = printHidden(d.pkey);
+  const rows = d.fields.map(f=>`<div class="pr-row" onclick="togglePrintField('${String(f.key).replace(/'/g,"\\'")}')"><span>${f.shown}</span><button type="button" class="dt-switch ${hidden.includes(f.key)?'':'on'}"></button></div>`).join('')
+    || '<div style="color:var(--ink-faint);font-size:13px">فیلدی برای چاپ پیدا نشد</div>';
+  return stdFormHtml({ entity: d.mode==='pdf' ? 'دانلود PDF' : 'چاپ', isEdit:true, name:d.title, width:420, z:1500, noPrint:true,
+    onSave:'runPrint()', saveLabel: d.mode==='pdf' ? 'دانلود' : 'چاپ', onClose:'closePrintDialog',
+    tools: d.mode==='pdf' ? `<button type="button" class="sf-ico" title="چاپ" onclick="state.printDlg.mode='print';runPrint()">${ICO.print}</button>` : `<button type="button" class="sf-ico" title="دانلود PDF" onclick="state.printDlg.mode='pdf';runPrint()">${ICO.pdf}</button>`,
+    body:`<div class="tf-note" style="margin-top:0">فیلدهایی که روشن باشند چاپ می‌شوند — انتخاب‌ها برای همین ${d.kind==='form'?'فرم':'جدول'} ذخیره می‌شود.</div><div class="pr-list">${rows}</div>` });
+}
+function printDocHtml(d){
+  const hidden = printHidden(d.pkey);
+  const today = getCurrentPersianYMD();
+  let body;
+  if(d.kind==='form'){
+    const fields = formPrintFields(d.key).filter(f=>!hidden.includes(f.key));
+    body = `<table class="pf-form">${fields.map(f=>`<tr><th>${f.shown}</th><td>${f.html||/<[a-z]/i.test(f.value)? f.value : String(f.value).replace(/</g,'&lt;').replace(/\n/g,'<br>')}</td></tr>`).join('')}</table>`;
+  } else {
+    const cols = tablePrintCols(d.key).filter(c=>!hidden.includes(c.key));
+    const list = DT_FILTERED_LISTS[d.key]||[];
+    const cellOf = (c,r) => { if(c.col.exportCell) return c.col.exportCell(r); const t = stripTagsForExport(c.col.cell(r)); return (t && t.trim()) ? t : (c.col.text ? String(c.col.text(r)).replace(/</g,'&lt;') : ''); };
+    body = `<table class="pf-table"><thead><tr>${cols.map(c=>`<th>${c.shown}</th>`).join('')}</tr></thead><tbody>${list.map(r=>`<tr>${cols.map(c=>`<td>${dtDigits(c.col, cellOf(c,r))}</td>`).join('')}</tr>`).join('')}</tbody></table>
+      <div class="pf-count">${fmtNum(list.length)} ردیف</div>`;
+  }
+  return `<div class="pf"><div class="pf-head"><div class="pf-title">${d.title}</div><div class="pf-meta">DENTIK · ${fmtDateShort(today.day, today.month, today.year)}</div></div>${body}</div>`;
+}
+const PRINT_CSS = `.pf{font-family:'Vazirmatn',Tahoma,sans-serif;direction:rtl;color:#1d1c1a;font-size:12px}
+.pf-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5px solid #1d1c1a;padding-bottom:8px;margin-bottom:14px}
+.pf-title{font-size:16px;font-weight:800}.pf-meta{font-size:10.5px;color:#8a8a85}
+.pf-form{width:100%;border-collapse:collapse}.pf-form th{width:30%;text-align:right;vertical-align:top;font-weight:600;color:#6b6b66;font-size:11px;padding:9px 0;border-bottom:1px solid #ecece8}
+.pf-form td{text-align:right;vertical-align:top;padding:9px 16px 9px 0;border-bottom:1px solid #ecece8;line-height:1.9}
+.pf-table{width:100%;border-collapse:collapse;font-size:11px}.pf-table th{text-align:right;font-weight:700;color:#6b6b66;border-bottom:1.5px solid #1d1c1a;padding:6px}
+.pf-table td{text-align:right;padding:6px;border-bottom:1px solid #ecece8}.pf-count{margin-top:8px;font-size:10.5px;color:#8a8a85}`;
+function runPrint(){
+  const d = state.printDlg; if(!d) return;
+  const html = `<style>${PRINT_CSS}</style>${printDocHtml(d)}`;
+  const wide = d.kind==='table' && tablePrintCols(d.key).filter(c=>!printHidden(d.pkey).includes(c.key)).length > 7;
+  closePrintDialog();
+  if(d.mode==='pdf') renderPdfFromHtml(html, `dentik-${d.title}.pdf`, wide? 'landscape' : 'portrait');
+  else printHtmlInPage(html);
+}
+/* بافر مقدارهای فیلدهای اضافه: scope «xf» در fieldHtml/fieldCtx */
+const XF_BUF = [];
+function xfRef(formKey, rid){
+  let i = XF_BUF.findIndex(b=>b && b.formKey===formKey && b.rid===rid);
+  if(i<0){
+    const saved = FORM_VALUES[formKey] ? (FORM_VALUES[formKey][rid]||{}) : {};
+    XF_BUF.push({ formKey, rid, values: JSON.parse(JSON.stringify(saved)), checks:[], dirty:false, loaded: !!FORM_VALUES[formKey] });
+    i = XF_BUF.length-1;
+    if(!FORM_VALUES[formKey]) loadFormValues(formKey).then(()=>{ const b = XF_BUF[i]; if(b && !b.dirty){ b.values = JSON.parse(JSON.stringify(FORM_VALUES[formKey][rid]||{})); b.loaded = true; render(); } });
+  }
+  return i;
+}
+async function loadFormValues(formKey){
+  try{ const rows = await api('form_values_list&formKey='+encodeURIComponent(formKey)); FORM_VALUES[formKey] = {}; (rows||[]).forEach(r=>{ try{ FORM_VALUES[formKey][r.record_id] = JSON.parse(r.data||'{}'); }catch(e){} }); }
+  catch(e){ FORM_VALUES[formKey] = FORM_VALUES[formKey] || {}; }
+}
+async function commitXf(ref){
+  const b = XF_BUF[ref]; if(!b) return;
+  XF_BUF[ref] = null;
+  if(!b.dirty) return;
+  try{ await api('form_values_save', {method:'POST', body:{ formKey:b.formKey, recordId:b.rid, data:b.values }}); (FORM_VALUES[b.formKey] = FORM_VALUES[b.formKey]||{})[b.rid] = b.values; }
+  catch(e){ showToast('خطا در ذخیرهٔ فیلدهای اضافه'); }
+}
+async function stdFormClose(key){
+  const r = SF_REG[key]; if(!r) return;
+  const closeFn = window[r.onClose];
+  if(r.xfRef!==undefined) await commitXf(r.xfRef);
+  if(!r.auto || !SF_DIRTY[key]){ closeFn(); return; }
+  let ok;
+  try{ ok = await (new Function(`return (${r.onSave})`))(); }catch(e){ alert(e.message||'خطا در ذخیره'); return; }
+  SF_DIRTY[key] = false;
+  if(document.querySelector(`.sf[data-sf="${key}"]`) && (r.stayOpen ? ok===true : false)) closeFn();
+}
+/* تغییر در فرم = «کثیف»؛ باز شدن دوبارهٔ همان فرم آن را پاک می‌کند */
+function stdFormMarkDirty(e){
+  const sf = e.target && e.target.closest && e.target.closest('.sf-body') && e.target.closest('.sf');
+  if(!sf) return;
+  if(e.type==='click' && !e.target.closest('button,[onclick],input,select,label')) return;
+  SF_DIRTY[sf.dataset.sf] = true;
+}
+['input','change','click'].forEach(t=>document.addEventListener(t, stdFormMarkDirty, true));
+function stdFormAfterRender(){
+  const open = [...document.querySelectorAll('.sf[data-sf]')].map(el=>el.dataset.sf);
+  const liveRefs = open.map(k=>SF_REG[k] && SF_REG[k].xfRef);
+  XF_BUF.forEach((b,i)=>{ if(b && !liveRefs.includes(i)) commitXf(i); });
+  open.forEach(k=>{ if(!SF_OPEN.includes(k)) SF_DIRTY[k] = false; });
+  SF_OPEN = open;
+}
+document.addEventListener('keydown', e=>{
+  if(e.key!=='Escape' || e.defaultPrevented) return;
+  const all = document.querySelectorAll('.sf[data-sf]'); if(!all.length) return;
+  if(document.querySelector('.row-menu-panel')) return;
+  e.preventDefault(); stdFormClose(all[all.length-1].dataset.sf);
+});
+function openFormChecklist(key){ state.formChecklistKey = key; render(); }
+function closeFormChecklist(){ state.formChecklistKey = null; render(); }
+function formChecklistModalHtml(){
+  const key = state.formChecklistKey; if(!key) return '';
+  const c = formChecklists(key)[0], f = formByKey(key);
+  if(!c){ state.formChecklistKey = null; return ''; }
+  return stdFormHtml({ entity:'چک‌لیست', isEdit:true, name: f? f.label : c.title, width:480, z:1200, readOnly:true, onClose:'closeFormChecklist', body:`
+    <div class="tf-note" style="margin-top:0">${c.title}</div>
+    <div class="sf-list">${c.items.map(it=>`<div class="sf-list-row" style="cursor:default;font-weight:500">☐ ${it.text}</div>`).join('') || '<div style="color:var(--ink-faint);font-size:13px">موردی ندارد</div>'}</div>` });
+}
+function formGuideModalHtml(){
+  if(!state.formGuideKey) return '';
+  const list = formProtocols(state.formGuideKey);
+  const f = formByKey(state.formGuideKey);
+  return stdFormHtml({ entity:'پروتکل', isEdit:true, name:f? f.label : '', width:560, z:1200, readOnly:true, onClose:'closeFormGuide', body:`
+      
+      <div style="max-height:58vh;overflow-y:auto">${list.map((p,i)=>`<div style="${i>0?'border-top:1px solid var(--border);padding-top:14px;':''}margin-bottom:14px">
+        ${list.length>1? `<div style="font-weight:800;font-size:13.5px;margin-bottom:8px">${p.title}</div>` : ''}
+        <div class="tk-proto">${p.body? protocolHtml(p.body) : '<span style="color:var(--ink-faint)">متنی ثبت نشده</span>'}</div>
+      </div>`).join('') || '<div style="color:var(--ink-faint);font-size:13px">پروتکلی به این فرم وصل نیست</div>'}</div>` });
+}
+async function saveProtocolApi(body){ return api('protocols_save', {method:'POST', body}); }
+async function deleteProtocolApi(id){ return api('protocols_delete', {method:'POST', body:{id}}); }
+/* اگر پروتکل از قبل به یک رکورد بانک لینک باشد، همان رکورد را با عنوان و متن جدید به‌روزرسانی می‌کند (تغییر نام هم مجاز است)؛
+   اگر لینک نباشد و متنی نوشته شده باشد، رکورد جدیدی با همین عنوان در بانک ساخته و لینک می‌شود. */
+async function resolveProtocolSave(protocolId, title, text){
+  text = text||'';
+  if(protocolId){
+    const existing = protocolById(protocolId);
+    if(!existing || text!==existing.body || title!==existing.title) await saveProtocolApi({ id:protocolId, title, body:text });
+    return { protocolId, protocol:'' };
+  }
+  if(text.trim()){
+    const res = await saveProtocolApi({ title, body:text });
+    return { protocolId:String(res.id), protocol:'' };
+  }
+  return { protocolId:'', protocol:'' };
+}
+async function loadActivityLogs(filters){
+  try{
+    const q = new URLSearchParams(filters||{}).toString();
+    const rows = await api('activity_logs_list' + (q? '&'+q : ''));
+    return rows.map(l=>({id:l.id, activityId:l.activity_id, date:l.log_date, userId:String(l.user_id), note:l.note||'', result:l.result||''}));
+  }catch(e){ showToast('خطا در دریافت گزارش‌ها'); return []; }
+}
+async function logActivityApi(body){ return api('activity_logs_save', {method:'POST', body}); }
+async function deleteActivityLogApi(id, title){ return api('activity_logs_delete', {method:'POST', body:{id, title:title||''}}); }
+function activityLogDisplayTitle(log){
+  const a = ACTIVITIES.find(x=>x.id===log.activityId);
+  let data = {}; try{ data = JSON.parse(log.result||'{}'); }catch(e){}
+  const own = Array.isArray(data) ? '' : (data.title||'');
+  return own ? `${(a||{}).title||''} — ${own}` : ((a||{}).title||'');
+}
+async function loadAds(){
+  try{
+    const rows = await api('ads_list');
+    ADS = rows.map(a=>({ id:a.id, year:a.year, month:a.month, day:a.day, channel:a.channel, cost:+a.cost||0, type:a.type||'', output:+a.output||0, note:a.note||'' }));
+  }catch(e){ showToast('خطا در دریافت تبلیغات'); }
+}
+async function saveAdApi(body){ return api('ads_save', {method:'POST', body}); }
+async function deleteAdApi(id){ return api('ads_delete', {method:'POST', body:{id}}); }
+async function loadMktChannels(){
+  try{
+    const rows = await api('mkt_channels_list');
+    MKT_CHANNELS = rows.map(c=>({ id:c.id, name:c.name, isAcquisition: c.is_acquisition===undefined? true : !!Number(c.is_acquisition), sortOrder:+c.sort_order||0 }));
+  }catch(e){ showToast('خطا در دریافت کانال‌های بازاریابی'); }
+}
+async function saveMktChannelApi(body){ return api('mkt_channels_save', {method:'POST', body}); }
+async function deleteMktChannelApi(id){ return api('mkt_channels_delete', {method:'POST', body:{id}}); }
+async function loadChannelStats(){
+  try{
+    const rows = await api('channel_stats_list');
+    CHANNEL_STATS = rows.map(s=>({ id:s.id, channelId:String(s.channel_id), year:s.year, month:s.month, visitors:+s.visitors||0, leads:+s.leads||0 }));
+  }catch(e){ showToast('خطا در دریافت آمار کانال‌ها'); }
+}
+async function saveChannelStatApi(body){ return api('channel_stats_save', {method:'POST', body}); }
+async function loadCustomers(){
+  try{
+    const [custRows, purRows] = await Promise.all([api('customers_list'), api('purchases_list')]);
+    CUSTOMERS = custRows.map(c=>({
+      id:c.id, name:c.name, phone:c.phone||'', city:c.city||'', address:c.address||'',
+      birthYear:c.birth_year||'', birthMonth:c.birth_month||'', birthDay:c.birth_day||'',
+      channelId: c.channel_id? String(c.channel_id) : '',
+      acqYear:c.acq_year||'', acqMonth:c.acq_month||'', acqDay:c.acq_day||'',
+      ownerId: c.owner_user_id? String(c.owner_user_id) : '',
+      occupation:c.occupation||'', nationalId:c.national_id||'', note:c.note||'',
+      personType: c.person_type||'', referrerId: c.referrer_id? +c.referrer_id : null,
+    }));
+    PURCHASES = purRows.map(p=>({ id:p.id, customerId:p.customer_id, amount:+p.amount||0, product:p.product||'', year:p.year, month:p.month, day:p.day }));
+  }catch(e){ showToast('خطا در دریافت مشتریان'); }
+}
+async function saveCustomerApi(body){ return api('customers_save', {method:'POST', body}); }
+async function deleteCustomerApi(id){ return api('customers_delete', {method:'POST', body:{id}}); }
+let PRODUCTS = [];
+async function loadProducts(){
+  try{ PRODUCTS = (await api('products_list')).map(p=>({ id:p.id, category:p.category, code:p.code||'', name:p.name, price:+p.price||0, priceUsd: p.price_usd!==null&&p.price_usd!==undefined? +p.price_usd : null, isStock: p.is_stock===undefined || p.is_stock===null ? true : +p.is_stock===1 })); }
+  catch(e){ showToast('خطا در دریافت محصولات'); }
+}
+let PRICE_SETTINGS = {};
+async function loadPriceSettings(){
+  try{ const r = await api('price_settings_get'); PRICE_SETTINGS = { lastRate: r.last_rate!==null&&r.last_rate!==undefined? +r.last_rate : null, updatedYear:r.updated_year||'', updatedMonth:r.updated_month||'', updatedDay:r.updated_day||'' }; }
+  catch(e){ showToast('خطا در دریافت تنظیمات قیمت'); }
+}
+let PRODUCT_CATEGORIES = [];
+async function loadProductCategories(){
+  try{ PRODUCT_CATEGORIES = (await api('product_categories_list')).map(c=>({ id:c.id, name:c.name })); }
+  catch(e){ showToast('خطا در دریافت دسته‌بندی‌ها'); }
+}
+async function saveProductCategoryApi(body){ return api('product_categories_save', {method:'POST', body}); }
+async function deleteProductCategoryApi(id){ return api('product_categories_delete', {method:'POST', body:{id}}); }
+async function saveProductApi(body){ return api('products_save', {method:'POST', body}); }
+async function deleteProductApi(id){ return api('products_delete', {method:'POST', body:{id}}); }
+let SALES = [];
+let SALE_ITEMS = [];
+async function loadSales(){
+  try{
+    const [salesRows, itemRows] = await Promise.all([api('sales_list'), api('sale_items_list')]);
+    SALES = salesRows.map(s=>({ id:s.id, customerId:s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0 }));
+    SALE_ITEMS = itemRows.map(i=>({ id:i.id, saleId:i.sale_id, productId:i.product_id, productName:i.product_name, serial:i.serial||'', price:+i.price||0, qty:+i.qty||1, discount:+i.discount||0, tax:+i.tax||0 }));
+  }catch(e){ showToast('خطا در دریافت فروش‌ها'); }
+}
+async function saveSaleApi(body){ return api('sales_save', {method:'POST', body}); }
+async function deleteSaleApi(id){ return api('sales_delete', {method:'POST', body:{id}}); }
+async function deleteSale(id){
+  if(!confirm('این فروش حذف شود؟')) return;
+  try{ await deleteSaleApi(id); await loadSales(); render(); }
+  catch(e){ alert(e.message||'خطا در حذف'); }
+}
+function pageSales(){
+  const key = 'sales';
+  if(!state.salesRangeMode){
+    state.salesRangeMode = 'year';
+    const today = getCurrentPersianYMD();
+    state.salesDateFrom = {year:today.year, month:MONTHS[0], day:'۱'};
+    state.salesDateTo = {year:today.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
+  }
+  const list = SALES.filter(s=>{
+    if(state.salesDateFrom && compareYMD(s.year,s.month,s.day, state.salesDateFrom.year,state.salesDateFrom.month,state.salesDateFrom.day) < 0) return false;
+    if(state.salesDateTo && compareYMD(s.year,s.month,s.day, state.salesDateTo.year,state.salesDateTo.month,state.salesDateTo.day) > 0) return false;
+    return true;
+  });
+  const prodStr = s => saleItemsFor(s.id).map(i=>i.productName).join('، ');
+  const cols = [
+    { id:'no', label:'شماره', width:70, sort:s=>+saleNo(s), filter:true, text:s=>String(saleNo(s)), cell:s=>`<span class="num">${faDigits(saleNo(s))}</span>` },
+    { id:'date', label:'تاریخ', width:110, sort:s=>`${s.year}${s.month}${s.day}`, filter:true, text:s=>fmtDateShort(s.day,s.month,s.year), cell:s=>fmtDateShort(s.day,s.month,s.year) },
+    { id:'customer', label:'مشتری', width:150, sort:s=>s.customerName, filter:true, strong:true, text:s=>s.customerName||'', cell:s=>customerLinkHtml(s.customerId, s.customerName) },
+    { id:'products', label:'محصول', width:190, filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
+    { id:'total', label:'مبلغ', width:110, sort:s=>saleTotal(s.id), filter:true, text:s=>String(saleTotal(s.id)), cell:s=>`<span class="num">${fmtNum(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+saleTotal(a.id),0))}</span>` },
+    { id:'owner', label:'کارشناس', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
+    { id:'productReason', label:'دلیل انتخاب محصول', align:'right', filter:true, ellipsis:true, text:s=>s.productReason||'', cell:s=>s.productReason||'—' },
+    { id:'whyUsReason', label:'دلیل انتخاب ما', align:'right', filter:true, ellipsis:true, text:s=>s.whyUsReason||'', cell:s=>s.whyUsReason||'—' },
+  ];
+  return pageShell({ title:'فروش‌ها', tools:`
+      ${dateFilterDropdownHtml('sales')}
+      ${canEditInvoiceTpl()? `<button class="icon-only-btn" title="ویرایش قالب چاپ فاکتور" onclick="openInvoiceTpl()">${ICO.doc}</button>` : ''}
+      <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadSalesSheet()">${ICO.excel}</button>
+      <button class="icon-only-btn" title="دانلود PDF" onclick="exportTablePdf('sales','گزارش فروش')">${ICO.pdf}</button>
+      ${dtSearchBoxHtml('sales', cols)}
+      <button class="btn" onclick="openSaleModal()">+ افزودن</button>
+    `, body:`
+  ${dentikTable(key, {
+    cols, list, totals:true, emptyText:'هنوز فروشی ثبت نشده',
+    rowClick: s=>`openSaleDetailModal(${s.id})`,
+  })}
+  ` });
+}
+function changeSalesYearFilter(sel){ state.salesYearFilter = sel.value; render(); }
+const PRODUCTS_HEADER = ['دسته‌بندی','کد','عنوان','قیمت'];
+function downloadProductsSheet(){
+  if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
+  const list = DT_FILTERED_LISTS['products'] || PRODUCTS;
+  const rows = list.map(p=>[p.category||'', p.code||'', p.name, p.price]);
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([PRODUCTS_HEADER, ...rows]);
+  XLSX.utils.book_append_sheet(wb, ws, 'محصولات');
+  XLSX.writeFile(wb, `dentik-محصولات.xlsx`);
+}
+function downloadProductsTemplate(){
+  if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([PRODUCTS_HEADER]);
+  XLSX.utils.book_append_sheet(wb, ws, 'محصولات');
+  XLSX.writeFile(wb, `dentik-قالب-محصولات.xlsx`);
+}
+function dtVisibleCols(key){
+  const cols = DT_COLS[key]||[];
+  const prefs = dtPrefs(key, cols);
+  return prefs.order.filter(id=>!prefs.hidden.includes(id)).map(id=>cols.find(c=>c.id===id)).filter(Boolean);
+}
+function stripTagsForExport(html){
+  const d = document.createElement('div');
+  d.innerHTML = String(html==null?'':html);
+  return (d.textContent||d.innerText||'').replace(/\s+/g,' ').trim();
+}
+/* جدول HTML کامل از رکوردهای فیلترشده/مرتب‌شدهٔ فعلی (همان چیزی که کاربر می‌بیند)، نه کل دیتای خام و نه فقط صفحهٔ جاری */
+function dtBuildFullTableHtml(key){
+  if(!DT_COLS[key]){
+    // no dentikTable() registration for this page (e.g. a hand-built grid) — clone what's on screen instead
+    const src = document.getElementById('dt-src-'+key);
+    if(!src) return '';
+    const clone = src.cloneNode(true);
+    clone.querySelectorAll('.dt-actions, .dt-colbtn').forEach(el=>el.remove());
+    clone.querySelectorAll('input, textarea').forEach(el=>{ const span=document.createElement('span'); span.textContent = el.value; el.replaceWith(span); });
+    clone.querySelectorAll('select').forEach(el=>{ const span=document.createElement('span'); span.textContent = el.options[el.selectedIndex] ? el.options[el.selectedIndex].text : ''; el.replaceWith(span); });
+    return clone.innerHTML;
+  }
+  const vis = dtVisibleCols(key);
+  const list = DT_FILTERED_LISTS[key]||[];
+  const align = c => c.align==='right' ? 'dt-right' : '';
+  const head = vis.map(c=>`<th class="${align(c)}">${c.label||''}</th>`).join('');
+  const rows = list.map(r=>`<tr>${vis.map(c=>`<td class="${align(c)}">${c.exportCell ? c.exportCell(r) : c.cell(r)}</td>`).join('')}</tr>`).join('')
+    || `<tr><td colspan="${vis.length}" class="dt-empty">موردی برای این فیلتر نیست</td></tr>`;
+  return `<table class="dt"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+function exportTableExcel(key, title, sheetName){
+  if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
+  const vis = dtVisibleCols(key);
+  const list = DT_FILTERED_LISTS[key]||[];
+  const header = vis.map(c=>c.label||'');
+  const rows = list.map(r=> vis.map(c=> c.text ? String(c.text(r)) : stripTagsForExport(c.cell(r))));
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+  XLSX.utils.book_append_sheet(wb, ws, sheetName||title);
+  XLSX.writeFile(wb, `dentik-${title}.xlsx`);
+}
+function exportTableWord(key, title){
+  const html = `<html><head><meta charset="utf-8"><style>body{font-family:'Vazirmatn',Tahoma,sans-serif;direction:rtl}h2{font-size:20px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:8px;text-align:right;font-size:13px}</style></head><body><h2>${title}</h2>${dtBuildFullTableHtml(key)}</body></html>`;
+  const blob = new Blob(['\ufeff', html], { type:'application/msword' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `dentik-${title}.doc`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+}
+/* یک نسخهٔ off-screen از جدول در بعضی مرورگرها اصلاً رسم/عکس‌برداری نمی‌شود (باعث PDF سفید می‌شد).
+   برای اطمینان کامل، محتوا را چند لحظه واقعاً روی صفحه (وسط، پشت یک پردهٔ نیمه‌شفاف) نشان می‌دهیم،
+   صبر می‌کنیم فونت و چیدمان کامل آماده شود، بعد عکس می‌گیریم و می‌بندیم. */
+/* PDF استاندارد: محتوا روی یک برگهٔ A4 واقعی (پیش‌فرض عمودی) با فونت خود نرم‌افزار رسم و ذخیره می‌شود.
+   foreignObjectRendering خاموش است چون در آن حالت فونت وب اعمال نمی‌شد و گاهی صفحهٔ سفید می‌داد. */
+async function renderPdfFromHtml(innerHtml, filename, orientation){
+  if(typeof html2pdf==='undefined'){ dentikToast('کتابخانهٔ PDF بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
+  const land = orientation==='landscape';
+  const stage = document.createElement('div');
+  stage.className = 'pdf-stage';
+  stage.innerHTML = `<div class="pdf-export pdf-sheet ${land?'land':''}" dir="rtl">${innerHtml}</div>`;
+  document.body.appendChild(stage);
+  const sheet = stage.firstElementChild;
+  pdfWrapWords(sheet);
+  const prevY = window.scrollY; window.scrollTo(0, 0);
+  try{
+    if(document.fonts && document.fonts.ready){ try{ await document.fonts.ready; }catch(e){} }
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    await html2pdf().set({ margin:[12,12,14,12], filename, image:{ type:'jpeg', quality:0.97 },
+      html2canvas:{ scale:2, useCORS:true, backgroundColor:'#ffffff', scrollX:0, scrollY:0 },
+      jsPDF:{ unit:'mm', format:'a4', orientation: land? 'landscape' : 'portrait' },
+      pagebreak:{ mode:['css','legacy'], avoid:['tr'] } }).from(sheet).save();
+  }catch(e){ dentikToast('خطا در ساخت PDF'); }
+  finally{ stage.remove(); window.scrollTo(0, prevY); }
+}
+/* html2canvas در متن راست‌به‌چپ فاصلهٔ بین کلمه‌ها را جا می‌اندازد؛ پیش از رسم، هر کلمهٔ فارسی در یک جعبهٔ inline-block
+   جدا قرار می‌گیرد (چیدمان را خود مرورگر انجام می‌دهد) و کلمه‌های لاتین پشت‌سرهم با هم یک تکهٔ چپ‌به‌راست می‌مانند. */
+function pdfWrapWords(root){
+  const fa = /[؀-ۿ]/;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while(walker.nextNode()){ const n = walker.currentNode; if(n.parentElement && n.parentElement.closest('style')) continue; if(/\S\s+\S/.test(n.nodeValue)) nodes.push(n); }
+  nodes.forEach(n=>{
+    const chunks = [];
+    n.nodeValue.trim().split(/\s+/).forEach(word=>{
+      const last = chunks[chunks.length-1];
+      if(!fa.test(word) && last && !last.fa) last.text += ' '+word;
+      else chunks.push({ text:word, fa: fa.test(word) });
+    });
+    const frag = document.createDocumentFragment();
+    chunks.forEach((c,i)=>{
+      if(i) frag.appendChild(document.createTextNode(' '));
+      const sp = document.createElement('span');
+      sp.style.display = 'inline-block';
+      if(!c.fa){ sp.style.direction = 'ltr'; sp.style.unicodeBidi = 'isolate'; }
+      sp.textContent = c.text;
+      frag.appendChild(sp);
+    });
+    n.parentNode.replaceChild(frag, n);
+  });
+}
+/* چاپ استاندارد: همان برگه داخل خود صفحه چاپ می‌شود (فونت و حاشیه‌ها همان نرم‌افزار؛ بقیهٔ صفحه در چاپ پنهان است) */
+function printHtmlInPage(html){
+  let root = document.getElementById('print-root');
+  if(!root){ root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
+  root.innerHTML = `<div class="pdf-export pdf-sheet" dir="rtl">${html}</div>`;
+  document.body.classList.add('printing');
+  const done = ()=>{ document.body.classList.remove('printing'); root.innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  const go = ()=>{ window.print(); setTimeout(done, 1000); };
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(()=>requestAnimationFrame(()=>requestAnimationFrame(go)));
+}
+function exportTablePdf(key, title){
+  const html = `<div class="pdf-title">${title}</div><div class="dt-wrap"><div class="dt-card">${dtBuildFullTableHtml(key)}</div></div>`;
+  renderPdfFromHtml(html, `dentik-${title}.pdf`, 'landscape');
+}
+function handleProductsUpload(input){
+  const file = input.files && input.files[0];
+  if(!file) return;
+  if(typeof XLSX==='undefined'){ alert('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); input.value=''; return; }
+  const reader = new FileReader();
+  reader.onload = async function(e){
+    try{
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, {header:1});
+      const header = (rows[0]||[]).map(h=>String(h).trim());
+      if(!PRODUCTS_HEADER.every((h,i)=>header[i]===h) || rows.length<2){ alert('فرمت فایل با قالب محصولات مطابقت ندارد.'); input.value=''; return; }
+      let saved=0, skipped=0, seq=0;
+      for(const r of rows.slice(1)){
+        if(r.every(cell=>String(cell||'').trim()==='')) continue;
+        try{
+          /* کد محصول اگر در فایل خالی باشد، مثل فرم محصول خودکار ساخته می‌شود (برای هر ردیف یکتا) */
+          const category = String(r[0]||'').trim(), code = toLatinDigits(String(r[1]||'').trim()) || generateProductCode(category, seq++);
+          await saveProductApi({ category, code, name:String(r[2]||'').trim(), price: parseFa(r[3]) || 0 });
+          saved++;
+        }catch(err){ skipped++; }
+      }
+      input.value='';
+      await Promise.all([loadProducts(), loadProductCategories()]);
+      showToast(fmtNum(saved) + ' محصول ثبت شد' + (skipped? (' ('+fmtNum(skipped)+' ردیف رد شد)') : ''));
+      render();
+    }catch(err){ alert('خطا در خواندن فایل اکسل. لطفاً فایل معتبر آپلود کنید.'); input.value=''; }
+  };
+  reader.readAsArrayBuffer(file);
+}
+function downloadSalesSheet(){
+  exportTableExcel('sales','فروش');
+}
+async function savePurchaseApi(body){ return api('purchases_save', {method:'POST', body}); }
+async function deletePurchaseApi(id){ return api('purchases_delete', {method:'POST', body:{id}}); }
+async function loadMktAds(){
+  try{
+    const rows = await api('mkt_ads_list');
+    MKT_ADS = rows.map(a=>({
+      id:a.id, year:a.year, month:a.month, day:a.day,
+      yearTo:a.year_to||'', monthTo:a.month_to||'', dayTo:a.day_to||'',
+      title:a.title||'', channelId:String(a.channel_id), campaignId: a.campaign_id? String(a.campaign_id) : '',
+      type:a.type||'', input: a.input!==null && a.input!==undefined ? +a.input : null, inputType:a.input_type||'',
+      cost:+a.cost||0, output:+a.output||0, outputType:a.output_type||'', note:a.note||''
+    }));
+  }catch(e){ showToast('خطا در دریافت تبلیغات'); }
+}
+let AD_TYPES_LIST = [];
+async function loadAdTypes(){
+  try{ AD_TYPES_LIST = (await api('ad_types_list')).map(t=>({ id:t.id, name:t.name, sortOrder:+t.sort_order||0 })); }
+  catch(e){ showToast('خطا در دریافت روش‌های تبلیغات'); }
+}
+async function saveAdTypeApi(body){ return api('ad_types_save', {method:'POST', body}); }
+async function deleteAdTypeApi(id){ return api('ad_types_delete', {method:'POST', body:{id}}); }
+async function saveMktAdApi(body){ return api('mkt_ads_save', {method:'POST', body}); }
+async function deleteMktAdApi(id){ return api('mkt_ads_delete', {method:'POST', body:{id}}); }
+async function loadMeetings(){
+  try{
+    const rows = await api('meetings_list');
+    MEETINGS = rows.map(m=>({ id:m.id, year:m.year, month:m.month, day:m.day, department:m.department, title:m.title||'', attendees:(m.attendees||'').split(',').filter(Boolean), summary:m.summary||'' }));
+  }catch(e){ showToast('خطا در دریافت جلسات'); }
+}
+async function saveMeetingApi(body){ return api('meetings_save', {method:'POST', body}); }
+async function deleteMeetingApi(id){ return api('meetings_delete', {method:'POST', body:{id}}); }
+async function loadMeetingActions(){
+  try{
+    const rows = await api('meeting_actions_list');
+    MEETING_ACTIONS = rows.map(a=>({
+      id:a.id, meetingId:a.meeting_id||null, processId:a.process_id||null, krId:a.kr_id||null, sourceActivityId:a.source_activity_id||null, originType:a.origin_type||null,
+      department:a.department||'', title:a.title||'', description:a.description, protocol:a.protocol||'', checklist:a.checklist||'', kpi:a.kpi||'',
+      ownerId:String(a.owner_user_id), observerId: a.observer_user_id? String(a.observer_user_id) : '',
+      stepOrder: a.step_order!==null? +a.step_order : null,
+      scheduleType:a.schedule_type, schYear:a.sch_year||'', schMonth:a.sch_month||'', schDay:a.sch_day||'',
+      weekday:a.weekday||'', monthDay:a.month_day||'', schTime:a.sch_time||'', status:a.status, formData:a.form_data||'', doneAt:a.done_at||'', createdBy: a.created_by_user_id? String(a.created_by_user_id) : '',
+    }));
+  }catch(e){ showToast('خطا در دریافت تسک‌ها'); }
+}
+async function saveMeetingActionApi(body){ return api('meeting_actions_save', {method:'POST', body}); }
+let MEETING_ACTION_LOGS = [];
+let PROCESSES = [];
+let OKR_OBJECTIVES = [];
+let OKR_KRS = [];
+async function loadProcesses(){
+  try{ PROCESSES = (await api('processes_list')).map(p=>({id:p.id, department:p.department, title:p.title, description:p.description||''})); }
+  catch(e){ showToast('خطا در دریافت فرایندها'); }
+}
+async function saveProcessApi(body){ return api('processes_save', {method:'POST', body}); }
+async function deleteProcessApi(id){ return api('processes_delete', {method:'POST', body:{id}}); }
+let PROCESS_RUNS = [];
+async function loadProcessRuns(){
+  try{
+    PROCESS_RUNS = (await api('process_runs_list')).map(r=>({
+      id:r.id, processId:+r.process_id, status:r.status, startedByName:r.started_by_name||'—',
+      startYear:r.start_year, startMonth:r.start_month, startDay:r.start_day,
+      finishedYear:r.finished_year, finishedMonth:r.finished_month, finishedDay:r.finished_day,
+      stepsTotal:+r.steps_total||0, stepsDone:+r.steps_done||0,
+    }));
+  }catch(e){ showToast('خطا در دریافت سوابق اجرا'); }
+}
+function mapProcessRunDetail(r){
+  return {
+    id:r.id, processId:+r.process_id, processTitle:r.process_title, status:r.status, startedByName:r.started_by_name||'—',
+    startYear:r.start_year, startMonth:r.start_month, startDay:r.start_day,
+    finishedYear:r.finished_year, finishedMonth:r.finished_month, finishedDay:r.finished_day,
+    steps:(r.steps||[]).map(s=>({ id:s.id, stepId:s.step_id||null, title:s.title, done:!!Number(s.done), note:s.note||'', doneByName:s.done_by_name||'', protocol:s.step_protocol||'', checklist:s.step_checklist||'' })),
+  };
+}
+async function startProcessRun(processId){
+  const today = getCurrentPersianYMD();
+  try{
+    const run = await api('process_run_start', {method:'POST', body:{processId, year:today.year, month:today.month, day:today.day}});
+    PROCESS_RUN_DETAIL = mapProcessRunDetail(run);
+    state.processRunModal = run.id;
+    await loadProcessRuns();
+    render();
+  }catch(e){ showToast(e.message||'خطا در شروع اجرا'); }
+}
+async function openProcessRun(runId){
+  try{
+    const run = await api('process_run_get&id='+runId);
+    PROCESS_RUN_DETAIL = mapProcessRunDetail(run);
+    state.processRunModal = runId;
+    render();
+  }catch(e){ showToast(e.message||'خطا در دریافت اجرا'); }
+}
+function closeProcessRunModal(){ state.processRunModal = null; PROCESS_RUN_DETAIL = null; render(); }
+async function toggleRunStep(stepRowId, done){
+  if(PROCESS_RUN_DETAIL){
+    const s = PROCESS_RUN_DETAIL.steps.find(x=>x.id===stepRowId);
+    if(s) s.done = done;
+    render();
+  }
+  try{ await api('process_run_step_update', {method:'POST', body:{id:stepRowId, done}}); }
+  catch(e){ showToast('خطا در ثبت وضعیت مرحله'); }
+}
+async function saveRunStepNote(stepRowId, note){
+  try{ await api('process_run_step_update', {method:'POST', body:{id:stepRowId, note}}); }
+  catch(e){ showToast('خطا در ثبت یادداشت'); }
+}
+async function finishProcessRun(runId){
+  const today = getCurrentPersianYMD();
+  try{
+    const run = await api('process_run_finish', {method:'POST', body:{id:runId, year:today.year, month:today.month, day:today.day}});
+    PROCESS_RUN_DETAIL = mapProcessRunDetail(run);
+    await loadProcessRuns();
+    render();
+    showToast('اجرای فرایند تکمیل شد');
+  }catch(e){ showToast(e.message||'خطا در اتمام اجرا'); }
+}
+async function deleteProcessRun(runId){
+  if(!confirm('این سابقهٔ اجرا حذف شود؟')) return;
+  try{
+    await api('process_run_delete', {method:'POST', body:{id:runId}});
+    if(state.processRunModal===runId) closeProcessRunModal();
+    await loadProcessRuns();
+    render();
+  }catch(e){ showToast('خطا در حذف'); }
+}
+async function loadOkrObjectives(){
+  try{ OKR_OBJECTIVES = (await api('okr_objectives_list')).map(o=>({
+    id:o.id, department:o.department, title:o.title, unit:o.unit||'',
+    baseline: o.baseline!==null? +o.baseline : null, target: o.target!==null? +o.target : null, current: o.current_value!==null? +o.current_value : null,
+    dueYear:o.due_year||'', dueMonth:o.due_month||'', dueDay:o.due_day||'', status:o.status||'',
+  })); }
+  catch(e){ showToast('خطا در دریافت اهداف'); }
+}
+async function saveOkrObjectiveApi(body){ return api('okr_objectives_save', {method:'POST', body}); }
+async function deleteOkrObjectiveApi(id){ return api('okr_objectives_delete', {method:'POST', body:{id}}); }
+function computeKrProgress(baseline, target, current){
+  if(baseline===null || target===null || current===null || target===baseline) return 0;
+  const p = ((current-baseline)/(target-baseline))*100;
+  return Math.max(0, Math.min(100, Math.round(p)));
+}
+let SEGMENT_GROUPS = [];
+async function loadSegmentGroups(){
+  try{ SEGMENT_GROUPS = (await api('segment_groups_list')).map(g=>({id:g.id, name:g.name})); }
+  catch(e){ showToast('خطا در دریافت گروه‌های بخش‌بندی'); }
+}
+async function saveSegmentGroupApi(body){ return api('segment_groups_save', {method:'POST', body}); }
+async function deleteSegmentGroupApi(id){ return api('segment_groups_delete', {method:'POST', body:{id}}); }
+
+let CUSTOMER_SEGMENTS = [];
+async function loadSegments(){
+  try{ CUSTOMER_SEGMENTS = (await api('segments_list')).map(s=>({
+    id:s.id, groupId:s.group_id?String(s.group_id):'', name:s.name, needs:s.needs||'', valueProposition:s.value_proposition||'',
+    sortOrder: s.sort_order!==undefined? +s.sort_order : 0,
+  })); }
+  catch(e){ showToast('خطا در دریافت بخش‌ها'); }
+}
+async function saveSegmentApi(body){ return api('segments_save', {method:'POST', body}); }
+async function deleteSegmentApi(id){ return api('segments_delete', {method:'POST', body:{id}}); }
+
+let BRANDING = {};
+let BRANDING_FIELDS = [];
+async function loadBranding(){
+  try{
+    const b = await api('branding_get');
+    BRANDING = { extra: b.extra_obj || {}, updatedYear:b.updated_year||'', updatedMonth:b.updated_month||'', updatedDay:b.updated_day||'' };
+    BRANDING_FIELDS = (b.fields||[]).map(f=>({id:f.id, label:f.label}));
+  }
+  catch(e){ showToast('خطا در دریافت سند برندینگ'); }
+}
+async function saveBrandingApi(body){ return api('branding_save', {method:'POST', body}); }
+
+let SOURCING_DECISIONS = [];
+async function loadSourcingDecisions(){
+  try{ SOURCING_DECISIONS = (await api('sourcing_list')).map(d=>({
+    id:d.id, productId:d.product_id?String(d.product_id):'', segmentId:d.segment_id?String(d.segment_id):'',
+    decision:d.decision, decisionAmount:d.decision_amount||'', reason:d.reason||'',
+    year:d.year||'', month:d.month||'', day:d.day||'', status:d.status||'pending', actionId:d.action_id?String(d.action_id):'',
+  })); }
+  catch(e){ showToast('خطا در دریافت تصمیمات تأمین'); }
+}
+async function saveSourcingApi(body){ return api('sourcing_save', {method:'POST', body}); }
+async function deleteSourcingApi(id){ return api('sourcing_delete', {method:'POST', body:{id}}); }
+
+async function loadOkrKrs(){
+  try{ OKR_KRS = (await api('okr_krs_list')).map(k=>({
+    id:k.id, objectiveId:k.objective_id, title:k.title, unit:k.unit||'',
+    baseline:+k.baseline||0, target:+k.target||0, current:+k.current_value||0,
+    ownerId: k.owner_user_id? String(k.owner_user_id) : '',
+    fromYear:k.from_year||'', fromMonth:k.from_month||'', fromDay:k.from_day||'',
+    toYear:k.to_year||'', toMonth:k.to_month||'', toDay:k.to_day||'',
+  })); OKR_KRS.forEach(k=>{ k.progress = computeKrProgress(k.baseline, k.target, k.current); }); }
+  catch(e){ showToast('خطا در دریافت KRها'); }
+}
+async function saveOkrKrApi(body){ return api('okr_krs_save', {method:'POST', body}); }
+async function deleteOkrKrApi(id){ return api('okr_krs_delete', {method:'POST', body:{id}}); }
+async function loadMeetingActionLogs(){
+  try{
+    const rows = await api('meeting_action_logs_list');
+    MEETING_ACTION_LOGS = rows.map(l=>({ id:l.id, actionId:l.action_id, year:l.year, month:l.month, day:l.day, note:l.note }));
+  }catch(e){ showToast('خطا در دریافت سوابق'); }
+}
+async function saveActionLogApi(body){ return api('meeting_action_logs_save', {method:'POST', body}); }
+async function deleteMeetingActionApi(id){ return api('meeting_actions_delete', {method:'POST', body:{id}}); }
+async function checkSession(){
+  try{
+    state.authUser = await api('me');
+    if(state.authUser){
+      const perms = state.authUser.permissions || [];
+      state.page = perms.includes('myMeetingActions') ? 'myMeetingActions' : (perms.includes('customers') ? 'customers' : (perms[0] || 'myMeetingActions'));
+      const savedLayout = state.authUser.dashboardLayout;
+      state.dashboardRows = dashboardRowsFromSaved(savedLayout);
+      state.dashboardHidden = (savedLayout && Array.isArray(savedLayout.hidden)) ? savedLayout.hidden.slice() : [];
+    }
+  }catch(e){ state.authUser = null; }
+}
+function hasPerm(pageId){
+  if(!state.authUser) return false;
+  if(state.authUser.roleId === 'admin') return true;
+  return !!(state.authUser.permissions && state.authUser.permissions.includes(pageId));
+}
+function hasAnyPerm(ids){ return ids.some(id=>hasPerm(id)); }
+/* ---- دسترسی‌های جزئی (افزودن/ویرایش/حذف/...) — کلیدها همان PAGE_CAPS هستند: «page__cap» ---- */
+function can(pid, k){ return hasPerm(`${pid}__${k}`); }
+/* تسک‌ها در چند صفحه تغییر وضعیت/گزارش می‌گیرند؛ دسترسیِ همان صفحه‌ای که کاربر در آن است ملاک است */
+function taskCap(k){
+  if(state.page==='meetings') return can('meetings', k);
+  if(state.page==='meetingActionsAdmin') return can('meetingActionsAdmin', k);
+  return can('myMeetingActions', k);
+}
+function adsCap(k){ return can('ads', k) || can('customers', {add:'addad', edit:'editad', delete:'deletead'}[k]); }
+/* هر تابعِ عملیاتی که با onclick صدا زده می‌شود ← شرط دسترسی‌اش (آرگومان‌های خود تابع را می‌گیرد) */
+const CAP_GUARDS = {
+  // مشتریان / اشخاص
+  openCustomerModal: ()=> can('persons','add') || can('sales','add'),
+  openCustomerModalForField: ()=> can('persons','add') || can('sales','add'),
+  editCustomer: ()=> can('persons','edit'),
+  deleteCustomer: ()=> can('persons','delete'),
+  handleCustomersUpload: ()=> can('persons','add'),
+  // محصولات
+  openProductModal: ()=> can('products','add') || can('sales','add'),
+  openProductModalForField: ()=> can('products','add'),
+  editProduct: ()=> can('products','edit'),
+  deleteProduct: ()=> can('products','delete'),
+  handleProductsUpload: ()=> can('products','add'),
+  openPriceUpdateModal: ()=> can('products','edit'),
+  deleteProductCategory: ()=> can('products','edit'),
+  // فروش
+  openSaleModal: (customerId, editId, viewOnly)=> viewOnly ? true : editId ? can('sales','edit') : (can('sales','add') || can('persons','purchase')),
+  editSale: ()=> can('sales','edit'),
+  deleteSale: ()=> can('sales','delete'),
+  // تبلیغات
+  openMktAdModal: ()=> adsCap('add'),
+  editMktAd: ()=> adsCap('edit'),
+  deleteMktAd: ()=> adsCap('delete'),
+  handleMktAdsUpload: ()=> can('customers','adupload') || can('ads','add'),
+  downloadMktAdsSheet: ()=> can('customers','addownload') || hasPerm('ads'),
+  // کانال‌ها
+  openChannelMgmt: ()=> can('customers','channelmgmt'),
+  deleteMktChannel: ()=> can('customers','channelmgmt') || hasPerm('mktChannelsAdmin'),
+  toggleChannelAcquisition: ()=> can('customers','channelmgmt') || hasPerm('mktChannelsAdmin'),
+  saveChannelStatApi: ()=> can('customers','channelstats'),
+  handleChannelsUpload: ()=> can('customers','chupload'),
+  downloadChannelsSheet: ()=> can('customers','chdownload'),
+  // گزارش بازاریابی و فروش
+  downloadCustomerReportExcel: ()=> can('customerReports','download'),
+  downloadReportPDF: ()=> state.page==='customerReports' ? can('customerReports','pdf') : state.page==='funnel' ? can('funnel','pdf') : true,
+  // جلسات
+  openMeetingModal: ()=> can('meetings','add'),
+  editMeeting: ()=> can('meetings','edit'),
+  deleteMeeting: ()=> can('meetings','delete'),
+  openMeetingActionModalFor: ()=> can('meetings','addaction'),
+  quickAddActionForMeeting: ()=> can('meetings','addaction'),
+  // تسک‌ها
+  openMeetingActionModal: ()=> state.page==='meetingActionsAdmin' ? can('meetingActionsAdmin','add') : state.page==='meetings' ? can('meetings','addaction') : (can('myMeetingActions','add') || can('meetingActionsAdmin','add')),
+  openActionModalWithOrigin: ()=> state.page==='okr' ? can('okr','addaction') : can('meetingActionsAdmin','add'),
+  editMeetingAction: ()=> state.page==='meetings' ? can('meetings','addaction') : can('meetingActionsAdmin','edit'),
+  deleteMeetingAction: id=> canDeleteTask(id),
+  deleteMeetingActionInline: id=> canDeleteTask(id),
+  setTaskStatus: ()=> taskCap('status'),
+  quickSetActionStatus: ()=> taskCap('status'),
+  toggleActionDoneQuick: ()=> taskCap('status'),
+  saveTaskNote: ()=> taskCap('report'),
+  // اهداف
+  openObjectiveModal: ()=> can('okr','addobj'),
+  editObjective: ()=> can('okr','editobj'),
+  deleteObjective: ()=> can('okr','deleteobj'),
+  openKrModal: ()=> can('okr','addkr'),
+  editKrProgress: ()=> can('okr','editkr'),
+  deleteKr: ()=> can('okr','deletekr'),
+  // فرایندها
+  openActivityModal: (parentId)=> parentId ? can('activities','addstep') : can('activities','add'),
+  editActivity: ()=> can('activities','edit'),
+  deleteActivity: ()=> can('activities','delete'),
+  actStepPointerDown: ()=> can('activities','edit'),
+  openChecklistEditor: ()=> can('activities','edit'),
+  openFieldBuilder: ()=> can('activities','edit'),
+  openProtocolEditor: ()=> can('activities','protocol'),
+  saveProtocolEditor: ()=> can('activities','protocol'),
+  editProtoTitle: ()=> can('activities','protocol'),
+  openProtocolBankModal: ()=> can('activities','protocol'),
+  deleteProtocolBankRow: ()=> can('activities','protocol'),
+  openFormLinkModal: ()=> can('activities','protocol'),
+  setProtocolForm: ()=> can('activities','protocol'),
+  openProtocolImport: ()=> can('activities','protocol'),
+  referRunStep: ()=> can('activities','refer'),
+  openLogModal: ()=> can('activityCalendar','log'),
+  openProcessModal: ()=> can('processes','add'),
+  editProcess: ()=> can('processes','edit'),
+  deleteProcess: ()=> can('processes','delete'),
+  // کاربران و نقش‌ها
+  openUserModal: ()=> can('users','adduser'),
+  editUser: ()=> can('users','edituser'),
+  deleteUser: ()=> can('users','deleteuser'),
+  toggleUserActive: ()=> can('users','userstatus'),
+  openRoleModal: ()=> can('users','addrole'),
+  editRole: ()=> can('users','editrole'),
+  deleteRole: ()=> can('users','deleterole'),
+  openPermsEditor: ()=> can('users','permissions'),
+  togglePermission: ()=> can('users','permissions'),
+  toggleRowAllPerms: ()=> can('users','permissions'),
+  toggleGroupPerms: ()=> can('users','permissions'),
+  // توسعه نرم‌افزار
+  setFeedbackStatus: ()=> can('feedbackAdmin','status'),
+  openResolveFeedbackModal: ()=> can('feedbackAdmin','status'),
+  // صفحه‌های قدیمی
+  triggerUpload: ()=> can('dataentry','upload'),
+  handleUploadFile: ()=> can('dataentry','upload'),
+  downloadSheet: ()=> can('dataentry','download'),
+  onChanInput: ()=> can('dataentry','edit'),
+  downloadReportExcel: ()=> state.page==='funnel' ? can('funnel','download') : true,
+};
+function capDeniedToast(){ showToast('دسترسی این کار را ندارید'); }
+/* بعد از تعریف همهٔ توابع، هر تابعِ بالا با بررسی دسترسی پیچیده می‌شود (هم onclickها و هم فراخوانی‌های داخلی) */
+function installCapGuards(){
+  Object.keys(CAP_GUARDS).forEach(name=>{
+    const orig = window[name];
+    if(typeof orig!=='function' || orig.__capGuarded) return;
+    const guarded = function(...args){
+      if(!CAP_GUARDS[name](...args)){ capDeniedToast(); return; }
+      return orig.apply(this, args);
+    };
+    guarded.__capGuarded = true;
+    window[name] = guarded;
+  });
+}
+/* دکمه‌ها/کنترل‌هایی که عملیاتِ بدون دسترسی را صدا می‌زنند پنهان یا غیرفعال می‌شوند (بعد از هر رندر) */
+function applyCapVisibility(root){
+  const names = Object.keys(CAP_GUARDS);
+  const re = new RegExp('(?:^|[^A-Za-z0-9_$.])(' + names.join('|') + ')\\(([^()]*)\\)', 'g');
+  const argsCache = {};
+  const deniedCall = (name, argText)=>{
+    let args = [];
+    if(argText.trim()){
+      if(!(argText in argsCache)){ try{ argsCache[argText] = Function('event', `return [${argText}];`)(undefined); }catch(e){ argsCache[argText] = null; } }
+      if(argsCache[argText]) args = argsCache[argText];
+    }
+    try{ return !CAP_GUARDS[name](...args); }catch(e){ return false; }
+  };
+  (root||document).querySelectorAll('[onclick],[onchange],[onblur],[onpointerdown]').forEach(el=>{
+    const code = [el.getAttribute('onclick'), el.getAttribute('onchange'), el.getAttribute('onblur'), el.getAttribute('onpointerdown')].filter(Boolean).join(';');
+    let denied = false, m;
+    re.lastIndex = 0;
+    while(!denied && (m = re.exec(code))) denied = deniedCall(m[1], m[2]);
+    if(!denied) return;
+    const tag = el.tagName;
+    if(tag==='BUTTON' || tag==='A' || el.classList.contains('pg-select-item')) el.style.display = 'none';
+    else if(tag==='INPUT' || tag==='SELECT' || tag==='TEXTAREA') el.disabled = true;
+    else if(el.classList.contains('desk-check') || el.getAttribute('onpointerdown')){ el.style.opacity = '.35'; el.style.cursor = 'default'; }
+  });
+}
+
+/* ساختار واحد بالای صفحه‌های دارای جدول: خط ۱ عنوان (راست)؛ خط ۲ تب‌ها (راست) و ابزارها/فیلترها/افزودن (چپ) */
+function plusify(html){
+  return String(html).replace(/<button class="btn(?: small)?" ([^>]*?)>\+\s*([^<]*)<\/button>/g, (m, attrs, label)=>`<button class="btn-add" title="${label.trim()}" ${attrs}>${ICO.plus}</button>`);
+}
+let HUB_CTX = null;
+function pageShell(o){
+  const h = HUB_CTX;
+  const title = h ? h.title : o.title;
+  let tabs = (h ? h.tabs : '') + (o.tabs||'');
+  if(h) h.used = true;
+  /* تنظیمات › جدول‌ها: «دکمهٔ افزودن» و «انتخاب حالت نمایش» برای جدول(های) همین صفحه قابل خاموش‌کردن‌اند */
+  const keys = [...String(o.body||'').matchAll(/id="dt-src-([\w-]+)"/g)].map(m=>m[1]).concat(o.tableKey ? [o.tableKey] : []);
+  let tools = plusify(o.tools||'');
+  if(keys.some(k=>tableCfg(k,'add',true)===false)) tools = tools.replace(/<button class="btn-add"[^>]*>[\s\S]*?<\/button>/g, '');
+  if(keys.some(k=>tableCfg(k,'views',true)===false)){
+    tools = tools.replace(/<div class="inv-mode mk-view dt-views">[\s\S]*?<\/div>/g, '');
+    if(o.viewTabs) tabs = tabs.replace(o.viewTabs, '');
+  }
+  return `<div class="pg-title">${title}</div>
+  ${(tabs || tools) ? `<div class="pg-bar"><div class="pg-tabs">${tabs}</div><div class="pg-tools">${tools}</div></div>` : ''}
+  ${o.body||''}`;
+}
+/* تب استاندارد: تنها سازندهٔ ردیف تب‌های صفحه — tabs = [[id, label], ...] */
+function stdTabsHtml(tabs, active, setter){
+  tabs = menuApplyTabs(tabs, setter);
+  if(tabs.length && !tabs.some(t=>t[0]===active) && typeof window[setter]==='function') setTimeout(()=>window[setter](tabs[0][0]), 0);
+  return tabs.map(([id,label])=>`<button class="chip-filter ${active===id?'active':''}" onclick="${setter}('${id}')">${label}</button>`).join('');
+}
+function hubRender(title, tabsHtml, subFn){
+  HUB_CTX = { title, tabs:tabsHtml, used:false };
+  let html;
+  try{ html = subFn(); }
+  finally{ var used = HUB_CTX.used; HUB_CTX = null; }
+  return used ? html : pageShell({ title, tabs:tabsHtml, tools:'', body:stripPageTitle(html) });
+}
+function stripPageTitle(html){ return html.replace(/<div class="page-title-top">[\s\S]*?<\/div>/, ''); }

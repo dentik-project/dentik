@@ -1,0 +1,1353 @@
+/* ======================= PAGE: ACTIVITIES (تعریف/گزارش/تقویم) ======================= */
+function activityOwnerLabel(a){
+  const u = userById(a.ownerRoleId);
+  return u ? u.fullName : ((roleById(a.ownerRoleId)||{}).name||'');
+}
+function activityScheduleLabel(a){
+  if(!a.scheduleType) return '—';
+  const timeSuffix = a.timeFrom ? ` (${faDigits(a.timeFrom)}${a.timeTo? '–'+faDigits(a.timeTo) : ''})` : '';
+  if(a.scheduleType==='until') return 'تا ' + fmtDate(a.schDay,a.schMonth,a.schYear) + timeSuffix;
+  if(a.scheduleType==='from') return 'از ' + fmtDate(a.schDay,a.schMonth,a.schYear) + timeSuffix;
+  if(a.scheduleType==='on') return 'در ' + fmtDate(a.schDay,a.schMonth,a.schYear) + timeSuffix;
+  if(a.scheduleType==='daily') return 'روزانه' + timeSuffix;
+  if(a.scheduleType==='weekly') return 'هر ' + a.weekday + timeSuffix;
+  if(a.scheduleType==='monthly') return 'روز ' + faDigits(a.monthDay) + ' هر ماه' + timeSuffix;
+  if(a.scheduleType==='yearly') return faDigits(a.monthDay) + ' ' + a.schMonth + ' هرسال' + timeSuffix;
+  if(a.scheduleType==='processStart') return a.processStartCondition || 'شروع فرایند';
+  return '—';
+}
+function toggleActRowExpand(id){ state.actExpandedId = state.actExpandedId===id ? null : id; render(); }
+function setActSort(col){
+  if(state.actSortCol===col) state.actSortDir = state.actSortDir==='asc'?'desc':'asc';
+  else { state.actSortCol = col; state.actSortDir = 'asc'; }
+  render();
+}
+function changeActFilter(col, value){ state.actFilters[col] = value; render(); }
+function sortArrow(col){ return state.actSortCol===col ? (state.actSortDir==='asc'?' ▲':' ▼') : ''; }
+
+/* ======================= SHARED DATA-TABLE UTILITY (pagination + sort) ======================= */
+/* ======================================================================
+   جدول واحد دنتیک — dentikTable(key, opts)
+   ظاهر همه‌جا از tables.css می‌آید. هر ستون: {id, label, align:'right'|'center', width, sort:row=>مقدار,
+   filter:true, text:row=>متن (برای فیلتر)، cell:row=>html, ellipsis, strong, total:list=>html}
+   opts: {cols, list, rowClick:row=>'js', rowActions:row=>'<td>..', emptyText, totals:true}
+   کاربر می‌تواند ستون‌ها را روشن/خاموش و با کشیدن جابه‌جا کند (ذخیره در مرورگر هر کاربر).
+   ====================================================================== */
+const DT_COLS = {};
+const DT_FILTERED_LISTS = {};
+/* نسخهٔ ترتیب پیش‌فرض ستون‌ها: با تغییر ترتیب پیش‌فرض یک جدول، نسخه‌اش بالا می‌رود تا ترتیب ذخیره‌شدهٔ قبلی کاربران کنار گذاشته شود */
+const DT_PREFS_VER = { activities:2 };
+const dtPrefsKey = key => 'dentik.cols.'+key+(DT_PREFS_VER[key]? '.v'+DT_PREFS_VER[key] : '');
+function dtPrefs(key, cols){
+  let p = null; try{ p = JSON.parse(localStorage.getItem(dtPrefsKey(key))||'null'); }catch(e){}
+  const fresh = !p;
+  p = p || {};
+  const ids = cols.map(c=>c.id);
+  const order = (p.order||[]).filter(id=>ids.includes(id));
+  ids.forEach(id=>{ if(!order.includes(id)) order.push(id); });
+  /* ستون‌های defaultHidden تا وقتی کاربر خودش روشنشان نکند پنهان‌اند */
+  const hidden = fresh ? cols.filter(c=>c.defaultHidden).map(c=>c.id) : (p.hidden||[]).filter(id=>ids.includes(id));
+  return { order, hidden };
+}
+function dtSavePrefs(key, p){ try{ localStorage.setItem(dtPrefsKey(key), JSON.stringify(p)); }catch(e){} }
+function dtToggleMenu(key){ state.dtColMenu = state.dtColMenu===key ? null : key; render(); }
+function dtToggleCol(key, id){
+  const p = dtPrefs(key, DT_COLS[key]);
+  if(p.hidden.includes(id)) p.hidden = p.hidden.filter(x=>x!==id);
+  else if(DT_COLS[key].length - p.hidden.length > 1) p.hidden.push(id);
+  dtSavePrefs(key, p); render();
+}
+function dtResetCols(key){ dtSavePrefs(key, {order:[], hidden:[]}); render(); }
+let dtDragId = null;
+function dtDragStart(e, id){ dtDragId = id; e.dataTransfer.effectAllowed = 'move'; try{ e.dataTransfer.setData('text/plain', id); }catch(err){} e.currentTarget.classList.add('dt-dragging'); }
+function dtDragOver(e){ e.preventDefault(); e.currentTarget.classList.add('dt-over'); }
+function dtDragLeave(e){ e.currentTarget.classList.remove('dt-over'); }
+function dtDrop(e, key, targetId){
+  e.preventDefault();
+  if(!dtDragId || dtDragId===targetId){ render(); return; }
+  const p = dtPrefs(key, DT_COLS[key]);
+  p.order = p.order.filter(x=>x!==dtDragId);
+  p.order.splice(p.order.indexOf(targetId), 0, dtDragId);
+  dtDragId = null; dtSavePrefs(key, p); render();
+}
+function dtSetSearch(key, val){
+  const st = getTableState(key); st.search = val; st.page = 1; render();
+  const el = document.getElementById('dts-'+key);
+  if(el){ el.focus(); try{ el.setSelectionRange(val.length, val.length); }catch(e){} }
+}
+function pgSelectHtml(id, options, current, exprTemplate){
+  const found = options.find(o=>o[0]!==null && String(o[0])===String(current));
+  const label = found ? found[1] : (options[0]?options[0][1]:'');
+  const btnId = 'pgsel-'+id;
+  const open = state.pgSelectOpen===id;
+  const itemsHtml = options.map(([v,l])=>{
+    if(v===null) return `<div class="pg-select-sep">${l}</div>`;
+    const expr = exprTemplate.split('%V%').join(String(v).replace(/'/g,"\\'"));
+    return `<button type="button" class="pg-select-item ${String(v)===String(current)?'active':''}" onclick="closePgSelect();${expr}">${l}</button>`;
+  }).join('');
+  return `<div style="position:relative;display:inline-block">
+    <button type="button" id="${btnId}" class="pg-ctl" onclick="event.stopPropagation();togglePgSelect('${id}')">
+      <span>${label}</span>
+      <svg viewBox="0 0 10 6" width="9" height="6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M1 1l4 4 4-4"/></svg>
+    </button>
+    ${open ? `<div class="row-menu-panel pg-select-menu" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">${itemsHtml}</div>` : ''}
+  </div>`;
+}
+function togglePgSelect(id){
+  state.pgSelectOpen = state.pgSelectOpen===id ? null : id;
+  if(state.pgSelectOpen && PG_SELECT_REFRESH[id]) PG_SELECT_REFRESH[id]().then(()=>{ if(state.pgSelectOpen===id) render(); });
+  render();
+}
+/* منوهایی که هنگام باز شدن داده‌شان تازه می‌شود (مثلاً لیست کاربران در فیلتر تسک‌ها) */
+const PG_SELECT_REFRESH = { tasksScope: ()=>loadUsersAndRoles(), calScope: ()=>loadUsersAndRoles() };
+function closePgSelect(){ state.pgSelectOpen = null; }
+function dtFilterSelectsHtml(key, cols){
+  if(!tableCfg(key, 'filter', true)) return '';
+  const st = getTableState(key);
+  return cols.filter(c=>c.filter==='select').map(c=>{
+    const cur = st.filters[c.id]||'all';
+    return pgSelectHtml('dtf_'+key+'_'+c.id, c.options, cur, `dtSetFilter('${key}','${c.id}','%V%')`);
+  }).join('');
+}
+function dtSearchBoxHtml(key, cols){
+  if(!tableCfg(key, 'search', true)) return '';
+  const st = getTableState(key);
+  if(!cols.length) return '';
+  return `<label class="pg-search ${st.search?'has-val':''}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="dts-${key}" type="text" placeholder="جستجو" value="${(st.search||'').replace(/"/g,'&quot;')}" oninput="dtSetSearch('${key}',this.value)"/></label>`;
+}
+function dtToolsHtml(key, cols){
+  const st = getTableState(key);
+  return dtFilterSelectsHtml(key, cols) + dtSearchBoxHtml(key, cols);
+}
+function dtSetFilter(key, col, val){
+  const st = getTableState(key); st.filters[col] = val; st.page = 1; render();
+  const el = document.getElementById(`dtf-${key}-${col}`);
+  if(el){ el.focus(); try{ el.setSelectionRange(val.length, val.length); }catch(e){} }
+}
+function dentikTable(key, o){
+  DT_COLS[key] = o.cols;
+  DT_SEEN[key] = true;
+  const st = getTableState(key);
+  const prefs = dtPrefs(key, o.cols);
+  const vis = prefs.order.filter(id=>!prefs.hidden.includes(id)).map(id=>o.cols.find(c=>c.id===id));
+  const canSort = tableCfg(key, 'sort', true), canFilter = tableCfg(key, 'filter', true), clipOn = tableCfg(key, 'clip', true);
+  const qs = tableCfg(key, 'search', true) ? toLatinDigits((st.search||'').trim().toLowerCase()) : '';
+  /* جست‌وجو در همهٔ ستون‌ها: متن ستون (text) یا متن قابل‌مشاهدهٔ سلول؛ ارقام فارسی و انگلیسی یکسان */
+  const searchText = (c, r) => { try{ return toLatinDigits(String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g,' ').replace(/&[a-z]+;/g,' ')).toLowerCase(); }catch(e){ return ''; } };
+  let list = o.list.filter(r=>{
+    if(qs && !o.cols.some(c=>searchText(c, r).includes(qs))) return false;
+    return o.cols.every(c=>{
+      if(c.filter!=='select' || !canFilter) return true;
+      const raw = st.filters[c.id]||'';
+      return !raw || raw==='all' || (c.match ? c.match(r, raw) : true);
+    });
+  });
+  const getters = {}; if(canSort) o.cols.forEach(c=>{ if(c.sort) getters[c.id] = c.sort; });
+  list = sortList(key, list, getters);
+  DT_FILTERED_LISTS[key] = list;
+  const paging = tableCfg(key, 'paging', o.paging!==false);
+  let pageItems = list, pageInfo = null;
+  if(paging){ const pg = paginateList(key, list); pageItems = pg.pageItems; const { pageItems:_x, ...info } = pg; pageInfo = info; }
+  const align = c => c.align==='right' ? 'dt-right' : '';
+  const gripSvg = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+  const colsIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>';
+  const btnId = `dt-colbtn-${key}`;
+  const showMenu = tableCfg(key, 'columns', o.menu!==false);
+  const menuOpen = showMenu && state.dtColMenu===key;
+  const menu = menuOpen ? `<div class="row-menu-panel dt-colmenu" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
+      <div class="dt-colmenu-title"><span>ستون‌ها</span><button type="button" style="border:none;background:none;font-family:inherit;font-size:11px;color:var(--ink-faint);cursor:pointer" onclick="dtResetCols('${key}')">بازنشانی</button></div>
+      ${prefs.order.map(id=>{ const c = o.cols.find(x=>x.id===id); const on = !prefs.hidden.includes(id);
+        return `<div class="dt-colitem ${on?'':'dt-off'}" draggable="true" ondragstart="dtDragStart(event,'${id}')" ondragover="dtDragOver(event)" ondragleave="dtDragLeave(event)" ondrop="dtDrop(event,'${key}','${id}')" ondragend="dtDragId=null;render()">
+          <span class="dt-grip">${gripSvg}</span><span>${c.label||c.menuLabel||''}</span>
+          <button type="button" class="dt-switch ${on?'on':''}" onclick="dtToggleCol('${key}','${id}')"></button>
+        </div>`; }).join('')}
+    </div>` : '';
+  const head = vis.map(c=>{
+    const active = st.sortCol===c.id;
+    const arrow = active ? (st.sortDir==='asc'?'▲':'▼') : '⇅';
+    return (c.sort && canSort)
+      ? `<th class="dt-sortable ${align(c)} ${active?'dt-sorted':''}" onclick="tableSetSort('${key}','${c.id}')"><span class="dt-sort">${arrow}</span>${c.label}</th>`
+      : `<th class="${align(c)}">${c.label||''}</th>`;
+  }).join('');
+  /* ستون با dedupe:true مقدار تکراری ردیف قبلی را دوباره نمی‌نویسد (مثل گروه در بخش‌بندی مشتریان) */
+  const tdOf = (c, r, isChild, prev) => (c.dedupe && prev && c.text && String(c.text(prev))===String(c.text(r)))
+    ? `<td class="${align(c)} dt-dup"></td>`
+    : `<td class="${align(c)} ${c.strong?'dt-strong':''}">${dtDigits(c, clipOn? dtClip(c, r, c.cell(r, isChild)) : c.cell(r, isChild))}</td>`;
+  const spacerTd = o.compact ? '<td class="dt-spacer"></td>' : '';
+  const spacerTh = o.compact ? '<th class="dt-spacer"></th>' : '';
+  const ncols = vis.length + 1 + (o.compact?1:0);
+  const rows = pageItems.map((r, ri)=>{
+    let out = `<tr class="${o.rowClick?'dt-click':''} ${o.parentRows?'dt-parent':''} ${ri%2? 'dt-alt' : ''}" ${o.rowClick?`onclick="${o.rowClick(r)}"`:''} ${o.rowAttrs?o.rowAttrs(r):''}>
+      ${vis.map(c=>tdOf(c, r, false, ri>0? pageItems[ri-1] : null)).join('')}${spacerTd}
+      ${o.rowActions ? o.rowActions(r, false) : '<td class="dt-actions"></td>'}
+    </tr>`;
+    if(o.children){
+      (o.children(r)||[]).forEach(ch=>{
+        out += `<tr class="dt-child ${ch.cls||''}" ${ch.attrs||''} style="${ch.style||''}">
+          ${vis.map(c=>tdOf(c, ch.row, true)).join('')}${spacerTd}
+          ${o.rowActions ? o.rowActions(ch.row, true) : '<td class="dt-actions"></td>'}
+        </tr>`;
+      });
+    }
+    if(o.expandHtml){
+      const ex = o.expandHtml(r);
+      if(ex) out += `<tr class="dt-expand"><td colspan="${ncols}">${ex}</td></tr>`;
+    }
+    return out;
+  }).join('');
+  const foot = o.totals && list.length && vis.some(c=>c.total) ? `<tfoot><tr>${vis.map(c=>`<td class="${align(c)}">${c.total? c.total(list) : ''}</td>`).join('')}${spacerTd}<td></td></tr></tfoot>` : '';
+  const aw = o.actionsWidth ? `${o.actionsWidth}px` : 'var(--dt-row-actions-width)';
+  const spacerCol = o.compact ? `<col class="dt-spacer" style="width:100%">` : '';
+  const clipW = tableCfg(key, 'clipWidth', 0);
+  return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">
+    <div class="dt-scroll ${o.nested?'dt-scroll-free':''}"><table class="dt ${o.compact?'dt-compact':''} ${o.cls||''} ${o.nested?'dt-nested':''} ${!o.nested?'dt-zebra':''}">
+      <colgroup>${vis.map(c=>`<col ${c.width?`style="width:${c.width}px"`:''}>`).join('')}${spacerCol}<col style="width:${aw}"></colgroup>
+      <thead>
+        <tr>${head}${spacerTh}<th class="dt-actions"><span class="dt-headbtns">${o.noPrint? '' : `<button type="button" class="dt-colbtn" title="چاپ / PDF" onclick="event.stopPropagation();openPrintDialog('table','${key}','print')">${ICO.print}</button>`}${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn" title="ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}</span></th></tr>
+      </thead>
+      <tbody>${rows || `<tr><td class="dt-empty" colspan="${ncols}"><div class="dt-empty-box">${ICO.inbox}<span>${o.emptyText||'موردی یافت نشد'}</span></div></td></tr>`}</tbody>
+      ${foot}
+    </table></div>
+    ${paging ? tableFooterHtml(key, pageInfo) : ''}
+  </div></div>${menu}`;
+}
+/* متن بلندِ هر سلول سه‌نقطه می‌خورد و با نگه‌داشتن موس کاملش دیده می‌شود (پیش‌فرضِ همهٔ جدول‌ها؛ ستون با clip:false مستثناست) */
+function dtClip(c, r, html){
+  if(c.clip===false || html===null || html===undefined) return html;
+  const str = String(html);
+  const plain = !/[<>]/.test(str);
+  if(!plain && !c.ellipsis) return str;
+  const full = c.text ? String(c.text(r)||'') : str.replace(/<[^>]*>/g,'');
+  return `<span class="dt-clip" data-tip="${full.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}">${str}</span>`;
+}
+/* تولتیپ سراسری: فقط وقتی متن واقعاً بریده شده باشد */
+(function(){
+  let tipEl = null;
+  const hide = ()=>{ if(tipEl){ tipEl.remove(); tipEl = null; } };
+  document.addEventListener('mouseover', e=>{
+    /* data-tip: فقط وقتی متن بریده شده؛ data-hint: همیشه (مثل راهنمای نمودارها) */
+    const el = e.target.closest && e.target.closest('[data-tip],[data-hint]');
+    if(!el){ hide(); return; }
+    const isHint = el.hasAttribute('data-hint');
+    const text = isHint ? el.getAttribute('data-hint') : el.dataset.tip;
+    if(!text || (!isHint && el.scrollWidth <= el.clientWidth + 1)) { hide(); return; }
+    hide();
+    tipEl = document.createElement('div');
+    tipEl.className = 'dt-tip';
+    tipEl.textContent = text;
+    document.body.appendChild(tipEl);
+    const b = el.getBoundingClientRect(), t = tipEl.getBoundingClientRect();
+    let left = Math.min(Math.max(8, b.right - t.width), window.innerWidth - t.width - 8);
+    let top = b.bottom + 6; if(top + t.height > window.innerHeight - 8) top = b.top - t.height - 6;
+    tipEl.style.left = left+'px'; tipEl.style.top = top+'px';
+  });
+  document.addEventListener('scroll', hide, true);
+})();
+/* ======================= تنظیمات جدول‌ها =======================
+   مدیر برای هر جدول امکانات را روشن/خاموش می‌کند (برای همهٔ کاربران، در دیتابیس)؛ مقدار تنظیم‌نشده = پیش‌فرض کد.
+   ترتیب/نمایش ستون‌ها همچنان برای هر کاربر جداست. هر جدول جدید با dentikTable خودکار اینجا هم قابل تنظیم است. */
+let TABLE_SETTINGS = {};
+const DT_SEEN = {};
+const TABLE_REGISTRY = [
+  ['activities','فعالیت‌ها','فرایندها'], ['protocolsBank','پروتکل‌ها','فرایندها'], ['appForms','فرم‌ها','فرایندها'], ['checklists','چک‌لیست‌ها','فرایندها'],
+  ['tasks','تسک‌ها','تسک‌ها'], ['meetings','جلسات','جلسات'], ['meetingTasks','تسک‌های جلسه','جلسات'], ['branding','برندبوک','برندینگ'], ['segments','بخش‌بندی مشتریان','برندینگ'],
+  ['ads','تبلیغات','بازاریابی'], ['campaigns','کمپین‌ها','بازاریابی'],
+  ['mkLeads','فرصت‌ها (آزمایشی)','بازاریابی'], ['mkNotes','یادداشت‌ها (آزمایشی)','بازاریابی'], ['mkCampaigns','کمپین‌ها (آزمایشی)','بازاریابی'], ['mkAds','تبلیغات (آزمایشی)','بازاریابی'], ['mkChannels','کانال‌ها (آزمایشی)','بازاریابی'], ['mkAttribution','منبع مشتریان (آزمایشی)','بازاریابی'], ['sales','فروش‌ها','فروش'], ['persons','مشتریان','فروش'], ['finTxns','دریافت و پرداخت','مالی'], ['finCheques','چک‌ها','مالی'], ['invPurchases','خریدها','خرید و انبار'], ['invStock','موجودی کالا','خرید و انبار'], ['invAdjust','اصلاحیه‌های انبار','خرید و انبار'], ['invProfit','سود کالاها','خرید و انبار'], ['finAccounts','حساب‌ها','مالی'], ['finPersons','مانده اشخاص','مالی'], ['products','محصولات','فروش'],
+  ['services','خدمات','خدمات'], ['feedback-review','پیشنهادها — در حال بررسی','نرم‌افزار'], ['feedback-in_progress','پیشنهادها — در حال انجام','نرم‌افزار'], ['feedback-done','پیشنهادها — انجام‌شده','نرم‌افزار'], ['feedback-cancelled','پیشنهادها — ردشده','نرم‌افزار'],
+  ['roles','نقش‌ها','تنظیمات'], ['users','کاربرها','تنظیمات'], ['businessUnits','واحدها','تنظیمات'], ['mktChannels','کانال‌ها','تنظیمات'], ['adTypes','روش‌های تبلیغات','تنظیمات'],
+];
+/* [کلید، عنوان کامل در فرم، عنوان کوتاه ستون در فهرست جدول‌ها] */
+const TABLE_FEATURES = [ ['add','دکمهٔ افزودن','افزودن'], ['views','انتخاب حالت نمایش (لیست / کانبان / تقویم)','حالت نمایش'], ['search','جست‌وجو','جست‌وجو'],
+  ['sort','مرتب‌سازی با کلیک روی سرستون','مرتب‌سازی'], ['filter','فیلترهای ستونی','فیلتر'], ['columns','تنظیم ستون‌ها (نمایش/ترتیب)','ستون‌ها'],
+  ['paging','صفحه‌بندی','صفحه‌بندی'], ['clip','سه‌نقطه برای متن بلند','سه‌نقطه'] ];
+function tableCfg(key, name, dflt){ const c = TABLE_SETTINGS[key]; return (c && c[name]!==undefined && c[name]!==null && c[name]!=='') ? c[name] : dflt; }
+async function loadTableSettings(){
+  try{ const rows = await api('table_settings_list'); TABLE_SETTINGS = {}; (rows||[]).forEach(r=>{ try{ TABLE_SETTINGS[r.table_key] = JSON.parse(r.config||'{}')||{}; }catch(e){} }); }
+  catch(e){}
+}
+function tablesRegistryList(){
+  const known = TABLE_REGISTRY.map(([key,label,section])=>({key,label,section}));
+  Object.keys(DT_SEEN).filter(k=>!known.some(t=>t.key===k)).forEach(k=>known.push({key:k, label:k, section:'سایر'}));
+  return known;
+}
+function settingsTablesHtml(){
+  const on = (t, f)=> tableCfg(t.key, f, true)!==false;
+  const mark = v => v? '<span style="color:var(--ink)">✓</span>' : '<span style="color:var(--ink-faint)">—</span>';
+  const cols = [
+    { id:'label', label:'جدول', align:'right', strong:true, sort:t=>t.label, filter:true, text:t=>t.label, cell:t=>t.label },
+    { id:'section', label:'بخش', width:110, sort:t=>t.section, filter:true, text:t=>t.section, cell:t=>t.section },
+    ...TABLE_FEATURES.map(([f,l,short])=>({ id:f, label:short, width:90, cell:t=>mark(on(t,f)) })),
+    { id:'pageSize', label:'ردیف در صفحه', width:110, cell:t=>`<span class="num">${fmtNum(tableCfg(t.key,'pageSize',20))}</span>` },
+  ];
+  return `<div class="toolbar-row"><div class="settings-h">جدول‌ها</div><span style="flex:1"></span>${dtSearchBoxHtml('tablesSettings', cols)}</div>
+    <div class="de-hint" style="margin:0 0 12px">امکانات هر جدول برای همهٔ کاربران از اینجا تنظیم می‌شود. هر تغییری در طراحی جدول استاندارد، خودکار در همهٔ جدول‌ها اعمال می‌شود.</div>
+    ${dentikTable('tablesSettings', { cols, list:tablesRegistryList(), emptyText:'جدولی نیست', rowClick:t=>`openTableSettingsForm('${t.key}')` })}
+    ${tableSettingsFormHtml()}`;
+}
+function openTableSettingsForm(key){ state.tableSettingsKey = key; render(); }
+function closeTableSettingsForm(){ state.tableSettingsKey = null; render(); }
+function tableSettingsFormHtml(){
+  const key = state.tableSettingsKey; if(!key) return '';
+  const t = tablesRegistryList().find(x=>x.key===key) || {key, label:key};
+  const pageSize = +tableCfg(key,'pageSize',20), clipW = +tableCfg(key,'clipWidth',0);
+  return stdFormHtml({ entity:'جدول', isEdit:true, name:t.label, width:460, onSave:'saveTableSettingsForm()', onClose:'closeTableSettingsForm', body:`
+    <div class="field"><label>امکانات</label>
+      ${TABLE_FEATURES.map(([f,l])=>`<label class="ts-row"><input type="checkbox" id="ts-${f}" ${tableCfg(key,f,true)!==false?'checked':''}/> ${l}</label>`).join('')}
+    </div>
+    <div class="sf-row">
+      <div class="field"><label>ردیف در هر صفحه (پیش‌فرض)</label><select id="ts-pageSize">${[10,20,50,100].map(n=>`<option value="${n}" ${pageSize===n?'selected':''}>${faDigits(n)}</option>`).join('')}</select></div>
+      <div class="field"><label>عرض متن قبل از سه‌نقطه</label><select id="ts-clipWidth">${[[0,'پیش‌فرض (۲۶۰)'],[160,'۱۶۰'],[200,'۲۰۰'],[320,'۳۲۰'],[420,'۴۲۰']].map(([v,l])=>`<option value="${v}" ${clipW===v?'selected':''}>${l}</option>`).join('')}</select></div>
+    </div>` });
+}
+async function saveTableSettingsForm(){
+  const key = state.tableSettingsKey; if(!key) return;
+  const config = {};
+  TABLE_FEATURES.forEach(([f])=>{ if(!document.getElementById('ts-'+f).checked) config[f] = false; });
+  const ps = +document.getElementById('ts-pageSize').value; if(ps!==20) config.pageSize = ps;
+  const cw = +document.getElementById('ts-clipWidth').value; if(cw) config.clipWidth = cw;
+  try{
+    await api('table_settings_save', {method:'POST', body:{key, config}});
+    TABLE_SETTINGS[key] = config;
+    Object.values(state.tableStates||{}).forEach(st=>{ st.userPageSize = false; });
+    showToast('تنظیمات جدول ذخیره شد');
+    closeTableSettingsForm();
+  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+}
+/* اعداد همهٔ جدول‌ها فارسی نمایش داده می‌شوند؛ جز ستون‌های عنوان/نام (مثل عنوان محصول) که همان‌طور که ثبت شده می‌مانند.
+   ستونی که باید دست‌نخورده بماند: keepDigits:true (یا شناسهٔ title/name/label/product/products/username). */
+const DT_KEEP_DIGIT_COLS = /^(title|name|label|product|products|username)$/;
+function dtDigits(c, html){
+  if(html===null || html===undefined) return html;
+  if(c.keepDigits || (c.keepDigits!==false && DT_KEEP_DIGIT_COLS.test(c.id))) return html;
+  return String(html).replace(/(^|>)([^<]+)/g, (m, a, t)=> a + t.replace(/&#?\w+;|[0-9]/g, x=> x.length>1 ? x : faDigits(x)));
+}
+function getTableState(key){
+  if(!state.tableStates) state.tableStates = {};
+  if(!state.tableStates[key]) state.tableStates[key] = { page:1, pageSize:20, sortCol:null, sortDir:'asc', filters:{} };
+  return state.tableStates[key];
+}
+function tableSetFilter(key, col, value){
+  const st = getTableState(key);
+  st.filters[col] = value;
+  st.page = 1;
+  render();
+}
+function filterThHtml(key, col, placeholder){
+  const st = getTableState(key);
+  const v = st.filters[col] || '';
+  return `<th style="padding:4px;background:#fff"><input type="text" placeholder="${placeholder||''}" value="${v}" oninput="tableSetFilter('${key}','${col}', this.value)" style="width:100%;font-family:inherit;font-size:11px;padding:4px;border:1px solid rgba(0,0,0,.14);border-radius:3px;background:#fff"/></th>`;
+}
+function tableSetSort(key, col){
+  const st = getTableState(key);
+  if(st.sortCol===col) st.sortDir = st.sortDir==='asc'?'desc':'asc';
+  else { st.sortCol = col; st.sortDir = 'asc'; }
+  st.page = 1;
+  render();
+}
+function tableSetPage(key, page){ getTableState(key).page = page; render(); }
+function tableSetPageSize(key, size){ const st=getTableState(key); st.pageSize=+size; st.userPageSize=true; st.page=1; render(); }
+function paginateList(key, list){
+  const st = getTableState(key);
+  if(!st.userPageSize) st.pageSize = +tableCfg(key, 'pageSize', 20) || 20;
+  const totalPages = Math.max(1, Math.ceil(list.length / st.pageSize));
+  st.page = Math.min(Math.max(1, st.page), totalPages);
+  const start = (st.page-1)*st.pageSize;
+  return { pageItems: list.slice(start, start+st.pageSize), totalPages, page: st.page, pageSize: st.pageSize, total: list.length };
+}
+/* صفحه‌بندی استاندارد: اولین · قبلی · حداکثر ۵ شمارهٔ اطراف صفحهٔ جاری · بعدی · آخرین (go = p => 'js') */
+function pagerHtml(page, totalPages, go){
+  if(totalPages<=1) return '';
+  const WIN = 3;
+  let from = Math.max(1, page - Math.floor(WIN/2)), to = Math.min(totalPages, from + WIN - 1);
+  from = Math.max(1, to - WIN + 1);
+  const chev = (pts, two) => `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${two? `<polyline points="${pts[0]}"/><polyline points="${pts[1]}"/>` : `<polyline points="${pts}"/>`}</svg>`;
+  const nav = (p, title, icon, off) => `<button type="button" class="pg-btn pg-nav" title="${title}" ${off?'disabled':`onclick="${go(p)}"`}>${icon}</button>`;
+  let nums = '';
+  for(let p=from; p<=to; p++) nums += `<button type="button" class="pg-btn ${p===page?'active':''}" ${p===page?'aria-current="page"':`onclick="${go(p)}"`}>${faDigits(p)}</button>`;
+  return `<div class="dt-pages">
+    ${nav(1, 'اولین صفحه', chev(['6 6 12 12 6 18','12 6 18 12 12 18'], true), page<=1)}
+    ${nav(page-1, 'صفحهٔ قبلی', chev('9 6 15 12 9 18'), page<=1)}
+    ${from>1? '<span class="pg-gap">…</span>' : ''}${nums}${to<totalPages? '<span class="pg-gap">…</span>' : ''}
+    ${nav(page+1, 'صفحهٔ بعدی', chev('15 6 9 12 15 18'), page>=totalPages)}
+    ${nav(totalPages, 'آخرین صفحه', chev(['18 6 12 12 18 18','12 6 6 12 12 18'], true), page>=totalPages)}
+  </div>`;
+}
+function tableFooterHtml(key, pageInfo){
+  const { total, page, totalPages, pageSize } = pageInfo;
+  const pageBtns = pagerHtml(page, totalPages, p=>`tableSetPage('${key}',${p})`);
+  return `<div class="dt-foot">
+    <span>${fmtNum(total)} ردیف — تعداد در صفحه</span>
+    <select onchange="tableSetPageSize('${key}', this.value)">
+      ${[10,20,50,100].map(n=>`<option value="${n}" ${pageSize===n?'selected':''}>${faDigits(n)}</option>`).join('')}
+    </select>
+    ${totalPages>1 ? `<span class="dt-foot-sep"></span>${pageBtns}<span class="pg-of">صفحهٔ ${fmtNum(page)} از ${fmtNum(totalPages)}</span>` : ''}
+  </div>`;
+}
+function sortableTh(key, label, colKey, alignRight){
+  const st = getTableState(key);
+  const active = st.sortCol===colKey;
+  const arrow = active ? (st.sortDir==='asc' ? '▲' : '▼') : '⇅';
+  return `<th style="${alignRight?'text-align:right;':''}cursor:pointer;white-space:nowrap" onclick="tableSetSort('${key}','${colKey}')"><span style="${active?'color:#000':'color:var(--ink-faint)'};font-size:10px">${arrow}</span> ${label}</th>`;
+}
+function sortList(key, list, getters){
+  const st = getTableState(key);
+  if(!st.sortCol || !getters[st.sortCol]) return list;
+  const dir = st.sortDir==='asc'?1:-1;
+  const getter = getters[st.sortCol];
+  return list.slice().sort((a,b)=>{
+    const va=getter(a)||'', vb=getter(b)||'';
+    if(va<vb) return -1*dir; if(va>vb) return 1*dir; return 0;
+  });
+}
+function rowMenuHtml(rowId, menuStateKey, items){
+  const isOpen = state[menuStateKey]===rowId;
+  const btnId = `row-menu-btn-${menuStateKey}-${rowId}`;
+  return `<td style="text-align:center;position:relative">
+    <button id="${btnId}" class="icon-only-btn" style="width:32px;height:32px" onclick="event.stopPropagation();toggleRowMenu('${menuStateKey}',${rowId})">⋮</button>
+    ${isOpen ? `<div class="row-menu-panel" data-btn-id="${btnId}" style="visibility:hidden;position:fixed;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:500;min-width:110px;text-align:right;overflow:hidden">
+      ${items.map((it,i)=>`<button onclick="event.stopPropagation();${it.onclick}" style="display:block;width:100%;padding:9px 14px;background:none;border:none;text-align:right;cursor:pointer;font-family:inherit;font-size:12.5px;color:${it.danger?'#c0392b':'#000'};${i>0?'border-top:1px solid var(--border)':''}">${it.label}</button>`).join('')}
+    </div>` : ''}
+  </td>`;
+}
+function closeAllDropdownsGlobal(){
+  let changed = false;
+  ['mkKindOpen','adsMenuOpenId','meetingsMenuOpenId','personsMenuOpenId','productsMenuOpenId','salesMenuOpenId','tasksMenuOpenId','runAssigneeOpenIdx','fieldPickerOpen','fieldMultiOpen'].forEach(k=>{
+    if(state[k]!==null && state[k]!==undefined){ state[k]=null; changed=true; }
+  });
+  if(state.protoDraft){ Object.values(state.protoDraft).forEach(d=>{ if(d.pickerOpen || d.editing){ d.pickerOpen=false; d.editing=false; if(d.autoSave){ d.title=d.origTitle; d.protocolId=d.origProtocolId; } changed=true; } }); }
+  Object.keys(state).forEach(k=>{
+    if(k.endsWith('DateMenuOpen') && state[k]){ state[k]=false; changed=true; }
+  });
+  if(state.dtColMenu){ state.dtColMenu=null; changed=true; }
+  if(state.pgSelectOpen){ state.pgSelectOpen=null; changed=true; }
+  if(state.calViewMenuOpen){ state.calViewMenuOpen=false; changed=true; }
+  if(state.calDatePickerOpen){ state.calDatePickerOpen=false; changed=true; }
+  if(state.myTasksFilterMenuOpen){ state.myTasksFilterMenuOpen=false; changed=true; }
+  if(state.dashOptionsOpen){ state.dashOptionsOpen=false; changed=true; }
+  if(state.mobileUserMenuOpen){ state.mobileUserMenuOpen=false; changed=true; }
+  if(state.sidebarUserMenuOpen){ state.sidebarUserMenuOpen=false; changed=true; }
+  document.querySelectorAll('[id^="sale-item-"][id$="-combo"]').forEach(el=>{ if(el.style.display==='block') el.style.display='none'; });
+  document.querySelectorAll('[id^="cc-"][id$="-combo"]').forEach(el=>{ if(el.style.display==='block') el.style.display='none'; });
+  if(changed) render();
+}
+document.addEventListener('click', closeAllDropdownsGlobal);
+/* فرم فروش: Enter = خانهٔ بعدی؛ در جست‌وجوی محصول/مشتری، Enter اولین مورد پیدا‌شده را انتخاب می‌کند */
+document.addEventListener('keydown', e=>{
+  if(e.key!=='Enter' || e.shiftKey || e.isComposing) return;
+  const t = e.target, form = t && t.closest && t.closest('.sf[data-sf="closeSaleModal"]');
+  if(!form || t.tagName!=='INPUT') return;
+  e.preventDefault();
+  const m = t.id.match(/^sale-item-(\d+)-search$/);
+  if(m){ const first = document.querySelector(`#sale-item-${m[1]}-combo-list button`); const combo = document.getElementById(`sale-item-${m[1]}-combo`);
+    if(first && combo && combo.style.display==='block'){ first.click(); return; } }
+  if(t.id==='cc-sale-search'){ const first = document.querySelector('#cc-sale-combo-list button'); const combo = document.getElementById('cc-sale-combo');
+    if(first && combo && combo.style.display==='block'){ first.click(); } }
+  const all = [...form.querySelectorAll('.sf-body input:not([type=hidden]):not([disabled]), .sf-body select:not([disabled]), .sf-body textarea, .sf-body .pg-ctl')].filter(el=>el.offsetParent!==null);
+  const i = all.indexOf(t); if(i>=0 && all[i+1]) all[i+1].focus();
+}, true);
+/* داخل فرم‌ها کلیک به document نمی‌رسد (.modal انتشار را متوقف می‌کند)؛ پس منوهای باز را در فاز capture می‌بندیم */
+document.addEventListener('mousedown', e=>{
+  document.querySelectorAll('[id$="-combo"]').forEach(el=>{ if(el.style.display==='block' && !(el.parentElement && el.parentElement.contains(e.target))) el.style.display = 'none'; });
+}, true);
+document.addEventListener('click', e=>{
+  const t = e.target;
+  if(!t || !t.closest || !t.closest('.modal')) return;
+  if(t.closest('.row-menu-panel, [id$="-combo"], [onclick*="oggle"], [onfocus*="open"], [onfocus*="show"]')) return;
+  setTimeout(closeAllDropdownsGlobal, 0);
+}, true);
+function positionRowMenuPanels(){
+  document.querySelectorAll('body > .row-menu-panel').forEach(p=>p.remove());
+  document.querySelectorAll('.row-menu-panel').forEach(panel=>{
+    const btnId = panel.getAttribute('data-btn-id');
+    const btn = btnId ? document.getElementById(btnId) : null;
+    if(!btn) return;
+    document.body.appendChild(panel);
+  });
+  repositionRowMenuPanels();
+}
+function repositionRowMenuPanels(){
+  document.querySelectorAll('body > .row-menu-panel').forEach(panel=>{
+    const btnId = panel.getAttribute('data-btn-id');
+    const btn = btnId ? document.getElementById(btnId) : null;
+    if(!btn) return;
+    const rect = btn.getBoundingClientRect();
+    let top = rect.bottom + 4;
+    const panelHeight = panel.offsetHeight || 100;
+    if(top + panelHeight > window.innerHeight) top = rect.top - panelHeight - 4;
+    if(top < 4) top = 4;
+    const panelWidth = panel.offsetWidth || 110;
+    let left = panel.getAttribute('data-align-end') ? rect.right - panelWidth : rect.left;
+    if(left + panelWidth > window.innerWidth) left = window.innerWidth - panelWidth - 4;
+    if(left < 4) left = 4;
+    panel.style.top = top + 'px';
+    panel.style.left = left + 'px';
+    panel.style.right = 'auto';
+    panel.style.visibility = 'visible';
+  });
+}
+document.addEventListener('scroll', ()=>{ if(document.querySelector('body > .row-menu-panel')) repositionRowMenuPanels(); }, true);
+function toggleRowMenu(key, id){ state[key] = state[key]===id ? null : id; render(); }
+function openProtocolEditor(id){
+  state.protocolEditActivityId = id;
+  const a = ACTIVITIES.find(x=>x.id===id);
+  const items = a ? docSections(a).items : [];
+  state.protoDraft = {};
+  items.forEach(s=>{
+    const initTitle = protoNameFor(s);
+    state.protoDraft[s.id] = { protocolId: s.protocolId||'', title: initTitle, pickerOpen:false, origTitle: initTitle, origProtocolId: s.protocolId||'' };
+  });
+  render();
+}
+function closeProtocolEditor(){ state.protocolEditActivityId = null; state.protoDraft = null; render(); }
+function openProtoPicker(secId){
+  const d = state.protoDraft[secId];
+  if(!d || d.pickerOpen) return;
+  d.pickerOpen = true;
+  render();
+}
+function editProtoTitle(secId){
+  const d = state.protoDraft[secId]; if(!d) return;
+  d.editing = true; d.pickerOpen = true;
+  render();
+  const el = document.getElementById('proto-title-'+secId);
+  if(el){ el.focus(); el.select(); }
+}
+function doneProtoTitle(secId, cancel){
+  const d = state.protoDraft[secId]; if(!d) return;
+  d.editing = false; d.pickerOpen = false;
+  if(cancel){ d.title = d.origTitle; d.protocolId = d.origProtocolId; }
+  if(!cancel && d.autoSave) commitAutoProto(secId); else render();
+}
+function setProtoTitle(secId, v){
+  const d = state.protoDraft[secId]; if(!d) return;
+  d.title = v; d.protocolId = '';
+  render();
+}
+function protoMatches(secId){
+  const d = state.protoDraft[secId]; if(!d) return [];
+  const q = (d.title||'').trim();
+  return PROTOCOLS.filter(p=>!q || p.title.includes(q));
+}
+function pickProtoBank(secId, protoId){
+  const d = state.protoDraft[secId]; const p = protocolById(protoId);
+  if(!d || !p) return;
+  d.protocolId = protoId; d.title = p.title; d.pickerOpen = false; d.editing = false;
+  if(d.autoSave){ commitAutoProto(secId); return; }
+  render();
+  const ed = document.querySelector(`.proto-ed[data-sec-id="${secId}"]`);
+  if(ed) ed.innerHTML = p.body;
+}
+/* هر فرایند: اگر مرحله دارد هر مرحله یک بخش است، وگرنه خود فعالیت تنها بخش است (بدون عنوان «مرحله») */
+function docSections(a){
+  if(!a.parentId && a.type==='process'){
+    const st = sortedSteps(a.id);
+    if(st.length) return { titled:true, items:[a, ...st] };
+  }
+  return { titled:false, items:[a] };
+}
+function isMultiStageProcess(a){ return !a.parentId && a.runMode==='staged' && sortedSteps(a.id).length>0; }
+function openProcessAggregateView(id, kind){
+  state.processAggView = {id, kind};
+  if(kind==='protocol'){
+    state.protoDraft = {};
+    sortedSteps(id).forEach(s=>{ const t = protoNameFor(s); state.protoDraft[s.id] = { protocolId:s.protocolId||'', title:t, pickerOpen:false, origTitle:t, origProtocolId:s.protocolId||'', autoSave:true }; });
+  }
+  render();
+}
+function closeProcessAggregateView(){ state.processAggView = null; if(!state.protocolEditActivityId) state.protoDraft = null; render(); }
+/* نمای کلی چندمرحله‌ای دکمهٔ ذخیره ندارد: انتخاب/نام‌گذاری پروتکل هر مرحله همان لحظه ذخیره می‌شود */
+async function commitAutoProto(secId){
+  const d = state.protoDraft && state.protoDraft[secId];
+  const s = ACTIVITIES.find(x=>x.id===secId);
+  if(!d || !s || !d.autoSave) return;
+  const title = (d.title||'').trim();
+  if(!title || (d.protocolId===d.origProtocolId && title===d.origTitle)){ d.title = d.origTitle; d.protocolId = d.origProtocolId; render(); return; }
+  try{
+    const resolved = d.protocolId ? { protocolId:d.protocolId, protocol:'' } : await resolveProtocolSave('', title, activityProtocol(s));
+    await saveActivityApi(activityToSaveBody(s, resolved));
+    await loadActivities();
+    d.origTitle = d.title = title; d.origProtocolId = d.protocolId = resolved.protocolId;
+    showToast('پروتکل مرحله به‌روزرسانی شد');
+  }catch(e){ alert(e.message||'خطا در ذخیرهٔ پروتکل'); d.title = d.origTitle; d.protocolId = d.origProtocolId; }
+  render();
+}
+function protoNameFor(s){ const linked = s.protocolId ? protocolById(s.protocolId) : null; return linked ? linked.title : s.title; }
+/* نمای مراحل یک فرایند چندمرحله‌ای: هر مرحله با پروتکل/چک‌لیست/فرم خودش — کلیک = همان فرم استاندارد آن موجودیت */
+function processAggregateViewModalHtml(){
+  const v = state.processAggView;
+  if(!v) return '';
+  const a = ACTIVITIES.find(x=>x.id===v.id);
+  if(!a) return '';
+  const steps = sortedSteps(a.id);
+  const titleMap = { protocol:'پروتکل مراحل', checklist:'چک‌لیست مراحل', fields:'فرم مراحل' };
+  const row = st=>{
+    let val, onclick, has;
+    if(v.kind==='protocol'){ const p = protocolById(st.protocolId); has = !!(p || st.protocol); val = p? p.title : (st.protocol? 'پروتکل قدیمی (بدون عنوان)' : ''); onclick = p || !st.protocol ? `closeProcessAggregateView();openProtocolFor({type:'activity', id:${st.id}})` : `closeProcessAggregateView();openProtocolEditor(${st.id})`; }
+    else if(v.kind==='checklist'){ const c = checklistById(st.checklistId); const n = checklistItems(st).length; has = !!n; val = c? `${c.title} (${fmtNum(n)} مورد)` : (n? `${fmtNum(n)} مورد` : ''); onclick = `closeProcessAggregateView();openChecklistFor({type:'activity', id:${st.id}})`; }
+    else { const n = activityFormFields(st).length; has = !!n; val = n? `${fmtNum(n)} فیلد` : ''; onclick = `closeProcessAggregateView();openFieldBuilder(${st.id})`; }
+    return `<div class="sf-link-row" onclick="${onclick}">
+      <span class="sf-link-ico" style="${has?'':'opacity:.35'}">${v.kind==='fields'? ICO.form : LINK_KIND[v.kind].icon()}</span>
+      <span class="sf-link-lbl">${st.title}</span>
+      <span class="sf-link-val">${val || '<span style="color:var(--ink-faint)">— ندارد</span>'}</span>
+    </div>`;
+  };
+  return stdFormHtml({ entity:titleMap[v.kind], isEdit:true, name:a.title, width:560, readOnly:true, onClose:'closeProcessAggregateView', body:`
+    ${steps.map(row).join('') || '<div style="color:var(--ink-faint)">این فرایند مرحله‌ای ندارد</div>'}` });
+}
+function secTitle(s){ return (!s.parentId && s.type==='process') ? '' : s.title; }
+function docHead(isSelf, title, idx){
+  if(isSelf) return '';
+  return `${idx===1?'<div class="doc-big">مراحل فرایند</div>':''}<div class="doc-sec-title">${title}</div>`;
+}
+document.addEventListener('focusin', e=>{ if(e.target && e.target.classList && e.target.classList.contains('proto-ed')) window._lastProtoEd = e.target; });
+/* متن چسبانده‌شده در ویرایشگر: فقط ساختار (بولد، فهرست، عنوان، جدول، لینک) می‌ماند؛ فونت/رنگ/اندازهٔ مبدأ حذف می‌شود تا فونت خود نرم‌افزار اعمال شود */
+function sanitizePastedHtml(html){
+  const KEEP = {P:1,DIV:1,BR:1,B:1,STRONG:1,I:1,EM:1,U:1,UL:1,OL:1,LI:1,H1:1,H2:1,H3:1,H4:1,TABLE:1,THEAD:1,TBODY:1,TR:1,TD:1,TH:1,A:1,HR:1,BLOCKQUOTE:1};
+  const DROP = {SCRIPT:1,STYLE:1,META:1,LINK:1,TITLE:1,XML:1,HEAD:1,IMG:1,svg:1,SVG:1};
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const clean = node=>{
+    Array.from(node.childNodes).forEach(ch=>{
+      if(ch.nodeType===8){ ch.remove(); return; }
+      if(ch.nodeType!==1) return;
+      const tag = ch.tagName.toUpperCase();
+      if(DROP[tag] || tag.indexOf(':')>=0 && !ch.textContent.trim()){ ch.remove(); return; }
+      clean(ch);
+      if(!KEEP[tag]){ while(ch.firstChild) ch.parentNode.insertBefore(ch.firstChild, ch); ch.remove(); return; }
+      Array.from(ch.attributes).forEach(at=>{ if(!(tag==='A' && at.name==='href') && !((tag==='TD'||tag==='TH') && (at.name==='colspan'||at.name==='rowspan'))) ch.removeAttribute(at.name); });
+    });
+  };
+  clean(doc.body);
+  return doc.body.innerHTML;
+}
+document.addEventListener('paste', e=>{
+  const ed = e.target && e.target.closest ? e.target.closest('.proto-ed') : null;
+  if(!ed || !e.clipboardData) return;
+  const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
+  e.preventDefault();
+  if(html) document.execCommand('insertHTML', false, sanitizePastedHtml(html));
+  else document.execCommand('insertText', false, text||'');
+});
+/* انتخابِ متن داخل ویرایشگر نگه داشته می‌شود تا با کلیک روی منوی اندازه (که فوکوس را می‌گیرد) از دست نرود */
+let RT_RANGE = null;
+document.addEventListener('selectionchange', ()=>{
+  const sel = document.getSelection(); if(!sel || !sel.rangeCount) return;
+  const r = sel.getRangeAt(0), host = r.commonAncestorContainer.nodeType===1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement;
+  const ed = host && host.closest && host.closest('.proto-ed');
+  if(ed){ RT_RANGE = r.cloneRange(); window._lastProtoEd = ed; }
+});
+function richTextExec(cmd, value){
+  const ed = window._lastProtoEd;
+  if(!ed || !document.body.contains(ed)) return;
+  if(document.activeElement!==ed) ed.focus();
+  if(RT_RANGE && ed.contains(RT_RANGE.commonAncestorContainer)){ const sel = document.getSelection(); sel.removeAllRanges(); sel.addRange(RT_RANGE); }
+  document.execCommand('styleWithCSS', false, false);
+  document.execCommand(cmd, false, value||null);
+}
+function protocolDocHtml(a){
+  const {titled, items} = docSections(a);
+  const secs = Array.from(document.querySelectorAll('.proto-ed'));
+  return `<h2>${a.title}</h2>` + items.map((s,idx)=>{
+    const el = secs.find(e=>parseInt(e.getAttribute('data-sec-id'),10)===s.id);
+    const head = !titled || !s.parentId ? '' : `${idx===1?'<h2>مراحل فرایند</h2>':''}<h3>${s.title}</h3>`;
+    return `${head}<div>${el? el.innerHTML : activityProtocol(s)}</div>`;
+  }).join('');
+}
+async function saveProtocolEditor(){
+  const a = ACTIVITIES.find(x=>x.id===state.protocolEditActivityId);
+  if(!a) return;
+  const secs = Array.from(document.querySelectorAll('.proto-ed'));
+  try{
+    for(const el of secs){
+      const secId = parseInt(el.getAttribute('data-sec-id'),10);
+      const s = ACTIVITIES.find(x=>x.id===secId);
+      if(!s) continue;
+      const d = state.protoDraft ? state.protoDraft[secId] : null;
+      const text = el.innerHTML;
+      const title = (d? d.title : s.title) || s.title;
+      const draftProtocolId = d? d.protocolId : (s.protocolId||'');
+      const unchanged = d && text===activityProtocol(s) && draftProtocolId===d.origProtocolId && title===d.origTitle;
+      if(unchanged) continue;
+      const resolved = await resolveProtocolSave(draftProtocolId, title, text);
+      await saveActivityApi(activityToSaveBody(s, resolved));
+      s.protocolId = resolved.protocolId; s.protocol = resolved.protocol;
+    }
+    await loadActivities();
+    showToast('پروتکل ذخیره شد');
+    state.protocolEditActivityId = null;
+    render();
+  }catch(e){ alert(e.message || 'خطا در ذخیره پروتکل'); }
+}
+function printProtocol(){
+  const a = ACTIVITIES.find(x=>x.id===state.protocolEditActivityId);
+  if(!a) return;
+  let area = document.getElementById('print-protocol-area');
+  if(!area){ area = document.createElement('div'); area.id = 'print-protocol-area'; document.body.appendChild(area); }
+  area.innerHTML = protocolDocHtml(a);
+  document.body.classList.add('printing-protocol');
+  window.print();
+  setTimeout(()=>{ document.body.classList.remove('printing-protocol'); }, 500);
+}
+function downloadProtocolPdf(){
+  const a = ACTIVITIES.find(x=>x.id===state.protocolEditActivityId);
+  if(!a) return;
+  const style = `<style>li{display:list-item;list-style:disc;margin-right:22px;line-height:2.1}p{margin:0 0 8px;line-height:2.1}h2{font-size:20px;margin:18px 0 8px}h3{font-size:16px;margin:14px 0 6px}*{line-height:2.1}</style>`;
+  renderPdfFromHtml(style + protocolDocHtml(a), `پروتکل-${a.title}.pdf`, 'portrait');
+}
+function richTextToolbarHtml(){
+  const tb = 'width:34px;height:34px';
+  const sep = '<span style="width:1px;height:22px;background:rgba(0,0,0,.14)"></span>';
+  return `<div class="rt-toolbar" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:8px;background:#FBFBFA;margin-bottom:14px">
+      <select onchange="richTextExec('fontSize', this.value);this.value='3'" title="اندازهٔ متن انتخاب‌شده" style="font-family:inherit;font-size:12px;padding:5px 6px;border:1px solid rgba(0,0,0,.16);border-radius:4px">
+        <option value="2">کوچک</option><option value="3" selected>معمولی</option><option value="5">بزرگ</option><option value="7">خیلی بزرگ</option>
+      </select>
+      <button type="button" class="icon-only-btn" style="${tb};font-weight:900" onmousedown="event.preventDefault()" onclick="richTextExec('bold')">B</button>
+      <button type="button" class="icon-only-btn" style="${tb};font-style:italic" onmousedown="event.preventDefault()" onclick="richTextExec('italic')">I</button>
+      <button type="button" class="icon-only-btn" style="${tb};text-decoration:underline" onmousedown="event.preventDefault()" onclick="richTextExec('underline')">U</button>
+      ${sep}
+      <button type="button" class="icon-only-btn" style="${tb}" title="لیست نقطه‌ای" onmousedown="event.preventDefault()" onclick="richTextExec('insertUnorderedList')">•≡</button>
+      <button type="button" class="icon-only-btn" style="${tb}" title="لیست شماره‌دار" onmousedown="event.preventDefault()" onclick="richTextExec('insertOrderedList')">1≡</button>
+      ${sep}
+      <button type="button" class="icon-only-btn" style="${tb}" title="راست‌چین" onmousedown="event.preventDefault()" onclick="richTextExec('justifyRight')">↦</button>
+      <button type="button" class="icon-only-btn" style="${tb}" title="وسط‌چین" onmousedown="event.preventDefault()" onclick="richTextExec('justifyCenter')">↔</button>
+      <button type="button" class="icon-only-btn" style="${tb}" title="حذف قالب‌بندی" onmousedown="event.preventDefault()" onclick="richTextExec('removeFormat')">Tx</button>
+    </div>`;
+}
+function protoTitleFieldHtml(secId, title){
+  const d = state.protoDraft ? state.protoDraft[secId] : null;
+  if(!d) return '';
+  const q = x=>(x===undefined||x===null?'':String(x)).replace(/"/g,'&quot;');
+  const domId = `proto-title-${secId}`;
+  if(!d.editing){
+    return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+    <div style="font-weight:800;font-size:15px;white-space:nowrap">${title}</div>
+    <button type="button" class="proto-chip" title="تغییر یا جست‌وجوی پروتکل" onclick="event.stopPropagation();editProtoTitle(${secId})">${ICO.protocol}<span>${d.title||'بدون پروتکل'}</span></button>
+  </div>`;
+  }
+  return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+    <div style="font-weight:800;font-size:15px;white-space:nowrap">${title}</div>
+    <div style="position:relative">
+      <input type="text" id="${domId}" data-no-value-restore value="${q(d.title)}" autocomplete="off" placeholder="جست‌وجو یا نام پروتکل…"
+        class="proto-chip-input"
+        onclick="event.stopPropagation()" onfocus="openProtoPicker(${secId})" oninput="setProtoTitle(${secId}, this.value)"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();doneProtoTitle(${secId})}else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();doneProtoTitle(${secId},${d.autoSave?'true':'false'})}"/>
+      ${d.pickerOpen? `<div class="row-menu-panel" data-btn-id="${domId}" style="visibility:hidden;position:fixed;z-index:500;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:220px;overflow-y:auto;min-width:200px;padding:4px" onclick="event.stopPropagation()">
+        ${protoMatches(secId).map(p=>`<div style="padding:7px 10px;font-size:12.5px;cursor:pointer;border-radius:6px" onclick="pickProtoBank(${secId},'${p.id}')">${p.title}</div>`).join('') || `<div style="padding:7px 10px;font-size:12px;color:var(--ink-faint)">موردی یافت نشد</div>`}
+      </div>` : ''}
+    </div>
+  </div>`;
+}
+function protocolEditorModalHtml(){
+  if(!state.protocolEditActivityId) return '';
+  const a = ACTIVITIES.find(x=>x.id===state.protocolEditActivityId);
+  if(!a) return '';
+  const {items} = docSections(a);
+  const s = items[0];
+  return `<div class="modal-bg" onclick="if(event.target===this)confirmCloseIfDirty(closeProtocolEditor)">
+  <div class="modal" style="width:760px;max-width:94vw">
+    ${protoTitleFieldHtml(s.id, s.title)}
+    <div style="max-height:60vh;overflow-y:auto;padding-left:2px">
+        ${richTextToolbarHtml()}
+        <div class="proto-ed" id="proto-body-${s.id}" data-sec-id="${s.id}" contenteditable="true" dir="rtl" style="min-height:300px;font-family:inherit;font-size:13.5px;line-height:1.9;border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:12px">${activityProtocol(s)}</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="saveProtocolEditor()">ذخیره</button>
+      <button class="btn secondary" onclick="printProtocol()">چاپ</button>
+      <button class="btn secondary" onclick="downloadProtocolPdf()">دانلود PDF</button>
+      <button class="btn secondary" onclick="confirmCloseIfDirty(closeProtocolEditor)">انصراف</button>
+    </div>
+  </div>
+  </div>
+  `;
+}
+let actStepDragId = null;
+function actStepPointerDown(e, id){
+  e.preventDefault();
+  actStepDragId = id;
+  document.addEventListener('pointermove', actStepPointerMove);
+  document.addEventListener('pointerup', actStepPointerUp);
+}
+function actStepPointerMove(e){
+  if(actStepDragId===null) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  if(!el) return;
+  const row = el.closest('[data-act-step-id]');
+  if(!row) return;
+  const targetId = parseInt(row.getAttribute('data-act-step-id'), 10);
+  if(targetId===actStepDragId) return;
+  const dragged = ACTIVITIES.find(a=>a.id===actStepDragId);
+  const target = ACTIVITIES.find(a=>a.id===targetId);
+  if(!dragged || !target || dragged.parentId!==target.parentId) return;
+  const siblings = sortedSteps(dragged.parentId);
+  const fromIdx = siblings.findIndex(s=>s.id===actStepDragId);
+  const toIdx = siblings.findIndex(s=>s.id===targetId);
+  if(fromIdx<0||toIdx<0) return;
+  const [moved] = siblings.splice(fromIdx,1);
+  siblings.splice(toIdx,0,moved);
+  siblings.forEach((s,idx)=>{ s.stepOrder = idx+1; });
+  render();
+}
+async function actStepPointerUp(){
+  document.removeEventListener('pointermove', actStepPointerMove);
+  document.removeEventListener('pointerup', actStepPointerUp);
+  if(actStepDragId===null) return;
+  const dragged = ACTIVITIES.find(a=>a.id===actStepDragId);
+  actStepDragId = null;
+  render();
+  if(!dragged) return;
+  const siblings = sortedSteps(dragged.parentId);
+  try{ await Promise.all(siblings.map(saveActStepOrder)); }
+  catch(e){ showToast('خطا در ذخیرهٔ ترتیب'); }
+}
+
+/* ---- اجرای فرایند (فرم اجرا + سوابق) ---- */
+function runReadOnly(){
+  return false;
+}
+function computeStepDone(s){
+  if(s.delegatedTaskId){ const t = MEETING_ACTIONS.find(x=>x.id===s.delegatedTaskId); return t? t.status==='done' : false; }
+  return !!s.manualDone;
+}
+function computeRunDoneCount(steps){ return steps.filter(computeStepDone).length; }
+function activityToRunStep(s){
+  const hasFixedDate = ['on','until','from'].includes(s.scheduleType) && s.schYear && s.schMonth && s.schDay;
+  return {
+    id:s.id, title:s.title, ownerRoleId:s.ownerRoleId||'', protocol:activityProtocol(s),
+    checklist:s.checklist||'', checklistDone:[], fields:activityFormFields(s),
+    fieldValues:{}, note:'', manualDone:false,
+    dueYear: hasFixedDate?s.schYear:'', dueMonth: hasFixedDate?s.schMonth:'', dueDay: hasFixedDate?s.schDay:'',
+    dueToYear:'', dueToMonth:'', dueToDay:'', assignedUserId:'', delegatedTaskId:null,
+  };
+}
+/* برای فرایندهای «فرم یکجا»: خود فرایند به‌عنوان مرحلهٔ اول (با فیلدهای خودش)، بعد فقط مراحل واقعیِ فرزند (بدون افتادن در بازگشتِ خودِ فرایند وقتی مرحله‌ای ندارد) */
+function newUnifiedRunSteps(processId){
+  const a = ACTIVITIES.find(x=>x.id===processId);
+  if(!a) return [];
+  const steps = sortedSteps(processId).map(activityToRunStep);
+  steps.forEach(s=>{ if(!s.assignedUserId) s.assignedUserId = s.ownerRoleId || a.ownerRoleId || ''; });
+  return [activityToRunStep(a), ...steps];
+}
+/* تا وقتی اجرا در جریان است پروتکل/چک‌لیست/فرم زنده از تعریف فعالیت خوانده می‌شود؛ بعد از پایان، نسخهٔ ثبت‌شده */
+function runStepDef(s){
+  const live = state.activityRunStatus==='in_progress' ? ACTIVITIES.find(x=>x.id===s.id) : null;
+  if(live) return { protocol:activityProtocol(live), checklist:live.checklist||'', fields:activityFormFields(live) };
+  return { protocol:s.protocol||'', checklist:s.checklist||'', fields:s.fields||[] };
+}
+function defChecklist(def){ try{ const v = JSON.parse(def.checklist||'[]'); return Array.isArray(v)? v : []; }catch(e){ return []; } }
+async function startActivityRun(processId, campaignId, forceNew){
+  const inProgress = forceNew ? null : ACTIVITY_LOGS.filter(l=>l.activityId===processId && l.result).map(l=>{
+    let d = {}; try{ d = JSON.parse(l.result||'{}'); }catch(e){}
+    return { log:l, data:d };
+  }).find(x=>x.data && x.data.status==='in_progress' && (x.data.campaignId||null)===(campaignId||null));
+  if(inProgress){ openActivityRunLog(inProgress.log.id); return; }
+  openUnifiedRunDraft(processId, campaignId);
+}
+function setActivityRunTitle(v){ state.activityRunTitle = v; }
+function harvestActivityRunTitle(){
+  const el = document.getElementById('tk-run-title');
+  if(el) state.activityRunTitle = el.value;
+}
+function openActivityRunLog(logId){
+  const log = ACTIVITY_LOGS.find(l=>l.id===logId);
+  if(!log) return;
+  let data = {};
+  try{ data = JSON.parse(log.result||'{}'); }catch(e){ data = {}; }
+  if(Array.isArray(data)) data = { status:'done', steps:data };
+  if(!Array.isArray(data.steps)) data.steps = [];
+  data.steps.forEach(s=>{
+    if(s.manualDone===undefined) s.manualDone = !!s.done;
+    if(s.dueYear===undefined) s.dueYear = '';
+    if(s.dueMonth===undefined) s.dueMonth = '';
+    if(s.dueDay===undefined) s.dueDay = '';
+    if(s.assignedUserId===undefined) s.assignedUserId = '';
+    if(s.delegatedTaskId===undefined) s.delegatedTaskId = null;
+    if(!s.fieldValues) s.fieldValues = {};
+    if(!Array.isArray(s.checklistDone)) s.checklistDone = [];
+  });
+  ACTIVITY_RUN_STEPS = data.steps;
+  state.activityRunModal = log.activityId;
+  state.activityRunLogId = logId;
+  state.activityRunStatus = data.status || 'done';
+  state.activityRunCampaignId = data.campaignId||null;
+  state.activityRunTitle = data.title||'';
+  state.activityRunIsDraft = false;
+  const [ly,lm,ld] = (log.date||'').split('-');
+  state.activityRunStartDate = { year:ly||'', month:lm||'', day:ld||'' };
+  render();
+}
+function closeActivityRunModal(){
+  state.activityRunModal=null; state.activityRunCampaignId=null; state.activityRunLogId=null; state.activityRunStatus=null; state.activityRunStartDate=null; state.activityRunTitle=null; state.activityRunIsDraft=null;
+  state.actRunProtocolIdx=null; state.actRunChecklistIdx=null; state.actRunFormIdx=null; state.actRunDueDateIdx=null;
+  ACTIVITY_RUN_STEPS=[]; render();
+}
+async function persistActivityRun(statusOverride){
+  harvestActivityRunTitle();
+  const status = statusOverride || state.activityRunStatus || 'in_progress';
+  const d = state.activityRunStartDate || getCurrentPersianYMD();
+  const doneCount = computeRunDoneCount(ACTIVITY_RUN_STEPS);
+  try{
+    await logActivityApi({
+      id: state.activityRunLogId, activityId: state.activityRunModal,
+      date: `${d.year}-${d.month}-${d.day}`,
+      note: `اجرای فرایند — ${fmtNum(doneCount)} از ${fmtNum(ACTIVITY_RUN_STEPS.length)} مرحله انجام شد`,
+      result: JSON.stringify({ status, campaignId: state.activityRunCampaignId||null, title: state.activityRunTitle||'', steps: ACTIVITY_RUN_STEPS }),
+    });
+    ACTIVITY_LOGS = await loadActivityLogs();
+  }catch(e){ showToast('خطا در ذخیرهٔ اجرا'); }
+}
+function toggleUnifiedRunStep(idx){
+  const s = ACTIVITY_RUN_STEPS[idx];
+  if(!s) return;
+  s.manualDone = !s.manualDone;
+  if(s.manualDone){
+    const today = getCurrentPersianYMD();
+    s.dueYear = today.year; s.dueMonth = today.month; s.dueDay = today.day;
+  }
+  if(!state.activityRunIsDraft) persistActivityRun();
+  render();
+}
+function setActivityRunStepNote(idx, value){
+  if(runReadOnly()) return;
+  ACTIVITY_RUN_STEPS[idx].note = value;
+  persistActivityRun();
+}
+function toggleRunAssigneeMenu(idx){ state.runAssigneeOpenIdx = state.runAssigneeOpenIdx===idx ? null : idx; render(); }
+function setRunStepAssigneeUser(idx, userId){
+  const s = ACTIVITY_RUN_STEPS[idx]; if(!s) return;
+  s.assignedUserId = String(userId);
+  state.runAssigneeOpenIdx = null;
+  if(!state.activityRunIsDraft) persistActivityRun();
+  render();
+}
+/* ارجاع فقط همین مرحله به‌صورت یک تسک برای مسئولش؛ از آن به بعد انجام‌شدن مرحله از وضعیت همان تسک خوانده می‌شود */
+async function referRunStep(idx){
+  const s = ACTIVITY_RUN_STEPS[idx]; if(!s) return;
+  if(s.delegatedTaskId){ openActionDetail(s.delegatedTaskId); return; }
+  const u = s.assignedUserId ? APP_USERS.find(x=>String(x.id)===String(s.assignedUserId)) : null;
+  if(!u){ alert('ابتدا مسئول این مرحله را انتخاب کنید.'); return; }
+  if(!confirm(`مرحلهٔ «${s.title}» به‌صورت تسک به ${u.fullName} ارجاع شود؟`)) return;
+  if(state.activityRunIsDraft){
+    await startDraftActivityRun();
+    if(state.activityRunIsDraft) return;
+  }
+  const proc = ACTIVITIES.find(x=>x.id===state.activityRunModal);
+  const runTitle = state.activityRunTitle || (proc? proc.title : '');
+  const def = runStepDef(s);
+  const due = s.dueDay ? {year:s.dueYear, month:s.dueMonth, day:s.dueDay} : getCurrentPersianYMD();
+  try{
+    const res = await saveMeetingActionApi({
+      originType:'activity_process', sourceActivityId:s.id, meetingId:null, processId:null, krId:null,
+      department: proc? proc.department : null, title: runTitle? `${s.title} — ${runTitle}` : s.title, description:'', protocol:def.protocol||'',
+      kpi:'', ownerId:u.id, observerId: state.authUser? state.authUser.id : null, stepOrder:null,
+      scheduleType:'on', schYear:due.year, schMonth:due.month, schDay:due.day, weekday:'', monthDay:'', schTime:'', status:'pending',
+    });
+    s.delegatedTaskId = Number(res.id);
+    s.manualDone = false;
+    await persistActivityRun();
+    await loadMeetingActions();
+    showToast(`به ${u.fullName} ارجاع شد`);
+    render();
+  }catch(e){ showToast(e.message||'خطا در ارجاع'); }
+}
+function referredTask(s){ return s && s.delegatedTaskId ? MEETING_ACTIONS.find(x=>String(x.id)===String(s.delegatedTaskId)) || null : null; }
+function runStepAssigneeHtml(idx, s){
+  const u = s.assignedUserId ? APP_USERS.find(x=>String(x.id)===String(s.assignedUserId)) : null;
+  const btnId = `run-assignee-btn-${idx}`;
+  const open = state.runAssigneeOpenIdx===idx && !s.delegatedTaskId;
+  return `<div style="position:relative;display:inline-flex;align-items:center">
+    <button type="button" id="${btnId}" class="icon-only-btn" title="مسئول" style="width:${u?'auto':'24px'};height:24px;border-radius:${u?'12px':'50%'};padding:${u?'0 8px':'0'};gap:5px;font-size:11px" onclick="event.stopPropagation();${s.delegatedTaskId?'':`toggleRunAssigneeMenu(${idx})`}">${ICO.user}${u?`<span>${u.fullName}</span>`:''}</button>
+    ${open? `<div class="row-menu-panel" data-btn-id="${btnId}" style="visibility:hidden;position:fixed;z-index:500;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;min-width:170px;max-height:220px;overflow-y:auto" onclick="event.stopPropagation()">
+      ${APP_USERS.filter(x=>x.active).map(x=>`<div style="padding:7px 10px;font-size:12.5px;border-radius:6px;cursor:pointer" onclick="setRunStepAssigneeUser(${idx},${x.id})">${x.fullName}</div>`).join('') || `<div style="padding:7px 10px;font-size:12px;color:var(--ink-faint)">کاربری یافت نشد</div>`}
+    </div>` : ''}
+  </div>`;
+}
+
+/* ---- فیلدهای فرم: مشترک بین فرم اجرا و صفحهٔ تسک ---- */
+function taskFormData(t){
+  if(!t._fd){
+    try{ t._fd = JSON.parse(t.formData||'{}') || {}; }catch(e){ t._fd = {}; }
+    if(!t._fd.fieldValues) t._fd.fieldValues = {};
+    if(!Array.isArray(t._fd.checklistDone)) t._fd.checklistDone = [];
+    if(!t._fd.note) t._fd.note = '';
+    if(!t._fd.noteUpdatedAt) t._fd.noteUpdatedAt = '';
+  }
+  return t._fd;
+}
+async function persistTaskForm(t){
+  const json = JSON.stringify(taskFormData(t));
+  try{ await api('meeting_action_form_save', {method:'POST', body:{id:t.id, formData:json}}); t.formData = json; }
+  catch(e){ showToast('خطا در ذخیرهٔ فرم'); }
+}
+async function saveTaskNote(id, value){
+  const t = MEETING_ACTIONS.find(x=>x.id===id);
+  if(!t) return;
+  const fd = taskFormData(t);
+  if(fd.note===value) return;
+  fd.note = value;
+  const today = getCurrentPersianYMD();
+  fd.noteUpdatedAt = fmtDateShort(today.day, today.month, today.year);
+  await persistTaskForm(t);
+  render();
+}
+function fieldCtx(scope, ref){
+  if(scope==='xf'){ const b = XF_BUF[ref]; return b ? { values:b.values, checks:b.checks, readOnly:false, save:()=>{ b.dirty = true; return Promise.resolve(); } } : null; }
+  if(scope==='task'){
+    const t = MEETING_ACTIONS.find(x=>x.id===ref);
+    if(!t) return null;
+    const d = taskFormData(t);
+    return { values:d.fieldValues, checks:d.checklistDone, readOnly:t.status==='done' || !taskCap('report'), save:()=>persistTaskForm(t) };
+  }
+  const s = ACTIVITY_RUN_STEPS[ref];
+  if(!s) return null;
+  if(!s.fieldValues) s.fieldValues = {};
+  if(!Array.isArray(s.checklistDone)) s.checklistDone = [];
+  return { values:s.fieldValues, checks:s.checklistDone, readOnly:runReadOnly(), save:()=> state.activityRunIsDraft ? Promise.resolve() : persistActivityRun() };
+}
+function setFieldVal(scope, ref, fid, v, rerender){
+  const c = fieldCtx(scope, ref); if(!c || c.readOnly) return;
+  c.values[fid] = v; c.save(); if(rerender) render();
+}
+function fieldPickerHtml(ref_, v, list, label, addFn, pickFn){
+  const open = state.fieldPickerOpen===ref_;
+  const domId = 'fp-input-'+ref_.replace(/[^A-Za-z0-9]/g,'_');
+  const query = state.fieldPickerQuery||'';
+  const items = list.filter(x=>!query || x.name.includes(query));
+  const q = x=>(x===undefined||x===null?'':String(x)).replace(/"/g,'&quot;');
+  return `<div style="position:relative">
+    <input id="${domId}" data-no-value-restore type="text" value="${open?q(query):q(v)}" placeholder="جست‌وجو یا انتخاب ${label}…" autocomplete="off"
+      onclick="event.stopPropagation()" onfocus="openFieldPicker(${ref_})" oninput="setFieldPickerQuery(this.value)"/>
+    ${open? `<div class="row-menu-panel" data-btn-id="${domId}" data-align-end="1" style="visibility:hidden;position:fixed;z-index:500;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:240px;overflow-y:auto;min-width:220px;padding:4px" onclick="event.stopPropagation()">
+      ${addFn? `<div style="display:flex;align-items:center;gap:8px;padding:7px 8px;cursor:pointer;border-radius:6px" onclick="${addFn}(${ref_})">
+        <span style="width:20px;height:20px;border-radius:50%;background:#111;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;flex:none">+</span>
+        <span style="font-size:12.5px;font-weight:700">افزودن ${label}</span>
+      </div>` : ''}
+      ${items.map(x=>`<div style="padding:7px 10px;font-size:12.5px;cursor:pointer;border-radius:6px" onclick="${pickFn}(${ref_},'${q(x.name)}')">${x.name}</div>`).join('') || (query? `<div style="padding:7px 10px;font-size:12px;color:var(--ink-faint)">موردی یافت نشد</div>` : '')}
+    </div>` : ''}
+  </div>`;
+}
+function openFieldPicker(scope, ref, fid){
+  const key = `'${scope}',${ref},'${fid}'`;
+  if(state.fieldPickerOpen===key) return;
+  state.fieldPickerOpen = key;
+  state.fieldPickerQuery = '';
+  render();
+}
+function setFieldPickerQuery(v){ state.fieldPickerQuery = v; render(); }
+function pickEntityFieldValue(scope, ref, fid, name){ setFieldVal(scope, ref, fid, name, false); state.fieldPickerOpen = null; render(); }
+function openCustomerModalForField(scope, ref, fid){
+  state.customerModalForField = {scope, ref, fid};
+  state.fieldPickerOpen = null;
+  openCustomerModal(false);
+}
+function openProductModalForField(scope, ref, fid){
+  state.productModalForFieldTarget = {scope, ref, fid};
+  state.fieldPickerOpen = null;
+  openProductModal(null);
+}
+const ENTITY_QUICK_ADD = { customers:'openCustomerModalForField', products:'openProductModalForField' };
+function entityFieldPickerHtml(ref_, v, entityKey){
+  const e = ENTITY_REGISTRY.find(x=>x.key===entityKey);
+  const list = e ? e.list().map(x=>({name: String(x[e.nameField]||'')})).filter(x=>x.name) : [];
+  return fieldPickerHtml(ref_, v, list, e?e.label:'', ENTITY_QUICK_ADD[entityKey]||null, 'pickEntityFieldValue');
+}
+function toggleFieldChk(scope, ref, fid, i){
+  const c = fieldCtx(scope, ref); if(!c || c.readOnly) return;
+  if(!Array.isArray(c.values[fid])) c.values[fid] = [];
+  c.values[fid][i] = !c.values[fid][i];
+  c.save(); render();
+}
+function toggleFieldChkAll(scope, ref, fid, count){
+  const c = fieldCtx(scope, ref); if(!c || c.readOnly) return;
+  const cur = Array.isArray(c.values[fid]) ? c.values[fid] : [];
+  const allOn = count>0 && cur.filter(Boolean).length===count;
+  c.values[fid] = Array.from({length:count}, ()=>!allOn);
+  c.save(); render();
+}
+function toggleBuiltinChk(scope, ref, i){
+  const c = fieldCtx(scope, ref); if(!c || c.readOnly) return;
+  c.checks[i] = !c.checks[i]; c.save(); render();
+}
+async function uploadField(scope, ref, fid, inputEl){
+  const c = fieldCtx(scope, ref); if(!c || c.readOnly) return;
+  const file = inputEl.files[0];
+  if(!file) return;
+  const fd = new FormData();
+  fd.append('file', file);
+  try{
+    const res = await fetch('api.php?action=upload_file', { method:'POST', credentials:'include', body:fd });
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.error || 'خطا در آپلود');
+    c.values[fid] = { path:data.path, name:data.name };
+    await c.save();
+    render();
+    showToast('فایل آپلود شد');
+  }catch(e){ showToast(e.message||'خطا در آپلود فایل'); }
+}
+function removeFieldFile(scope, ref, fid){
+  const c = fieldCtx(scope, ref); if(!c || c.readOnly) return;
+  delete c.values[fid]; c.save(); render();
+}
+function validateFields(fields, values){
+  for(const f of (fields||[])){
+    if(!f.required) continue;
+    const v = values[f.id];
+    if(f.type==='boolean'){ if(v!==true && v!==false) return f.label; }
+    else if(f.type==='file'){ if(!v || !v.path) return f.label; }
+    else if(f.type==='checklist'){ continue; }
+    else if(v===undefined || v===null || String(v).trim()===''){ return f.label; }
+  }
+  return null;
+}
+function checkDotHtml(on, size){
+  return `<span style="width:${size}px;height:${size}px;border-radius:50%;border:1.5px solid ${on?'#171614':'rgba(0,0,0,.25)'};background:${on?'#171614':'transparent'};display:inline-flex;align-items:center;justify-content:center;flex:none">${on?ICO.checkmark:''}</span>`;
+}
+function checklistBlockHtml(scope, ref, items, checks, readOnly){
+  return items.map((it,i)=>`<div class="tk-chk">
+    <button type="button" ${readOnly?'disabled':''} onclick="toggleBuiltinChk('${scope}',${ref},${i})" style="border:none;background:none;padding:0;cursor:${readOnly?'default':'pointer'}">${checkDotHtml(!!checks[i],22)}</button>
+    <div style="flex:1;${checks[i]?'color:var(--ink-faint);text-decoration:line-through':''}">${it.text}</div>
+  </div>`).join('') || `<div style="color:var(--ink-faint);font-size:13px">موردی ثبت نشده</div>`;
+}
+/* «انتخاب از لیست» با «امکان انتخاب همه»: چندانتخابی، با ردیف «همه» که همهٔ گزینه‌ها را یکجا انتخاب/لغو می‌کند */
+function multiSelectFieldHtml(scope, ref, f, v, readOnly){
+  const opts = fieldOptionsOf(f);
+  const vals = Array.isArray(v) ? v.filter(x=>typeof x==='string') : (v ? [String(v)] : []);
+  const allOn = opts.length>0 && opts.every(o=>vals.includes(o));
+  const label = !vals.length ? '' : allOn ? `همه (${fmtNum(opts.length)})` : vals.length<=3 ? vals.join('، ') : `${fmtNum(vals.length)} مورد انتخاب‌شده`;
+  if(readOnly) return `<div style="font-size:13.5px">${label||'—'}</div>`;
+  const key = `${scope}|${ref}|${f.id}`;
+  const btnId = 'fm-btn-'+key.replace(/[^A-Za-z0-9]/g,'_');
+  const open = state.fieldMultiOpen===key;
+  const q = (state.fieldMultiQuery||'').trim();
+  const ref_ = `'${scope}',${ref},'${f.id}'`;
+  const rows = opts.map((o,i)=>({o,i})).filter(x=>!q || x.o.includes(q));
+  return `<div style="position:relative">
+    <button type="button" id="${btnId}" class="fm-trigger" onclick="event.stopPropagation();toggleFieldMultiMenu('${key}')">
+      <span style="${label?'':'color:#ADADA7;font-size:11.5px'}">${label||'انتخاب کنید…'}</span>
+      <svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="#888" stroke-width="1.6" stroke-linecap="round"><path d="M1 1l4 4 4-4"/></svg>
+    </button>
+    ${open? `<div class="row-menu-panel fm-panel" data-btn-id="${btnId}" data-align-end="1" style="visibility:hidden" onclick="event.stopPropagation()">
+      ${opts.length>8? `<input type="text" id="${btnId}-q" data-no-value-restore class="fm-search" placeholder="جست‌وجو…" value="${q.replace(/"/g,'&quot;')}" oninput="setFieldMultiQuery(this.value)"/>` : ''}
+      ${opts.length && f.selectAll? `<div class="fm-row fm-all" onclick="toggleFieldMultiAll(${ref_})">${checkDotHtml(allOn,18)}<span>همه</span></div>` : ''}
+      ${rows.map(x=>`<div class="fm-row" onclick="toggleFieldMultiValue(${ref_},${x.i})">${checkDotHtml(vals.includes(x.o),18)}<span>${x.o}</span></div>`).join('') || `<div style="padding:7px 10px;font-size:12px;color:var(--ink-faint)">موردی یافت نشد</div>`}
+    </div>` : ''}
+  </div>`;
+}
+function toggleFieldMultiMenu(key){
+  state.fieldMultiOpen = state.fieldMultiOpen===key ? null : key;
+  state.fieldMultiQuery = '';
+  render();
+  const el = document.getElementById('fm-btn-'+key.replace(/[^A-Za-z0-9]/g,'_')+'-q'); if(el) el.focus();
+}
+function setFieldMultiQuery(v){
+  state.fieldMultiQuery = v; render();
+  const el = document.getElementById('fm-btn-'+String(state.fieldMultiOpen||'').replace(/[^A-Za-z0-9]/g,'_')+'-q');
+  if(el){ el.focus(); el.setSelectionRange(v.length, v.length); }
+}
+function fieldMultiDef(scope, ref, fid){
+  let fields = [];
+  if(scope==='task'){ const t = MEETING_ACTIONS.find(x=>x.id===ref); if(t) fields = taskDefinition(t).fields; }
+  else { const s = ACTIVITY_RUN_STEPS[ref]; if(s) fields = runStepDef(s).fields; }
+  return fields.find(f=>f.id===fid) || null;
+}
+function toggleFieldMultiValue(scope, ref, fid, i){
+  const c = fieldCtx(scope, ref), f = fieldMultiDef(scope, ref, fid);
+  if(!c || c.readOnly || !f) return;
+  const o = fieldOptionsOf(f)[i]; if(o===undefined) return;
+  const cur = Array.isArray(c.values[fid]) ? c.values[fid].filter(x=>typeof x==='string') : (c.values[fid] ? [String(c.values[fid])] : []);
+  c.values[fid] = cur.includes(o) ? cur.filter(x=>x!==o) : [...cur, o];
+  c.save(); render();
+}
+function toggleFieldMultiAll(scope, ref, fid){
+  const c = fieldCtx(scope, ref), f = fieldMultiDef(scope, ref, fid);
+  if(!c || c.readOnly || !f) return;
+  const opts = fieldOptionsOf(f);
+  const cur = Array.isArray(c.values[fid]) ? c.values[fid] : [];
+  c.values[fid] = opts.length && opts.every(o=>cur.includes(o)) ? [] : opts.slice();
+  c.save(); render();
+}
+function moneyInput(el){ const n = parseFa(el.value); el.value = n ? n.toLocaleString('fa-IR') : ''; }
+function fieldHtml(scope, ref, f, v, readOnly){
+  const label = `${f.label}${f.required? ' <span style="color:var(--red)">*</span>' : ''}`;
+  const q = (x)=>(x===undefined||x===null?'':String(x)).replace(/"/g,'&quot;');
+  const cls = 'full';
+  const ref_ = `'${scope}',${ref},'${f.id}'`;
+  let inner;
+  if(f.type==='long_text') inner = `<textarea ${readOnly?'disabled':''} onblur="setFieldVal(${ref_},this.value)" style="min-height:84px">${v||''}</textarea>`;
+  else if(f.type==='number') inner = `<input type="text" inputmode="decimal" value="${q(faDigits(toLatinDigits(v)))}" ${readOnly?'disabled':''} oninput="faDigitsInput(this)" onblur="setFieldVal(${ref_},toLatinDigits(this.value).replace(/٫/g,'.'))"/>`;
+  else if(f.type==='date') inner = readOnly
+      ? `<div style="font-size:13.5px">${v||'—'}</div>`
+      : dateFilterDropdownHtml(`fd_${scope}_${ref}_${f.id}`, { single:true, label:v||'انتخاب تاریخ', onPick:(from)=>{ setFieldVal(scope, ref, f.id, from?fmtDateShort(from.day,from.month,from.year):'', false); } });
+  else if(f.type==='date_range') inner = readOnly
+      ? `<div style="font-size:13.5px">${v||'—'}</div>`
+      : dateFilterDropdownHtml(`fd_${scope}_${ref}_${f.id}`, { label:v||'انتخاب بازه', onPick:(from,to)=>{ if(from && to){ const a=fmtDateShort(from.day,from.month,from.year), b=fmtDateShort(to.day,to.month,to.year); setFieldVal(scope, ref, f.id, a===b?a:`${a} - ${b}`, false); } else { setFieldVal(scope, ref, f.id, '', false); } } });
+  else if(f.type==='money') inner = `<input type="text" inputmode="numeric" value="${v?parseFa(v).toLocaleString('fa-IR'):''}" ${readOnly?'disabled':''} oninput="moneyInput(this)" onblur="setFieldVal(${ref_},String(parseFa(this.value)||''))"/>`;
+  else if(f.type==='select' && (f.selectAll || f.multi)) inner = multiSelectFieldHtml(scope, ref, f, v, readOnly);
+  else if(f.type==='select' && f.optionsSource) inner = readOnly
+      ? `<div style="font-size:13.5px">${v||'—'}</div>`
+      : entityFieldPickerHtml(ref_, v, f.optionsSource);
+  else if(f.type==='select') inner = `<select ${readOnly?'disabled':''} onchange="setFieldVal(${ref_},this.value)" style="font-family:inherit">
+      <option value="">— انتخاب کنید —</option>
+      ${(f.options||[]).map(o=>`<option value="${q(o)}" ${v===o?'selected':''}>${o}</option>`).join('')}</select>`;
+  else if(f.type==='boolean') inner = `<div style="display:flex;gap:6px">
+      <button type="button" class="chip-filter ${v===true?'active':''}" ${readOnly?'disabled':''} onclick="setFieldVal(${ref_},true,true)">بله</button>
+      <button type="button" class="chip-filter ${v===false?'active':''}" ${readOnly?'disabled':''} onclick="setFieldVal(${ref_},false,true)">خیر</button></div>`;
+  else if(f.type==='checklist'){
+    const checked = Array.isArray(v) ? v : [];
+    const opts = fieldOptionsOf(f);
+    const selectAllRow = f.selectAll ? `<div class="tk-chk" style="padding:6px 2px;font-size:13px">
+        <button type="button" ${readOnly?'disabled':''} onclick="toggleFieldChkAll(${ref_},${opts.length})" style="border:none;background:none;padding:0;cursor:${readOnly?'default':'pointer'}">${checkDotHtml(opts.length>0 && checked.filter(Boolean).length===opts.length,20)}</button>
+        <div style="font-weight:700">انتخاب همه</div></div>` : '';
+    inner = selectAllRow + (opts.map((o,i)=>`<div class="tk-chk" style="padding:6px 2px;font-size:13px">
+        <button type="button" ${readOnly?'disabled':''} onclick="toggleFieldChk(${ref_},${i})" style="border:none;background:none;padding:0;cursor:${readOnly?'default':'pointer'}">${checkDotHtml(!!checked[i],20)}</button>
+        <div style="${checked[i]?'color:var(--ink-faint);text-decoration:line-through':''}">${o}</div></div>`).join('') || `<div style="color:var(--ink-faint);font-size:12.5px">موردی تعریف نشده</div>`);
+  }
+  else if(f.type==='file') inner = v&&v.path
+      ? `<div style="display:flex;align-items:center;gap:8px;font-size:12.5px"><a href="${v.path}" target="_blank">${v.name}</a>${readOnly?'':`<button type="button" class="icon-only-btn" style="width:24px;height:24px" onclick="removeFieldFile(${ref_})">${ICO.trash}</button>`}</div>`
+      : `<input type="file" ${readOnly?'disabled':''} onchange="uploadField(${ref_},this)"/>`;
+  else inner = `<input type="text" value="${q(v)}" ${readOnly?'disabled':''} onblur="setFieldVal(${ref_},this.value)"/>`;
+  return `<div class="field ${cls}"><label>${label}</label>${inner}</div>`;
+}
+function formGridHtml(scope, ref, fields, values, readOnly){
+  return `<div class="tk-grid">${fields.map(f=>fieldHtml(scope, ref, f, values[f.id], readOnly)).join('')}</div>`;
+}
+
+async function finishActivityRun(){
+  ACTIVITY_RUN_STEPS.forEach(s=>{
+    const def = runStepDef(s);
+    if(s.delegatedTaskId){
+      const t = MEETING_ACTIONS.find(x=>x.id===s.delegatedTaskId);
+      if(t){ const d = taskFormData(t); s.fieldValues = JSON.parse(JSON.stringify(d.fieldValues)); s.checklistDone = d.checklistDone.slice(); }
+    }
+    s.protocol = def.protocol; s.checklist = def.checklist; s.fields = def.fields;
+  });
+  for(const s of ACTIVITY_RUN_STEPS){
+    const missing = validateFields(s.fields, s.fieldValues);
+    if(missing){ alert(`مرحلهٔ «${s.title}» — فیلد «${missing}» اجباری است.`); return; }
+  }
+  state.activityRunStatus = 'done';
+  await persistActivityRun('done');
+  showToast('وضعیت: انجام‌شده');
+  render();
+  return true;
+}
+async function setActivityRunStatus(v){
+  if(v==='done'){ const ok = await finishActivityRun(); if(!ok) render(); return; }
+  state.activityRunStatus = v;
+  await persistActivityRun(v);
+  showToast('وضعیت: '+ACTION_STATUS_LABEL[v]);
+  render();
+}
+async function cancelActivityRun(){
+  if(!confirm('این اجرا کلاً لغو شود؟')) return;
+  const doneCount = computeRunDoneCount(ACTIVITY_RUN_STEPS);
+  if(doneCount===0 && state.activityRunLogId){
+    const log = ACTIVITY_LOGS.find(l=>l.id===state.activityRunLogId);
+    try{ await deleteActivityLogApi(state.activityRunLogId, log?activityLogDisplayTitle(log):(state.activityRunTitle||'')); ACTIVITY_LOGS = await loadActivityLogs(); }
+    catch(e){ showToast('خطا در حذف سابقهٔ اجرا'); }
+    showToast('اجرا لغو شد');
+    closeActivityRunModal();
+    return;
+  }
+  state.activityRunStatus = 'cancelled';
+  await persistActivityRun('cancelled');
+  showToast('اجرا لغو شد');
+  closeActivityRunModal();
+}
+async function reopenActivityRun(){
+  state.activityRunStatus = 'in_progress';
+  await persistActivityRun('in_progress');
+  render();
+}
+function setRunStepDueDate(idx, from){
+  const s = ACTIVITY_RUN_STEPS[idx];
+  if(!s) return;
+  s.dueYear = from?from.year:''; s.dueMonth = from?from.month:''; s.dueDay = from?from.day:'';
+  if(!state.activityRunIsDraft) persistActivityRun();
+  render();
+}
+function openActRunStepProtocol(idx){ state.actRunProtocolIdx = idx; render(); }
+function closeActRunStepProtocol(){ state.actRunProtocolIdx = null; render(); }
+function protocolHtml(p){ p = p||''; return /<[a-z][\s\S]*>/i.test(p) ? p : p.replace(/\n/g,'<br>'); }
+function actRunStepProtocolModalHtml(){
+  if(state.actRunProtocolIdx===null || state.actRunProtocolIdx===undefined) return '';
+  const s = ACTIVITY_RUN_STEPS[state.actRunProtocolIdx];
+  if(!s) return '';
+  const def = runStepDef(s);
+  const act = ACTIVITIES.find(x=>x.id===(s.id||state.activityRunModal));
+  const linked = act && act.formId ? formProtocols('cf:'+act.formId).filter(p=>p.id!==act.protocolId) : [];
+  const parts = [...(def.protocol? [{title:'', body:def.protocol}] : []), ...linked];
+  return stdFormHtml({ entity:'پروتکل', isEdit:true, name:'', width:560, readOnly:true, onClose:'closeActRunStepProtocol', body:`<div class="tf-note">${s.title}</div>
+      <div class="tk-proto" style="max-height:55vh;overflow-y:auto">${parts.map((p,i)=>`${i>0?'<hr style="border:none;border-top:1px solid var(--border);margin:14px 0">':''}${parts.length>1 && p.title? `<div style="font-weight:800;margin-bottom:6px">${p.title}</div>` : ''}${protocolHtml(p.body)}`).join('') || '<span style="color:var(--ink-faint)">بدون پروتکل</span>'}</div>` });
+}
+function unifiedRunStepBlockHtml(idx, s, opts){
+  opts = opts || {};
+  const def = runStepDef(s);
+  const items = defChecklist(def);
+  const task = opts.isHeader ? null : referredTask(s);
+  const fieldsHtml = task
+    ? (def.fields.length ? formGridHtml('task', task.id, def.fields, taskFormData(task).fieldValues, true) : '')
+    : def.fields.length
+    ? formGridHtml('run', idx, def.fields, s.fieldValues||{}, false)
+    : (opts.showNoteFallback ? `<div class="field full"><label>یادداشت</label><textarea onblur="setActivityRunStepNote(${idx},this.value)" style="min-height:70px">${s.note||''}</textarea></div>` : '');
+  const checklistHtml = task ? checklistBlockHtml('task', task.id, items, taskFormData(task).checklistDone, true) : checklistBlockHtml('run', idx, items, s.checklistDone||[], false);
+  if(opts.isHeader){
+    return `<div style="padding:0 0 16px">
+      ${items.length? `<div style="margin-bottom:12px">${checklistHtml}</div>` : ''}
+      ${fieldsHtml}
+    </div>`;
+  }
+  const stepDone = computeStepDone(s);
+  const tickHtml = task
+    ? `<span class="desk-check ${stepDone?'done':''}" title="وضعیت از تسک ارجاع‌شده خوانده می‌شود" style="cursor:default">${stepDone?ICO.checkmark:''}</span>`
+    : `<span class="desk-check ${s.manualDone?'done':''}" title="${s.manualDone?'برگرداندن':'انجام شد'}" style="cursor:pointer" onclick="toggleUnifiedRunStep(${idx})">${s.manualDone?ICO.checkmark:''}</span>`;
+  const dueLabel = s.dueDay ? fmtDateShort(s.dueDay, s.dueMonth, s.dueYear) : '';
+  const canRefer = hasPerm('activities__refer') && state.activityRunStatus==='in_progress';
+  const referHtml = task
+    ? `<button type="button" class="icon-only-btn" title="ارجاع‌شده — ${ACTION_STATUS_LABEL[task.status]||''} (مشاهدهٔ تسک)" style="width:24px;height:24px;border-radius:50%;flex:none;background:#111;color:#fff;border-color:#111" onclick="referRunStep(${idx})">${ICO.refer}</button>`
+    : (canRefer && !s.manualDone ? `<button type="button" class="icon-only-btn" title="ارجاع این مرحله به‌صورت تسک" style="width:24px;height:24px;border-radius:50%;flex:none" onclick="referRunStep(${idx})">${ICO.refer}</button>` : '');
+  const iconsHtml = `<div style="display:flex;align-items:center;gap:6px">
+    ${def.protocol? `<button type="button" class="icon-only-btn" title="راهنمای انجام" style="width:24px;height:24px;border-radius:50%;flex:none" onclick="openActRunStepProtocol(${idx})">${ICO.protocol}</button>` : ''}
+    ${dateFilterDropdownHtml(`rundue_${idx}`, { single:true, compact:true, title:'زمان انجام', label:dueLabel, labelHasValue:!!s.dueDay, onPick:(from)=>{ setRunStepDueDate(idx, from); } })}
+    ${runStepAssigneeHtml(idx, s)}
+    ${referHtml}
+  </div>`;
+  return `<div style="padding:16px 0;border-top:1px solid var(--border)">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px">
+        ${tickHtml}
+        <span style="font-weight:800;font-size:13.5px">${s.title}</span>
+      </div>
+      ${iconsHtml}
+    </div>
+    ${items.length? `<div style="margin-bottom:12px">${checklistHtml}</div>` : ''}
+    ${fieldsHtml}
+  </div>`;
+}
+function unifiedRunFormHtml(a){
+  const isDraft = !!state.activityRunIsDraft;
+  const d = state.activityRunStartDate;
+  const dateLabel = d? fmtDateShort(d.day,d.month,d.year) : '';
+  const header = ACTIVITY_RUN_STEPS[0];
+  const headerDef = header ? runStepDef(header) : null;
+  const processHasAnyFields = ACTIVITY_RUN_STEPS.some(s=>runStepDef(s).fields.length>0);
+  const stepsHtml = ACTIVITY_RUN_STEPS.map((s,idx)=> unifiedRunStepBlockHtml(idx, s, { isHeader: idx===0, showNoteFallback: !processHasAnyFields })).join('');
+  const hasProto = (headerDef && headerDef.protocol) || (a.formId && formProtocols('cf:'+a.formId).length);
+  const links = hasProto? `<button type="button" class="sf-ico" title="پروتکل" onclick="openActRunStepProtocol(0)">${ICO.protocol}</button>` : '';
+  const runName = state.activityRunTitle || dateLabel;
+  return stdFormHtml({ entity:a.title, isEdit:!isDraft, name:runName, width:600, links, stayOpen:true,
+    status: isDraft ? null : { value:state.activityRunStatus, onchange:'setActivityRunStatus(this.value)' },
+    onSave: isDraft? 'startDraftActivityRun()' : 'saveActivityRunForm()', onClose:'closeActivityRunModal',
+    onDelete: (!isDraft && state.activityRunLogId)? `deleteProcessRun(${state.activityRunLogId})` : null,
+    after: actRunStepProtocolModalHtml(), body:`<div class="tk-body-clean" style="padding:0">
+      <div class="field"><label>عنوان</label><input id="tk-run-title" value="${(state.activityRunTitle||'').replace(/"/g,'&quot;')}" placeholder="${a.title}" onblur="setActivityRunTitle(this.value)"/></div>
+      ${stepsHtml}</div>` });
+}
+async function saveActivityRunForm(){
+  try{ await persistActivityRun(); showToast('ذخیره شد'); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ذخیره'); }
+}
+function activityRunModalHtml(){
+  if(!state.activityRunModal) return '';
+  const a = ACTIVITIES.find(x=>x.id===state.activityRunModal);
+  if(!a) return '';
+  return unifiedRunFormHtml(a);
+}

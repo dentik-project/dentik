@@ -1,0 +1,323 @@
+/* ======================= منوها (تنظیمات › منوها) =======================
+   منوی اصلی و تب‌های هر بخش قابل تنظیم است (برای همهٔ کاربران): ترتیب، نام، پنهان‌کردن، و افزودن فرم‌های ثبت به منو.
+   ذخیره در table_settings با کلید menu:main → { items:[{id:'p:page'|'f:form', label, hidden}], tabs:{ setter:[{id, label, hidden}] } }.
+   دسترسی‌ها همچنان معتبرند: موردی که کاربر دسترسی‌اش را ندارد در منوی او نمی‌آید. */
+const MENU_KEY = 'menu:main';
+/* فرم‌هایی که می‌شود به منو اضافه کرد (باز کردن فرم ثبتِ رکورد جدید) */
+const MENU_FORMS = {
+  sale:     { label:'ثبت فروش', ok:()=>hasPerm('sales'), load:()=>Promise.all([loadCustomers(), loadProducts(), loadSales(), loadUsersAndRoles()]), open:()=>openSaleModal() },
+  customer: { label:'ثبت مشتری', ok:()=>hasPerm('persons'), load:()=>loadMktChannels(), open:()=>openCustomerModal() },
+  product:  { label:'ثبت محصول', ok:()=>hasPerm('products'), load:()=>Promise.all([loadProducts(), loadProductCategories()]), open:()=>openProductModal() },
+  task:     { label:'ثبت تسک', ok:()=>hasAnyPerm(['meetingActionsAdmin','myMeetingActions']), load:()=>loadUsersAndRoles(), open:()=>openMeetingActionModal() },
+  meeting:  { label:'ثبت جلسه', ok:()=>hasPerm('meetings'), load:()=>loadUsersAndRoles(), open:()=>openMeetingModal() },
+  ad:       { label:'ثبت تبلیغ', ok:()=>hasPerm('ads'), load:()=>Promise.all([loadMktChannels(), loadAdTypes(), loadMktAds()]), open:()=>openMktAdModal() },
+  purchase: { label:'ثبت فاکتور خرید', ok:()=>invCan('record'), load:()=>Promise.all([loadInvData(), loadCustomers(), loadProducts(), hasPerm('finance') ? loadFinData() : null]), open:()=>openInvPurchase('new') },
+  finPayment: { label:'ثبت پرداخت', ok:()=>finCan('record'), load:()=>Promise.all([loadFinData(), loadCustomers(), loadSales()]), open:()=>openFinTxn('new','payment') },
+  finReceipt: { label:'ثبت دریافت', ok:()=>finCan('record'), load:()=>Promise.all([loadFinData(), loadCustomers(), loadSales()]), open:()=>openFinTxn('new','receipt') },
+  feedback: { label:'ثبت پیشنهاد بهبود', ok:()=>true, load:()=>Promise.resolve(), open:()=>openFeedbackModal() },
+};
+/* تب‌های هر بخش (برای تنظیم ترتیب/نام/پنهان‌بودن) */
+const MENU_HUB_TABS = [
+  { page:'activities', setter:'setActMainTab', tabs:[['activities','فعالیت‌ها'],['protocols','پروتکل‌ها'],['forms','فرم‌ها'],['checklists','چک‌لیست‌ها']] },
+  { page:'brandingSegmentation', setter:'setBrandSegTab', tabs:[['segments','بخش‌بندی مشتریان'],['branding','برندبوک']] },
+  { page:'marketingHub', setter:'setMarketingHubTab', tabs:[['salesFunnel','قیف فروش'],['ads','تبلیغات'],['campaigns','کمپین‌ها'],['channels','کانال‌ها'],['reports','گزارش‌ها']] },
+  { page:'marketingLab', setter:'setMkTab', tabs:[['overview','نمای کلی'],['leads','فرصت‌ها'],['notes','یادداشت‌ها'],['campaigns','کمپین‌ها'],['ads','تبلیغات'],['channels','کانال‌ها'],['attribution','منبع مشتریان'],['reports','گزارش‌ها']] },
+  { page:'purchasing', setter:'setInvTab', tabs:[['purchases','خریدها'],['stock','موجودی کالا'],['adjust','اصلاحیه‌ها'],['profit','سود کالاها']] },
+  { page:'finance', setter:'setFinTab', tabs:[['txns','دریافت و پرداخت'],['cheques','چک‌ها'],['accounts','حساب‌ها'],['budget','بودجه'],['reports','گزارش‌ها'],['settings','تنظیمات']] },
+  { page:'salesHub', setter:'setSalesHubTab', tabs:[['sales','فروش‌ها'],['persons','اشخاص'],['products','محصولات']] },
+  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['audit','عملکردها'],['roles','نقش‌ها'],['users','کاربرها'],['units','واحدها'],['channels','کانال‌ها'],['adTypes','روش‌های تبلیغات'],['tables','جدول‌ها'],['menus','منوها'],['calendar','تقویم‌ها'],['database','دیتابیس']] },
+];
+function menuCfg(){ const c = TABLE_SETTINGS[MENU_KEY]; return c && typeof c==='object' ? c : {}; }
+/* فهرست کامل منو به ترتیب تنظیم‌شده؛ صفحه‌های تازه‌ای که در تنظیمات نیستند ته فهرست می‌آیند */
+function menuAllItems(cfg){
+  cfg = cfg || menuCfg();
+  const pages = NAV_MAIN.map(([id,label,icon,check])=>({ key:'p:'+id, page:id, label, base:label, icon, ok:check, hidden:false }));
+  const out = [];
+  (cfg.items||[]).forEach(it=>{
+    if(String(it.id).startsWith('p:')){ const p = pages.find(x=>x.key===it.id); if(p && !out.some(x=>x.key===p.key)) out.push({ ...p, label: it.label||p.label, hidden:!!it.hidden }); }
+    else if(String(it.id).startsWith('f:')){ const k = it.id.slice(2), f = MENU_FORMS[k]; if(f && !out.some(x=>x.key===it.id)) out.push({ key:it.id, form:k, label: it.label||f.label, base:f.label, icon:ICO.form, ok:f.ok, hidden:!!it.hidden }); }
+  });
+  pages.forEach(p=>{ if(!out.some(x=>x.key===p.key)) out.push(p); });
+  return out;
+}
+function menuVisibleItems(){ return menuAllItems().filter(x=>!x.hidden && x.ok()); }
+function menuLinkHtml(x, cls){
+  const inner = `${x.icon||''}<span>${x.label}</span>`;
+  if(x.form) return `<a class="${cls}" href="#" onclick="event.preventDefault();openMenuForm('${x.form}')">${inner}</a>`;
+  return `<a class="${cls} ${state.page===x.page?'active':''}" href="#/${x.page}" onclick="event.preventDefault();nav('${x.page}')">${inner}</a>`;
+}
+async function openMenuForm(k){
+  const f = MENU_FORMS[k]; if(!f) return;
+  state.mobileMenuOpen = false;
+  try{ await f.load(); }catch(e){}
+  f.open();
+}
+/* تب‌های یک بخش با تنظیمات منو: ترتیب، نام و پنهان‌بودن (فقط روی تب‌هایی که کاربر دسترسی‌شان را دارد) */
+function menuApplyTabs(tabs, setter){
+  const conf = (menuCfg().tabs||{})[setter];
+  if(!Array.isArray(conf) || !conf.length) return tabs;
+  const out = [];
+  conf.forEach(c=>{ const t = tabs.find(x=>x[0]===c.id); if(t && !c.hidden) out.push([t[0], c.label || t[1]]); });
+  tabs.forEach(t=>{ if(!conf.some(c=>c.id===t[0])) out.push(t); });
+  return out.length ? out : tabs;
+}
+
+/* ---- تب تنظیمات › منوها ---- */
+function menuDraftInit(){
+  if(state.menuDraft) return;
+  const cfg = menuCfg();
+  state.menuDraft = {
+    items: menuAllItems(cfg).map(x=>({ id:x.key, label: x.label!==x.base ? x.label : '', base:x.base, hidden:!!x.hidden, isForm:!!x.form })),
+    tabs: Object.fromEntries(MENU_HUB_TABS.map(h=>{
+      const conf = (cfg.tabs||{})[h.setter] || [];
+      const list = conf.map(c=>{ const t = h.tabs.find(x=>x[0]===c.id); return t ? { id:t[0], base:t[1], label:c.label||'', hidden:!!c.hidden } : null; }).filter(Boolean);
+      h.tabs.forEach(t=>{ if(!list.some(x=>x.id===t[0])) list.push({ id:t[0], base:t[1], label:'', hidden:false }); });
+      return [h.setter, list];
+    })),
+    open:null, dirty:false,
+  };
+}
+function menuHarvest(){
+  const d = state.menuDraft; if(!d) return;
+  d.items.forEach((it,i)=>{ const el = document.getElementById('mn-lbl-'+i); if(el) it.label = el.value.trim()===it.base ? '' : el.value.trim(); });
+  Object.entries(d.tabs).forEach(([setter, list])=>list.forEach((t,i)=>{ const el = document.getElementById(`mn-tab-${setter}-${i}`); if(el) t.label = el.value.trim()===t.base ? '' : el.value.trim(); }));
+}
+DND_HANDLERS.mn = (g, from, to)=>{ menuHarvest(); arrMove(state.menuDraft.items, from, to); state.menuDraft.dirty = true; render(); };
+DND_HANDLERS.mnt = (g, from, to)=>{ menuHarvest(); arrMove(state.menuDraft.tabs[g.split(':')[1]], from, to); state.menuDraft.dirty = true; render(); };
+function menuToggle(i){ menuHarvest(); const it = state.menuDraft.items[i]; it.hidden = !it.hidden; state.menuDraft.dirty = true; render(); }
+function menuRemove(i){ menuHarvest(); state.menuDraft.items.splice(i,1); state.menuDraft.dirty = true; render(); }
+function menuAddForm(k){
+  if(!k) return; menuHarvest();
+  const d = state.menuDraft;
+  if(!d.items.some(x=>x.id==='f:'+k)) d.items.push({ id:'f:'+k, label:'', base:MENU_FORMS[k].label, hidden:false, isForm:true });
+  d.dirty = true; render();
+}
+function menuToggleTabs(setter){ menuHarvest(); state.menuDraft.open = state.menuDraft.open===setter ? null : setter; render(); }
+function menuTabToggle(setter, i){ menuHarvest(); const t = state.menuDraft.tabs[setter][i]; t.hidden = !t.hidden; state.menuDraft.dirty = true; render(); }
+function menuReset(){ if(!confirm('منو و تب‌ها به حالت پیش‌فرض برگردند؟ (تا «ذخیره» نزنید ذخیره نمی‌شود)')) return; const saved = TABLE_SETTINGS[MENU_KEY]; TABLE_SETTINGS[MENU_KEY] = {}; state.menuDraft = null; menuDraftInit(); TABLE_SETTINGS[MENU_KEY] = saved; state.menuDraft.dirty = true; render(); }
+async function menuSave(){
+  menuHarvest();
+  const d = state.menuDraft;
+  const config = {
+    items: d.items.map(x=>({ id:x.id, ...(x.label? {label:x.label} : {}), ...(x.hidden? {hidden:true} : {}) })),
+    tabs: Object.fromEntries(Object.entries(d.tabs).map(([s, list])=>[s, list.map(t=>({ id:t.id, ...(t.label? {label:t.label} : {}), ...(t.hidden? {hidden:true} : {}) }))])),
+  };
+  try{ await api('menu_settings_save', {method:'POST', body:{ config }}); TABLE_SETTINGS[MENU_KEY] = config; d.dirty = false; showToast('منو ذخیره شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ذخیرهٔ منو'); }
+}
+function settingsMenusHtml(){
+  menuDraftInit();
+  const d = state.menuDraft;
+  const arrow = up => `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="${up?'6 15 12 9 18 15':'6 9 12 15 18 9'}"/></svg>`;
+  const eye = on => on ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
+    : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 5.1A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.8 0 3.4-.5 4.8-1.3"/></svg>';
+  const q = x => String(x||'').replace(/"/g,'&quot;');
+  const rows = d.items.map((it,i)=>{
+    const hub = MENU_HUB_TABS.find(h=>'p:'+h.page===it.id);
+    const tabsOpen = hub && d.open===hub.setter;
+    return `<div class="mn-row ${it.hidden?'off':''}" ${dndRow('mn', i)}>
+      ${dndGrip('mn', i)}
+      <span class="mn-kind">${it.isForm? 'فرم' : 'صفحه'}</span>
+      <input id="mn-lbl-${i}" class="mn-input" value="${q(it.label||it.base)}" placeholder="${q(it.base)}" oninput="state.menuDraft.dirty=true"/>
+      ${hub? `<button type="button" class="btn secondary small mn-tabs-btn ${tabsOpen?'on':''}" onclick="menuToggleTabs('${hub.setter}')">تب‌ها (${fmtNum(d.tabs[hub.setter].length)})</button>` : '<span class="mn-tabs-btn"></span>'}
+      <button type="button" class="icon-only-btn" title="${it.hidden?'نمایش در منو':'پنهان در منو'}" onclick="menuToggle(${i})">${eye(!it.hidden)}</button>
+      ${it.isForm? `<button type="button" class="icon-only-btn" title="حذف از منو" onclick="menuRemove(${i})">${ICO.trash}</button>` : '<span style="width:30px"></span>'}
+    </div>
+    ${tabsOpen? `<div class="mn-tabs">${d.tabs[hub.setter].map((t,j,arr)=>`<div class="mn-row mn-sub ${t.hidden?'off':''}" ${dndRow('mnt:'+hub.setter, j)}>
+        ${dndGrip('mnt:'+hub.setter, j)}
+        <span class="mn-kind">تب</span>
+        <input id="mn-tab-${hub.setter}-${j}" class="mn-input" value="${q(t.label||t.base)}" placeholder="${q(t.base)}" oninput="state.menuDraft.dirty=true"/>
+        <span class="mn-tabs-btn"></span>
+        <button type="button" class="icon-only-btn" title="${t.hidden?'نمایش تب':'پنهان کردن تب'}" onclick="menuTabToggle('${hub.setter}',${j})">${eye(!t.hidden)}</button><span style="width:30px"></span>
+      </div>`).join('')}</div>` : ''}`;
+  }).join('');
+  const addable = Object.entries(MENU_FORMS).filter(([k])=>!d.items.some(x=>x.id==='f:'+k));
+  return `<div class="card card-pad">
+    <div class="settings-h" style="margin-bottom:6px">منوی اصلی</div>
+    <div class="tf-note" style="margin:0 0 14px">ترتیب (با کشیدن)، نام و نمایش منوها و تب‌های هر بخش برای همهٔ کاربران. هر کاربر فقط مواردی را می‌بیند که دسترسی‌شان را دارد.</div>
+    <div class="mn-list">${rows}</div>
+    <div class="mn-foot">
+      ${addable.length? `<select class="mn-add" onchange="menuAddForm(this.value)"><option value="">+ افزودن فرم ثبت به منو…</option>${addable.map(([k,f])=>`<option value="${k}">${f.label}</option>`).join('')}</select>` : ''}
+      <span style="flex:1"></span>
+      <button type="button" class="btn secondary small" onclick="menuReset()">پیش‌فرض</button>
+      <button type="button" class="btn small" ${d.dirty?'':'disabled'} onclick="menuSave()">ذخیره</button>
+    </div>
+  </div>`;
+}
+
+/* ======================= جست‌وجوی سراسری ======================= */
+function openGlobalSearch(){ state.globalSearchOpen = true; state.globalSearchQuery = ''; render(); setTimeout(()=>{ const el=document.getElementById('gs-input'); if(el) el.focus(); }, 60); }
+function closeGlobalSearch(){ state.globalSearchOpen = false; render(); }
+function setGlobalSearchQuery(v){ state.globalSearchQuery = v; render(); }
+function goToGlobalResult(page, tabKey, tabVal){
+  closeGlobalSearch();
+  if(tabKey) state[tabKey] = tabVal;
+  nav(page);
+}
+function globalSearchResults(){
+  const q = (state.globalSearchQuery||'').trim().toLowerCase();
+  if(q.length<2) return [];
+  const out = [];
+  if(hasAnyPerm(['persons','sales'])) CUSTOMERS.filter(c=>c.name.toLowerCase().includes(q) || String(c.phone||'').includes(q)).slice(0,5)
+    .forEach(c=>out.push({type:'مشتری', label:c.name, sub:c.phone?faDigits(c.phone):'', onclick:`goToGlobalResult('salesHub','salesHubTab','persons')`}));
+  if(hasPerm('meetingActionsAdmin')) MEETING_ACTIONS.filter(a=>(a.title||a.description||'').toLowerCase().includes(q)).slice(0,5)
+    .forEach(a=>out.push({type:'تسک', label:a.title||a.description, sub:a.department||'', onclick:`goToGlobalResult('meetingActionsAdmin','tasksViewTab','list')`}));
+  if(hasPerm('activities')) ACTIVITIES.filter(a=>!a.parentId && a.title.toLowerCase().includes(q)).slice(0,5)
+    .forEach(a=>out.push({type:'فرایند', label:a.title, sub:a.department||'', onclick:`goToGlobalResult('activities')`}));
+  if(hasPerm('campaigns')) campaignRunsList().filter(c=>c.name.toLowerCase().includes(q)).slice(0,5)
+    .forEach(c=>out.push({type:'کمپین', label:c.name, sub:'', onclick:`goToGlobalResult('marketingHub','marketingHubTab','campaigns')`}));
+  if(hasPerm('meetings')) MEETINGS.filter(m=>(m.title||'').toLowerCase().includes(q)).slice(0,5)
+    .forEach(m=>out.push({type:'جلسه', label:m.title||m.department, sub:fmtDateShort(m.day,m.month,m.year), onclick:`goToGlobalResult('meetings')`}));
+  return out.slice(0,18);
+}
+function globalSearchModalHtml(){
+  if(!state.globalSearchOpen) return '';
+  const results = globalSearchResults();
+  const q = state.globalSearchQuery||'';
+  return `<div class="modal-bg" onclick="if(event.target===this)closeGlobalSearch()">
+    <div class="modal" style="width:460px;max-width:94vw;padding-top:18px">
+      <label class="pg-search has-val" style="width:100%;height:42px;margin-bottom:14px">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="gs-input" type="text" placeholder="جست‌وجو در مشتریان، تسک‌ها، فرایندها، کمپین‌ها، جلسات…" value="${q.replace(/"/g,'&quot;')}" oninput="setGlobalSearchQuery(this.value)"/>
+      </label>
+      <div style="max-height:50vh;overflow-y:auto">
+        ${q.trim().length<2 ? `<div style="color:var(--ink-faint);font-size:12.5px;padding:10px 2px">حداقل ۲ حرف بنویسید</div>`
+          : results.length ? results.map(r=>`<button type="button" onclick="${r.onclick}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:right;padding:10px 8px;border:none;background:none;border-bottom:1px solid var(--border);cursor:pointer;font-family:inherit">
+              <span style="flex:none;font-size:10.5px;font-weight:700;color:var(--ink-faint);background:#F5F5F3;border-radius:6px;padding:3px 8px">${r.type}</span>
+              <span style="flex:1;font-size:13px;font-weight:600;color:#000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.label}</span>
+              <span style="flex:none;font-size:11.5px;color:var(--ink-faint)">${r.sub}</span>
+            </button>`).join('') : `<div class="dt-empty-box" style="padding:20px 0">${ICO.inbox}<span>چیزی پیدا نشد</span></div>`}
+      </div>
+    </div>
+  </div>`;
+}
+
+function sidebar(){
+  const fullName = state.authUser ? state.authUser.fullName : '';
+  const mainItems = menuVisibleItems();
+  return `<div class="sidebar">
+    <a href="#/${HOME_PAGE}" onclick="event.preventDefault();goHome()" style="display:block;cursor:pointer"><img src="dentik.png" alt="dentik" class="logo-img"/></a>
+    <div class="logo-divider"></div>
+    <button type="button" onclick="openGlobalSearch()" style="display:flex;align-items:center;gap:9px;width:100%;border:1px solid var(--border);background:#fff;border-radius:10px;padding:9px 11px;margin-bottom:14px;font-family:inherit;font-size:12px;color:var(--ink-faint);cursor:pointer">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <span>جست‌وجو…</span>
+    </button>
+    ${mainItems.map(x=>menuLinkHtml(x, 'nav-item')).join('')}
+
+    <div class="sidebar-foot" style="display:flex;align-items:center;gap:8px">
+      <div style="position:relative;flex:1;min-width:0">
+        <button onclick="event.stopPropagation();toggleSidebarUserMenu()" style="display:flex;align-items:center;gap:8px;width:100%;border:none;background:none;cursor:pointer;padding:6px;border-radius:8px;font-family:inherit">
+          <div class="avatar">${initials(fullName||'?')}</div>
+          <div style="font-size:12.5px;font-weight:700;text-align:right;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${fullName}</div>
+        </button>
+        ${state.sidebarUserMenuOpen ? `<div style="position:absolute;bottom:calc(100% + 6px);right:0;z-index:200;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.16);min-width:170px;overflow:hidden" onclick="event.stopPropagation()">
+          <button onclick="doLogout()" style="display:block;width:100%;text-align:right;padding:11px 14px;border:none;background:none;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;color:#c0392b">خروج</button>
+        </div>` : ''}
+      </div>
+      <button class="icon-only-btn" style="width:30px;height:30px;flex:none" title="حالت تیره / روشن" onclick="toggleTheme()">${ICO.moon}</button>
+      <button class="icon-only-btn" style="width:30px;height:30px;flex:none" title="پروفایل و رمز عبور" onclick="openProfileModal()">${ICO.user}</button>
+      <button class="icon-only-btn" style="width:30px;height:30px;flex:none" title="پشتیبانی و پیشنهادات" onclick="openFeedbackModal()">${ICO.support}</button>
+    </div>
+  </div>`;
+}
+
+function confirmCloseIfDirty(closeFn){ closeFn(); }
+function snapshotModalFormValues(){
+  const snap = {};
+  document.querySelectorAll('.modal-bg input[id], .modal-bg textarea[id], .modal-bg select[id], .modal-bg [contenteditable="true"][id]').forEach(el=>{
+    if(el.type==='hidden') return;
+    if(el.hasAttribute('data-no-restore')) return;
+    const isCE = el.isContentEditable;
+    snap[el.id] = { value: isCE? el.innerHTML : el.value, checked: el.checked, focused: document.activeElement===el, isCE,
+      noValue: el.hasAttribute('data-no-value-restore'),
+      selStart: (el.selectionStart!==undefined? el.selectionStart : null), selEnd: (el.selectionEnd!==undefined? el.selectionEnd : null) };
+  });
+  const scrollEl = document.querySelector('.modal-bg .tk-scroll, .modal-bg .sf-body');
+  if(scrollEl) snap.__scrollTop = scrollEl.scrollTop;
+  return snap;
+}
+function restoreModalFormValues(snap){
+  Object.keys(snap).forEach(id=>{
+    if(id==='__scrollTop') return;
+    const el = document.getElementById(id);
+    if(!el || el.type==='hidden') return;
+    const s = snap[id];
+    if(!s.noValue){
+      if(s.isCE) el.innerHTML = s.value;
+      else if(el.type==='checkbox' || el.type==='radio') el.checked = s.checked;
+      else el.value = s.value;
+    }
+    if(s.focused){ el.focus(); if(s.selStart!==null && el.setSelectionRange){ try{ el.setSelectionRange(s.selStart, s.selEnd); }catch(e){} } }
+  });
+  if(snap.__scrollTop!==undefined){
+    const scrollEl = document.querySelector('.modal-bg .tk-scroll, .modal-bg .sf-body');
+    if(scrollEl) scrollEl.scrollTop = snap.__scrollTop;
+  }
+}
+let SALE_SYNCED = false;
+function render(){
+  if(!state.authUser){
+    document.getElementById('app').innerHTML = pageLogin();
+    return;
+  }
+  /* ردیف‌های فاکتور از state ساخته می‌شوند؛ هر رندری که خودِ فرم فروش آغاز نکرده، اول مقدارهای تایپ‌شده را به state می‌برد */
+  if(state.saleModalOpen && !SALE_SYNCED && document.getElementById('sale-items-wrap')) syncSaleItemsFromDom();
+  INV_MEMO = null;
+  /* ردیف‌های فاکتور خرید از state ساخته می‌شوند؛ قبل از هر رندر مقدارهای تایپ‌شده به state می‌روند */
+  if(state.invPurForm && !INV_SYNCED && document.getElementById('ip-0-qty')) invReadDom();
+  INV_SYNCED = false;
+  SALE_SYNCED = false;
+  let content;
+  if(state.page==='marketingHub') content = pageMarketingHub();
+  else if(state.page==='marketingLab') content = pageMarketingLab();
+  else if(state.page==='finance') content = pageFinance();
+  else if(state.page==='purchasing') content = pagePurchasing();
+  else if(state.page==='salesHub') content = pageSalesHub();
+  else if(state.page==='services') content = pageServicesTab();
+  else if(state.page==='settingsHub') content = pageSettingsHub();
+  else if(state.page==='feedbackAdmin') content = pageFeedbackAdmin();
+  else if(state.page==='activities') content = pageActivities();
+  else if(state.page==='calendar'){ state.page='meetingActionsAdmin'; state.tasksViewTab='calendar'; content = pageMeetingActionsAdmin(); }
+  else if(state.page==='brandingSegmentation') content = pageBrandingSegmentation();
+  else if(state.page==='persons') content = pagePersons();
+  else if(state.page==='products') content = pageProducts();
+  else if(state.page==='sales') content = pageSales();
+  else if(state.page==='ads') content = pageAds();
+  else if(state.page==='customers') content = pageCustomers();
+  else if(state.page==='customerReports') content = pageCustomerReports();
+  else if(state.page==='meetings') content = pageMeetings();
+  else if(state.page==='processes') content = pageProcesses();
+  else if(state.page==='okr') content = pageOkr();
+  else if(state.page==='myMeetingActions') content = pageMyMeetingActions();
+  else if(state.page==='meetingActionsAdmin') content = pageMeetingActionsAdmin();
+  else { state.page = 'myMeetingActions'; content = pageMyMeetingActions(); }
+
+  const __modalSnap = snapshotModalFormValues();
+  document.getElementById('app').style.flexDirection = state.rolePreviewName ? 'column' : 'row';
+  document.getElementById('app').innerHTML = `${state.rolePreviewName? rolePreviewBannerHtml() : ''}<div style="display:flex;flex:1;min-height:0;width:100%">${sidebar()}<div class="main" style="${(state.page==='customers') ? 'background:#FBFBFA;' : ''}">${mobileTopbarHtml()}${mobileMenuHtml()}${content}</div></div>${checkinModal()}${content.indexOf('data-sf="closeMkLead"')<0 && state.mkLeadForm ? mkLeadFormHtml() : ''}${content.indexOf('data-sf="closeMkInteraction"')<0 && state.mkIntForm ? mkInteractionFormHtml() : ''}${invPurchaseFormHtml()}${invCardexFormHtml()}${invAdjustFormHtml()}${finTxnFormHtml()}${finAccountFormHtml()}${finCatFormHtml()}${userModalHtml()}${roleModalHtml()}${changePasswordModalHtml()}${profileModalHtml()}${activityModalHtml()}${logModalHtml()}${adModalHtml()}${saleModalHtml()}${invoiceTplFormHtml()}${customerModalHtml()}${channelMgmtModalHtml()}${mktAdModalHtml()}${meetingModalHtml()}${meetingActionModalHtml()}${actionDetailModalHtml()}${processModalHtml()}${processRunModalHtml()}${runStepProtocolModalHtml()}${stepChecklistEditorModalHtml()}${objectiveModalHtml()}${krModalHtml()}${feedbackModalHtml()}${protocolEditorModalHtml()}${productModalHtml()}${personHistoryModalHtml()}${content.indexOf('data-sf="closeActivityRunModal"')<0 ? activityRunModalHtml() : ''}${globalSearchModalHtml()}${simpleFormHtml()}${formGuideModalHtml()}${formChecklistModalHtml()}${printDialogHtml()}`;
+  restoreModalFormValues(__modalSnap);
+  syncRouteToUrl();
+  stdFormAfterRender();
+  applyCapVisibility(document.getElementById('app'));
+  calFieldCleanup();
+  try{ ['marketingHubTab','salesHubTab','settingsHubTab','feedbackAdminTab','customerReportsTab','myTasksFilter','brandSegTab'].forEach(k=>{ if(state[k]) localStorage.setItem('dentik.tab.'+k, state[k]); }); }catch(e){}
+  positionRowMenuPanels();
+}
+installCapGuards();
+(async function init(){
+  ['marketingHubTab','salesHubTab','settingsHubTab','feedbackAdminTab','customerReportsTab','myTasksFilter','brandSegTab'].forEach(k=>{ try{ const v = localStorage.getItem('dentik.tab.'+k); if(v) state[k] = v; }catch(e){} });
+  document.addEventListener('keydown', e=>{
+    if(e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target;
+    if(t && (t.tagName==='INPUT' || t.tagName==='TEXTAREA' || t.tagName==='SELECT' || t.isContentEditable)) return;
+    if(document.querySelector('.modal-bg')) return;
+    if(e.key==='/'){ const el = document.querySelector('.pg-search input'); if(el){ e.preventDefault(); el.focus(); } }
+    else if(e.key==='n' || e.key==='N' || e.key==='ن'){ const b = document.querySelector('.pg-tools .btn-add'); if(b){ e.preventDefault(); b.click(); } }
+  });
+  await checkSession();
+  if(state.authUser){ await Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits(), loadActivities()]); }
+  if(state.authUser) applyRolePreviewFromUrl();
+  if(state.authUser){ const r = parseRouteHash(location.hash); if(r && routeAllowed(r.page)){ const k = HUB_TAB_KEY[r.page]; if(k && r.tab) state[k] = r.tab; if(r.page!==state.page) nav(r.page); } }
+  render();
+  if(state.authUser){ if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); materializeScheduledTasks().then(n=>{ if(n) render(); }); loadTableSettings().then(render); }
+})();

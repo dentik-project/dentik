@@ -1,0 +1,157 @@
+/* ======================= API (backend at api.php) ======================= */
+const API_BASE = 'api.php';
+/* ارقام: تاریخ، تلفن و کد ملی همیشه با ارقام انگلیسی ذخیره می‌شوند و در نرم‌افزار فارسی نمایش داده می‌شوند.
+   ارسال: کلیدهای تاریخ/تلفن/کد ملیِ سطح اول بدنه → انگلیسی.  دریافت: ستون‌های تاریخ → فارسی (کلید داخلی تقویم)، تلفن و کد ملی → انگلیسی. */
+function toLatinDigits(s){ return String(s===null||s===undefined?'':s).replace(/[۰-۹]/g, d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }
+function faDigitsInput(el){
+  const a = el.selectionStart, b = el.selectionEnd, v = faDigits(String(el.value).replace(/[٠-٩]/g, d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  if(v!==el.value){ el.value = v; try{ el.setSelectionRange(a, b); }catch(e){} }
+}
+const DIGIT_OUT_KEY = /^(year|day|date|phone|nationalId|monthDay|yearTo|dayTo|[a-z]+(Year|Day)(To)?)$/;
+const DIGIT_IN_FA_KEY = /(^|_)(year|day)(_to)?$|^log_date$|^month_day$/;
+const DIGIT_IN_EN_KEY = /^(phone|national_id)$/;
+function normTopLevel(v, conv){
+  if(Array.isArray(v)) return v.map(x=> (x && typeof x==='object' && !Array.isArray(x)) ? normTopLevel(x, conv) : x);
+  if(!v || typeof v!=='object') return v;
+  const o = {};
+  for(const k in v){ const x = v[k]; o[k] = typeof x==='string' ? conv(k, x) : x; }
+  return o;
+}
+const digitsOut = body => normTopLevel(body, (k,x)=> DIGIT_OUT_KEY.test(k) ? toLatinDigits(x) : x);
+const digitsIn = data => normTopLevel(data, (k,x)=> DIGIT_IN_FA_KEY.test(k) ? faDigits(toLatinDigits(x)) : DIGIT_IN_EN_KEY.test(k) ? toLatinDigits(x) : x);
+async function api(action, opts={}) {
+  const { method='GET' } = opts;
+  const body = opts.body!==undefined ? digitsOut(opts.body) : undefined;
+  const fetchOpts = { method, credentials:'include', headers:{} };
+  if (body !== undefined) { fetchOpts.headers['Content-Type']='application/json'; fetchOpts.body = JSON.stringify(body); }
+  let res;
+  try { res = await fetch(API_BASE + '?action=' + action, fetchOpts); }
+  catch(e){ throw new Error('اتصال به سرور برقرار نشد'); }
+  let data = null;
+  try { data = await res.json(); } catch(e) {}
+  if (res.status === 401 && action !== 'login' && action !== 'me') {
+    handleSessionExpired();
+    throw new Error('نشست شما پایان یافته است');
+  }
+  if (!res.ok) throw new Error((data && data.error) || ('خطای سرور ('+res.status+')'));
+  return digitsIn(data);
+}
+function handleSessionExpired(){
+  if(!state.authUser) return;
+  state.authUser = null;
+  state.loginError = 'نشست شما پایان یافته — لطفاً دوباره وارد شوید';
+  render();
+}
+const YEAR_INT = {'۱۴۰۲':1402,'۱۴۰۳':1403,'۱۴۰۴':1404,'۱۴۰۵':1405};
+const YEAR_FA = {1402:'۱۴۰۲',1403:'۱۴۰۳',1404:'۱۴۰۴',1405:'۱۴۰۵'};
+async function loadChannelDataFromServer(){
+  try{
+    const rows = await api('channel_data_get');
+    CHANNELS.forEach(ch=> YEARS.forEach(y=> CHANNEL_DATA[ch][y] = emptyChannelYear()));
+    rows.forEach(r=>{
+      const ch = r.channel, yFa = YEAR_FA[r.year], m = MONTHS[r.month-1];
+      if(!ch || !yFa || !m || !CHANNEL_DATA[ch]) return;
+      CHANNEL_DATA[ch][yFa][m] = { visitors:+r.visitors||0, adSpend:+r.ad_spend||0, leads:+r.leads||0, salesCount:+r.sales_count||0, salesAmount:+r.sales_amount||0 };
+    });
+  }catch(e){ showToast('خطا در دریافت اطلاعات از سرور'); }
+}
+async function saveFunnelData(){
+  const rows = [];
+  CHANNELS.forEach(ch=> YEARS.forEach(y=> MONTHS.forEach((m,i)=>{
+    const d = CHANNEL_DATA[ch][y][m];
+    if(d.visitors||d.leads||d.salesCount||d.salesAmount||d.adSpend){
+      rows.push({channel:ch, year:YEAR_INT[y], month:i+1, ad_spend:d.adSpend, visitors:d.visitors, leads:d.leads, sales_count:d.salesCount, sales_amount:d.salesAmount});
+    }
+  })));
+  await api('channel_data_save', {method:'POST', body: rows});
+}
+async function loadUsersAndRoles(){
+  try{
+    const [users, roles] = await Promise.all([api('users_list'), api('roles_list')]);
+    APP_USERS = users.map(u=>({id:String(u.id), fullName:u.full_name, username:u.username, roleId:u.role_id, active: !!Number(u.active), password:'••••••••', department:u.department||'', level:u.level||'staff'}));
+    ROLES = roles.map(r=>({id:r.id, name:r.name, permissions:r.permissions||{}}));
+  }catch(e){ showToast('خطا در دریافت کاربران/نقش‌ها'); }
+}
+let PROTOCOLS = [];
+let CHECKLISTS = [];
+let CUSTOM_FORMS = [];
+let APP_FORM_EXTRA = {};
+const FORM_VALUES = {};
+let FORM_LINKS = {};
+async function loadActivities(){
+  try{
+    const [rows, protoRows, chkRows, linkRows, cfRows, xfRows] = await Promise.all([api('activities_list'), api('protocols_list'), api('checklists_list').catch(()=>[]), api('form_links_list').catch(()=>[]), api('custom_forms_list').catch(()=>[]), api('app_form_fields_list').catch(()=>[])]);
+    APP_FORM_EXTRA = {}; (xfRows||[]).forEach(r=>{ try{ const v = JSON.parse(r.fields||'[]'); if(Array.isArray(v)) APP_FORM_EXTRA[r.form_key] = v; }catch(e){} });
+    CUSTOM_FORMS = (cfRows||[]).map(f=>{ let fields=[]; try{ const v = JSON.parse(f.fields||'[]'); if(Array.isArray(v)) fields = v; }catch(e){} return { id:String(f.id), title:f.title||'', fields }; });
+    ACTIVITIES = rows.map(a=>({
+      id:a.id, parentId:a.parent_id||null, type:a.type||'activity', runMode:a.run_mode||'staged', execMode:a.exec_mode||'parallel', department:a.department, title:a.title, purpose:a.purpose||'',
+      scheduleType:a.schedule_type||'', schYear:a.sch_year||'', schMonth:a.sch_month||'', schDay:a.sch_day||'',
+      weekday:a.weekday||'', monthDay:a.month_day||'', timeFrom:a.time_from||'', timeTo:a.time_to||'',
+      processStartCondition:a.process_start_condition||'',
+      ownerRoleId:a.owner_role_id||'', protocol:a.protocol||'', protocolId: a.protocol_id? String(a.protocol_id) : '', kpi:a.kpi||'', active: !!Number(a.active),
+      stepOrder: a.step_order!==null && a.step_order!==undefined? +a.step_order : null, checklist:a.checklist||'', formFields:a.form_fields||'',
+      checklistId: a.checklist_id? String(a.checklist_id) : '', systemKey: a.system_key||'', formId: a.form_id? String(a.form_id) : '',
+    }));
+    PROTOCOLS = protoRows.map(p=>({ id:String(p.id), title:p.title||'', body:p.body||'' }));
+    CHECKLISTS = (chkRows||[]).map(c=>{ let items=[]; try{ const v = JSON.parse(c.items||'[]'); if(Array.isArray(v)) items = v; }catch(e){} return { id:String(c.id), title:c.title||'', items }; });
+    FORM_LINKS = {}; (linkRows||[]).forEach(l=>{ FORM_LINKS[l.form_key] = { protocol: l.protocol_id? String(l.protocol_id) : '', checklist: l.checklist_id? String(l.checklist_id) : '' }; });
+  }catch(e){ showToast('خطا در دریافت فعالیت‌ها'); }
+}
+async function saveActivityApi(body){ return api('activities_save', {method:'POST', body}); }
+async function deleteActivityApi(id){ return api('activities_delete', {method:'POST', body:{id}}); }
+function protocolById(id){ return id? PROTOCOLS.find(p=>p.id===String(id)) : null; }
+function activityProtocol(a){
+  if(!a) return '';
+  if(a.protocolId){ const p = protocolById(a.protocolId); if(p) return p.body; }
+  return a.protocol||'';
+}
+/* ---- فرم‌های نرم‌افزار: هر پروتکل بانک می‌تواند به یک فرم وصل شود و در همان فرم به‌صورت «راهنمای انجام» (؟) بیاید ---- */
+const APP_FORMS = [
+  { key:'task', label:'ثبت تسک', section:'تسک‌ها' },
+  { key:'meeting', label:'ثبت جلسه', section:'جلسات' },
+  { key:'objective', label:'ثبت هدف', section:'اهداف' },
+  { key:'kr', label:'ثبت KR', section:'اهداف' },
+  { key:'brandItem', label:'ثبت برندبوک', section:'برندینگ' },
+  { key:'segment', label:'ثبت بخش مشتریان', section:'برندینگ' },
+  { key:'segmentGroup', label:'ثبت گروه بخش‌ها', section:'برندینگ' },
+  { key:'ad', label:'ثبت تبلیغ', section:'بازاریابی' },
+  { key:'mkLead', label:'ثبت فرصت', section:'بازاریابی' },
+  { key:'customer', label:'ثبت مشتری', section:'فروش' },
+  { key:'sale', label:'ثبت فروش', section:'فروش' },
+  { key:'product', label:'ثبت محصول', section:'فروش' },
+  { key:'category', label:'ثبت دسته‌بندی محصول', section:'فروش' },
+  { key:'protocol', label:'ثبت پروتکل', section:'فرایندها' },
+  { key:'feedback', label:'ثبت پیشنهاد بهبود', section:'نرم‌افزار' },
+  { key:'role', label:'ثبت نقش', section:'تنظیمات' },
+  { key:'user', label:'ثبت کاربر', section:'تنظیمات' },
+  { key:'unit', label:'ثبت واحد', section:'تنظیمات' },
+  { key:'channel', label:'ثبت کانال', section:'تنظیمات' },
+  { key:'adType', label:'ثبت روش تبلیغ', section:'تنظیمات' },
+];
+/* فرم‌های ساخته‌شده در خود فرایندها (فرم اجرای هر فرایند/فعالیتی که فیلد دارد) */
+function allForms(){
+  return [...APP_FORMS.map(f=>({...f, kind:'app'})),
+    ...CUSTOM_FORMS.map(f=>({ key:'cf:'+f.id, label:f.title, section:'فرایندها', kind:'custom', formId:f.id }))];
+}
+function formActivities(formId){ return ACTIVITIES.filter(a=>a.formId===String(formId)); }
+/* فیلدهای ثابت فرم‌های خود نرم‌افزار (فقط نمایش؛ فیلد اضافه از تب فرم‌ها قابل افزودن است) */
+const APP_FORM_FIXED = {
+  task:['عنوان تسک','شرح تسک','مسئول','زمان انجام'], meeting:['عنوان جلسه','تاریخ جلسه','واحد','حاضرین','خلاصهٔ جلسه'],
+  objective:['واحد','هدف','اعداد هدف','تاریخ','وضعیت هدف'], kr:['عنوان KR','مسئول','اعداد KR','بازهٔ زمانی'],
+  brandItem:['عنوان','شرح'], segment:['گروه','نام بخش','دغدغه‌ها و نیازها','ارزش پیشنهادی'], segmentGroup:['نام گروه'],
+  sourcing:['محصول','بخش هدف','تصمیم این دوره','میزان تغییر','دلیل','تاریخ تصمیم'],
+  ad:['تاریخ تبلیغ','عنوان تبلیغ','کانال بازاریابی','کمپین','روش تبلیغ','ورودی','نوع ورودی','خروجی','نوع خروجی','هزینه','توضیحات'],
+  mkLead:['شخص','محصول مورد علاقه','مسئول پیگیری','سوابق (یادداشت‌ها و تعامل‌ها)'],
+  customer:['نام و نام‌خانوادگی','شماره تماس','شهر','آدرس','کد ملی','شغل','تاریخ آشنایی','تاریخ تولد','شیوه آشنایی','خصوصیات فردی'],
+  sale:['تاریخ فروش','مشتری','کارشناس','محصولات','دلیل انتخاب محصول','دلیل انتخاب ما'], product:['کد محصول','دسته‌بندی','عنوان محصول','قیمت ($)','قیمت (IRR)'],
+  category:['عنوان'], protocol:['عنوان پروتکل','متن پروتکل'], feedback:['عنوان','شرح'], role:['نام نقش'], user:['نام کامل','نام کاربری','رمز عبور','نقش','واحد','وضعیت'],
+  unit:['عنوان'], channel:['عنوان','کانال جذب'], adType:['عنوان'],
+};
+function formByKey(key){ return allForms().find(f=>f.key===key) || null; }
+function formProtocols(key){ if(!key) return []; const p = protocolById(targetLinkId(normTarget({type:'form', key}), 'protocol')); return p? [p] : []; }
+function openFormGuide(key){ state.formGuideKey = key; render(); }
+function closeFormGuide(){ state.formGuideKey = null; render(); }
+function formGuideBtnHtml(key){
+  if(!formProtocols(key).length) return '';
+  return `<button type="button" class="icon-only-btn" title="راهنمای انجام" style="width:26px;height:26px;border-radius:50%;flex:none" onclick="event.stopPropagation();openFormGuide('${key}')">${ICO.protocol}</button>`;
+}
