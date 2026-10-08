@@ -312,7 +312,7 @@ installCapGuards();
     if(t && (t.tagName==='INPUT' || t.tagName==='TEXTAREA' || t.tagName==='SELECT' || t.isContentEditable)) return;
     if(document.querySelector('.modal-bg')) return;
     if(e.key==='/'){ const el = document.querySelector('.pg-search input'); if(el){ e.preventDefault(); el.focus(); } }
-    else if(e.key==='n' || e.key==='N' || e.key==='ن'){ const b = document.querySelector('.pg-tools .btn-add'); if(b){ e.preventDefault(); b.click(); } }
+    else if(e.key==='n' || e.key==='N' || e.key==='ن'){ const b = document.querySelector('.pg-head .btn-add'); if(b){ e.preventDefault(); b.click(); } }
   });
   await checkSession();
   if(state.authUser){ await Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits(), loadActivities()]); }

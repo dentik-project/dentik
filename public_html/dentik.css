@@ -356,7 +356,7 @@
     .card{ box-shadow:none; break-inside:avoid; }
   }
   @media print{
-    .pg-bar, .btn-add, .dt-colbtn, .dt-foot{ display:none !important; }
+    .pg-bar, .btn-add, .dt-colbtn, .dt-foot, .dt-bar{ display:none !important; }
     .rep-box, .dt-card, .dt-wrap, .dt-scroll{ overflow:visible !important; max-height:none !important; border:none !important; box-shadow:none !important; }
     table.dt{ width:100% !important; }
     .settings-section{ break-inside:avoid; }
@@ -1461,3 +1461,30 @@ body > .row-menu-panel{ z-index:6000 !important; }
 .ip-sums td{ padding:4px 8px; color:var(--ink-soft); }
 .ip-sums td.num{ text-align:left; color:var(--ink); }
 .ip-grand td{ font-weight:800; color:var(--ink) !important; border-top:1px solid var(--border); font-size:13.5px; }
+
+/* ======== نوار استاندارد صفحه و جدول (فاز ۱) ========
+   خط ۱: عنوان + «+» مشکی — خط ۲: تب‌ها — بالای هر جدول یک نوار: ابزارهای صفحه (راست)، ستون‌ها، چاپ و خروجی، صفحه‌بندی (چپ) */
+.pg-head{ display:flex; align-items:center; gap:12px; margin:6px 0 14px; }
+.pg-head .pg-title{ margin:0; }
+.pg-head .btn-add{ width:34px; height:34px; }
+.pg-tabsbar{ border-bottom:1px solid var(--border); margin-bottom:16px; }
+.pg-tabsbar .pg-tabs{ flex-wrap:nowrap; overflow-x:auto; }
+.pg-tabsbar .pg-tabs .chip-filter{ margin-bottom:-1px; }
+.dt-bar{ display:flex; align-items:center; gap:8px; padding:8px 10px; min-height:48px; box-sizing:border-box; border-bottom:1px solid var(--dt-line); flex-wrap:wrap; background:var(--dt-bg); }
+.dt-bar-l{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:1 1 auto; min-width:0; }
+.dt-bar-r{ display:flex; align-items:center; gap:2px; margin-inline-start:auto; flex:none; }
+.dt-bar .pg-ctl, .dt-bar .btn{ height:32px; font-size:12px; border-radius:8px; padding:0 11px; }
+.dt-bar .pg-search{ height:32px; }
+.dt-bar .icon-only-btn{ width:32px; height:32px; border-radius:8px; border-color:transparent; background:transparent; }
+.dt-bar .icon-only-btn:hover{ background:var(--gray-bg); }
+.dt-bar .dt-colbtn{ width:30px; height:30px; border:none; background:transparent; border-radius:8px; color:var(--ink-soft); }
+.dt-bar .dt-colbtn:hover, .dt-bar .dt-colbtn.on{ background:var(--gray-bg); color:var(--ink); }
+.dt-bar .dt-colbtn:disabled{ opacity:.3; cursor:default; background:transparent; }
+.dt-bar .dt-colbtn svg{ width:15px; height:15px; }
+.dt-bar-sep{ width:1px; height:18px; background:var(--border); margin:0 6px; }
+.dt-pp{ border:none; background:transparent; font-family:inherit; font-size:11.5px; color:var(--ink-soft); cursor:pointer; padding:3px 4px; border-radius:6px; }
+.dt-pp:hover{ background:var(--gray-bg); }
+.dt-range{ font-size:11.5px; color:var(--ink-soft); white-space:nowrap; padding:0 4px; }
+.dt-moremenu .pg-select-item{ display:flex; align-items:center; gap:8px; }
+.dt-moremenu .pg-select-item svg{ width:15px; height:15px; flex:none; opacity:.75; }
+@media (max-width:820px){ .dt-bar-r{ flex-wrap:wrap; justify-content:flex-end; } }

@@ -44,7 +44,35 @@ function dtPrefs(key, cols){
   return { order, hidden };
 }
 function dtSavePrefs(key, p){ try{ localStorage.setItem(dtPrefsKey(key), JSON.stringify(p)); }catch(e){} }
-function dtToggleMenu(key){ state.dtColMenu = state.dtColMenu===key ? null : key; render(); }
+function dtToggleMenu(key){ state.dtMoreMenu = null; state.dtColMenu = state.dtColMenu===key ? null : key; render(); }
+function dtToggleMore(key){ state.dtColMenu = null; state.dtMoreMenu = state.dtMoreMenu===key ? null : key; render(); }
+/* خروجی Excel همان ردیف‌ها و ستون‌هایی که کاربر الان می‌بیند (بعد از جست‌وجو، فیلتر و مرتب‌سازی) */
+function dtExportExcel(key){
+  state.dtMoreMenu = null;
+  const cols = DT_COLS[key]||[], prefs = dtPrefs(key, cols);
+  const vis = prefs.order.filter(id=>!prefs.hidden.includes(id)).map(id=>cols.find(c=>c.id===id)).filter(c=>c && (c.label||c.menuLabel));
+  const plain = (c, r)=>{ try{ return String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim(); }catch(e){ return ''; } };
+  /* عددها به‌صورت عدد واقعی (قابل جمع در Excel)؛ مقدار با صفر اول مثل تلفن متن می‌ماند */
+  const cellVal = t=>{ const n = toLatinDigits(t).replace(/[٬,]/g,'').trim(); return /^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(n) ? +n : t; };
+  const rows = (DT_FILTERED_LISTS[key]||[]).map(r=>vis.map(c=>cellVal(plain(c, r))));
+  const title = (TABLE_REGISTRY.find(t=>t[0]===key)||[])[1] || (document.querySelector('.pg-title')||{}).textContent || 'جدول';
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([vis.map(c=>c.label||c.menuLabel), ...rows]), 'Sheet1');
+  wb.Workbook = { Views:[{ RTL:true }] };
+  XLSX.writeFile(wb, `dentik-${title.trim().replace(/[\\/:*?"<>|]+/g,' ')}.xlsx`);
+  setTimeout(render, 0);   /* بعد از شروع دانلود؛ رندر هم‌زمان نام فایل را در بعضی مرورگرها خراب می‌کند */
+}
+/* شمارنده و صفحه‌بندی نوار جدول: تعداد ردیف در صفحه · «۱–۲۰ از ۳۴۰» · قبلی/بعدی */
+function dtPagerBarHtml(key, info){
+  const { total, page, totalPages, pageSize } = info;
+  const from = total ? (page-1)*pageSize + 1 : 0, to = Math.min(total, page*pageSize);
+  const chev = d => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="${d<0?'9 6 15 12 9 18':'15 6 9 12 15 18'}"/></svg>`;
+  return `<span class="dt-bar-sep"></span>
+    <select class="dt-pp" title="تعداد ردیف در هر صفحه" onchange="tableSetPageSize('${key}', this.value)">${[10,20,50,100].map(n=>`<option value="${n}" ${pageSize===n?'selected':''}>${faDigits(n)} ردیف</option>`).join('')}</select>
+    <span class="dt-range num">${fmtNum(from)}–${fmtNum(to)} از ${fmtNum(total)}</span>
+    <button type="button" class="dt-colbtn" title="صفحهٔ قبل" ${page<=1?'disabled':`onclick="tableSetPage('${key}',${page-1})"`}>${chev(-1)}</button>
+    <button type="button" class="dt-colbtn" title="صفحهٔ بعد" ${page>=totalPages?'disabled':`onclick="tableSetPage('${key}',${page+1})"`}>${chev(1)}</button>`;
+}
 function dtToggleCol(key, id){
   const p = dtPrefs(key, DT_COLS[key]);
   if(p.hidden.includes(id)) p.hidden = p.hidden.filter(x=>x!==id);
@@ -148,6 +176,12 @@ function dentikTable(key, o){
   const btnId = `dt-colbtn-${key}`;
   const showMenu = tableCfg(key, 'columns', o.menu!==false);
   const menuOpen = showMenu && state.dtColMenu===key;
+  const showMore = tableCfg(key, 'export', !o.noPrint), moreId = `dt-more-${key}`;
+  const moreMenu = showMore && state.dtMoreMenu===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-end="1" data-btn-id="${moreId}" style="visibility:hidden" onclick="event.stopPropagation()">
+      <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','print')">${ICO.print}<span>چاپ</span></button>
+      <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','pdf')">${ICO.print}<span>خروجی PDF</span></button>
+      <button type="button" class="pg-select-item" onclick="dtExportExcel('${key}')">${ICO.download||ICO.print}<span>خروجی Excel</span></button>
+    </div>` : '';
   const menu = menuOpen ? `<div class="row-menu-panel dt-colmenu" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
       <div class="dt-colmenu-title"><span>ستون‌ها</span><button type="button" style="border:none;background:none;font-family:inherit;font-size:11px;color:var(--ink-faint);cursor:pointer" onclick="dtResetCols('${key}')">بازنشانی</button></div>
       ${prefs.order.map(id=>{ const c = o.cols.find(x=>x.id===id); const on = !prefs.hidden.includes(id);
@@ -193,17 +227,23 @@ function dentikTable(key, o){
   const aw = o.actionsWidth ? `${o.actionsWidth}px` : 'var(--dt-row-actions-width)';
   const spacerCol = o.compact ? `<col class="dt-spacer" style="width:100%">` : '';
   const clipW = tableCfg(key, 'clipWidth', 0);
-  return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">
+  /* نوار استاندارد بالای هر جدول: سمت راست ابزارهای صفحه (pageShell در <!--DT_PAGE_TOOLS--> می‌گذارد)، سمت چپ ستون‌ها، چاپ و خروجی، صفحه‌بندی */
+  const moreIcon = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>';
+  const bar = `<div class="dt-bar"><div class="dt-bar-l"><!--DT_PAGE_TOOLS--></div><div class="dt-bar-r">
+      ${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn ${menuOpen?'on':''}" title="ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}
+      ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="چاپ و خروجی" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
+      ${paging ? dtPagerBarHtml(key, pageInfo) : `<span class="dt-range num">${fmtNum(list.length)} ردیف</span>`}
+    </div></div>`;
+  return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}
     <div class="dt-scroll ${o.nested?'dt-scroll-free':''}"><table class="dt ${o.compact?'dt-compact':''} ${o.cls||''} ${o.nested?'dt-nested':''} ${!o.nested?'dt-zebra':''}">
       <colgroup>${vis.map(c=>`<col ${c.width?`style="width:${c.width}px"`:''}>`).join('')}${spacerCol}<col style="width:${aw}"></colgroup>
       <thead>
-        <tr>${head}${spacerTh}<th class="dt-actions"><span class="dt-headbtns">${o.noPrint? '' : `<button type="button" class="dt-colbtn" title="چاپ / PDF" onclick="event.stopPropagation();openPrintDialog('table','${key}','print')">${ICO.print}</button>`}${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn" title="ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}</span></th></tr>
+        <tr>${head}${spacerTh}<th class="dt-actions"></th></tr>
       </thead>
       <tbody>${rows || `<tr><td class="dt-empty" colspan="${ncols}"><div class="dt-empty-box">${ICO.inbox}<span>${o.emptyText||'موردی یافت نشد'}</span></div></td></tr>`}</tbody>
       ${foot}
     </table></div>
-    ${paging ? tableFooterHtml(key, pageInfo) : ''}
-  </div></div>${menu}`;
+  </div></div>${menu}${moreMenu}`;
 }
 /* متن بلندِ هر سلول سه‌نقطه می‌خورد و با نگه‌داشتن موس کاملش دیده می‌شود (پیش‌فرضِ همهٔ جدول‌ها؛ ستون با clip:false مستثناست) */
 function dtClip(c, r, html){
@@ -252,7 +292,7 @@ const TABLE_REGISTRY = [
 ];
 /* [کلید، عنوان کامل در فرم، عنوان کوتاه ستون در فهرست جدول‌ها] */
 const TABLE_FEATURES = [ ['add','دکمهٔ افزودن','افزودن'], ['views','انتخاب حالت نمایش (لیست / کانبان / تقویم)','حالت نمایش'], ['search','جست‌وجو','جست‌وجو'],
-  ['sort','مرتب‌سازی با کلیک روی سرستون','مرتب‌سازی'], ['filter','فیلترهای ستونی','فیلتر'], ['columns','تنظیم ستون‌ها (نمایش/ترتیب)','ستون‌ها'],
+  ['sort','مرتب‌سازی با کلیک روی سرستون','مرتب‌سازی'], ['filter','فیلترهای ستونی','فیلتر'], ['columns','تنظیم ستون‌ها (نمایش/ترتیب)','ستون‌ها'], ['export','چاپ و خروجی (PDF / Excel)','خروجی'],
   ['paging','صفحه‌بندی','صفحه‌بندی'], ['clip','سه‌نقطه برای متن بلند','سه‌نقطه'] ];
 function tableCfg(key, name, dflt){ const c = TABLE_SETTINGS[key]; return (c && c[name]!==undefined && c[name]!==null && c[name]!=='') ? c[name] : dflt; }
 async function loadTableSettings(){
@@ -355,17 +395,6 @@ function pagerHtml(page, totalPages, go){
     ${nav(totalPages, 'آخرین صفحه', chev(['18 6 12 12 18 18','12 6 6 12 12 18'], true), page>=totalPages)}
   </div>`;
 }
-function tableFooterHtml(key, pageInfo){
-  const { total, page, totalPages, pageSize } = pageInfo;
-  const pageBtns = pagerHtml(page, totalPages, p=>`tableSetPage('${key}',${p})`);
-  return `<div class="dt-foot">
-    <span>${fmtNum(total)} ردیف — تعداد در صفحه</span>
-    <select onchange="tableSetPageSize('${key}', this.value)">
-      ${[10,20,50,100].map(n=>`<option value="${n}" ${pageSize===n?'selected':''}>${faDigits(n)}</option>`).join('')}
-    </select>
-    ${totalPages>1 ? `<span class="dt-foot-sep"></span>${pageBtns}<span class="pg-of">صفحهٔ ${fmtNum(page)} از ${fmtNum(totalPages)}</span>` : ''}
-  </div>`;
-}
 function sortList(key, list, getters){
   const st = getTableState(key);
   if(!st.sortCol || !getters[st.sortCol]) return list;
@@ -386,6 +415,7 @@ function closeAllDropdownsGlobal(){
     if(k.endsWith('DateMenuOpen') && state[k]){ state[k]=false; changed=true; }
   });
   if(state.dtColMenu){ state.dtColMenu=null; changed=true; }
+  if(state.dtMoreMenu){ state.dtMoreMenu=null; changed=true; }
   if(state.pgSelectOpen){ state.pgSelectOpen=null; changed=true; }
   if(state.calViewMenuOpen){ state.calViewMenuOpen=false; changed=true; }
   if(state.calDatePickerOpen){ state.calDatePickerOpen=false; changed=true; }

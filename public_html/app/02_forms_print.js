@@ -928,9 +928,18 @@ function pageShell(o){
     tools = tools.replace(/<div class="inv-mode mk-view dt-views">[\s\S]*?<\/div>/g, '');
     if(o.viewTabs) tabs = tabs.replace(o.viewTabs, '');
   }
-  return `<div class="pg-title">${title}</div>
-  ${(tabs || tools) ? `<div class="pg-bar"><div class="pg-tabs">${tabs}</div><div class="pg-tools">${tools}</div></div>` : ''}
-  ${o.body||''}`;
+  /* خط ۱: عنوان + دکمهٔ «+» — خط ۲: تب‌ها — بقیهٔ ابزارها (تاریخ، فیلتر، جست‌وجو، حالت نمایش) در نوار اولین جدول صفحه؛
+     صفحه‌ای که جدول ندارد همان نوار ابزار جدا را بالای محتوا می‌گیرد */
+  const ADD_RE = /<button class="btn-add"[^>]*>[\s\S]*?<\/button>/g;
+  const adds = (tools.match(ADD_RE)||[]).join('');
+  tools = tools.replace(ADD_RE, '').trim();
+  let body = o.body||'';
+  const slot = '<!--DT_PAGE_TOOLS-->', inTable = !!tools && body.includes(slot);
+  if(inTable) body = body.replace(slot, ()=>tools);
+  return `<div class="pg-head"><div class="pg-title">${title}</div>${adds}</div>
+  ${tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : ''}
+  ${tools && !inTable ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
+  ${body}`;
 }
 /* تب استاندارد: تنها سازندهٔ ردیف تب‌های صفحه — tabs = [[id, label], ...] */
 function stdTabsHtml(tabs, active, setter){
