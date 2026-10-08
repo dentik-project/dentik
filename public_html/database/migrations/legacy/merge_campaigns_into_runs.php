@@ -2,7 +2,7 @@
 // One-off migration: folds the standalone `campaigns` table into the same "process run"
 // model that خدمات پس از فروش already uses (a row in `activity_logs` against the
 // "برگزاری کمپین بازاریابی" activity). Run this once from the command line on the server:
-//   php database/migrations/merge_campaigns_into_runs.php
+//   php database/migrations/legacy/merge_campaigns_into_runs.php
 //
 // Non-destructive: it only INSERTs/UPDATEs activity_logs, and remaps mkt_ads.campaign_id
 // to the resulting run ids. The old `campaigns`, `campaign_channels` and `campaign_fields`
@@ -12,7 +12,7 @@
 //
 // Before running this, back up the `campaigns` and `mkt_ads` tables (or the whole DB).
 
-require __DIR__ . '/../../config.php';
+require __DIR__ . '/../../../config.php';
 
 $pdo = get_db();
 

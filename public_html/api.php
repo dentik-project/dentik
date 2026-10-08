@@ -25,7 +25,8 @@ function input() {
     return $cached;
 }
 function humanize_audit_action($action) {
-    $special = ['login' => 'ورود به سیستم', 'logout' => 'خروج از سیستم', 'permission_toggle' => 'تغییر دسترسی نقش'];
+    $special = ['login' => 'ورود به سیستم', 'logout' => 'خروج از سیستم', 'permission_toggle' => 'تغییر دسترسی نقش',
+        'db_backup' => 'بکاپ دیتابیس', 'db_migrate' => 'به‌روزرسانی دیتابیس'];
     if (isset($special[$action])) return $special[$action];
     $entityLabels = [
         'meeting_actions' => 'تسک', 'customers' => 'مشتری', 'sales' => 'فروش', 'users' => 'کاربر', 'roles' => 'نقش',
@@ -2415,6 +2416,30 @@ switch ($action) {
         try { $pdo->prepare("INSERT INTO mk_settings (k, v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)")->execute([$k, json_encode($in['value'] ?? null, JSON_UNESCAPED_UNICODE)]); }
         catch (PDOException $e) { fail('جدول‌های بازاریابی آزمایشی ساخته نشده‌اند — add_marketing_lab.sql را اجرا کنید', 500); }
         reply(['ok' => true]);
+    }
+
+    // ---------- DATABASE MAINTENANCE (Settings > Database — admin only; engine in database/lib.php) ----------
+    case 'db_status': {
+        require_role('admin');
+        require_once __DIR__ . '/database/lib.php';
+        try { reply(dk_status($pdo) + ['backups' => dk_backups_list()]); }
+        catch (Throwable $e) { fail($e->getMessage(), 500); }
+    }
+    case 'db_backup': {
+        require_role('admin');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        require_once __DIR__ . '/database/lib.php';
+        @set_time_limit(600);
+        try { $b = dk_backup($pdo, 'manual'); unset($b['path'], $b['counts']); reply($b); }
+        catch (Throwable $e) { fail('بکاپ گرفته نشد: ' . $e->getMessage(), 500); }
+    }
+    case 'db_migrate': {
+        require_role('admin');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        require_once __DIR__ . '/database/lib.php';
+        @set_time_limit(600);
+        try { reply(dk_migrate($pdo, (int)$_SESSION['user_id'])); }
+        catch (Throwable $e) { fail($e->getMessage(), 500); }
     }
 
     default:

@@ -2761,6 +2761,7 @@ function pageSettingsHub(){
     ['tables','جدول‌ها', hasPerm('tablesSettings'), settingsTablesHtml],
     ['menus','منوها', hasPerm('menuSettings'), settingsMenusHtml],
     ['calendar','تقویم‌ها', hasPerm('settingsCalendar'), settingsCalendarHtml],
+    ['database','دیتابیس', !!state.authUser && state.authUser.roleId==='admin', settingsDatabaseHtml],
   ].filter(t=>t[2]);
   let tab = state.settingsHubTab;
   if(!tabs.find(t=>t[0]===tab)) tab = tabs[0] ? tabs[0][0] : '';
@@ -2872,6 +2873,54 @@ function settingsCalendarHtml(){
       <div><div class="tk-side-label">تک‌روزه</div>${dateFilterDropdownHtml('calRefSingle', {single:true, time:true})}</div>
       <div><div class="tk-side-label">تکرارپذیر</div>${scheduleFieldHtml('calRefSched', null)}</div>
     </div>
+  </div>`;
+}
+/* ---- تنظیمات › دیتابیس: بکاپ و به‌روزرسانی (فقط مدیر؛ موتور: database/lib.php) ----
+   به‌روزرسانی همیشه اول بکاپ می‌گیرد و فقط تغییرهای «اضافه‌کردنی» را اجرا می‌کند؛ هیچ داده‌ای حذف نمی‌شود. */
+let DB_STATUS = null;
+async function loadDbStatus(){
+  try{ DB_STATUS = await api('db_status'); }catch(e){ DB_STATUS = { error:e.message }; }
+  render();
+}
+function dbSizeLabel(b){ return b>=1048576 ? faDigits((b/1048576).toFixed(1))+' مگابایت' : fmtNum(b/1024)+' کیلوبایت'; }
+async function dbRunBackup(){
+  if(state.dbBusy) return;
+  state.dbBusy = 'backup'; state.dbResult = null; render();
+  try{ const r = await api('db_backup', {method:'POST', body:{}}); state.dbResult = { ok:true, text:`بکاپ گرفته شد: ${r.file} — ${fmtNum(r.tables)} جدول، ${fmtNum(r.rows)} ردیف، ${dbSizeLabel(r.bytes)}` }; }
+  catch(e){ state.dbResult = { ok:false, text:e.message }; }
+  state.dbBusy = null; await loadDbStatus();
+}
+async function dbRunMigrate(){
+  if(state.dbBusy) return;
+  state.dbBusy = 'migrate'; state.dbResult = null; render();
+  try{
+    const r = await api('db_migrate', {method:'POST', body:{}});
+    const changes = Object.entries(r.changes||{}).map(([t,c])=>`${t}: ${fmtNum(c.before)} ← ${fmtNum(c.after)}`).join('، ');
+    state.dbResult = { ok:!(r.lost||[]).length, text:[r.message, r.backup? 'بکاپ: '+r.backup : '', (r.applied||[]).length? 'اعمال شد: '+r.applied.join('، ') : '', changes? 'تغییر تعداد ردیف‌ها: '+changes : ''].filter(Boolean).join(' — ') };
+  }catch(e){ state.dbResult = { ok:false, text:e.message }; }
+  state.dbBusy = null; await loadDbStatus();
+}
+function settingsDatabaseHtml(){
+  if(!DB_STATUS){ loadDbStatus(); return `<div class="card card-pad" style="color:var(--ink-faint)">در حال خواندن وضعیت دیتابیس…</div>`; }
+  if(DB_STATUS.error) return `<div class="card card-pad" style="color:var(--red)">${DB_STATUS.error}</div>`;
+  const pending = DB_STATUS.pending||0, busy = state.dbBusy, res = state.dbResult;
+  const rows = (DB_STATUS.migrations||[]).map(m=>`<tr>
+      <td class="num" style="padding:8px 10px">${faDigits(m.version)}</td><td style="padding:8px 10px">${m.name}</td>
+      <td style="padding:8px 10px">${m.applied ? `<span class="status green"><span class="dot"></span>اعمال‌شده</span> <span class="num" style="color:var(--ink-faint);font-size:11.5px">${faDigits(m.appliedAt||'')}</span>` : `<span class="status amber"><span class="dot"></span>در انتظار</span>`}
+        ${m.changed ? `<span class="status red" title="این فایل بعد از اجرا تغییر کرده است"><span class="dot"></span>فایل تغییر کرده</span>` : ''}</td></tr>`).join('');
+  const backups = (DB_STATUS.backups||[]).map(b=>`<tr><td class="num" style="padding:8px 10px;direction:ltr;text-align:right">${b.file}</td><td class="num" style="padding:8px 10px">${faDigits(b.at)}</td><td class="num" style="padding:8px 10px">${dbSizeLabel(b.bytes)}</td></tr>`).join('');
+  return `<div class="card card-pad" style="max-width:820px">
+    <div class="settings-h" style="margin-bottom:6px">به‌روزرسانی دیتابیس</div>
+    <div style="font-size:13px;color:var(--ink-soft);line-height:2;margin-bottom:14px">هر به‌روزرسانی اول یک بکاپ کامل می‌گیرد و فقط تغییرهای «اضافه‌کردنی» (جدول، ستون یا ردیف تازه) را اجرا می‌کند. دستورهای حذف یا تغییر داده پیش از اجرا رد می‌شوند و بعد از اجرا تعداد ردیف همهٔ جدول‌ها با قبل مقایسه می‌شود.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+      <button class="btn" ${pending&&!busy?'':'disabled style="opacity:.45;cursor:default"'} onclick="dbRunMigrate()">${busy==='migrate' ? 'در حال به‌روزرسانی…' : pending ? `بکاپ و اعمال ${fmtNum(pending)} تغییر` : 'تغییری در انتظار نیست'}</button>
+      <button class="btn secondary" ${busy?'disabled style="opacity:.45;cursor:default"':''} onclick="dbRunBackup()">${busy==='backup' ? 'در حال بکاپ…' : 'بکاپ همین حالا'}</button>
+    </div>
+    ${res ? `<div style="font-size:12.5px;line-height:2;margin-bottom:14px;color:${res.ok?'var(--green)':'var(--red)'}">${res.text}</div>` : ''}
+    <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:22px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">شماره</th><th style="padding:8px 10px">تغییر</th><th style="padding:8px 10px">وضعیت</th></tr></thead><tbody>${rows || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">فایل تغییری پیدا نشد</td></tr>'}</tbody></table>
+    <div class="settings-h" style="margin-bottom:6px">بکاپ‌ها</div>
+    <div style="font-size:12.5px;color:var(--ink-soft);line-height:2;margin-bottom:8px">بکاپ‌ها بیرون از public_html (پوشهٔ backups در هاست) نگه داشته می‌شوند و از اینترنت در دسترس نیستند. ${fmtNum(10)} بکاپ آخر نگه داشته می‌شود.</div>
+    <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">فایل</th><th style="padding:8px 10px">زمان</th><th style="padding:8px 10px">حجم</th></tr></thead><tbody>${backups || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">هنوز بکاپی گرفته نشده</td></tr>'}</tbody></table>
   </div>`;
 }
 /* ---- گزارش فعالیت کاربران (Audit Log) ---- */
@@ -12783,7 +12832,7 @@ const MENU_HUB_TABS = [
   { page:'purchasing', setter:'setInvTab', tabs:[['purchases','خریدها'],['stock','موجودی کالا'],['adjust','اصلاحیه‌ها'],['profit','سود کالاها']] },
   { page:'finance', setter:'setFinTab', tabs:[['txns','دریافت و پرداخت'],['cheques','چک‌ها'],['accounts','حساب‌ها'],['budget','بودجه'],['reports','گزارش‌ها'],['settings','تنظیمات']] },
   { page:'salesHub', setter:'setSalesHubTab', tabs:[['sales','فروش‌ها'],['persons','اشخاص'],['products','محصولات']] },
-  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['audit','عملکردها'],['roles','نقش‌ها'],['users','کاربرها'],['units','واحدها'],['channels','کانال‌ها'],['adTypes','روش‌های تبلیغات'],['tables','جدول‌ها'],['menus','منوها'],['calendar','تقویم‌ها']] },
+  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['audit','عملکردها'],['roles','نقش‌ها'],['users','کاربرها'],['units','واحدها'],['channels','کانال‌ها'],['adTypes','روش‌های تبلیغات'],['tables','جدول‌ها'],['menus','منوها'],['calendar','تقویم‌ها'],['database','دیتابیس']] },
 ];
 function menuCfg(){ const c = TABLE_SETTINGS[MENU_KEY]; return c && typeof c==='object' ? c : {}; }
 /* فهرست کامل منو به ترتیب تنظیم‌شده؛ صفحه‌های تازه‌ای که در تنظیمات نیستند ته فهرست می‌آیند */
