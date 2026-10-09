@@ -602,6 +602,8 @@ table.dt.dt-zebra tbody tr:nth-child(even) td{ background:#FAFAF8; }
 /* حالت تیره */
 html[data-theme="dark"]{ filter:invert(0.86) hue-rotate(180deg) contrast(0.92); background:#fff; }
 html[data-theme="dark"] img, html[data-theme="dark"] video{ filter:invert(1) hue-rotate(180deg); }
+/* لوگوی DENTIK سیاه است: مثل متن با صفحه برعکس شود تا در حالت تیره روشن دیده شود */
+html[data-theme="dark"] img[src^="dentik.png"]{ filter:none; }
 /* زیرمجموعه‌ها: سفید، ریزتر و کم‌رنگ‌تر، با خط راهنما در لبهٔ راست */
 table.dt tr.dt-child td, table.dt.dt-nested td{ background:#fff; color:var(--ink-soft); font-size:11px; }
 table.dt tr.dt-child td:first-child, table.dt.dt-nested td:first-child{ box-shadow:inset -3px 0 0 #E6E6E1; }
@@ -1010,6 +1012,7 @@ table.dt tr.dt-expand > td, table.dt tr.dt-expand:hover > td{ background:#fff !i
 .db-link{ border:none; background:none; font-family:inherit; font-size:11.5px; color:var(--ink-faint); cursor:pointer; padding:2px 4px; }
 .db-link:hover{ color:var(--ink); }
 .db-kpis{ display:grid; gap:14px; }
+@media (max-width:700px){ .db-kpis{ grid-template-columns:repeat(2,minmax(0,1fr)) !important; } }
 .db-kpi{ background:#fff; border:1px solid var(--border); border-radius:16px; padding:14px 16px; container-type:inline-size; }
 .db-kpi-l{ font-size:11.5px; color:var(--ink-faint); font-weight:700; }
 .db-kpi-v{ font-size:clamp(15px, 9cqi, 22px); font-weight:800; margin:8px 0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink); }

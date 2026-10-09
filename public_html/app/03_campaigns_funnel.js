@@ -658,7 +658,7 @@ async function doLogout(){
 }
 function pageLogin(){
   return `
-  <div style="width:100%;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FBFBFA">
+  <div class="login-page" style="width:100%;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FBFBFA">
     <div class="login-card">
       <img src="dentik.png" alt="dentik" style="height:69px;margin:0 auto 20px;display:block"/>
       ${state.loginError? `<div style="background:var(--red-bg);color:var(--red);padding:10px;border-radius:4px;font-size:12.5px;margin-bottom:14px;text-align:center">${state.loginError}</div>` : ''}

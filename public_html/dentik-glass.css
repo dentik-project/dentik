@@ -1,0 +1,98 @@
+/* DENTIK — ظاهر شیشه‌ای (html[data-look="glass"])
+   لایه‌ای روی dentik.css: پس‌زمینهٔ نرم رنگی، و قاب‌های نیمه‌شفاف با لبهٔ روشن. فقط «پوسته»ها (منوی کناری، پنجره‌ها،
+   منوهای بازشو، نوار تب‌ها) blur دارند؛ کارت‌ها و جدول‌ها کمی شفاف‌اند ولی blur ندارند تا روی آیپد هم روان بماند و
+   خوانایی داده‌ها کم نشود. فیلدهای فرم همان ظاهر قبلی را دارند. حالت تیره همان invert کل صفحه است (dentik.css).
+   برگشت به ظاهر ساده: دکمهٔ کنار ماه در پایین منو (localStorage: dentik.look = classic). */
+:root{
+  --g-bg:rgba(255,255,255,.56);
+  --g-strong:rgba(255,255,255,.74);
+  --g-solid:rgba(255,255,255,.92);
+  --g-border:rgba(255,255,255,.85);
+  --g-edge:rgba(20,18,14,.075);
+  --g-shadow:0 10px 30px rgba(30,26,20,.07), 0 1px 2px rgba(30,26,20,.05);
+  --g-hi:inset 0 1px 0 rgba(255,255,255,.75);
+  --g-hover:rgba(255,255,255,.55);
+  --g-blur:blur(22px) saturate(170%);
+  --blob1:#EFDDC6; --blob2:#CCD9F1; --blob3:#D5EADB;
+}
+html[data-look="glass"] body{
+  background:
+    radial-gradient(42vmax 42vmax at 88% 6%, var(--blob1), transparent 70%),
+    radial-gradient(40vmax 40vmax at 6% 34%, var(--blob2), transparent 70%),
+    radial-gradient(46vmax 46vmax at 58% 104%, var(--blob3), transparent 70%),
+    #F6F5F2;
+  background-attachment:fixed;
+}
+html[data-look="glass"]{
+  --dt-bg:transparent; --dt-head-bg:transparent; --dt-foot-bg:rgba(255,255,255,.35); --dt-hover:rgba(255,255,255,.5); --dt-line:var(--g-edge);
+  --border:rgba(20,18,14,.09);
+}
+
+/* ---- پوسته‌ها: blur ---- */
+html[data-look="glass"] :is(.sidebar, .modal, .pg-select-menu, .row-menu-panel, .mobile-menu, .dt-moremenu, .mobile-user-dropdown){
+  -webkit-backdrop-filter:var(--g-blur); backdrop-filter:var(--g-blur);
+}
+html[data-look="glass"] .sidebar{
+  margin:12px 12px 12px 0; height:calc(100vh - 24px); top:12px; border-radius:24px;
+  background:var(--g-bg); border:1px solid var(--g-border); box-shadow:var(--g-shadow), var(--g-hi);
+}
+html[data-look="glass"] .sidebar-foot, html[data-look="glass"] .logo-divider{ border-color:var(--g-edge); }
+html[data-look="glass"] .nav-item:hover{ background:var(--g-hover); }
+html[data-look="glass"] .nav-item.active{ box-shadow:0 6px 16px rgba(0,0,0,.18); }
+html[data-look="glass"] .sidebar .pg-search, html[data-look="glass"] .sidebar input{ background:rgba(255,255,255,.6); border-color:rgba(255,255,255,.9); }
+
+/* پنجره‌ها و منوهای بازشو */
+html[data-look="glass"] .modal-bg{ background:rgba(30,26,20,.2); -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px); }
+html[data-look="glass"] .modal{ background:var(--g-solid); border:1px solid var(--g-border); border-radius:24px; box-shadow:0 24px 70px rgba(30,26,20,.16), var(--g-hi); }
+html[data-look="glass"] .sf-head, html[data-look="glass"] .sf-foot{ border-color:var(--g-edge); }
+html[data-look="glass"] :is(.pg-select-menu, .row-menu-panel, .dt-moremenu, .mobile-user-dropdown){ background:var(--g-solid); border:1px solid var(--g-border); border-radius:14px; box-shadow:0 14px 36px rgba(30,26,20,.14), var(--g-hi); }
+html[data-look="glass"] .toast{ border-radius:12px; }
+
+/* نوار تب‌های صفحه: کپسول شیشه‌ای */
+html[data-look="glass"] .pg-tabsbar{ border-bottom:0; margin-bottom:18px; }
+html[data-look="glass"] .pg-tabsbar .pg-tabs{ display:inline-flex; flex:0 1 auto; max-width:100%; gap:2px; padding:4px; border-radius:999px;
+  background:var(--g-bg); border:1px solid var(--g-border); box-shadow:var(--g-shadow), var(--g-hi); -webkit-backdrop-filter:var(--g-blur); backdrop-filter:var(--g-blur); }
+html[data-look="glass"] .pg-tabsbar .pg-tabs .chip-filter{ margin:0; border:0; border-radius:999px; height:32px; padding:0 15px; display:inline-flex; align-items:center; background:transparent; box-shadow:none; white-space:nowrap; }
+html[data-look="glass"] .pg-tabsbar .pg-tabs .chip-filter.active{ background:#fff; color:var(--ink); box-shadow:0 2px 8px rgba(30,26,20,.10); }
+
+/* ---- سطح‌های داده: کمی شفاف، بدون blur ---- */
+html[data-look="glass"] :is(.card, .dt-card, .xlsx-wrap, .db-card, .db-kpi, .desk-list, .rep-box, .dash-card){
+  background:var(--g-strong); border:1px solid var(--g-border); box-shadow:var(--g-shadow), var(--g-hi);
+}
+html[data-look="glass"] :is(.dt-card, .xlsx-wrap, .db-card, .desk-list, .rep-box, .dash-card){ border-radius:20px; }
+html[data-look="glass"] .db-kpi{ border-radius:18px; }
+html[data-look="glass"] .card{ border-radius:16px; }
+html[data-look="glass"] .dt-bar{ background:transparent; }
+html[data-look="glass"] table.dt td, html[data-look="glass"] table.dt th{ background:transparent; }
+html[data-look="glass"] table.dt tbody tr:hover td{ background:var(--dt-hover); }
+html[data-look="glass"] table.xlsx th{ background:transparent !important; }
+html[data-look="glass"] table.xlsx td{ background:transparent; }
+html[data-look="glass"] table.xlsx tfoot td{ background:rgba(255,255,255,.4) !important; }
+html[data-look="glass"] .fin-bt .fin-bt-name{ background:rgba(250,249,246,.96); }
+/* کانبان */
+html[data-look="glass"] .mk-col{ background:rgba(255,255,255,.38); border:1px solid rgba(255,255,255,.7); border-radius:18px; }
+html[data-look="glass"] .mk-card{ background:var(--g-solid); border-color:rgba(255,255,255,.9); border-radius:12px; box-shadow:0 2px 6px rgba(30,26,20,.05); }
+/* دکمه‌های آیکونی و کنترل‌های نوار جدول */
+html[data-look="glass"] .icon-only-btn{ background:rgba(255,255,255,.65); border-color:rgba(20,18,14,.1); border-radius:10px; }
+html[data-look="glass"] .btn-add{ border-radius:12px; box-shadow:0 6px 16px rgba(0,0,0,.18); }
+html[data-look="glass"] .pg-search{ background:rgba(255,255,255,.6); }
+
+/* موبایل */
+html[data-look="glass"] .mobile-topbar{ border-bottom-color:var(--g-edge); }
+html[data-look="glass"] .mobile-menu{ background:var(--g-solid); }
+html[data-look="glass"] .mobile-menu-backdrop{ background:rgba(30,26,20,.2); }
+
+/* مرورگر بدون backdrop-filter: قاب‌ها مات */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  html[data-look="glass"] :is(.sidebar, .pg-tabsbar .pg-tabs, .mobile-menu){ background:rgba(255,255,255,.94); }
+}
+/* چاپ: همان ظاهر ساده */
+@media print{
+  html[data-look="glass"] body{ background:#fff !important; }
+  html[data-look="glass"] :is(.card, .dt-card, .xlsx-wrap, .db-card, .db-kpi, .desk-list, .rep-box, .dash-card){ background:#fff; box-shadow:none; border-color:#ddd; }
+}
+
+/* صفحهٔ ورود */
+html[data-look="glass"] .login-page{ background:transparent !important; }
+html[data-look="glass"] .login-card{ width:min(380px, calc(100vw - 32px)); padding:36px 32px 30px; background:var(--g-bg); border:1px solid var(--g-border); border-radius:28px; box-shadow:var(--g-shadow), var(--g-hi);
+  -webkit-backdrop-filter:var(--g-blur); backdrop-filter:var(--g-blur); }

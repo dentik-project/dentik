@@ -213,6 +213,7 @@ function sidebar(){
           <div style="font-size:12.5px;font-weight:700;text-align:right;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${fullName}</div>
         </button>
         ${state.sidebarUserMenuOpen ? `<div style="position:absolute;bottom:calc(100% + 6px);right:0;z-index:200;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.16);min-width:170px;overflow:hidden" onclick="event.stopPropagation()">
+          <button onclick="toggleLook();state.sidebarUserMenuOpen=false;render()" style="display:block;width:100%;text-align:right;padding:11px 14px;border:none;background:none;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;color:inherit">${document.documentElement.getAttribute('data-look')==='glass' ? 'ظاهر ساده' : 'ظاهر شیشه‌ای'}</button>
           <button onclick="doLogout()" style="display:block;width:100%;text-align:right;padding:11px 14px;border:none;background:none;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;color:#c0392b">خروج</button>
         </div>` : ''}
       </div>

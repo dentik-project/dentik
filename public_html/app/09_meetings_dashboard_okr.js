@@ -289,7 +289,7 @@ function salesOfMonth(y, m){ return SALES.filter(x=>x.year===y && x.month===m); 
 function salesRevenueOfMonth(y, m){ return salesOfMonth(y,m).reduce((t,x)=>t+saleTotal(x.id),0); }
 function pctChange(cur, prev){ if(!prev) return null; return Math.round(((cur-prev)/prev)*100); }
 /* ======================= داشبورد =======================
-   چیدمان ثابت و حرفه‌ای (شبکهٔ ۱۲ ستونی): فیلتر دوره ← کارت‌های شاخص ← روند و سهم فروش ← محصولات و فروشندگان
+   چیدمان ثابت و حرفه‌ای (شبکهٔ ۱۲ ستونی): فیلتر دوره ← کارت‌های شاخص ← روند و سهم فروش ← محصولات و کارشناسان
    ← کارهای روزانه (تسک‌ها، آخرین فروش‌ها، جلسات) ← قیف، کانال‌های جذب و اهداف. هر کاربر می‌تواند ویجت‌ها را روشن/خاموش کند.
    رنگ: یک رنگ تأکیدی برای سری اصلی، طوسی برای مقایسه، و ترتیب ثابت رنگ‌های دسته‌ای فقط در نمودارهای دایره‌ای. */
 const DB_SERIES = ['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4'];
@@ -445,7 +445,7 @@ function dbSellersHtml(){
     ${rows.map(r=>`<tr><td class="db-strong">${r.name}</td><td>${fmtNum(r.n)}</td><td>${dbNum(r.value, u)}</td><td>${dbNum(r.value/r.n, u)}</td>
       <td><div class="db-share" data-hint="${fmtNum(Math.round(r.value/total*100))}٪ از فروش ${P.label}"><span style="width:${total? r.value/total*100 : 0}%"></span></div></td></tr>`).join('')}
   </tbody></table>` : dbEmpty();
-  return dbCard(`عملکرد فروشندگان — ${P.label}`, body);
+  return dbCard(`عملکرد کارشناسان — ${P.label}`, body);
 }
 function dbRecentSalesHtml(){
   const rows = SALES.slice().sort((a,b)=>compareYMD(b.year,b.month,b.day,a.year,a.month,a.day)).slice(0,6);
@@ -493,7 +493,7 @@ function dashboardWidgetDefs(){
     { id:'trend', label:'روند فروش ماهانه', span:8, ok:hasPerm('sales'), html:dbTrendHtml },
     { id:'productShare', label:'سهم محصولات از فروش', span:4, ok:hasPerm('sales'), html:dbProductShareHtml },
     { id:'topProducts', label:'مقایسهٔ محصولات پرفروش', span:6, ok:hasPerm('sales'), html:dbTopProductsHtml },
-    { id:'sellers', label:'عملکرد فروشندگان', span:6, ok:hasPerm('sales'), html:dbSellersHtml },
+    { id:'sellers', label:'عملکرد کارشناسان', span:6, ok:hasPerm('sales'), html:dbSellersHtml },
     { id:'myTasks', label:'تسک‌های من', span:4, ok:true, html:myTasksBoxHtml },
     { id:'saleList', label:'آخرین فروش‌ها', span:4, ok:hasPerm('sales'), html:dbRecentSalesHtml },
     { id:'meetList', label:'جلسات اخیر', span:4, ok:hasPerm('meetings'), html:dbRecentMeetingsHtml },
