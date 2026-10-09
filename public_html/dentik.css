@@ -1001,7 +1001,10 @@ table.dt tr.dt-expand > td, table.dt tr.dt-expand:hover > td{ background:#fff !i
   .pf-table tr, .pf-form tr{ break-inside:avoid; }
 }
 
-/* ======== داشبورد (شبکهٔ ۱۲ ستونی) ======== */
+/* ======== داشبورد (بخش‌ها، هر کدام شبکهٔ ۱۲ ستونی) ======== */
+.db-sec{ margin-bottom:26px; }
+.db-sec-h{ font-size:14px; font-weight:800; color:var(--ink); margin:0 2px 12px; padding-bottom:8px; border-bottom:1px solid var(--border); }
+.db-cell > .db-kpis{ width:100%; }
 .db-grid{ display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:14px; align-items:stretch; }
 .db-cell{ min-width:0; display:flex; }
 .db-cell > *{ flex:1; min-width:0; box-sizing:border-box; }

@@ -31,6 +31,15 @@ switch ($action) {
             reply(['ok' => true, 'id' => $pid]);
         }
     }
+    // برنامهٔ خرید: مقدار اصلاح‌شدهٔ خرید هر کالا برای یک ماه (در table_settings با کلید plan:سال-ماه)
+    case 'purchase_plan_save': {
+        require_cap($pdo, 'purchasing');
+        $in = input(); $key = 'plan:' . preg_replace('/[^0-9-]/', '', fa2en((string)($in['period'] ?? '')));
+        if ($key === 'plan:') fail('ماه نامعتبر است');
+        $q = []; foreach ((array)($in['qty'] ?? []) as $pid => $v) if ($v !== '' && $v !== null) $q[(string)(int)$pid] = max(0, (float)fa2en((string)$v));
+        $pdo->prepare("INSERT INTO table_settings (table_key, config) VALUES (?,?) ON DUPLICATE KEY UPDATE config=VALUES(config)")->execute([$key, json_encode((object)$q)]);
+        reply(['ok' => true]);
+    }
     case 'price_settings_get': {
         require_login();
         $row = $pdo->query("SELECT * FROM price_settings WHERE id=1")->fetch();

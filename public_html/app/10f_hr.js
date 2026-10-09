@@ -614,47 +614,85 @@ async function hrDeleteBonus(id){
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
 
-/* ======================= گزارش منابع انسانی ======================= */
-function setHrRepTab(t){ state.hrRepTab = t; render(); }
-function hrReportHtml(){
-  return hrReady(()=>{
-    const y = state.hrRepYear || getCurrentPersianYMD().year;
-    const tabs = [['unit','هزینه به تفکیک واحد'],['emp','کارکنان'],['bonus','رتبهٔ پاداش']];
-    let tab = state.hrRepTab; if(!tabs.some(t=>t[0]===tab)) tab = 'unit';
-    hrSubTabs(tabs, tab, 'setHrRepTab');
-    const pay = HR.payroll.filter(p=>p.approved && parseFa(p.year)===parseFa(y));
-    const att = HR.attendance.filter(a=>parseFa(a.year)===parseFa(y));
-    const lv = HR.leaves.filter(l=>l.status==='approved' && parseFa(l.fromYear)===parseFa(y));
-    const cost = p => p.salary + p.commission + p.bonus;
-    const act = HR.employees.filter(e=>e.active && !e.limited);
-    const kpis = `<div class="db-kpis hr-kpis">${dbKpi('کارکنان فعال', fmtNum(act.length), `${fmtNum(HR.positions.length)} سمت در چارت`)}${dbKpi('هزینهٔ نیروی انسانی', fmtNum(pay.reduce((s,p)=>s+cost(p), 0)), `${fmtNum(new Set(pay.map(p=>p.month)).size)} ماه تأییدشده`)}${dbKpi('پورسانت', fmtNum(pay.reduce((s,p)=>s+p.commission, 0)), '')}${dbKpi('پاداش', fmtNum(pay.reduce((s,p)=>s+p.bonus, 0)), '')}${dbKpi('تأخیر', `${fmtNum(att.filter(a=>hrLate(a)>0).length)} مورد`, hrDur(att.reduce((s,a)=>s+hrLate(a), 0)) + ' ساعت')}${dbKpi('مرخصی', `${hrDays(lv.reduce((s,l)=>s+(l.kind==='hourly' ? l.hours/hrDayHours() : l.days), 0))} روز`, `${fmtNum(lv.length)} درخواست`)}</div>`;
-    const money = (id, label, f) => ({ id, label, sort:f, text:f, cell:r=>fmtNum(f(r)), total:L=>fmtNum(L.reduce((s,r)=>s+f(r), 0)) });
-    let body;
-    if(tab==='unit'){
-      const units = {}; HR.employees.filter(e=>!e.limited).forEach(e=>{ const u = hrEmpUnit(e) || 'بدون واحد'; units[u] = units[u] || { unit:u, n:0, salary:0, commission:0, bonus:0 }; if(e.active) units[u].n++; });
-      pay.forEach(p=>{ const e = hrEmp(p.employeeId), u = (e && hrEmpUnit(e)) || 'بدون واحد'; units[u] = units[u] || { unit:u, n:0, salary:0, commission:0, bonus:0 }; units[u].salary += p.salary; units[u].commission += p.commission; units[u].bonus += p.bonus; });
-      body = dentikTable('hrRepUnit', { cols:[ { id:'unit', label:'واحد', strong:true, sort:r=>r.unit, text:r=>r.unit, cell:r=>r.unit }, { id:'n', label:'نفرات', sort:r=>r.n, text:r=>r.n, cell:r=>fmtNum(r.n), total:L=>fmtNum(L.reduce((s,r)=>s+r.n, 0)) },
-        money('salary', 'حقوق', r=>r.salary), money('commission', 'پورسانت', r=>r.commission), money('bonus', 'پاداش', r=>r.bonus), money('cost', 'هزینهٔ کل', r=>r.salary+r.commission+r.bonus) ], list:Object.values(units), totals:true, emptyText:'داده‌ای نیست' });
-    } else if(tab==='emp'){
-      const rows = HR.employees.filter(e=>!e.limited).map(e=>{ const P = pay.filter(p=>p.employeeId===e.id), A = att.filter(a=>a.employeeId===e.id);
-        return { e, cost:P.reduce((s,p)=>s+cost(p), 0), commission:P.reduce((s,p)=>s+p.commission, 0), present:A.filter(a=>['present','remote','mission'].includes(a.kind)).length, absent:A.filter(a=>a.kind==='absent').length,
-          late:A.filter(a=>hrLate(a)>0).length, leave:lv.filter(l=>l.employeeId===e.id).reduce((s,l)=>s+(l.kind==='hourly' ? l.hours/hrDayHours() : l.days), 0) }; });
-      body = dentikTable('hrRepEmp', { cols:[ { id:'name', label:'کارمند', strong:true, filter:true, sort:r=>r.e.name, text:r=>r.e.name, cell:r=>r.e.name }, { id:'unit', label:'واحد', filter:true, sort:r=>hrEmpUnit(r.e), text:r=>hrEmpUnit(r.e), cell:r=>hrEmpUnit(r.e)||'—' },
-        { id:'present', label:'روز حضور', sort:r=>r.present, text:r=>r.present, cell:r=>fmtNum(r.present) }, { id:'absent', label:'غیبت', sort:r=>r.absent, text:r=>r.absent, cell:r=>fmtNum(r.absent) },
-        { id:'late', label:'تأخیر (روز)', sort:r=>r.late, text:r=>r.late, cell:r=>fmtNum(r.late) }, { id:'leave', label:'مرخصی (روز)', sort:r=>r.leave, text:r=>r.leave, cell:r=>hrDays(r.leave) },
-        money('commission', 'پورسانت', r=>r.commission), money('cost', 'هزینهٔ کل', r=>r.cost) ], list:rows, totals:true, emptyText:'داده‌ای نیست' });
-    } else {
-      const per = HR.bonusPeriods.filter(p=>parseFa(p.year)===parseFa(y));
-      const rows = HR.bonus.filter(b=>per.some(p=>p.id===b.periodId)).map(b=>({ b, p:per.find(p=>p.id===b.periodId) }));
-      body = dentikTable('hrRepBonus', { cols:[ { id:'name', label:'کارمند', strong:true, filter:true, sort:r=>hrName(r.b.employeeId), text:r=>hrName(r.b.employeeId), cell:r=>hrName(r.b.employeeId) },
-        { id:'period', label:'دوره', filter:true, sort:r=>r.p.title, text:r=>r.p.title, cell:r=>r.p.title },
-        ...HR_METRICS.map(([k,l])=>({ id:k, label:l, sort:r=>(r.b.metrics||{})[k]||0, text:r=>(r.b.metrics||{})[k], cell:r=>{ const v = (r.b.metrics||{})[k]; return v===null||v===undefined ? '—' : faDigits(v); } })),
-        { id:'score', label:'امتیاز', sort:r=>r.b.score, text:r=>r.b.score, cell:r=>`<b>${hrDays(r.b.score)}</b>` }, money('amount', 'پاداش', r=>r.b.amount) ], list:rows.sort((a,b)=>b.b.score-a.b.score), totals:true, emptyText:'دوره‌ای در این سال ثبت نشده' });
-    }
-    return pageShell({ title:'منابع انسانی', tools:pgSelectHtml('hrRepYear', YEARS.slice(-5).reverse().map(x=>[x,x]), y, "state.hrRepYear='%V%';render()"), body:kpis + body });
-  });
+/* ======================= گزارش › منابع انسانی =======================
+   مثل بقیهٔ تب‌های گزارش: داشبورد + گزارش‌های جدولی، همه روی بازهٔ تاریخ مشترک گزارش‌ها (rptPeriod).
+   حقوق: ردیف‌های تأییدشدهٔ ماه‌هایی که اول ماهشان در بازه است؛ حضور با تاریخ روز؛ مرخصی‌های تأییدشده با تاریخ شروع. */
+const hrPayKey = p => finKey(p.year, p.month, '۱');
+const hrLeaveDays = l => l.kind==='hourly' ? l.hours/hrDayHours() : l.days;
+const hrCost = p => p.salary + p.commission + p.bonus;
+function hrRptData(){
+  const P = rptPeriod(), inP = k => k>=P.a && k<=P.b;
+  return { P, pay:HR.payroll.filter(p=>p.approved && inP(hrPayKey(p))), att:HR.attendance.filter(a=>inP(a.key)), lv:HR.leaves.filter(l=>l.status==='approved' && inP(l.fromKey)),
+    emps:HR.employees.filter(e=>!e.limited) };
 }
-
+function hrRptEmpRows(){
+  const D = hrRptData();
+  return D.emps.map(e=>{ const P = D.pay.filter(p=>p.employeeId===e.id), A = D.att.filter(a=>a.employeeId===e.id), L = D.lv.filter(l=>l.employeeId===e.id);
+    const mins = A.reduce((s,a)=>s + (a.timeIn && a.timeOut ? Math.max(0, hrMin(a.timeOut)-hrMin(a.timeIn)) : 0), 0);
+    return { e, unit:hrEmpUnit(e)||'بدون واحد', salary:P.reduce((s,p)=>s+p.salary, 0), commission:P.reduce((s,p)=>s+p.commission, 0), bonus:P.reduce((s,p)=>s+p.bonus, 0),
+      advance:P.reduce((s,p)=>s+p.advance, 0), net:P.reduce((s,p)=>s+p.net, 0), months:P.length,
+      present:A.filter(a=>a.kind==='present').length, remote:A.filter(a=>a.kind==='remote').length, mission:A.filter(a=>a.kind==='mission').length, absent:A.filter(a=>a.kind==='absent').length,
+      late:A.filter(a=>hrLate(a)>0).length, lateMin:A.reduce((s,a)=>s+hrLate(a), 0), workMin:mins,
+      annual:L.filter(l=>['annual','hourly'].includes(l.kind)).reduce((s,l)=>s+hrLeaveDays(l), 0), sick:L.filter(l=>l.kind==='sick').reduce((s,l)=>s+l.days, 0), unpaid:L.filter(l=>l.kind==='unpaid').reduce((s,l)=>s+l.days, 0),
+      balance:hrLeaveBalance(e).left }; }).map(r=>Object.assign(r, { cost:r.salary + r.commission + r.bonus }));
+}
+const hrMoneyCol = (id, label, f) => ({ id, label, sort:f, text:r=>Math.round(f(r)||0), cell:r=>f(r) ? fmtNum(f(r)) : '—', total:L=>fmtNum(L.reduce((s,r)=>s+(f(r)||0), 0)) });
+const hrNumCol = (id, label, f, fmt) => ({ id, label, sort:f, text:f, cell:r=>f(r) ? (fmt||fmtNum)(f(r)) : '—', total:L=>(fmt||fmtNum)(L.reduce((s,r)=>s+(f(r)||0), 0)) });
+const hrNameCols = () => [{ id:'name', label:'کارمند', align:'right', strong:true, filter:true, sort:r=>r.e.name, text:r=>r.e.name, cell:r=>r.e.name },
+  { id:'unit', label:'واحد', filter:true, sort:r=>r.unit, text:r=>r.unit, cell:r=>r.unit }];
+function hrRptDash(){
+  const D = hrRptData(), R = hrRptEmpRows(), act = D.emps.filter(e=>e.active);
+  const days = R.reduce((s,r)=>s + r.present + r.remote + r.mission, 0), abs = R.reduce((s,r)=>s + r.absent, 0);
+  const byU = {}; R.forEach(r=>{ byU[r.unit] = (byU[r.unit]||0) + r.cost; });
+  const pend = HR.leaves.filter(l=>l.status==='pending').length + HR.advances.filter(a=>a.status==='pending').length;
+  return rptDash('داشبورد منابع انسانی', [dbKpi('کارکنان فعال', fmtNum(act.length), `${fmtNum(HR.positions.length)} سمت در چارت`), dbKpi('هزینهٔ نیروی انسانی', fmtToman(R.reduce((s,r)=>s+r.cost, 0)), `${fmtNum(new Set(D.pay.map(p=>p.year+p.month)).size)} ماه تأییدشده`),
+      dbKpi('حضور', days + abs ? rptPct(days, days + abs) : '—', `${fmtNum(days)} روز حضور، ${fmtNum(abs)} غیبت`), dbKpi('تأخیر', `${fmtNum(R.reduce((s,r)=>s+r.late, 0))} بار`, `${hrDur(R.reduce((s,r)=>s+r.lateMin, 0))} ساعت`),
+      dbKpi('مرخصی', `${hrDays(R.reduce((s,r)=>s+r.annual+r.sick+r.unpaid, 0))} روز`, ''), dbKpi('درخواست در انتظار', fmtNum(pend), 'مرخصی و مساعده')],
+    [rdList('هزینهٔ نیروی انسانی به تفکیک واحد', rdTop(byU, 8).map(([k, v])=>[k, fmtToman(v), v]), 'حقوق تأییدشده‌ای در این بازه نیست'),
+     rdList('بیشترین تأخیر', R.filter(r=>r.lateMin).sort((a,b)=>b.lateMin-a.lateMin).slice(0, 6).map(r=>[r.e.name, `${fmtNum(r.late)} بار — ${hrDur(r.lateMin)}`, r.lateMin]), 'تأخیری ثبت نشده'),
+     rdList('بیشترین مرخصی', R.filter(r=>r.annual+r.sick+r.unpaid).sort((a,b)=>(b.annual+b.sick+b.unpaid)-(a.annual+a.sick+a.unpaid)).slice(0, 6).map(r=>[r.e.name, `${hrDays(r.annual+r.sick+r.unpaid)} روز`, r.annual+r.sick+r.unpaid]), 'مرخصی تأییدشده‌ای نیست'),
+     rdList('بیشترین پورسانت', R.filter(r=>r.commission).sort((a,b)=>b.commission-a.commission).slice(0, 6).map(r=>[r.e.name, fmtToman(r.commission), r.commission]), 'پورسانتی نیست')]);
+}
+function hrRptUnits(){
+  const by = {}; hrRptEmpRows().forEach(r=>{ const u = by[r.unit] || (by[r.unit] = { unit:r.unit, n:0, salary:0, commission:0, bonus:0, cost:0 }); if(r.e.active) u.n++; ['salary','commission','bonus','cost'].forEach(k=>{ u[k] += r[k]; }); });
+  const tot = Object.values(by).reduce((s,u)=>s+u.cost, 0);
+  return rptShell('هزینه به تفکیک واحد', dentikTable('hrRptUnits', { cols:[{ id:'unit', label:'واحد', align:'right', strong:true, sort:r=>r.unit, text:r=>r.unit, cell:r=>r.unit }, hrNumCol('n', 'کارکنان فعال', r=>r.n),
+    hrMoneyCol('salary', 'حقوق', r=>r.salary), hrMoneyCol('commission', 'پورسانت', r=>r.commission), hrMoneyCol('bonus', 'پاداش', r=>r.bonus), hrMoneyCol('cost', 'هزینهٔ کل', r=>r.cost),
+    { id:'share', label:'سهم', sort:r=>r.cost, text:r=>r.cost, cell:r=>rptPct(r.cost, tot) }], list:Object.values(by), totals:true, emptyText:'کارمندی ثبت نشده' }));
+}
+function hrRptPayroll(){
+  return rptShell('حقوق به تفکیک کارمند', dentikTable('hrRptPay', { cols:[...hrNameCols(), hrNumCol('months', 'ماه', r=>r.months), hrMoneyCol('salary', 'حقوق', r=>r.salary), hrMoneyCol('commission', 'پورسانت', r=>r.commission),
+    hrMoneyCol('bonus', 'پاداش', r=>r.bonus), hrMoneyCol('advance', 'کسر مساعده', r=>r.advance), hrMoneyCol('net', 'خالص پرداختی', r=>r.net), hrMoneyCol('cost', 'هزینهٔ کل', r=>r.cost)],
+    list:hrRptEmpRows(), totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote('فقط ماه‌های تأییدشده («تأیید ماه» در منابع انسانی › حقوق). هزینهٔ کل = حقوق + پورسانت + پاداش.'));
+}
+function hrRptAttendance(){
+  return rptShell('حضور و غیاب به تفکیک کارمند', dentikTable('hrRptAtt', { cols:[...hrNameCols(), hrNumCol('present', 'حضور (روز)', r=>r.present), hrNumCol('remote', 'دورکاری', r=>r.remote), hrNumCol('mission', 'مأموریت', r=>r.mission),
+    hrNumCol('absent', 'غیبت', r=>r.absent), hrNumCol('late', 'تأخیر (بار)', r=>r.late), hrNumCol('lateMin', 'جمع تأخیر', r=>r.lateMin, hrDur), hrNumCol('workMin', 'جمع کارکرد', r=>r.workMin, hrDur)],
+    list:hrRptEmpRows(), totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote(`تأخیر = ورود بعد از ${faDigits(HR.settings.workStart||'08:00')} در روزهای «حاضر». کارکرد از ساعت ورود تا خروج.`));
+}
+function hrRptLeaves(){
+  return rptShell('مرخصی به تفکیک کارمند', dentikTable('hrRptLeave', { cols:[...hrNameCols(), hrNumCol('annual', 'استحقاقی و ساعتی (روز)', r=>r.annual, hrDays), hrNumCol('sick', 'استعلاجی', r=>r.sick, hrDays),
+    hrNumCol('unpaid', 'بدون حقوق', r=>r.unpaid, hrDays), { id:'balance', label:'مانده استحقاقی امسال', sort:r=>r.balance, text:r=>r.balance, cell:r=>hrDays(r.balance) }],
+    list:hrRptEmpRows(), totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote(`مرخصی‌های تأییدشده با تاریخ شروع در بازه. مانده = ${hrDays(+(HR.settings.leavePerMonth||2.5))} روز برای هر ماه امسال منهای استحقاقی استفاده‌شده (بدون انتقال به سال بعد).`));
+}
+function hrRptBonus(){
+  const D = hrRptData(), per = HR.bonusPeriods.filter(p=>{ const k = finKey(p.year, p.toMonth||p.fromMonth, '۱'); return k>=D.P.a - 100 && k<=D.P.b; });
+  const rows = HR.bonus.filter(b=>per.some(p=>p.id===b.periodId)).map(b=>({ b, p:per.find(p=>p.id===b.periodId) }));
+  return rptShell('رتبهٔ پاداش خلق ارزش', dentikTable('hrRptBonus', { cols:[{ id:'name', label:'کارمند', align:'right', strong:true, filter:true, sort:r=>hrName(r.b.employeeId), text:r=>hrName(r.b.employeeId), cell:r=>hrName(r.b.employeeId) },
+    { id:'period', label:'دوره', filter:true, sort:r=>r.p.title, text:r=>r.p.title, cell:r=>`${r.p.title}${r.p.approved ? '' : ' '+stPill('پیش‌نویس','a')}` },
+    ...HR_METRICS.map(([k,l])=>({ id:k, label:l, sort:r=>(r.b.metrics||{})[k]||0, text:r=>(r.b.metrics||{})[k], cell:r=>{ const v = (r.b.metrics||{})[k]; return v===null||v===undefined ? '—' : faDigits(v); } })),
+    { id:'score', label:'امتیاز', sort:r=>r.b.score, text:r=>r.b.score, cell:r=>`<b>${hrDays(r.b.score)}</b>` }, hrMoneyCol('amount', 'پاداش', r=>r.b.amount)],
+    list:rows.sort((a,b)=>b.b.score-a.b.score), totals:true, emptyText:'دوره‌ای در این بازه نیست' }));
+}
+/* ثبت به‌عنوان یک تب گزارش (ساختار RPT_GROUPS: زیرتب‌ها، داشبورد بی‌کارت‌زدایی) */
+RPT_GROUPS.hr = { key:'repHrTab', items:[
+  ['dash','داشبورد', ()=>true, ()=>hrReady(hrRptDash), true],
+  ['units','هزینه به تفکیک واحد', ()=>true, ()=>hrReady(hrRptUnits)],
+  ['payroll','حقوق', ()=>true, ()=>hrReady(hrRptPayroll)],
+  ['attendance','حضور و غیاب', ()=>true, ()=>hrReady(hrRptAttendance)],
+  ['leaves','مرخصی', ()=>true, ()=>hrReady(hrRptLeaves)],
+  ['bonus','پاداش خلق ارزش', ()=>true, ()=>hrReady(hrRptBonus)],
+]};
 /* ======================= ثبت در منو ======================= */
 DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', pre:hrPre, tabs:[
   ['me','پروندهٔ من', ()=>true, 'hr', ()=>hrReady(hrMeHtml)],
@@ -667,6 +705,6 @@ DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', 
   ['bonus','پاداش خلق ارزش', ()=>hasPerm('hr__payroll'), 'hr', ()=>hrReady(hrBonusHtml)],
   ['settings','تنظیمات', ()=>hasPerm('hr__manage'), 'hr', ()=>hrReady(hrSettingsHtml)],
 ]};
-DOMAINS.reports.tabs.push(['hr','منابع انسانی', ()=>hasPerm('hr__payroll'), 'hr', ()=>{ hrPre(); return hrReportHtml(); }]);
+DOMAINS.reports.tabs.push(['hr','منابع انسانی', ()=>hasPerm('hr__payroll'), 'hr', ()=>{ hrPre(); return pageRptGroup('hr'); }]);
 HUB_TAB_KEY.hr = 'hrTab';
 NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='acct') + 1, 0, ['hr','منابع انسانی',ICO.users||ICO.user, ()=>hrMenuVisible()]);

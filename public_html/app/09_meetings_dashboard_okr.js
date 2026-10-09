@@ -364,25 +364,6 @@ function productSalesIn(sales){
 }
 
 /* ---- ویجت‌ها ---- */
-function dbKpisHtml(){
-  const P = dashPeriodMonths();
-  const cur = salesInMonths(P.cur), prev = salesInMonths(P.prev);
-  const rev = cur.reduce((s,x)=>s+saleTotal(x.id),0), prevRev = prev.reduce((s,x)=>s+saleTotal(x.id),0);
-  const avg = cur.length ? rev/cur.length : 0, prevAvg = prev.length ? prevRev/prev.length : 0;
-  const inMonths = (ms, y, m)=> ms.some(x=>x.year===y && x.month===m);
-  const newCust = CUSTOMERS.filter(c=>inMonths(P.cur, c.acqYear, c.acqMonth)).length, prevCust = CUSTOMERS.filter(c=>inMonths(P.prev, c.acqYear, c.acqMonth)).length;
-  const adCost = MKT_ADS.filter(a=>inMonths(P.cur, a.year, a.month)).reduce((s,a)=>s+(a.cost||0),0);
-  const roas = adCost ? rev/adCost : null;
-  const tiles = [];
-  if(hasPerm('sales')){
-    tiles.push(dbKpi(`فروش ${P.label}`, fmtToman(rev), dbDelta(rev, prevRev, P.prevLabel)));
-    tiles.push(dbKpi('تعداد فاکتور', fmtNum(cur.length), dbDelta(cur.length, prev.length, P.prevLabel), `کل فاکتورهای ثبت‌شده: ${fmtNum(SALES.length)}`));
-    tiles.push(dbKpi('میانگین مبلغ فاکتور', fmtToman(avg), dbDelta(avg, prevAvg, P.prevLabel)));
-  }
-  if(hasAnyPerm(['persons','sales'])) tiles.push(dbKpi('مشتری جدید', fmtNum(newCust), dbDelta(newCust, prevCust, P.prevLabel), `کل مشتریان: ${fmtNum(CUSTOMERS.length)}`));
-  if(hasPerm('ads')) tiles.push(dbKpi('هزینهٔ تبلیغات', fmtToman(adCost), roas===null ? '<span class="db-delta">بدون هزینهٔ ثبت‌شده</span>' : `<span class="db-delta-l">بازده: هر ۱ تومان تبلیغ ← ${fmtNum(Math.round(roas))} تومان فروش</span>`));
-  return tiles.length ? `<div class="db-kpis" style="grid-template-columns:repeat(${tiles.length},minmax(0,1fr))">${tiles.join('')}</div>` : '';
-}
 function dbTrendHtml(){
   const t = getCurrentPersianYMD();
   const prevY = String(+parseFa(t.year)-1).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
@@ -486,23 +467,67 @@ function dbOkrHtml(){
       </div>`; }).join('') : dbEmpty('هدفی تعریف نشده'),
     { tools:`<button class="db-link" onclick="nav('okr')">همه</button>` });
 }
-/* فهرست ویجت‌ها: span = عرض در شبکهٔ ۱۲ ستونی */
+/* ---- شاخص‌های هر بخش داشبورد ---- */
+const dbKpiRow = tiles => tiles.length ? `<div class="db-kpis" style="grid-template-columns:repeat(${tiles.length},minmax(0,1fr))">${tiles.join('')}</div>` : '';
+function dbKpiMgmtHtml(){
+  const P = dashPeriodMonths(), myId = state.authUser ? String(state.authUser.id) : '';
+  const inMs = a => a.schYear && P.cur.some(m=>m.year===a.schYear && m.month===a.schMonth);
+  const T = MEETING_ACTIONS.filter(a=>taskVisibleOrigin(a)), open = T.filter(a=>a.status!=='done'), late = open.filter(isActionOverdue);
+  const per = T.filter(inMs), done = per.filter(a=>a.status==='done').length;
+  const okr = OKR_KRS.length ? Math.round(OKR_KRS.reduce((s,k)=>s+computeKrProgress(k.baseline, k.target, k.current), 0)/OKR_KRS.length) : null;
+  return dbKpiRow([dbKpi('تسک‌های باز من', fmtNum(open.filter(a=>a.ownerId===myId).length), `${fmtNum(open.filter(a=>a.ownerId===myId && isActionOverdue(a)).length)} با تأخیر`),
+    dbKpi('تسک‌های باز سازمان', fmtNum(open.length), `${fmtNum(late.length)} با تأخیر`), dbKpi(`انجام‌شده — ${P.label}`, per.length ? `${fmtNum(Math.round(done/per.length*100))}٪` : '—', `${fmtNum(done)} از ${fmtNum(per.length)} تسک موعددار`),
+    ...(hasPerm('okr') ? [dbKpi('پیشرفت اهداف', okr===null ? '—' : `${fmtNum(okr)}٪`, `${fmtNum(OKR_KRS.length)} نتیجهٔ کلیدی`)] : [])]);
+}
+function dbKpiMktHtml(){
+  const P = dashPeriodMonths(), inMonths = (ms, y, m)=> ms.some(x=>x.year===y && x.month===m);
+  const cur = salesInMonths(P.cur), rev = cur.reduce((s,x)=>s+saleTotal(x.id),0);
+  const newCust = CUSTOMERS.filter(c=>inMonths(P.cur, c.acqYear, c.acqMonth)).length, prevCust = CUSTOMERS.filter(c=>inMonths(P.prev, c.acqYear, c.acqMonth)).length;
+  const adCost = MKT_ADS.filter(a=>inMonths(P.cur, a.year, a.month)).reduce((s,a)=>s+(a.cost||0),0), prevAd = MKT_ADS.filter(a=>inMonths(P.prev, a.year, a.month)).reduce((s,a)=>s+(a.cost||0),0);
+  return dbKpiRow([dbKpi('مشتری جدید', fmtNum(newCust), dbDelta(newCust, prevCust, P.prevLabel), `کل مشتریان: ${fmtNum(CUSTOMERS.length)}`),
+    ...(hasPerm('ads') || hasPerm('marketingLab') ? [dbKpi('هزینهٔ تبلیغات', fmtToman(adCost), dbDelta(adCost, prevAd, P.prevLabel)),
+      dbKpi('هزینهٔ جذب هر مشتری', newCust && adCost ? fmtToman(adCost/newCust) : '—', 'هزینهٔ تبلیغات ÷ مشتری جدید'),
+      dbKpi('بازده تبلیغات (ROAS)', adCost ? `${(Math.round(rev/adCost*10)/10).toLocaleString('fa-IR')} برابر` : '—', 'فروش ÷ هزینهٔ تبلیغات')] : [])]);
+}
+function dbKpiSalesHtml(){
+  const P = dashPeriodMonths(), cur = salesInMonths(P.cur), prev = salesInMonths(P.prev);
+  const rev = cur.reduce((s,x)=>s+saleTotal(x.id),0), prevRev = prev.reduce((s,x)=>s+saleTotal(x.id),0);
+  const avg = cur.length ? rev/cur.length : 0, prevAvg = prev.length ? prevRev/prev.length : 0;
+  const due = hasPerm('finance') && FIN.loaded ? cur.reduce((s,x)=>s+Math.max(0, saleTotal(x.id) - finSalePaid(x.id)), 0) : null;
+  return dbKpiRow([dbKpi(`فروش ${P.label}`, fmtToman(rev), dbDelta(rev, prevRev, P.prevLabel)), dbKpi('تعداد فاکتور', fmtNum(cur.length), dbDelta(cur.length, prev.length, P.prevLabel)),
+    dbKpi('میانگین مبلغ فاکتور', fmtToman(avg), dbDelta(avg, prevAvg, P.prevLabel)), ...(due===null ? [] : [dbKpi('دریافت‌نشده', fmtToman(due), 'مانده فاکتورهای همین دوره')])]);
+}
+function dbKpiHrHtml(){
+  if(typeof HR==='undefined') return '';
+  hrEnsure(); if(!HR.loaded || !HR.ready) return dbEmpty(HR.loaded ? 'منابع انسانی راه‌اندازی نشده' : 'در حال دریافت…');
+  const t = getCurrentPersianYMD(), tk = finKey(t.year, t.month, t.day), act = HR.employees.filter(e=>e.active && !e.limited);
+  const today = HR.attendance.filter(a=>a.key===tk && ['present','remote','mission'].includes(a.kind));
+  const me = hrMe(), bal = me ? hrLeaveBalance(me) : null, inbox = hrInbox().length;
+  return dbKpiRow([...(HR.all || hasPerm('hr') ? [dbKpi('کارکنان فعال', fmtNum(act.length), ''), dbKpi('حاضر امروز', fmtNum(today.length), `${fmtNum(today.filter(a=>hrLate(a)>0).length)} با تأخیر`)] : []),
+    dbKpi('کارتابل تأیید', fmtNum(inbox), 'درخواست مرخصی و مساعده'), ...(bal ? [dbKpi('مانده مرخصی من', `${hrDays(bal.left)} روز`, '')] : [])]);
+}
+/* بخش‌های داشبورد به ترتیب: مدیریت و تسک‌ها › مارکتینگ › فروش › منابع انسانی › مالی؛ span = عرض در شبکهٔ ۱۲ ستونی */
+const DB_SECTIONS = [['mgmt','مدیریت و تسک‌ها'],['mkt','مارکتینگ'],['sales','فروش'],['hr','منابع انسانی'],['fin','مالی']];
 function dashboardWidgetDefs(){
+  const hrOk = typeof HR!=='undefined' && (hasPerm('hr') || (HR.loaded && HR.ready && !!HR.me));
   return [
-    { id:'kpis', label:'شاخص‌های کلیدی', span:12, ok:hasAnyPerm(['sales','persons','ads']), html:dbKpisHtml },
-    { id:'trend', label:'روند فروش ماهانه', span:8, ok:hasPerm('sales'), html:dbTrendHtml },
-    { id:'productShare', label:'سهم محصولات از فروش', span:4, ok:hasPerm('sales'), html:dbProductShareHtml },
-    { id:'topProducts', label:'مقایسهٔ محصولات پرفروش', span:6, ok:hasPerm('sales'), html:dbTopProductsHtml },
-    { id:'sellers', label:'عملکرد کارشناسان', span:6, ok:hasPerm('sales'), html:dbSellersHtml },
-    { id:'myTasks', label:'تسک‌های من', span:4, ok:true, html:myTasksBoxHtml },
-    { id:'saleList', label:'آخرین فروش‌ها', span:4, ok:hasPerm('sales'), html:dbRecentSalesHtml },
-    { id:'meetList', label:'جلسات اخیر', span:4, ok:hasPerm('meetings'), html:dbRecentMeetingsHtml },
-    { id:'funnel', label:'قیف فروش', span:6, ok:hasAnyPerm(['ads','customers','sales']), html:dbFunnelHtml },
-    { id:'channels', label:'مشتریان بر اساس شیوهٔ آشنایی', span:3, ok:hasAnyPerm(['persons','customerReports','sales']), html:dbChannelsHtml },
-    { id:'okr', label:'پیشرفت اهداف', span:3, ok:hasPerm('okr'), html:dbOkrHtml },
-    { id:'finCash', label:'موجودی نقد و بانک', span:4, ok:hasPerm('finance'), html:dbFinCashHtml },
-    { id:'finBudget', label:'مصرف بودجه', span:4, ok:hasPerm('finance'), html:dbFinBudgetHtml },
-    { id:'finUpcoming', label:'دریافت و پرداخت‌های پیش رو', span:4, ok:hasPerm('finance'), html:dbFinUpcomingHtml },
+    { id:'kpiMgmt', sec:'mgmt', label:'شاخص‌های مدیریت', span:12, ok:true, html:dbKpiMgmtHtml },
+    { id:'myTasks', sec:'mgmt', label:'تسک‌های من', span:4, ok:true, html:myTasksBoxHtml },
+    { id:'okr', sec:'mgmt', label:'پیشرفت اهداف', span:4, ok:hasPerm('okr'), html:dbOkrHtml },
+    { id:'meetList', sec:'mgmt', label:'جلسات اخیر', span:4, ok:hasPerm('meetings'), html:dbRecentMeetingsHtml },
+    { id:'kpiMkt', sec:'mkt', label:'شاخص‌های مارکتینگ', span:12, ok:hasAnyPerm(['persons','sales','ads','marketingLab']), html:dbKpiMktHtml },
+    { id:'funnel', sec:'mkt', label:'قیف فروش', span:7, ok:hasAnyPerm(['ads','customers','sales']), html:dbFunnelHtml },
+    { id:'channels', sec:'mkt', label:'مشتریان بر اساس شیوهٔ آشنایی', span:5, ok:hasAnyPerm(['persons','customerReports','sales']), html:dbChannelsHtml },
+    { id:'kpiSales', sec:'sales', label:'شاخص‌های فروش', span:12, ok:hasPerm('sales'), html:dbKpiSalesHtml },
+    { id:'trend', sec:'sales', label:'روند فروش ماهانه', span:8, ok:hasPerm('sales'), html:dbTrendHtml },
+    { id:'productShare', sec:'sales', label:'سهم محصولات از فروش', span:4, ok:hasPerm('sales'), html:dbProductShareHtml },
+    { id:'topProducts', sec:'sales', label:'مقایسهٔ محصولات پرفروش', span:4, ok:hasPerm('sales'), html:dbTopProductsHtml },
+    { id:'sellers', sec:'sales', label:'عملکرد کارشناسان', span:4, ok:hasPerm('sales'), html:dbSellersHtml },
+    { id:'saleList', sec:'sales', label:'آخرین فروش‌ها', span:4, ok:hasPerm('sales'), html:dbRecentSalesHtml },
+    { id:'kpiHr', sec:'hr', label:'شاخص‌های منابع انسانی', span:12, ok:hrOk, html:dbKpiHrHtml },
+    { id:'finCash', sec:'fin', label:'موجودی نقد و بانک', span:4, ok:hasPerm('finance'), html:dbFinCashHtml },
+    { id:'finBudget', sec:'fin', label:'مصرف بودجه', span:4, ok:hasPerm('finance'), html:dbFinBudgetHtml },
+    { id:'finUpcoming', sec:'fin', label:'دریافت و پرداخت‌های پیش رو', span:4, ok:hasPerm('finance'), html:dbFinUpcomingHtml },
   ];
 }
 function dashboardRowsFromSaved(saved){ return null; }
@@ -535,7 +560,9 @@ function dashboardHtml(){
   const hidden = new Set(state.dashboardHidden||[]);
   const ws = dashboardWidgetDefs().filter(w=>w.ok && !hidden.has(w.id));
   if(!ws.length) return `<div class="dt-empty-box">${ICO.inbox}<span>همهٔ ویجت‌ها خاموش‌اند — از آیکون کنار «داشبورد» روشنشان کنید</span></div>`;
-  return `<div class="db-grid">${ws.map(w=>`<div class="db-cell" style="grid-column:span ${w.span}">${w.html()}</div>`).join('')}</div>`;
+  /* هر بخش: عنوان + شبکهٔ ویجت‌هایش */
+  return DB_SECTIONS.map(([id, title])=>{ const W = ws.filter(w=>w.sec===id); if(!W.length) return '';
+    return `<section class="db-sec"><div class="db-sec-h">${title}</div><div class="db-grid">${W.map(w=>`<div class="db-cell" style="grid-column:span ${w.span}">${w.html()}</div>`).join('')}</div></section>`; }).join('');
 }
 let DASHBOARD_LOADED_AT = 0;
 function maybeLoadDashboardData(force){
