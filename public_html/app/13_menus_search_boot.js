@@ -17,15 +17,10 @@ const MENU_FORMS = {
   feedback: { label:'ثبت پیشنهاد بهبود', ok:()=>true, load:()=>Promise.resolve(), open:()=>openFeedbackModal() },
 };
 /* تب‌های هر بخش (برای تنظیم ترتیب/نام/پنهان‌بودن) */
+/* تب‌های هر بخش (برای تنظیم ترتیب/نام/پنهان‌بودن): حوزه‌ها از DOMAINS، به‌علاوهٔ تنظیمات */
 const MENU_HUB_TABS = [
-  { page:'activities', setter:'setActMainTab', tabs:[['activities','فعالیت‌ها'],['protocols','پروتکل‌ها'],['forms','فرم‌ها'],['checklists','چک‌لیست‌ها']] },
-  { page:'brandingSegmentation', setter:'setBrandSegTab', tabs:[['segments','بخش‌بندی مشتریان'],['branding','برندبوک']] },
-  { page:'marketingHub', setter:'setMarketingHubTab', tabs:[['salesFunnel','قیف فروش'],['ads','تبلیغات'],['campaigns','کمپین‌ها'],['channels','کانال‌ها'],['reports','گزارش‌ها']] },
-  { page:'marketingLab', setter:'setMkTab', tabs:[['overview','نمای کلی'],['leads','فرصت‌ها'],['notes','یادداشت‌ها'],['campaigns','کمپین‌ها'],['ads','تبلیغات'],['channels','کانال‌ها'],['attribution','منبع مشتریان'],['reports','گزارش‌ها']] },
-  { page:'purchasing', setter:'setInvTab', tabs:[['purchases','خریدها'],['stock','موجودی کالا'],['adjust','اصلاحیه‌ها'],['profit','سود کالاها']] },
-  { page:'finance', setter:'setFinTab', tabs:[['txns','دریافت و پرداخت'],['cheques','چک‌ها'],['accounts','حساب‌ها'],['budget','بودجه'],['reports','گزارش‌ها'],['settings','تنظیمات']] },
-  { page:'salesHub', setter:'setSalesHubTab', tabs:[['sales','فروش‌ها'],['persons','اشخاص'],['products','محصولات']] },
-  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['audit','عملکردها'],['roles','نقش‌ها'],['users','کاربرها'],['units','واحدها'],['channels','کانال‌ها'],['adTypes','روش‌های تبلیغات'],['tables','جدول‌ها'],['menus','منوها'],['calendar','تقویم‌ها'],['database','دیتابیس']] },
+  ...Object.entries(DOMAINS).map(([page, d])=>({ page, setter:d.setter, tabs:d.tabs.map(t=>[t[0], t[1]]) })),
+  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['audit','عملکردها'],['roles','نقش‌ها'],['users','کاربرها'],['units','واحدها'],['channels','کانال‌ها'],['adTypes','روش‌های تبلیغات'],['tables','جدول‌ها'],['menus','منوها'],['calendar','تقویم‌ها'],['finance','مالی'],['database','دیتابیس']] },
 ];
 function menuCfg(){ const c = TABLE_SETTINGS[MENU_KEY]; return c && typeof c==='object' ? c : {}; }
 /* فهرست کامل منو به ترتیب تنظیم‌شده؛ صفحه‌های تازه‌ای که در تنظیمات نیستند ته فهرست می‌آیند */
@@ -33,6 +28,13 @@ function menuAllItems(cfg){
   cfg = cfg || menuCfg();
   const pages = NAV_MAIN.map(([id,label,icon,check])=>({ key:'p:'+id, page:id, label, base:label, icon, ok:check, hidden:false }));
   const out = [];
+  /* منوی ذخیره‌شده از پیش از حوزه‌ها (فاز ۲الف): ترتیب پیش‌فرض تازه، با حفظ نام و پنهان‌بودنِ صفحه‌های مانده و فرم‌های منو */
+  if(!(cfg.items||[]).some(it=>Object.keys(DOMAINS).includes(String(it.id).slice(2)))){
+    const saved = id => (cfg.items||[]).find(it=>it.id===id);
+    pages.forEach(p=>{ const it = saved(p.key); out.push(it ? { ...p, label: it.label||p.label, hidden:!!it.hidden } : p); });
+    (cfg.items||[]).forEach(it=>{ if(String(it.id).startsWith('f:')){ const k = it.id.slice(2), f = MENU_FORMS[k]; if(f && !out.some(x=>x.key===it.id)) out.push({ key:it.id, form:k, label: it.label||f.label, base:f.label, icon:ICO.form, ok:f.ok, hidden:!!it.hidden }); } });
+    return out;
+  }
   (cfg.items||[]).forEach(it=>{
     if(String(it.id).startsWith('p:')){ const p = pages.find(x=>x.key===it.id); if(p && !out.some(x=>x.key===p.key)) out.push({ ...p, label: it.label||p.label, hidden:!!it.hidden }); }
     else if(String(it.id).startsWith('f:')){ const k = it.id.slice(2), f = MENU_FORMS[k]; if(f && !out.some(x=>x.key===it.id)) out.push({ key:it.id, form:k, label: it.label||f.label, base:f.label, icon:ICO.form, ok:f.ok, hidden:!!it.hidden }); }
@@ -268,7 +270,10 @@ function render(){
   INV_SYNCED = false;
   SALE_SYNCED = false;
   let content;
-  if(state.page==='marketingHub') content = pageMarketingHub();
+  normalizeLegacyPage();
+  state.leaf = null;
+  if(DOMAINS[state.page]) content = pageDomain(state.page);
+  else if(state.page==='marketingHub') content = pageMarketingHub();
   else if(state.page==='marketingLab') content = pageMarketingLab();
   else if(state.page==='finance') content = pageFinance();
   else if(state.page==='purchasing') content = pagePurchasing();
@@ -300,12 +305,12 @@ function render(){
   stdFormAfterRender();
   applyCapVisibility(document.getElementById('app'));
   calFieldCleanup();
-  try{ ['marketingHubTab','salesHubTab','settingsHubTab','feedbackAdminTab','customerReportsTab','myTasksFilter','brandSegTab'].forEach(k=>{ if(state[k]) localStorage.setItem('dentik.tab.'+k, state[k]); }); }catch(e){}
+  try{ ['perfTab','repTab','docsTab','invTab','mkTab','finTab','marketingHubTab','salesHubTab','settingsHubTab','feedbackAdminTab','customerReportsTab','myTasksFilter','brandSegTab'].forEach(k=>{ if(state[k]) localStorage.setItem('dentik.tab.'+k, state[k]); }); }catch(e){}
   positionRowMenuPanels();
 }
 installCapGuards();
 (async function init(){
-  ['marketingHubTab','salesHubTab','settingsHubTab','feedbackAdminTab','customerReportsTab','myTasksFilter','brandSegTab'].forEach(k=>{ try{ const v = localStorage.getItem('dentik.tab.'+k); if(v) state[k] = v; }catch(e){} });
+  ['perfTab','repTab','docsTab','invTab','mkTab','finTab','marketingHubTab','salesHubTab','settingsHubTab','feedbackAdminTab','customerReportsTab','myTasksFilter','brandSegTab'].forEach(k=>{ try{ const v = localStorage.getItem('dentik.tab.'+k); if(v) state[k] = v; }catch(e){} });
   document.addEventListener('keydown', e=>{
     if(e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target;

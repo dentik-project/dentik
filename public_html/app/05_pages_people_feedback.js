@@ -219,7 +219,26 @@ const PAGE_CAPS = {
   mywork: [ {k:'checkin', l:'ثبت چک‌این'} ],
   reports: [],
 };
+/* فهرست مرکزی دسترسی‌ها (جدول app_permissions، migration 0004): جدول دسترسی‌های صفحهٔ نقش‌ها از همین ساخته می‌شود.
+   تا وقتی این جدول در دیتابیس نیست، همان فهرست داخلی (PAGE_CAPS و فهرست پایین) استفاده می‌شود. */
+let PERM_REGISTRY = null;
+async function loadPermRegistry(){
+  try{ const rows = await api('permissions_registry'); PERM_REGISTRY = Array.isArray(rows) && rows.length ? rows : null; }catch(e){ PERM_REGISTRY = null; }
+}
+function permRegRow(key){ return PERM_REGISTRY ? PERM_REGISTRY.find(r=>r.perm_key===key) : null; }
+function permCapsOf(pid){
+  if(!PERM_REGISTRY) return PAGE_CAPS[pid] || [];
+  return PERM_REGISTRY.filter(r=>r.parent_key===pid).map(r=>({ k:r.perm_key.slice(pid.length+2), l:r.label }));
+}
 function pagesInMenuOrder(){
+  if(PERM_REGISTRY){
+    const groups = [];
+    PERM_REGISTRY.filter(r=>!r.parent_key).forEach(r=>{
+      let g = groups.find(x=>x.group===r.grp); if(!g){ g = { group:r.grp, items:[] }; groups.push(g); }
+      g.items.push([r.perm_key, r.label]);
+    });
+    return groups;
+  }
   return [
     {group:'داشبورد', items:[['myMeetingActions','داشبورد']]},
     {group:'جلسات', items:[['meetings','جلسات']]},
@@ -236,12 +255,15 @@ function pagesInMenuOrder(){
     {group:'تنظیمات', items:[['activityAudit','عملکردها'],['roles','نقش‌ها'],['users','کاربرها'],['businessUnits','واحدها'],['mktChannelsAdmin','کانال‌ها'],['adTypesSettings','روش‌های تبلیغات'],['tablesSettings','جدول‌ها'],['menuSettings','منوها'],['settingsCalendar','تقویم‌ها']]},
   ];
 }
-function openPermsEditor(roleId){ state.permsEditorRoleId = roleId; render(); }
+function openPermsEditor(roleId){ state.permsEditorRoleId = roleId; render(); loadPermRegistry().then(render); }
 function closePermsEditor(){ state.permsEditorRoleId = null; render(); }
 function permKeyChecked(role, key){
   const stored = role.permissions[key];
   if(stored !== undefined) return !!stored;
-  return role.id === 'admin';
+  if(role.id === 'admin') return true;
+  /* امکانی که «پیرو صفحه» تعریف شده و برای این نقش هنوز تصمیمی ندارد، همان دسترسی صفحه را دارد */
+  const r = permRegRow(key);
+  return !!(r && r.default_mode==='inherit' && r.parent_key && permKeyChecked(role, r.parent_key));
 }
 function toggleGroupPerms(roleId, groupIdx, checked){
   const role = roleById(roleId);
@@ -251,7 +273,7 @@ function toggleGroupPerms(roleId, groupIdx, checked){
   if(!group) return;
   const keys = [];
   group.items.forEach(([pid])=>{
-    const extras = PAGE_CAPS[pid] || [];
+    const extras = permCapsOf(pid);
     keys.push(pid);
     extras.forEach(cap=>keys.push(`${pid}__${cap.k}`));
   });
@@ -262,7 +284,7 @@ function toggleGroupPerms(roleId, groupIdx, checked){
 function toggleRowAllPerms(roleId, pid, checked){
   const role = roleById(roleId);
   if(!role) return;
-  const extras = PAGE_CAPS[pid] || [];
+  const extras = permCapsOf(pid);
   const keys = [pid, ...extras.map(cap=>`${pid}__${cap.k}`)];
   keys.forEach(k=>{ role.permissions[k] = checked; });
   render();
@@ -274,7 +296,7 @@ function pagePermsEditor(roleId){
   const groups = pagesInMenuOrder();
   const sections = groups.map((g,groupIdx)=>{
     const rows = g.items.map(([pid,label])=>{
-      const extras = PAGE_CAPS[pid] || [];
+      const extras = permCapsOf(pid);
       const caps = [{k:null, l:'مشاهده'}, ...extras];
       const rowKeys = caps.map(cap=> cap.k===null ? pid : `${pid}__${cap.k}`);
       const rowAllChecked = rowKeys.every(k=>permKeyChecked(role, k));
@@ -298,7 +320,7 @@ function pagePermsEditor(roleId){
     }).join('');
     const groupKeys = [];
     g.items.forEach(([pid])=>{
-      const extras = PAGE_CAPS[pid] || [];
+      const extras = permCapsOf(pid);
       groupKeys.push(pid);
       extras.forEach(cap=>groupKeys.push(`${pid}__${cap.k}`));
     });
@@ -844,7 +866,7 @@ function pageFeedbackAdmin(){
     ...(activeTab==='done' ? [ { id:'note', label:'نتیجه', align:'right', text:f=>f.resolutionNote||'', cell:f=>(f.resolutionNote||'—').replace(/</g,'&lt;') } ] : []),
   ];
   const key = 'feedback-'+activeTab;
-  return pageShell({ title:'نرم‌افزار', tabs: stdTabsHtml(tabs, activeTab, 'setFeedbackAdminTab'),
+  return pageShell({ title:'بازخوردها', tabs: stdTabsHtml(tabs, activeTab, 'setFeedbackAdminTab'),
     tools:`${dateFilterDropdownHtml('fbAdmin')}${dtSearchBoxHtml(key, cols)}<button class="btn" onclick="openFeedbackAdminForm()">+ ثبت</button>`, body:`
   ${dentikTable(key, { cols, list:items, emptyText:'موردی نیست', rowClick:f=>`openFeedbackAdminForm(${f.id})` })}
   ${resolveFeedbackModalHtml()}

@@ -144,6 +144,12 @@ switch ($action) {
     }
 
     // ---------- ROLES & PERMISSIONS (admin only) ----------
+    case 'permissions_registry': {
+        // the central permission list (migration 0004); empty before it is applied, so the app falls back to its built-in list
+        require_login();
+        try { reply($pdo->query("SELECT perm_key, label, grp, grp_order, sort_order, parent_key, default_mode FROM app_permissions ORDER BY grp_order, sort_order")->fetchAll()); }
+        catch (PDOException $e) { reply([]); }
+    }
     case 'roles_list': {
         require_login();
         $roles = $pdo->query("SELECT * FROM roles")->fetchAll();

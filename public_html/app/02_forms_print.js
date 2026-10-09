@@ -764,8 +764,8 @@ function hasAnyPerm(ids){ return ids.some(id=>hasPerm(id)); }
 function can(pid, k){ return hasPerm(`${pid}__${k}`); }
 /* تسک‌ها در چند صفحه تغییر وضعیت/گزارش می‌گیرند؛ دسترسیِ همان صفحه‌ای که کاربر در آن است ملاک است */
 function taskCap(k){
-  if(state.page==='meetings') return can('meetings', k);
-  if(state.page==='meetingActionsAdmin') return can('meetingActionsAdmin', k);
+  if(pageIs('meetings')) return can('meetings', k);
+  if(pageIs('meetingActionsAdmin')) return can('meetingActionsAdmin', k);
   return can('myMeetingActions', k);
 }
 function adsCap(k){ return can('ads', k) || can('customers', {add:'addad', edit:'editad', delete:'deletead'}[k]); }
@@ -804,7 +804,7 @@ const CAP_GUARDS = {
   downloadChannelsSheet: ()=> can('customers','chdownload'),
   // گزارش بازاریابی و فروش
   downloadCustomerReportExcel: ()=> can('customerReports','download'),
-  downloadReportPDF: ()=> state.page==='customerReports' ? can('customerReports','pdf') : state.page==='funnel' ? can('funnel','pdf') : true,
+  downloadReportPDF: ()=> pageIs('customerReports') ? can('customerReports','pdf') : pageIs('funnel') ? can('funnel','pdf') : true,
   // جلسات
   openMeetingModal: ()=> can('meetings','add'),
   editMeeting: ()=> can('meetings','edit'),
@@ -812,9 +812,9 @@ const CAP_GUARDS = {
   openMeetingActionModalFor: ()=> can('meetings','addaction'),
   quickAddActionForMeeting: ()=> can('meetings','addaction'),
   // تسک‌ها
-  openMeetingActionModal: ()=> state.page==='meetingActionsAdmin' ? can('meetingActionsAdmin','add') : state.page==='meetings' ? can('meetings','addaction') : (can('myMeetingActions','add') || can('meetingActionsAdmin','add')),
-  openActionModalWithOrigin: ()=> state.page==='okr' ? can('okr','addaction') : can('meetingActionsAdmin','add'),
-  editMeetingAction: ()=> state.page==='meetings' ? can('meetings','addaction') : can('meetingActionsAdmin','edit'),
+  openMeetingActionModal: ()=> pageIs('meetingActionsAdmin') ? can('meetingActionsAdmin','add') : pageIs('meetings') ? can('meetings','addaction') : (can('myMeetingActions','add') || can('meetingActionsAdmin','add')),
+  openActionModalWithOrigin: ()=> pageIs('okr') ? can('okr','addaction') : can('meetingActionsAdmin','add'),
+  editMeetingAction: ()=> pageIs('meetings') ? can('meetings','addaction') : can('meetingActionsAdmin','edit'),
   deleteMeetingAction: id=> canDeleteTask(id),
   deleteMeetingActionInline: id=> canDeleteTask(id),
   setTaskStatus: ()=> taskCap('status'),
@@ -868,7 +868,7 @@ const CAP_GUARDS = {
   handleUploadFile: ()=> can('dataentry','upload'),
   downloadSheet: ()=> can('dataentry','download'),
   onChanInput: ()=> can('dataentry','edit'),
-  downloadReportExcel: ()=> state.page==='funnel' ? can('funnel','download') : true,
+  downloadReportExcel: ()=> pageIs('funnel') ? can('funnel','download') : true,
 };
 function capDeniedToast(){ showToast('دسترسی این کار را ندارید'); }
 /* بعد از تعریف همهٔ توابع، هر تابعِ بالا با بررسی دسترسی پیچیده می‌شود (هم onclickها و هم فراخوانی‌های داخلی) */
@@ -918,7 +918,10 @@ let HUB_CTX = null;
 function pageShell(o){
   const h = HUB_CTX;
   const title = h ? h.title : o.title;
-  let tabs = (h ? h.tabs : '') + (o.tabs||'');
+  /* تب‌های خودِ صفحه داخل یک حوزه: append = کنار تب‌های حوزه، hide = پنهان، sub = ردیف دوم */
+  const inner = h && h.inner ? h.inner : 'append';
+  let tabs = (h ? h.tabs : '') + (inner==='append' ? (o.tabs||'') : '');
+  const subTabs = h ? (h.subTabs || (inner==='sub' ? (o.tabs||'') : '')) : '';
   if(h) h.used = true;
   /* تنظیمات › جدول‌ها: «دکمهٔ افزودن» و «انتخاب حالت نمایش» برای جدول(های) همین صفحه قابل خاموش‌کردن‌اند */
   const keys = [...String(o.body||'').matchAll(/id="dt-src-([\w-]+)"/g)].map(m=>m[1]).concat(o.tableKey ? [o.tableKey] : []);
@@ -938,6 +941,7 @@ function pageShell(o){
   if(inTable) body = body.replace(slot, ()=>tools);
   return `<div class="pg-head"><div class="pg-title">${title}</div>${adds}</div>
   ${tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : ''}
+  ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div></div>` : ''}
   ${tools && !inTable ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;
 }
@@ -947,8 +951,8 @@ function stdTabsHtml(tabs, active, setter){
   if(tabs.length && !tabs.some(t=>t[0]===active) && typeof window[setter]==='function') setTimeout(()=>window[setter](tabs[0][0]), 0);
   return tabs.map(([id,label])=>`<button class="chip-filter ${active===id?'active':''}" onclick="${setter}('${id}')">${label}</button>`).join('');
 }
-function hubRender(title, tabsHtml, subFn){
-  HUB_CTX = { title, tabs:tabsHtml, used:false };
+function hubRender(title, tabsHtml, subFn, inner){
+  HUB_CTX = { title, tabs:tabsHtml, used:false, inner:inner||'append', subTabs:'' };
   let html;
   try{ html = subFn(); }
   finally{ var used = HUB_CTX.used; HUB_CTX = null; }

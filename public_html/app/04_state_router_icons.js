@@ -82,14 +82,14 @@ function showToast(msg){
 
 const HOME_PAGE = 'myMeetingActions';
 /* ===== تاریخچهٔ مرورگر: هر صفحه/تب یک آدرس دارد (#/صفحه/تب) تا دکمهٔ Back و Forward مرورگر کار کند ===== */
-const HUB_TAB_KEY = { finance:'finTab', purchasing:'invTab', marketingLab:'mkTab', marketingHub:'marketingHubTab', salesHub:'salesHubTab', settingsHub:'settingsHubTab', activities:'actMainTab', feedbackAdmin:'feedbackAdminTab', brandingSegmentation:'brandSegTab' };
+const HUB_TAB_KEY = { finance:'finTab', perf:'perfTab', product:'invTab', mkt:'mkTab', sale:'salesHubTab', reports:'repTab', settingsHub:'settingsHubTab', feedbackAdmin:'feedbackAdminTab' };
 let ROUTE_INITED = false, ROUTE_APPLYING = false;
 function routeHash(){ const k = HUB_TAB_KEY[state.page]; return '#/' + state.page + (k && state[k] ? '/' + state[k] : ''); }
 function parseRouteHash(h){
   const m = String(h||'').match(/^#\/([A-Za-z]+)(?:\/([A-Za-z_\-]+))?/);
   return m ? { page:m[1], tab:m[2]||'' } : null;
 }
-function routeAllowed(page){ const n = NAV_MAIN.find(x=>x[0]===page); return !!(n && n[3]()); }
+function routeAllowed(page){ const r = LEGACY_PAGES[page]; const n = NAV_MAIN.find(x=>x[0]===(r ? r[0] : page)); return !!(n && n[3]()); }
 /* بعد از هر رندر: اگر صفحه/تب عوض شده، یک ورودی در تاریخچه ساخته می‌شود */
 function syncRouteToUrl(){
   if(!state.authUser) return;
@@ -116,6 +116,15 @@ function goHome(){ nav(HOME_PAGE); }
 function nav(page){
   if(page==='users' || page==='mktSettings') page = 'settingsHub';
   state.page = page; state.objId=null; state.mobileMenuOpen = false; state.mobileUserMenuOpen = false; state.meetingDetailId = null;
+  normalizeLegacyPage();
+  page = state.page;
+  navLoad(page);
+  (DOMAIN_LOADS[page]||[]).forEach(navLoad);
+  if(page==='settingsHub' && hasPerm('finance')) finEnsure();
+  render();
+}
+/* بارگذاری دادهٔ هر صفحه (برای حوزه‌ها: صفحه‌های قدیمیِ تب‌هایش — DOMAIN_LOADS) */
+function navLoad(page){
   if(page==='users'||page==='settingsHub'){ loadUsersAndRoles().then(render); }
   if(page==='mktSettings'||page==='settingsHub'){ Promise.all([loadMktChannels(), loadChannelStats(), loadProducts(), loadProductCategories(), loadBusinessUnits(), loadAdTypes()]).then(render); }
   if(page==='feedbackAdmin'){ loadFeedbackList().then(render); }
@@ -135,7 +144,6 @@ function nav(page){
   if(page==='meetings'||page==='processes'||page==='okr'||page==='myMeetingActions'||page==='meetingActionsAdmin'){
     Promise.all([loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadProcesses(), loadProcessRuns(), loadOkrObjectives(), loadOkrKrs(), loadCustomers(), loadProducts()]).then(render);
   }
-  render();
 }
 function toggleMobileMenu(){ state.mobileMenuOpen = !state.mobileMenuOpen; render(); }
 function mobileTopbarHtml(){

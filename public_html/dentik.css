@@ -1488,3 +1488,8 @@ body > .row-menu-panel{ z-index:6000 !important; }
 .dt-moremenu .pg-select-item{ display:flex; align-items:center; gap:8px; }
 .dt-moremenu .pg-select-item svg{ width:15px; height:15px; flex:none; opacity:.75; }
 @media (max-width:820px){ .dt-bar-r{ flex-wrap:wrap; justify-content:flex-end; } }
+/* ردیف دوم تب‌ها (زیربخش یک تب، مثل اسناد: پروتکل‌ها / فرم‌ها / چک‌لیست‌ها) */
+.pg-subtabs{ margin:-6px 0 16px; }
+.pg-subtabs .pg-tabs{ gap:6px; flex-wrap:nowrap; overflow-x:auto; }
+.pg-subtabs .pg-tabs .chip-filter{ height:30px; padding:0 12px; border:1px solid var(--border); border-radius:999px; font-size:12px; font-weight:600; color:var(--ink-soft); background:var(--surface); }
+.pg-subtabs .pg-tabs .chip-filter.active{ background:var(--ink); border-color:var(--ink); color:#fff; font-weight:700; }

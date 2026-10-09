@@ -494,7 +494,7 @@ function customerModalHtml(){
   const defaultOwnerId = c ? c.ownerId : (state.authUser? String(state.authUser.id) : '');
   if(isEdit && !c){ state.customerModal = null; return ''; }
   const ptLabel = t => t==='supplier' ? 'تأمین‌کننده' : t==='lead' ? 'لید' : 'مشتری';
-  return stdFormHtml({ recordId: c? c.id : null, entity: ptLabel(c ? personTypeOf(c) : (state.customerModalType==='supplier' ? 'supplier' : (state.page==='salesHub' && state.personsType==='lead' ? 'lead' : 'customer'))), isEdit:isEdit, name:c? c.name : '', formKey:'customer', width:480,
+  return stdFormHtml({ recordId: c? c.id : null, entity: ptLabel(c ? personTypeOf(c) : (state.customerModalType==='supplier' ? 'supplier' : ((pageIs('salesHub') || pageIs('persons')) && state.personsType==='lead' ? 'lead' : 'customer'))), isEdit:isEdit, name:c? c.name : '', formKey:'customer', width:480,
     links: c? `<button type="button" class="sf-ico" title="سوابق (تراکنش‌ها)" onclick="stdFormClose('closeCustomerModal').then(()=>openPersonHistory(${c.id}))">${ICO.clock}</button>` : '', onSave:`saveCustomerModal()`, onClose:'closeCustomerModal', onDelete:c? `deleteCustomer(${c.id})` : null, tools:`${isEdit?'':`<input type="file" id="cu-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleCustomersUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadCustomersTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('cu-upload-input').click()">${ICO.upload}</button>`}`, body:`
 
       <div class="field"><label>نام و نام‌خانوادگی</label>

@@ -1,19 +1,15 @@
 /* ======================= NAV / SHELL ======================= */
 
+/* منوی اصلی: داشبورد، پنج حوزهٔ کاری (DOMAINS در 10a_domains.js)، گزارش‌ها، بازخوردها، تنظیمات */
 const NAV_MAIN = [
   ['myMeetingActions','داشبورد',ICO.dash, ()=>hasPerm('myMeetingActions')],
-  ['meetingActionsAdmin','تسک‌ها',ICO.checkmark, ()=>hasPerm('meetingActionsAdmin')],
-  ['activities','فرایندها',ICO.activity, ()=>hasPerm('activities')],
-  ['meetings','جلسات',ICO.doc, ()=>hasPerm('meetings')],
-  ['okr','اهداف',ICO.target, ()=>hasPerm('okr')],
-  ['brandingSegmentation','برندینگ',ICO.people, ()=>hasPerm('brandingSegmentation')],
-  ['marketingHub','بازاریابی',ICO.funnel, ()=>hasAnyPerm(['ads','campaigns','customers','customerReports'])],
-  ['marketingLab','بازاریابی (آزمایشی)',ICO.funnel, ()=>hasPerm('marketingLab')],
-  ['salesHub','فروش',ICO.report, ()=>hasAnyPerm(['persons','products','sales'])],
-  ['services','خدمات',ICO.support, ()=>hasPerm('services')],
-  ['finance','مالی',ICO.wallet, ()=>hasPerm('finance')],
-  ['purchasing','خرید و انبار',ICO.box, ()=>hasPerm('purchasing')],
-  ['feedbackAdmin','نرم‌افزار',ICO.dots, ()=>hasPerm('feedbackAdmin')],
+  ['perf','عملکرد',ICO.target, ()=>domainVisible('perf')],
+  ['product','محصول',ICO.box, ()=>domainVisible('product')],
+  ['mkt','بازاریابی',ICO.funnel, ()=>domainVisible('mkt')],
+  ['sale','فروش',ICO.people, ()=>domainVisible('sale')],
+  ['finance','مالی',ICO.wallet, ()=>domainVisible('finance')],
+  ['reports','گزارش‌ها',ICO.report, ()=>domainVisible('reports')],
+  ['feedbackAdmin','بازخوردها',ICO.support, ()=>hasPerm('feedbackAdmin')],
   ['settingsHub','تنظیمات',ICO.settings, ()=>hasAnyPerm(['users','roles','businessUnits','mktChannelsAdmin','adTypesSettings','settingsCalendar','activityAudit','tablesSettings','menuSettings'])],
 ];
 
@@ -666,7 +662,30 @@ DND_HANDLERS.fcat = (g, from, to)=>{
   render();
   api('fin_category_reorder', {method:'POST', body:{order}}).catch(()=>showToast('خطا در ذخیرهٔ ترتیب'));
 };
-function finSettingsHtml(){
+function finCategoriesHtml(){
+  const s = FIN.settings;
+  const group = ([type, title]) => {
+    const tops = finCatTree([type], false);
+    let topIdx = -1;
+    return `<div class="fin-cat-group"><div class="fin-cat-gh">${title}</div>${tops.map(({c, depth})=>{ if(!depth) topIdx++;
+      return `<div class="mn-row fin-cat-row ${c.active?'':'off'} ${depth?'fin-child':''}" ${depth? '' : dndRow('fcat:'+type, topIdx)} onclick="openFinCat(${c.id})">
+        ${depth? '<span class="fin-indent"></span>' : dndGrip('fcat:'+type, topIdx)}
+        <span class="fin-cat-name">${c.name}${c.active? '' : ' <span class="fin-sub" style="display:inline">غیرفعال</span>'}</span>
+        <span class="fin-cat-code num">${faDigits(finCatCode(c))}</span>
+        <span class="fin-cat-flag">${c.ctrl? 'کنترلی' : ''}${c.sys==='sales'? 'فاکتورهای فروش' : ''}</span>
+      </div>`; }).join('') || '<div class="de-hint">سرفصلی تعریف نشده</div>'}</div>`;
+  };
+  const lock = s.lockYear ? { year:faDigits(s.lockYear), month:s.lockMonth, day:faDigits(s.lockDay||'') } : null;
+  const t = getCurrentPersianYMD();
+  return pageShell({ title:'سرفصل‌ها', body:`${finNotes()}
+      <div class="card card-pad">
+        <div class="settings-h" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">سرفصل‌ها <button class="btn secondary small" onclick="openFinCat('new')">+ سرفصل جدید</button></div>
+        <div class="tf-note" style="margin:0 0 10px">ترتیب با کشیدن. «کنترلی» یعنی پرداخت بیش از بودجه در آن سرفصل مجاز نیست (مگر با دسترسی «پرداخت بیش از بودجه»)؛ بقیه فقط هشدار می‌دهند.</div>
+        ${FIN_CAT_TYPES.map(x=>group([x[0], mkLabel(FIN_CAT_TYPES, x[0])])).join('')}${FIN.cats.some(c=>c.type==='purchase') ? group(['purchase', 'خرید کالا (بودجهٔ خرید هر واحد)']) : ''}
+      </div>` });
+}
+/* تنظیمات › مالی: مالیات بر ارزش افزوده و قفل دوره */
+function finSettingsOtherHtml(){
   const s = FIN.settings;
   const group = ([type, title]) => {
     const tops = finCatTree([type], false);
@@ -682,13 +701,7 @@ function finSettingsHtml(){
   const lock = s.lockYear ? { year:faDigits(s.lockYear), month:s.lockMonth, day:faDigits(s.lockDay||'') } : null;
   const t = getCurrentPersianYMD();
   return pageShell({ title:'تنظیمات', body:`${finNotes()}
-    <div class="fin-set-grid">
-      <div class="card card-pad">
-        <div class="settings-h" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">سرفصل‌ها <button class="btn secondary small" onclick="openFinCat('new')">+ سرفصل جدید</button></div>
-        <div class="tf-note" style="margin:0 0 10px">ترتیب با کشیدن. «کنترلی» یعنی پرداخت بیش از بودجه در آن سرفصل مجاز نیست (مگر با دسترسی «پرداخت بیش از بودجه»)؛ بقیه فقط هشدار می‌دهند.</div>
-        ${FIN_CAT_TYPES.map(x=>group([x[0], mkLabel(FIN_CAT_TYPES, x[0])])).join('')}${FIN.cats.some(c=>c.type==='purchase') ? group(['purchase', 'خرید کالا (بودجهٔ خرید هر واحد)']) : ''}
-      </div>
-      <div>
+    <div style="max-width:640px">
         <div class="card card-pad" style="margin-bottom:14px">
           <div class="settings-h" style="margin-bottom:6px">مالیات بر ارزش افزوده</div>
           <div class="tf-note" style="margin:0 0 10px">در فاکتور فروش، مالیات اختیاری است؛ با روشن کردنش همین نرخ روی ردیف‌ها پیشنهاد می‌شود و قابل تغییر است.</div>
@@ -702,7 +715,7 @@ function finSettingsHtml(){
           <div class="de-hint" style="margin-top:8px">${lock ? `قفل فعلی: تا ${fmtDateShort(lock.day, lock.month, lock.year)}` : 'قفلی تنظیم نشده'}</div>
         </div>
       </div>
-    </div>` });
+  ` });
 }
 async function finSaveSettings(values){
   try{ await api('fin_settings_save', {method:'POST', body:{ values }}); Object.assign(FIN.settings, values); if(values.vatRate!==undefined) FIN_VAT = +values.vatRate||0; showToast('ذخیره شد'); render(); }

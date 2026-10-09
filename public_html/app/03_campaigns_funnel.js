@@ -202,7 +202,7 @@ function processRunFieldCell(data, col){
 }
 function processRunBadge(data){ return statusBadge3(data && data.status); }
 function processRunListPageHtml(opts){
-  const { title, tableKey, proc, canManage, itemLabel, emptyProcMsg, emptyListMsg } = opts;
+  const { title, tableKey, proc, canManage, itemLabel, emptyProcMsg, emptyListMsg, extraTools } = opts;
   let items = [];
   const dk = 'run_'+tableKey;
   if(!state[dk+'RangeMode']){
@@ -227,7 +227,7 @@ function processRunListPageHtml(opts){
     { id:'status', label:'وضعیت', cell:it=>processRunBadge(it.data) },
   ];
   const view = state['runView_'+tableKey]==='board' ? 'board' : 'list';
-  return pageShell({ title, tools: dateFilterDropdownHtml(dk) + viewToggleHtml(view, `setRunView('${tableKey}','%V%')`) + (view==='list'? dtSearchBoxHtml(tableKey, cols) : '') + (canManage && proc ? `<button class="btn" onclick="startProcessRunNew('${tableKey}')">+ ${itemLabel} جدید</button>` : ''), body:`
+  return pageShell({ title, tools: (extraTools||'') + dateFilterDropdownHtml(dk) + viewToggleHtml(view, `setRunView('${tableKey}','%V%')`) + (view==='list'? dtSearchBoxHtml(tableKey, cols) : '') + (canManage && proc ? `<button class="btn" onclick="startProcessRunNew('${tableKey}')">+ ${itemLabel} جدید</button>` : ''), body:`
   ${proc ? '' : `<div class="dt-empty-box" style="margin-bottom:14px">${ICO.inbox}<span>${emptyProcMsg}</span></div>`}
   ${view==='board' ? runBoardHtml(proc, items, nameOf) : dentikTable(tableKey, { cols, list:items, emptyText:emptyListMsg,
     rowClick: it=>`openActivityRunLog(${it.log.id})` })}
@@ -387,6 +387,7 @@ function pageSettingsHub(){
     ['tables','جدول‌ها', hasPerm('tablesSettings'), settingsTablesHtml],
     ['menus','منوها', hasPerm('menuSettings'), settingsMenusHtml],
     ['calendar','تقویم‌ها', hasPerm('settingsCalendar'), settingsCalendarHtml],
+    ['finance','مالی', hasPerm('finance') && finCan('settings'), ()=>finReady(finSettingsOtherHtml)],
     ['database','دیتابیس', !!state.authUser && state.authUser.roleId==='admin', settingsDatabaseHtml],
   ].filter(t=>t[2]);
   let tab = state.settingsHubTab;

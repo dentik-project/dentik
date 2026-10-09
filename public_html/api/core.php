@@ -78,14 +78,33 @@ function require_role($roles) {
 function user_permissions($pdo, $roleId) {
     $stmt = $pdo->prepare("SELECT page_id FROM role_permissions WHERE role_id=? AND allowed=1");
     $stmt->execute([$roleId]);
-    return array_column($stmt->fetchAll(), 'page_id');
+    $allowed = array_column($stmt->fetchAll(), 'page_id');
+    // app_permissions (migration 0004): a key marked 'inherit' that this role has no row for follows its page
+    foreach (perm_inherit_rows($pdo, $roleId) as $r) {
+        if (in_array($r['parent_key'], $allowed, true)) $allowed[] = $r['perm_key'];
+    }
+    return $allowed;
+}
+function perm_inherit_rows($pdo, $roleId) {
+    try {
+        $stmt = $pdo->prepare("SELECT ap.perm_key, ap.parent_key FROM app_permissions ap
+            LEFT JOIN role_permissions rp ON rp.role_id=? AND rp.page_id=ap.perm_key
+            WHERE ap.default_mode='inherit' AND ap.parent_key IS NOT NULL AND rp.page_id IS NULL");
+        $stmt->execute([$roleId]);
+        return $stmt->fetchAll();
+    } catch (PDOException $e) { return []; }   // before migration 0004: no registry, behave as before
 }
 function has_cap($pdo, $key) {
     if (($_SESSION['role_id'] ?? null) === 'admin') return true;
     $stmt = $pdo->prepare("SELECT allowed FROM role_permissions WHERE role_id=? AND page_id=?");
     $stmt->execute([$_SESSION['role_id'] ?? '', $key]);
     $row = $stmt->fetch();
-    return $row && (int)$row['allowed'] === 1;
+    if ($row) return (int)$row['allowed'] === 1;
+    // no row: an 'inherit' key follows its page; everything else stays denied (as before)
+    foreach (perm_inherit_rows($pdo, $_SESSION['role_id'] ?? '') as $r) {
+        if ($r['perm_key'] === $key) return has_cap($pdo, $r['parent_key']);
+    }
+    return false;
 }
 // Fine-grained capability check (keys are the "page__cap" ids from the permissions page); any one of $keys is enough.
 function require_cap($pdo, $keys) {
