@@ -275,33 +275,34 @@ const PERSON_TYPES = [['lead','لید'],['customer','مشتری'],['supplier','�
 function personTypeOf(c){ return ['lead','customer','supplier'].includes(c.personType) ? c.personType : (personHasSale(c.id) ? 'customer' : 'lead'); }
 function setPersonsType(t){ state.personsType = t; render(); }
 function pagePersons(type){
-  const ptype = PERSON_TYPES.some(t=>t[0]===type) ? type : 'customer';
+  const ptype = type==='all' || PERSON_TYPES.some(t=>t[0]===type) ? type : 'customer';
   state.personsType = ptype;
   const key = 'persons_'+ptype;
-  const list = CUSTOMERS.filter(c=>personTypeOf(c)===ptype).filter(c=>{
+  const list = CUSTOMERS.filter(c=>ptype==='all' || personTypeOf(c)===ptype).filter(c=>{
     if(state.personsDateFrom && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateFrom.year,state.personsDateFrom.month,state.personsDateFrom.day) < 0) return false;
     if(state.personsDateTo && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateTo.year,state.personsDateTo.month,state.personsDateTo.day) > 0) return false;
     return true;
   });
   const cols = [
     { id:'name', label:'نام و نام‌خانوادگی', strong:true, sort:c=>c.name, filter:true, text:c=>c.name||'', cell:c=>c.name },
-    { id:'phone', label:'شماره تماس', sort:c=>c.phone, filter:true, text:c=>c.phone||'', cell:c=>c.phone?faDigits(c.phone):'—' },
     { id:'city', label:'شهر', sort:c=>c.city, filter:true, text:c=>c.city||'', cell:c=>c.city||'—' },
-    { id:'nationalId', label:'کد ملی', sort:c=>c.nationalId, filter:true, text:c=>c.nationalId||'', cell:c=>c.nationalId?faDigits(c.nationalId):'—' },
-    { id:'occupation', label:'شغل', sort:c=>c.occupation, filter:true, text:c=>c.occupation||'', cell:c=>c.occupation||'—' },
-    { id:'birth', label:'تاریخ تولد', sort:c=>`${c.birthYear}${c.birthMonth}${c.birthDay}`, cell:c=>c.birthYear? fmtDateShort(c.birthDay,c.birthMonth,c.birthYear) : '—' },
+    { id:'phone', label:'تلفن', sort:c=>c.phone, filter:true, text:c=>c.phone||'', cell:c=>c.phone?faDigits(c.phone):'—' },
     { id:'channel', label:'شیوه آشنایی', sort:c=>mktChannelName(c.channelId), filter:true, text:c=>mktChannelName(c.channelId), cell:c=>mktChannelName(c.channelId) },
-    { id:'acq', label:'تاریخ آشنایی', sort:c=>`${c.acqYear}${c.acqMonth}${c.acqDay}`, cell:c=>c.acqYear? fmtDateShort(c.acqDay,c.acqMonth,c.acqYear) : '—' },
-    { id:'note', label:'خصوصیات فردی', align:'right', filter:true, ellipsis:true, text:c=>c.note||'', cell:c=>c.note||'—' },
     /* مانده‌حساب (فقط برای کسی که مالی را می‌بیند): + بدهکار به ما، − بستانکار */
     ...(hasPerm('finance') && FIN.loaded ? [{ id:'balance', label:'مانده حساب (تومان)', sort:c=>finPersonBalance(c.id), text:c=>finPersonBalance(c.id),
       cell:c=>{ const b = finPersonBalance(c.id); return b ? `<span class="num ${b>0?'fin-a-payment':''}">${fmtNum(Math.abs(b))} ${b>0?'بدهکار':'بستانکار'}</span>` : '<span class="fin-dim">—</span>'; } }] : []),
+    { id:'type', label:'نوع', filter:true, sort:c=>personTypeOf(c), text:c=>mkLabel(PERSON_TYPES, personTypeOf(c)), cell:c=>mkLabel(PERSON_TYPES, personTypeOf(c)) },
+    { id:'nationalId', label:'کد ملی', sort:c=>c.nationalId, filter:true, text:c=>c.nationalId||'', cell:c=>c.nationalId?faDigits(c.nationalId):'—' },
+    { id:'occupation', label:'شغل', sort:c=>c.occupation, filter:true, text:c=>c.occupation||'', cell:c=>c.occupation||'—' },
+    { id:'birth', label:'تاریخ تولد', sort:c=>`${c.birthYear}${c.birthMonth}${c.birthDay}`, cell:c=>c.birthYear? fmtDateShort(c.birthDay,c.birthMonth,c.birthYear) : '—' },
+    { id:'acq', label:'تاریخ آشنایی', sort:c=>`${c.acqYear}${c.acqMonth}${c.acqDay}`, cell:c=>c.acqYear? fmtDateShort(c.acqDay,c.acqMonth,c.acqYear) : '—' },
+    { id:'note', label:'خصوصیات فردی', align:'right', filter:true, ellipsis:true, text:c=>c.note||'', cell:c=>c.note||'—' },
   ];
   return pageShell({ title:'شخص', tools:`
       ${dateFilterDropdownHtml('persons')}
       <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadCustomersSheet()">${ICO.excel}</button>
       ${dtSearchBoxHtml(key, cols)}
-      <button class="btn" onclick="openCustomerModal(false, '${ptype}')">+ افزودن</button>
+      <button class="btn" onclick="openCustomerModal(false, '${ptype==='all' ? 'customer' : ptype}')">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
     cols, list, emptyText:'در این دسته کسی ثبت نشده',

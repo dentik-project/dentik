@@ -321,7 +321,7 @@ async function loadPriceSettings(){
 }
 let PRODUCT_CATEGORIES = [];
 async function loadProductCategories(){
-  try{ PRODUCT_CATEGORIES = (await api('product_categories_list')).map(c=>({ id:c.id, name:c.name })); }
+  try{ PRODUCT_CATEGORIES = (await api('product_categories_list')).map(c=>({ id:c.id, name:c.name, code:c.code||'' })); }
   catch(e){ showToast('خطا در دریافت دسته‌بندی‌ها'); }
 }
 async function saveProductCategoryApi(body){ return api('product_categories_save', {method:'POST', body}); }
@@ -360,15 +360,17 @@ async function deleteSale(id){
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
 function salePayState(s){ const t = saleTotal(s.id), p = finSalePaid(s.id); return p >= t ? 'paid' : p > 0 ? 'part' : 'due'; }
-function pageSales(){
-  const key = 'sales';
+/* فهرست فاکتورهای فروش یا پیش‌فاکتورها (تب‌های «فاکتور»)؛ برگشت‌ها در تب «بازگشت» */
+function pageSales(docType){
+  docType = docType==='proforma' ? 'proforma' : 'invoice';
+  const key = docType==='proforma' ? 'sales_proforma' : 'sales';
   if(!state.salesRangeMode){
     state.salesRangeMode = 'year';
     const today = getCurrentPersianYMD();
     state.salesDateFrom = {year:today.year, month:MONTHS[0], day:'۱'};
     state.salesDateTo = {year:today.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
   }
-  const list = SALES.concat(PROFORMAS).filter(s=>{
+  const list = (docType==='proforma' ? PROFORMAS : SALES.filter(s=>s.docType==='invoice')).filter(s=>{
     if(state.salesDateFrom && compareYMD(s.year,s.month,s.day, state.salesDateFrom.year,state.salesDateFrom.month,state.salesDateFrom.day) < 0) return false;
     if(state.salesDateTo && compareYMD(s.year,s.month,s.day, state.salesDateTo.year,state.salesDateTo.month,state.salesDateTo.day) > 0) return false;
     return true;
@@ -377,14 +379,13 @@ function pageSales(){
   const svBySale = hasPerm('surveys') ? surveyBySale() : {};
   const cols = [
     { id:'no', label:'شماره', width:70, sort:s=>+saleNo(s), filter:true, text:s=>String(saleNo(s)), cell:s=>`<span class="num">${s.docType==='proforma' ? '—' : faDigits(saleNo(s))}</span>` },
-    { id:'type', label:'نوع', width:96, filter:'select', options:[['all','همه'],['invoice','فاکتور'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش']], match:(s,v)=>s.docType===v, sort:s=>s.docType, text:s=>SALE_DOC_LABEL[s.docType], cell:s=>stPill(SALE_DOC_LABEL[s.docType], s.docType==='proforma' ? 'b' : s.docType==='return' ? 'r' : 'n') },
     { id:'date', label:'تاریخ', width:110, sort:s=>`${s.year}${s.month}${s.day}`, filter:true, text:s=>fmtDateShort(s.day,s.month,s.year), cell:s=>fmtDateShort(s.day,s.month,s.year) },
     { id:'customer', label:'مشتری', width:150, sort:s=>s.customerName, filter:true, strong:true, text:s=>s.customerName||'', cell:s=>customerLinkHtml(s.customerId, s.customerName) },
-    { id:'products', label:'محصول', width:190, filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
-    { id:'total', label:'مبلغ', width:110, sort:s=>saleTotal(s.id), filter:true, text:s=>String(saleTotal(s.id)), cell:s=>`<span class="num">${fmtNum(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+saleTotal(a.id),0))}</span>` },
-    { id:'owner', label:'کارشناس', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
+    { id:'owner', label:'فروشنده', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
+    { id:'products', label:'اقلام', width:190, filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
+    { id:'total', label:'مبلغ (تومان)', width:110, sort:s=>saleTotal(s.id), filter:true, text:s=>String(saleTotal(s.id)), cell:s=>`<span class="num">${fmtNum(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+saleTotal(a.id),0))}</span>` },
     /* وضعیت دریافت (فقط برای کسی که مالی را می‌بیند) */
-    ...(hasPerm('finance') && FIN.loaded ? [{ id:'pay', label:'دریافت', width:120, filter:'select', options:[['all','همه'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده']],
+    ...(hasPerm('finance') && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده']],
       match:(s,v)=>salePayState(s)===v, sort:s=>finSalePaid(s.id)/Math.max(1, saleTotal(s.id)), text:s=>({paid:'تسویه‌شده',part:'بخشی',due:'دریافت‌نشده'})[salePayState(s)],
       cell:s=>{ if(s.docType!=='invoice') return '<span class="fin-dim">—</span>'; const st = salePayState(s); return st==='paid' ? stPill('تسویه‌شده','g') : st==='part' ? stPill('بخشی','a') : stPill('دریافت‌نشده','r'); } }] : []),
     { id:'productReason', label:'دلیل انتخاب محصول', align:'right', filter:true, ellipsis:true, text:s=>s.productReason||'', cell:s=>s.productReason||'—' },
@@ -402,7 +403,7 @@ function pageSales(){
       <button class="btn" onclick="openSaleModal()">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list, totals:true, emptyText:'هنوز فروشی ثبت نشده',
+    cols, list, totals:true, emptyText: docType==='proforma' ? 'پیش‌فاکتوری ثبت نشده' : 'هنوز فروشی ثبت نشده',
     rowClick: s=>`openSaleDetailModal(${s.id})`,
   })}
   ` });

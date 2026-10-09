@@ -19,8 +19,11 @@ switch ($action) {
             save_product_stock_flag($pdo, (int)$in['id'], $in);
             reply(['ok' => true, 'id' => (int)$in['id']]);
         } else {
+            // کد محصول خالی = کد دسته + شمارهٔ چهاررقمی بعدی (0012)
+            $code = trim((string)($in['code'] ?? ''));
+            if ($code === '') $code = product_next_code($pdo, (string)$in['category']);
             $stmt = $pdo->prepare("INSERT INTO products (category, code, name, price, price_usd) VALUES (?,?,?,?,?)");
-            $stmt->execute([$in['category'], $in['code'] ?? '', $in['name'], (int)$in['price'], $priceUsd]);
+            $stmt->execute([$in['category'], $code, $in['name'], (int)$in['price'], $priceUsd]);
             $pid = (int)$pdo->lastInsertId();
             save_product_stock_flag($pdo, $pid, $in);
             reply(['ok' => true, 'id' => $pid]);
@@ -55,7 +58,8 @@ switch ($action) {
     // ---------- PRODUCT CATEGORIES ----------
     case 'product_categories_list': {
         require_login();
-        reply($pdo->query("SELECT * FROM product_categories ORDER BY name")->fetchAll());
+        try { reply($pdo->query("SELECT * FROM product_categories ORDER BY code IS NULL, LENGTH(code), code, name")->fetchAll()); }
+        catch (PDOException $e) { reply($pdo->query("SELECT * FROM product_categories ORDER BY name")->fetchAll()); }
     }
     case 'product_categories_save': {
         require_login();
@@ -75,7 +79,10 @@ switch ($action) {
         } else {
             $stmt = $pdo->prepare("INSERT INTO product_categories (name) VALUES (?)");
             $stmt->execute([$in['name']]);
-            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+            $cid = (int)$pdo->lastInsertId();
+            // کد دستهٔ تازه = بزرگ‌ترین کد عددی + ۱ (0012)
+            try { $pdo->prepare("UPDATE product_categories SET code = (SELECT n FROM (SELECT COALESCE(MAX(CAST(code AS UNSIGNED)), 0) + 1 AS n FROM product_categories) x) WHERE id=? AND code IS NULL")->execute([$cid]); } catch (PDOException $e) {}
+            reply(['ok' => true, 'id' => $cid]);
         }
     }
     case 'product_categories_delete': {

@@ -266,3 +266,15 @@ function inv_wh_qty($pdo, $pid, $wh, $dk, $skip = null) {
     foreach ($st->fetchAll() as $r) if (fin_date_key($r['year'], $r['month'], $r['day']) <= $dk) $q -= (float)$r['qty'];
     return round($q, 2);
 }
+
+// کد محصول تازه: کد دسته + شمارهٔ چهاررقمی بعدی در همان دسته (مثلاً ۴۰۰۵۳)؛ دستهٔ بی‌کد = بدون کد
+function product_next_code($pdo, $category) {
+    try {
+        $st = $pdo->prepare("SELECT code FROM product_categories WHERE name=?"); $st->execute([$category]);
+        $cc = (string)$st->fetchColumn();
+        if ($cc === '') return '';
+        $st = $pdo->prepare("SELECT MAX(CAST(SUBSTRING(code, ?) AS UNSIGNED)) FROM products WHERE category=? AND code LIKE ? AND LENGTH(code)=?");
+        $st->execute([strlen($cc) + 1, $category, $cc . '%', strlen($cc) + 4]);
+        return $cc . str_pad((string)((int)$st->fetchColumn() + 1), 4, '0', STR_PAD_LEFT);
+    } catch (PDOException $e) { return ''; }
+}

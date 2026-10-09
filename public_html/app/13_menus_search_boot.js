@@ -291,12 +291,12 @@ function render(){
   stdFormAfterRender();
   applyCapVisibility(document.getElementById('app'));
   calFieldCleanup();
-  try{ ['perfTab','repTab','docsTab','invTab','mkTab','finTab','acctTab','crmTab','marketingHubTab','salesHubTab','settingsHubTab','feedbackAdminTab','customerReportsTab','myTasksFilter','brandSegTab'].forEach(k=>{ if(state[k]) localStorage.setItem('dentik.tab.'+k, state[k]); }); }catch(e){}
+  try{ ['perfTab','repTab','docsTab','invTab','mkTab','finTab','acctTab','marketingHubTab','salesHubTab','settingsHubTab','feedbackAdminTab','customerReportsTab','myTasksFilter','brandSegTab'].forEach(k=>{ if(state[k]) localStorage.setItem('dentik.tab.'+k, state[k]); }); }catch(e){}
   positionRowMenuPanels();
 }
 installCapGuards();
 (async function init(){
-  ['perfTab','repTab','docsTab','invTab','mkTab','finTab','acctTab','crmTab','marketingHubTab','salesHubTab','settingsHubTab','feedbackAdminTab','customerReportsTab','myTasksFilter','brandSegTab'].forEach(k=>{ try{ const v = localStorage.getItem('dentik.tab.'+k); if(v) state[k] = v; }catch(e){} });
+  ['perfTab','repTab','docsTab','invTab','mkTab','finTab','acctTab','marketingHubTab','salesHubTab','settingsHubTab','feedbackAdminTab','customerReportsTab','myTasksFilter','brandSegTab'].forEach(k=>{ try{ const v = localStorage.getItem('dentik.tab.'+k); if(v) state[k] = v; }catch(e){} });
   document.addEventListener('keydown', e=>{
     if(e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target;

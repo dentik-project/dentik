@@ -542,11 +542,11 @@ async function deleteSegment(id){
 function pageProducts(){
   const key = 'products';
   const cols = [
-    { id:'category', label:'دسته‌بندی', sort:p=>p.category, filter:true, text:p=>p.category||'', cell:p=>p.category||'—' },
-    { id:'code', label:'کد محصول', sort:p=>p.code, filter:true, text:p=>p.code||'', cell:p=>p.code||'—' },
-    { id:'name', label:'عنوان محصول', strong:true, sort:p=>p.name, filter:true, text:p=>p.name||'', cell:p=>p.name },
+    { id:'code', label:'کد', sort:p=>+p.code||0, filter:true, text:p=>p.code||'', cell:p=>p.code ? `<span class="num">${faDigits(p.code)}</span>` : '—' },
+    { id:'category', label:'دسته', sort:p=>p.category, filter:true, text:p=>p.category||'', cell:p=>p.category||'—' },
+    { id:'name', label:'عنوان', strong:true, sort:p=>p.name, filter:true, text:p=>p.name||'', cell:p=>p.name },
     { id:'priceUsd', label:'قیمت ($)', sort:p=>p.priceUsd||0, cell:p=>`<span class="num">${p.priceUsd!==null? fmtNum(p.priceUsd) : '—'}</span>` },
-    { id:'price', label:'قیمت (IRR)', sort:p=>p.price, filter:true, text:p=>String(p.price), cell:p=>`<span class="num">${fmtNum(p.price)}</span>` },
+    { id:'price', label:'قیمت (تومان)', sort:p=>p.price, filter:true, text:p=>String(p.price), cell:p=>`<span class="num">${fmtNum(p.price)}</span>` },
   ];
   return pageShell({ title:'محصولات', tools:`
       <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadProductsSheet()">${ICO.excel}</button>

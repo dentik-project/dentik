@@ -30,11 +30,12 @@ function changeActFilter(col, value){ state.actFilters[col] = value; render(); }
 const DT_COLS = {};
 const DT_FILTERED_LISTS = {};
 /* نسخهٔ ترتیب پیش‌فرض ستون‌ها: با تغییر ترتیب پیش‌فرض یک جدول، نسخه‌اش بالا می‌رود تا ترتیب ذخیره‌شدهٔ قبلی کاربران کنار گذاشته شود */
-const DT_PREFS_VER = { activities:2 };
-const dtPrefsKey = key => 'dentik.cols.'+key+(DT_PREFS_VER[key]? '.v'+DT_PREFS_VER[key] : '');
+const DT_PREFS_VER = { activities:2, sales:2, persons:2, products:2, productCategories:2 };
+const dtPrefsVer = key => DT_PREFS_VER[key] || DT_PREFS_VER[String(key).split('_')[0]] || 0;
+const dtPrefsKey = key => 'dentik.cols.'+key+(dtPrefsVer(key)? '.v'+dtPrefsVer(key) : '');
 /* ستون‌هایی که در اولین نمایش هر جدول پنهان‌اند (از منوی ستون‌ها قابل نمایش؛ کلید با پیشوند: persons_* همهٔ جدول‌های شخص) */
 const DT_DEFAULT_HIDDEN = {
-  sales:['productReason','whyUsReason'], persons:['nationalId','occupation','birth','note'],
+  sales:['productReason','whyUsReason','survey','type'], persons:['nationalId','occupation','birth','note','acq','type'],
   mkAds:['imp','clicks','ctr','cpc','cpm'], mkLeads:['phone','kind'], invPurchases:['ref','unit'], finTxns:['unit'],
 };
 const dtDefaultHidden = key => DT_DEFAULT_HIDDEN[key] || DT_DEFAULT_HIDDEN[String(key).split('_')[0]] || [];
