@@ -104,7 +104,7 @@ function setRepTab(t){ state.repTab = t; render(); }
 function setDocsTab(t){ state.docsTab = t; render(); }
 function setRepMktTab(t){ state.repMktTab = t; render(); }
 function activitiesModalsHtml(){ return `${protocolBankModalHtml()}${checklistFormHtml()}${formEntityHtml()}${usageListHtml()}`; }
-function mkFormsHtml(){ return mkLeadFormHtml() + mkInteractionFormHtml() + mkCampaignFormHtml() + mkAdFormHtml() + mkChannelFormHtml() + mkAttrFormHtml(); }
+function mkFormsHtml(){ return mkLeadFormHtml() + mkInteractionFormHtml() + mkCampaignFormHtml() + mkAdFormHtml() + mkChannelFormHtml() + mkAttrFormHtml() + mkLostReasonsFormHtml(); }
 function invReady(fn){ return !INV.loaded ? pageShell({ body:`<div class="tf-note">در حال دریافت اطلاعات…</div>` }) : fn(); }
 function finReady(fn){ return !FIN.loaded ? pageShell({ body:`<div class="tf-note">در حال دریافت اطلاعات مالی…</div>` }) : fn(); }
 

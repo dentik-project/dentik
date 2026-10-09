@@ -93,15 +93,6 @@ function invJournal(p){
 
 /* ======================= صفحه ======================= */
 function setInvTab(t){ state.invTab = t; render(); }
-function invTabsList(){ return [['purchases','خریدها'],['stock','موجودی کالا'],['adjust','اصلاحیه‌ها'],['profit','سود کالاها']].filter(([k])=> k==='profit' ? invCan('cost') : true); }
-function pagePurchasing(){
-  invEnsure();
-  if(hasPerm('finance')) finEnsure();
-  const tabs = invTabsList();
-  let tab = state.invTab; if(!tabs.find(t=>t[0]===tab)) tab = 'purchases';
-  const sub = { purchases:invPurchasesHtml, stock:invStockHtml, adjust:invAdjustListHtml, profit:invProfitHtml }[tab];
-  return hubRender('خرید و انبار', stdTabsHtml(tabs, tab, 'setInvTab'), ()=> !INV.loaded ? pageShell({ body:`<div class="tf-note">در حال دریافت اطلاعات…</div>` }) : sub());
-}
 function invNotes(){ return INV.ready ? '' : `<div class="tf-note" style="margin-bottom:14px">جدول‌های خرید و انبار هنوز ساخته نشده‌اند — فایل‌های <b>add_finance.sql</b> و <b>add_purchases_inventory.sql</b> را اجرا کنید.</div>`; }
 function invPeriod(){
   if(!state.invRangeMode){ const t = getCurrentPersianYMD(); state.invRangeMode = 'year'; state.invDateFrom = {year:t.year, month:MONTHS[0], day:'۱'}; state.invDateTo = {year:t.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))}; }
@@ -408,36 +399,4 @@ async function deleteInvAdjust(id){
 }
 
 /* ---- سود کالاها: فروش خالص − بهای تمام‌شده (میانگین موزون) ---- */
-function invProfitHtml(){
-  const P = invPeriod(), { cogs } = invCompute();
-  const by = {};
-  SALE_ITEMS.forEach(si=>{
-    const s = SALES.find(x=>+x.id===+si.saleId); if(!s) return;
-    const k = finKey(s.year, s.month, s.day); if(k<P.a || k>P.b) return;
-    const c = saleLineCalc(si, saleCfgOf(s));
-    const key = si.productId ? 'p'+si.productId : 'n'+si.productName;
-    const r = by[key] || (by[key] = { name: (invProduct(si.productId)||{}).name || si.productName || '—', qty:0, rev:0, cost:0, stock: !!(invProduct(si.productId) && invProduct(si.productId).isStock!==false) });
-    r.qty += +si.qty||0; r.rev += c.base - c.disc; r.cost += cogs[si.id]||0;
-  });
-  const list = Object.values(by);
-  const gp = r => r.rev - r.cost, mg = r => r.rev ? gp(r)/r.rev : 0;
-  const tot = list.reduce((s,r)=>({ rev:s.rev+r.rev, cost:s.cost+r.cost }), { rev:0, cost:0 });
-  const tiles = [
-    dbKpi('فروش خالص', fmtToman(tot.rev), 'پس از تخفیف، بدون مالیات'),
-    dbKpi('بهای تمام‌شده', fmtToman(tot.cost), 'میانگین موزون'),
-    dbKpi('سود ناخالص', fmtToman(tot.rev - tot.cost), tot.rev ? `حاشیهٔ سود ${Math.round((tot.rev-tot.cost)/tot.rev*100).toLocaleString('fa-IR')}٪` : ''),
-  ];
-  const cols = [
-    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.name, filter:true, text:r=>r.name, cell:r=>r.name },
-    { id:'qty', label:'تعداد فروش', sort:r=>r.qty, cell:r=>invQtyFmt(r.qty) },
-    { id:'rev', label:'فروش خالص', sort:r=>r.rev, cell:r=>fmtNum(r.rev), total:L=>fmtNum(L.reduce((s,r)=>s+r.rev, 0)) },
-    { id:'cost', label:'بهای تمام‌شده', sort:r=>r.cost, cell:r=>r.stock ? fmtNum(r.cost) : '<span class="fin-dim">خدمت</span>', total:L=>fmtNum(L.reduce((s,r)=>s+r.cost, 0)) },
-    { id:'gp', label:'سود ناخالص', sort:gp, cell:r=>`<b class="num ${gp(r)<0?'fin-a-payment':''}">${gp(r)<0?'−':''}${fmtNum(Math.abs(gp(r)))}</b>`, total:L=>fmtNum(L.reduce((s,r)=>s+gp(r), 0)) },
-    { id:'margin', label:'حاشیهٔ سود', sort:mg, cell:r=>r.rev ? `${Math.round(mg(r)*100).toLocaleString('fa-IR')}٪` : '—' },
-  ];
-  return pageShell({ title:'سود کالاها', tableKey:'invProfit', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('invProfit', cols)}`, body:`${invNotes()}
-    <div class="db-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px">${tiles.join('')}</div>
-    <div class="tf-note" style="margin-bottom:10px">بهای تمام‌شدهٔ هر فروش = میانگین موزون بهای کالا در تاریخ فروش. اگر کالا موجودی اول دوره یا خرید ثبت‌شده نداشته باشد، بهایش صفر حساب می‌شود.</div>
-    ${dentikTable('invProfit', { cols, list, totals:true, emptyText:'در این دوره فروشی ثبت نشده' })}` });
-}
 

@@ -36,7 +36,6 @@ async function materializeScheduledTasks(){
     return created;
   }catch(e){ return 0; }
 }
-function setMarketingHubTab(t){ state.marketingHubTab = t; render(); }
 
 /* ======================= قیف فروش (Funnel) ======================= */
 function monthOverlapsRange(year, month, from, to){
@@ -152,29 +151,7 @@ function pageSalesFunnel(){
     body: funnelCardHtml(state.funnelDateFrom, state.funnelDateTo, {plain:true}) });
 }
 
-function pageMarketingHub(){
-  const tabs = [];
-  if(hasAnyPerm(['ads','customers','sales'])) tabs.push(['salesFunnel','قیف فروش']);
-  if(hasPerm('ads')) tabs.push(['ads','تبلیغات']);
-  if(hasPerm('campaigns')) tabs.push(['campaigns','کمپین‌ها']);
-  if(hasPerm('customers')) tabs.push(['channels','کانال‌ها']);
-  if(hasPerm('customerReports')) tabs.push(['reports','گزارش‌ها']);
-  let tab = state.marketingHubTab;
-  if(!tab || !tabs.find(t=>t[0]===tab)) tab = tabs[0] ? tabs[0][0] : 'ads';
-  const tabsHtml = stdTabsHtml(tabs, tab, 'setMarketingHubTab');
-  return hubRender('بازاریابی', tabsHtml, ()=> tab==='salesFunnel' ? pageSalesFunnel() : (tab==='campaigns' ? pageCampaignsTab() : (tab==='channels' ? pageCustomers() : (tab==='reports' ? pageCustomerReports() : pageAds()))));
-}
 function setSalesHubTab(t){ state.salesHubTab = t; render(); }
-function pageSalesHub(){
-  const tabs = [];
-  if(hasPerm('sales')) tabs.push(['sales','فروش‌ها']);
-  if(hasPerm('persons')) tabs.push(['persons','اشخاص']);
-  if(hasPerm('products')) tabs.push(['products','محصولات']);
-  let tab = state.salesHubTab;
-  if(!tab || !tabs.find(t=>t[0]===tab)) tab = tabs[0] ? tabs[0][0] : 'sales';
-  const tabsHtml = stdTabsHtml(tabs, tab, 'setSalesHubTab');
-  return hubRender('فروش', tabsHtml, ()=> tab==='persons' ? pagePersons() : (tab==='products' ? pageProducts() : pageSales()));
-}
 /* ---- ساختار استاندارد صفحهٔ «لیست اجراهای یک فرایند» — برای هر فرایندی که در منو نمایش می‌دهیم ---- */
 /* صفحه‌های خدمات/کمپین فرایند خود را با کلید ثابت (activities.system_key) پیدا می‌کنند؛ جست‌وجو با عنوان فقط پشتیبان است */
 function processBySystemKey(k){ return ACTIVITIES.find(a=>!a.parentId && a.systemKey===k) || null; }
@@ -311,13 +288,6 @@ function runLogTitle(l){
   const t = (runDataOf(l).title||'').trim(); if(t) return t;
   const idx = processRunLogs(l.activityId).findIndex(x=>x.id===l.id);
   return `${runShortLabel(l.activityId)} ${faDigits(idx+1)}`;
-}
-function pageCampaignsTab(){
-  const cfg = PROCESS_RUN_PAGES.campaigns;
-  return processRunListPageHtml({
-    title:'کمپین‌ها', tableKey:'campaigns', proc:cfg.getProc(), canManage:hasPerm('campaigns'), itemLabel:cfg.itemLabel,
-    emptyProcMsg:cfg.notFoundMsg, emptyListMsg:'هنوز کمپینی ثبت نشده',
-  });
 }
 function openUnifiedRunDraft(processId, campaignId){
   const steps = newUnifiedRunSteps(processId);

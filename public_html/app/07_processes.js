@@ -139,14 +139,6 @@ function usageListHtml(){
 }
 
 /* ---- هاب فرایندها: چهار تب ---- */
-function pageActivities(){
-  const tabs = [['activities','فعالیت‌ها'], ['protocols','پروتکل‌ها'], ...(hasPerm('activityForms')? [['forms','فرم‌ها']] : []), ['checklists','چک‌لیست‌ها']];
-  let tab = state.actMainTab || 'activities';
-  if(!tabs.find(t=>t[0]===tab)) tab = 'activities';
-  const sub = { protocols:pageProtocolsBank, forms:pageFormsTab, checklists:pageChecklistsTab }[tab] || pageActivitiesTab;
-  return hubRender('فرایندها', stdTabsHtml(tabs, tab, 'setActMainTab'), ()=> sub() + `${protocolBankModalHtml()}${checklistFormHtml()}${formEntityHtml()}${usageListHtml()}`);
-}
-function setActMainTab(t){ state.actMainTab = t; render(); }
 function pageProtocolsBank(){
   const cols = [
     { id:'title', label:'عنوان پروتکل', align:'right', strong:true, sort:p=>p.title, filter:true, text:p=>p.title, cell:p=>p.title },

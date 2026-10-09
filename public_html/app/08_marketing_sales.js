@@ -225,12 +225,7 @@ function mktAdsMonthTotals(channelId, year, month){
   const rows = MKT_ADS.filter(a=> (!channelId || a.channelId===String(channelId)) && a.year===year && (month===null || a.month===month));
   return { cost: rows.reduce((s,a)=>s+a.cost,0), output: rows.reduce((s,a)=>s+a.output,0) };
 }
-function changeMktEntryYear(v){ state.mktEntryYear = v; render(); }
 
-function pageCustomers(){
-  const year = state.mktEntryYear;
-  return pageChannelsTab(year);
-}
 
 /* ---- Tab: کانال‌های بازاریابی ---- */
 function channelsSystemFlowHtml(year){
@@ -258,60 +253,6 @@ function channelsSystemFlowHtml(year){
     <div style="font-size:15px;font-weight:800;margin-bottom:16px">نمای کلی کانال‌ها — ${year}</div>
     <div style="display:flex;flex-direction:column;gap:10px">${sysRows}</div>
   </div>`;
-}
-function pageChannelsTab(year){
-  const blocks = MKT_CHANNELS.map(ch=>{
-    const rows = MONTHS.map(m=>{
-      const s = channelStatFor(ch.id, year, m);
-      return `<tr>
-        <td style="font-weight:700">${m}</td>
-        <td><input class="dt-cell-num" type="text" inputmode="numeric" value="${s.visitors?fmtNum(s.visitors):''}" placeholder="۰" oninput="onChannelStatInput(${ch.id},'${m}','visitors',this)"/></td>
-        <td><input class="dt-cell-num" type="text" inputmode="numeric" value="${s.leads?fmtNum(s.leads):''}" placeholder="۰" oninput="onChannelStatInput(${ch.id},'${m}','leads',this)"/></td>
-        <td class="num" id="cst-rr-${ch.id}-${m}">${fmtPct(rate(s.leads, s.visitors))}</td>
-      </tr>`;
-    }).join('');
-    const totalV = MONTHS.reduce((sum,m)=>sum+channelStatFor(ch.id,year,m).visitors,0);
-    const totalL = MONTHS.reduce((sum,m)=>sum+channelStatFor(ch.id,year,m).leads,0);
-    return `
-    <div style="margin-top:16px">
-      <div style="font-size:14px;font-weight:800;margin-bottom:8px">${ch.name}</div>
-      <div class="dt-wrap"><div class="dt-card"><table class="dt">
-        <thead><tr><th>ماه</th><th>تعداد بازدیدکننده (ورودی)</th><th>تعداد لید (خروجی)</th><th>نرخ تبدیل</th></tr></thead>
-        <tbody>${rows}</tbody>
-        <tfoot><tr><td>جمع سال</td><td class="num" id="cst-v-${ch.id}">${fmtNum(totalV)}</td><td class="num" id="cst-l-${ch.id}">${fmtNum(totalL)}</td><td class="num" id="cst-r-${ch.id}">${fmtPct(rate(totalL, totalV))}</td></tr></tfoot>
-      </table></div></div>
-    </div>`;
-  }).join('');
-  return pageShell({ title:'کانال‌های بازاریابی', tools:`
-      ${pgSelectHtml('chYear', YEARS.map(y=>[y,y]), year, "changeMktEntryYear('%V%')")}
-      <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadChannelsSheet()">${ICO.excel}</button>
-      <button class="icon-only-btn" title="دانلود PDF" onclick="exportTablePdf('channels','کانال‌های بازاریابی')">${ICO.pdf}</button>
-      <button class="btn" onclick="openChannelMgmt()">+ مدیریت کانال‌ها</button>`, body:`
-  <div id="dt-src-channels">
-  ${blocks || `<div class="card card-pad" style="color:var(--ink-faint);margin-top:16px">هنوز کانال بازاریابی‌ای تعریف نشده — از دکمهٔ «+» بالا کانال اضافه کنید.</div>`}
-  </div>
-  ` });
-}
-let mktStatSaveTimers = {};
-function onChannelStatInput(channelId, month, field, el){
-  const n = parseFa(el.value);
-  el.value = n? fmtNum(n) : '';
-  const pos = el.value.length; if(el.setSelectionRange) el.setSelectionRange(pos,pos);
-  let s = CHANNEL_STATS.find(x=>x.channelId===String(channelId) && x.year===state.mktEntryYear && x.month===month);
-  if(!s){ s = {channelId:String(channelId), year:state.mktEntryYear, month, visitors:0, leads:0}; CHANNEL_STATS.push(s); }
-  s[field] = n;
-  const totalV = MONTHS.reduce((sum,m)=>sum+channelStatFor(channelId,state.mktEntryYear,m).visitors,0);
-  const totalL = MONTHS.reduce((sum,m)=>sum+channelStatFor(channelId,state.mktEntryYear,m).leads,0);
-  const elV = document.getElementById('cst-v-'+channelId); if(elV) elV.textContent = fmtNum(totalV);
-  const elL = document.getElementById('cst-l-'+channelId); if(elL) elL.textContent = fmtNum(totalL);
-  const elR = document.getElementById('cst-r-'+channelId); if(elR) elR.textContent = fmtPct(rate(totalL, totalV));
-  const elRR = document.getElementById('cst-rr-'+channelId+'-'+month); if(elRR) elRR.textContent = fmtPct(rate(s.leads, s.visitors));
-  const timerKey = channelId+'-'+month+'-'+field;
-  if(mktStatSaveTimers[timerKey]) clearTimeout(mktStatSaveTimers[timerKey]);
-  mktStatSaveTimers[timerKey] = setTimeout(async()=>{
-    try{ await saveChannelStatApi({channelId, year:state.mktEntryYear, month, visitors:s.visitors, leads:s.leads}); showToast('ذخیره شد'); }
-    catch(e){ showToast('خطا در ذخیره‌سازی'); }
-  }, 900);
 }
 function openChannelMgmt(){ state.channelMgmtOpen = true; render(); }
 function closeChannelMgmt(){ state.channelMgmtOpen = false; render(); }
@@ -1100,44 +1041,6 @@ async function saveSaleModal(){
 }
 
 /* ---- Tab: تبلیغات ---- */
-function pageAds(){
-  const key = 'ads';
-  if(!state.adsRangeMode){
-    state.adsRangeMode = 'year';
-    const today = getCurrentPersianYMD();
-    state.adsDateFrom = {year:today.year, month:MONTHS[0], day:'۱'};
-    state.adsDateTo = {year:today.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
-  }
-  const list = MKT_ADS.filter(a=>{
-    if(state.adsDateFrom && compareYMD(a.year,a.month,a.day, state.adsDateFrom.year,state.adsDateFrom.month,state.adsDateFrom.day) < 0) return false;
-    if(state.adsDateTo && compareYMD(a.year,a.month,a.day, state.adsDateTo.year,state.adsDateTo.month,state.adsDateTo.day) > 0) return false;
-    return true;
-  });
-  const dateStr = a => a.dayTo ? `${fmtDateShort(a.day,a.month,a.year)} تا ${fmtDateShort(a.dayTo,a.monthTo,a.yearTo)}` : fmtDateShort(a.day,a.month,a.year);
-  const cols = [
-    { id:'date', label:'تاریخ', width:150, sort:a=>`${a.year}${a.month}${a.day}`, filter:true, text:dateStr, cell:dateStr },
-    { id:'title', label:'عنوان', strong:true, sort:a=>a.title, filter:true, text:a=>a.title||'', cell:a=>a.title||'—' },
-    { id:'channel', label:'کانال بازاریابی', sort:a=>mktChannelName(a.channelId), filter:true, text:a=>mktChannelName(a.channelId), cell:a=>mktChannelName(a.channelId) },
-    { id:'type', label:'روش تبلیغ', sort:a=>a.type, filter:true, text:a=>a.type||'', cell:a=>a.type||'—' },
-    { id:'input', label:'ورودی', sort:a=>a.input||0, cell:a=>`<span class="num">${a.input? (fmtNum(a.input)+(a.inputType? ' '+a.inputType : '')) : '—'}</span>` },
-    { id:'output', label:'خروجی', sort:a=>a.output||0, cell:a=>`<span class="num">${a.output? (fmtNum(a.output)+(a.outputType? ' '+a.outputType : '')) : '—'}</span>` },
-    { id:'rate', label:'نرخ تبدیل', cell:a=>`<span class="num">${(a.input && a.output)? fmtPct(rate(a.output, a.input)) : '—'}</span>` },
-    { id:'cost', label:'هزینه کل', sort:a=>a.cost, cell:a=>`<span class="num">${fmtNum(a.cost)}</span>` },
-    { id:'costPer', label:'هزینه هر خروجی', cell:a=>`<span class="num">${a.output? (fmtNum(Math.round(a.cost/a.output))+' / '+(a.outputType||'خروجی')) : '—'}</span>` },
-  ];
-  return pageShell({ title:'تبلیغات', tools:`
-      ${dateFilterDropdownHtml('ads')}
-      <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadMktAdsSheet()">${ICO.excel}</button>
-      <button class="icon-only-btn" title="دانلود PDF" onclick="exportTablePdf('ads','گزارش تبلیغات')">${ICO.pdf}</button>
-      ${dtSearchBoxHtml('ads', cols)}
-      <button class="btn" onclick="openMktAdModal()">+ افزودن</button>
-    `, body:`
-  ${dentikTable(key, {
-    cols, list, emptyText:'هنوز تبلیغی ثبت نشده',
-    rowClick: a=>`editMktAd(${a.id})`,
-  })}
-  ` });
-}
 function campaignName(id){
   if(!id) return '';
   const proc = campaignProcess();

@@ -186,19 +186,6 @@ function finPctClass(p){ return p>1 ? 'over' : p>=.9 ? 'warn' : 'ok'; }
 
 /* ======================= صفحه ======================= */
 function setFinTab(t){ state.finTab = t; render(); }
-function finTabsList(){
-  return [['txns','دریافت و پرداخت'],['cheques','چک‌ها'],['accounts','حساب‌ها'],['budget','بودجه'],['reports','گزارش‌ها'],['settings','تنظیمات']]
-    .filter(([k])=> k==='settings' ? finCan('settings') : k==='reports' ? FIN.allUnits : true);
-}
-function pageFinance(){
-  finEnsure();
-  if(FIN.loaded && !SALES.length && !state.finSalesLoaded){ state.finSalesLoaded = true; Promise.all([loadSales(), loadCustomers()]).then(render); }
-  const tabs = finTabsList();
-  let tab = state.finTab; if(!tabs.find(t=>t[0]===tab)) tab = 'txns';
-  const sub = { txns:finTxnsHtml, cheques:finChequesHtml, accounts:finAccountsHtml, budget:finBudgetHtml, reports:finReportsHtml, settings:finSettingsHtml }[tab];
-  const u = !FIN.allUnits && finMyUnitId() ? ` — ${finUnitName(finMyUnitId())}` : '';
-  return hubRender('مالی'+u, stdTabsHtml(tabs, tab, 'setFinTab'), ()=> !FIN.loaded ? pageShell({ body:`<div class="tf-note">در حال دریافت اطلاعات مالی…</div>` }) : sub());
-}
 function finNotes(){
   if(!FIN.ready) return `<div class="tf-note" style="margin-bottom:14px">جدول‌های مالی هنوز در دیتابیس ساخته نشده‌اند — فایل <b>add_finance.sql</b> را اجرا کنید.</div>`;
   if(!FIN.allUnits && !finMyUnitId()) return `<div class="tf-note" style="margin-bottom:14px">واحد شما در پروفایل کاربری مشخص نیست؛ مدیر سیستم باید در «کاربرها» واحد شما را تعیین کند تا حساب‌ها و بودجهٔ واحدتان را ببینید.</div>`;
@@ -592,12 +579,6 @@ function finBudCopyPrev(){
 }
 
 /* ---- گزارش‌ها (فقط با دسترسی همهٔ واحدها) ---- */
-function setFinRep(t){ state.finRep = t; render(); }
-function finReportsHtml(){
-  const rep = state.finRep || 'pl';
-  const chips = `<div class="fin-repchips">${[['pl','سود و زیان'],['persons','مانده اشخاص']].map(([k,l])=>`<button class="chip-filter ${rep===k?'active':''}" onclick="setFinRep('${k}')">${l}</button>`).join('')}</div>`;
-  return rep==='persons' ? finPersonsReportHtml(chips) : finPlReportHtml(chips);
-}
 function finPlReportHtml(chips){
   const year = state.finRepYear || getCurrentPersianYMD().year;
   const unit = finScopeUnit() || null;
@@ -626,29 +607,6 @@ function finPlReportHtml(chips){
       ${inc.html}${cogsHtml}${exp.html}${shrinkHtml}
       <tr class="fin-bt-net"><td class="fin-bt-name">سود (زیان) خالص</td>${net.map(x=>`<td>${n(x)}</td>`).join('')}<td class="fin-bt-sum">${n(netY)}</td></tr>
     </tbody></table></div>` });
-}
-function finPersonsReportHtml(chips){
-  const ids = new Set([...SALES.map(s=>+s.customerId), ...FIN.txns.filter(t=>t.personId).map(t=>t.personId), ...INV.purchases.map(p=>p.supplierId).filter(Boolean)]);
-  const list = [...ids].map(id=>{
-    const c = CUSTOMERS.find(x=>x.id===id); if(!c) return null;
-    const inv = SALES.filter(s=>+s.customerId===id).reduce((s,x)=>s+saleTotal(x.id), 0);
-    const rec = FIN.txns.filter(t=>finDone(t) && t.personId===id && t.kind==='receipt' && !t.catId).reduce((s,t)=>s+t.amount, 0);
-    const pay = FIN.txns.filter(t=>finDone(t) && t.personId===id && t.kind==='payment' && !t.catId).reduce((s,t)=>s+t.amount, 0);
-    const pur = INV.purchases.filter(p=>p.supplierId===id).reduce((s,p)=>s+invPurchaseTotal(p.id), 0);
-    return { c, inv, pur, rec, pay, bal: inv - pur - rec + pay };
-  }).filter(r=>r && (r.inv || r.pur || r.rec || r.pay));
-  const balCell = r => r.bal ? `<span class="num ${r.bal<0?'fin-a-receipt':'fin-a-payment'}">${fmtNum(Math.abs(r.bal))}</span> <span class="fin-sub" style="display:inline">${r.bal>0?'بدهکار':'بستانکار'}</span>` : '<span class="fin-dim">تسویه</span>';
-  const cols = [
-    { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, sort:r=>r.c.name, filter:true, text:r=>r.c.name, cell:r=>customerLinkHtml(r.c.id, r.c.name) },
-    { id:'inv', label:'فاکتورهای فروش', sort:r=>r.inv, cell:r=>r.inv? fmtNum(r.inv) : '—', total:L=>fmtNum(L.reduce((s,r)=>s+r.inv, 0)) },
-    { id:'pur', label:'فاکتورهای خرید', sort:r=>r.pur, cell:r=>r.pur? fmtNum(r.pur) : '—', total:L=>fmtNum(L.reduce((s,r)=>s+r.pur, 0)) },
-    { id:'rec', label:'دریافتی', sort:r=>r.rec, cell:r=>r.rec? fmtNum(r.rec) : '—', total:L=>fmtNum(L.reduce((s,r)=>s+r.rec, 0)) },
-    { id:'pay', label:'پرداختی', sort:r=>r.pay, cell:r=>r.pay? fmtNum(r.pay) : '—', total:L=>fmtNum(L.reduce((s,r)=>s+r.pay, 0)) },
-    { id:'bal', label:'مانده (تومان)', sort:r=>r.bal, filter:'select', options:[['all','همه'],['debt','بدهکاران'],['credit','بستانکاران'],['zero','تسویه‌شده']], match:(r,v)=> v==='debt' ? r.bal>0 : v==='credit' ? r.bal<0 : r.bal===0, cell:balCell },
-  ];
-  return pageShell({ title:'گزارش‌ها', tableKey:'finPersons', tools:dtToolsHtml('finPersons', cols), body:`${chips}
-    <div class="tf-note" style="margin-bottom:10px">مانده = فاکتورهای فروش − فاکتورهای خرید − دریافت‌های تسویه‌ای + پرداخت‌های تسویه‌ای (فقط اسناد انجام‌شده). دریافت یا پرداختی که «سرفصل» دارد درآمد یا هزینه است و در مانده نمی‌آید.</div>
-    ${dentikTable('finPersons', { cols, list, totals:true, emptyText:'هنوز گردشی با اشخاص ثبت نشده', rowClick:r=>`openPersonHistory(${r.c.id})` })}` });
 }
 
 /* ---- تنظیمات ---- */

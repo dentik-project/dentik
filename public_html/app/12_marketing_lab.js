@@ -161,17 +161,20 @@ function mkDelta(cur, prev, label, lowerBetter){
 
 /* ======================= صفحه و تب‌ها ======================= */
 function setMkTab(t){ state.mkTab = t; render(); }
-function pageMarketingLab(){
-  if(!MK.loaded){ loadMkData().then(render); }
-  const tabs = [['overview','نمای کلی'],['leads','فرصت‌ها'],['notes','یادداشت‌ها'],['campaigns','کمپین‌ها'],['ads','تبلیغات'],['channels','کانال‌ها'],['attribution','منبع مشتریان'],['reports','گزارش‌ها']];
-  let tab = state.mkTab; if(!tabs.find(t=>t[0]===tab)) tab = 'overview';
-  const sub = { overview:mkOverviewHtml, leads:mkLeadsHtml, notes:mkNotesHtml, campaigns:mkCampaignsHtml, ads:mkAdsHtml, channels:mkChannelsHtml, attribution:mkAttributionHtml, reports:mkReportsHtml }[tab];
-  return hubRender('بازاریابی (آزمایشی)', stdTabsHtml(tabs, tab, 'setMkTab'), ()=> sub() + mkLeadFormHtml() + mkInteractionFormHtml() + mkCampaignFormHtml() + mkAdFormHtml() + mkChannelFormHtml() + mkAttrFormHtml() + mkLostReasonsFormHtml());
-}
 function mkNotReadyHtml(){
   return MK.loaded && !MK.ready ? `<div class="tf-note" style="margin-bottom:14px">جدول‌های بازاریابی آزمایشی هنوز در دیتابیس ساخته نشده‌اند — فایل <b>add_marketing_lab.sql</b> را اجرا کنید. تا آن موقع گزارش‌ها از داده‌های فعلی نمایش داده می‌شوند ولی ثبت لید و اطلاعات جانبی ذخیره نمی‌شود.</div>` : '';
 }
 const mkPeriodTool = () => dateFilterDropdownHtml('mk');
+/* ورود و خروج Excel تبلیغات و آمار ماهانهٔ کانال‌ها — همان قالب صفحه‌های قبلی بازاریابی (همان جدول‌ها: mkt_ads، channel_stats).
+   آمار کانال‌ها سالانه است: سالِ پایان بازهٔ انتخاب‌شده. آپلود فقط با دسترسی «ویرایش کمپین، تبلیغ، کانال». */
+function mkExcelYear(){ state.mktEntryYear = (state.mkDateTo && state.mkDateTo.year) || getCurrentPersianYMD().year; return state.mktEntryYear; }
+function mkExcelTools(kind){
+  const dl = kind==='ads' ? 'downloadMktAdsSheet()' : 'mkExcelYear();downloadChannelsSheet()';
+  const tpl = kind==='ads' ? `<button type="button" class="icon-only-btn" title="دانلود قالب خالی Excel" onclick="downloadMktAdsTemplate()">${ICO.excel||ICO.download}</button>` : '';
+  const up = mkCanManage() ? `<input type="file" id="mk-up-${kind}" accept=".xlsx,.xls" style="display:none" onchange="${kind==='ads' ? 'handleMktAdsUpload(this)' : 'mkExcelYear();handleChannelsUpload(this)'}"/>
+    <button type="button" class="icon-only-btn" title="${kind==='ads' ? 'آپلود Excel تبلیغات تازه — هر ردیف یک تبلیغ جدید ثبت می‌شود (برای ورود از «قالب خالی» استفاده کنید)' : 'آپلود Excel آمار ماهانهٔ کانال‌ها (سال پایان بازه)'}" onclick="document.getElementById('mk-up-${kind}').click()">${ICO.upload}</button>` : '';
+  return `<button type="button" class="icon-only-btn" title="${kind==='ads' ? 'دانلود Excel تبلیغات' : 'دانلود Excel آمار ماهانهٔ کانال‌ها (سال پایان بازه)'}" onclick="${dl}">${ICO.download}</button>${tpl}${up}`;
+}
 
 /* ---- نمای کلی ---- */
 function mkOverviewHtml(){
@@ -538,19 +541,6 @@ async function deleteMkInteraction(id){
   try{ await api('mk_interactions_delete', {method:'POST', body:{id}}); await loadMkData(); closeMkInteraction(); }catch(e){ alert(e.message||'خطا در حذف'); }
 }
 /* ---- بانک یادداشت‌ها ---- */
-function mkNotesHtml(){
-  const target = n => { if(n.entityType==='opportunity'){ const o = MK.leads.find(l=>l.id===n.entityId); return o ? `فرصت — ${oppName(o)}` : 'فرصت (حذف‌شده)'; }
-    if(n.entityType==='person'){ const c = CUSTOMERS.find(x=>x.id===n.entityId); return c ? c.name : 'شخص'; } return n.entityType; };
-  const cols = [
-    { id:'text', label:'یادداشت', align:'right', ellipsis:true, filter:true, text:n=>n.text, cell:n=>String(n.text).replace(/</g,'&lt;') },
-    { id:'target', label:'مربوط به', keepDigits:true, filter:true, text:target, cell:target },
-    { id:'user', label:'نویسنده', filter:true, text:n=>(userById(String(n.userId))||{}).fullName||'', cell:n=>(userById(String(n.userId))||{}).fullName||'—' },
-    { id:'date', label:'تاریخ', sort:n=>n.createdAt||'', cell:n=>{ const f = isoToFaDateTime(n.createdAt); return `${f.date}${f.time? ' · '+f.time : ''}`; } },
-  ];
-  const list = MK.notes.slice().sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)) || b.id-a.id);
-  return pageShell({ title:'یادداشت‌ها', tools: dtSearchBoxHtml('mkNotes', cols), body:`${mkNotReadyHtml()}
-    ${dentikTable('mkNotes', { cols, list, emptyText:'یادداشتی ثبت نشده', rowClick:n=> n.entityType==='opportunity' ? `openMkLead(${n.entityId})` : (n.entityType==='person' ? `openCustomerProfile(${n.entityId})` : '') })}` });
-}
 function openMkLostReasons(){ state.mkLostForm = true; render(); }
 function closeMkLostReasons(){ state.mkLostForm = false; render(); }
 function mkLostReasonsFormHtml(){
@@ -663,7 +653,7 @@ function mkAdsHtml(){
     { id:'leads', label:'لید', sort:r=>r.leads, cell:r=>fmtNum(r.leads) },
     { id:'cpl', label:'CPL', cell:r=>r.leads? fmtNum(Math.round(r.cost/r.leads)) : '—' },
   ];
-  return pageShell({ title:'تبلیغات', tools:`${mkPeriodTool()}${dtSearchBoxHtml('mkAds', cols)}${mkCanManage()? `<button class="btn" onclick="openMkAd()">+ تبلیغ جدید</button>` : ''}`,
+  return pageShell({ title:'تبلیغات', tools:`${mkPeriodTool()}${dtSearchBoxHtml('mkAds', cols)}${mkExcelTools('ads')}${mkCanManage()? `<button class="btn" onclick="openMkAd()">+ تبلیغ جدید</button>` : ''}`,
     body:`${mkNotReadyHtml()}<div class="tf-note" style="margin-bottom:12px">همان تبلیغ‌های بخش فعلی؛ کمپین و معیارهای ثابت (نمایش، کلیک) اینجا اضافه می‌شوند. ستون «لید» از لیدهای ثبت‌شده با همین تبلیغ شمرده می‌شود.</div>
     ${dentikTable('mkAds', { cols, list, totals:true, emptyText:'تبلیغی در این دوره ثبت نشده', rowClick:r=>`openMkAd(${r.ad.id})` })}` });
 }
@@ -737,7 +727,7 @@ function mkChannelsHtml(){
     { id:'cac', label:'CAC', cell:r=>r.m.cac===null? '—' : fmtNum(Math.round(r.m.cac)) },
     { id:'roas', label:'ROAS', sort:r=>r.m.roas||0, cell:r=>mkRoas(r.m.roas) },
   ];
-  return pageShell({ title:'کانال‌ها', tools:`${mkPeriodTool()}${dtSearchBoxHtml('mkChannels', cols)}`,
+  return pageShell({ title:'کانال‌ها', tools:`${mkPeriodTool()}${dtSearchBoxHtml('mkChannels', cols)}${mkExcelTools('channels')}`,
     body:`${mkNotReadyHtml()}<div class="tf-note" style="margin-bottom:12px">روی هر کانال بزنید تا گروه و نوعش را تعیین کنید و بازدیدکننده و لیدهای ثبت‌نشدهٔ هر ماه را وارد کنید. افزودن یا تغییر نام کانال از تنظیمات › کانال‌ها.</div>
     ${dentikTable('mkChannels', { cols, list, totals:true, emptyText:'کانالی تعریف نشده', rowClick:r=>`openMkChannel(${r.ch.id})` })}` });
 }
@@ -776,23 +766,6 @@ async function saveMkChannel(){
 }
 
 /* ---- منبع مشتریان (انتساب) ---- */
-function mkAttributionHtml(){
-  const ctx = mkCtx();
-  const list = CUSTOMERS.map(c=>({ c, src: ctx.src[c.id] || {how:'none'}, first: ctx.firstDay[c.id], total: SALES.filter(s=>s.customerId===c.id).reduce((t,s)=>t+saleTotal(s.id),0) }));
-  const firstSale = r => { const ss = SALES.filter(s=>s.customerId===r.c.id && ctx.saleDay[s.id]===r.first)[0]; return ss ? fmtDateShort(ss.day, ss.month, ss.year) : '—'; };
-  const cols = [
-    { id:'name', label:'مشتری', align:'right', strong:true, keepDigits:true, sort:r=>r.c.name, filter:true, text:r=>r.c.name, cell:r=>customerLinkHtml(r.c.id, r.c.name) },
-    { id:'first', label:'اولین خرید', sort:r=>r.first||0, cell:firstSale },
-    { id:'channel', label:'کانال منبع', filter:true, text:r=>r.src.channelId? mktChannelName(r.src.channelId) : '', cell:r=>r.src.channelId? mktChannelName(r.src.channelId) : '—' },
-    { id:'campaign', label:'کمپین منبع', keepDigits:true, filter:true, text:r=>campaignName(r.src.campaignId), cell:r=>campaignName(r.src.campaignId)||'—' },
-    { id:'how', label:'تعیین‌شده از', filter:true, text:r=>MK_HOW[r.src.how], cell:r=>`<span class="${r.src.how==='manual'?'db-strong':''}">${MK_HOW[r.src.how]}</span>` },
-    { id:'total', label:'مجموع خرید', sort:r=>r.total, cell:r=>r.total? fmtNum(r.total) : '—' },
-  ];
-  return pageShell({ title:'منبع مشتریان', tools:dtSearchBoxHtml('mkAttribution', cols),
-    body:`${mkNotReadyHtml()}<div class="tf-note" style="margin-bottom:12px">فروش هر مشتری به منبع او نسبت داده می‌شود: اگر دستی تعیین شده باشد همان، وگرنه کانال و کمپینِ لیدی که به مشتری تبدیل شد، وگرنه «شیوهٔ آشنایی» مشتری. روی هر ردیف بزنید تا منبع را دستی تعیین کنید.</div>
-    ${dentikTable('mkAttribution', { cols, list, emptyText:'مشتری‌ای ثبت نشده', rowClick:r=>`openMkAttr(${r.c.id})` })}` });
-}
-function openMkAttr(id){ state.mkAttrForm = id; render(); }
 function closeMkAttr(){ state.mkAttrForm = null; render(); }
 function mkAttrFormHtml(){
   if(!state.mkAttrForm) return '';

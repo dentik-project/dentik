@@ -272,28 +272,11 @@ function render(){
   let content;
   normalizeLegacyPage();
   state.leaf = null;
+  /* صفحه‌های قدیمی (نام‌شان در لینک‌ها و کد) را normalizeLegacyPage به تب حوزه‌شان برده است */
   if(DOMAINS[state.page]) content = pageDomain(state.page);
-  else if(state.page==='marketingHub') content = pageMarketingHub();
-  else if(state.page==='marketingLab') content = pageMarketingLab();
-  else if(state.page==='finance') content = pageFinance();
-  else if(state.page==='purchasing') content = pagePurchasing();
-  else if(state.page==='salesHub') content = pageSalesHub();
-  else if(state.page==='services') content = pageServicesTab();
   else if(state.page==='settingsHub') content = pageSettingsHub();
   else if(state.page==='feedbackAdmin') content = pageFeedbackAdmin();
-  else if(state.page==='activities') content = pageActivities();
-  else if(state.page==='calendar'){ state.page='meetingActionsAdmin'; state.tasksViewTab='calendar'; content = pageMeetingActionsAdmin(); }
-  else if(state.page==='brandingSegmentation') content = pageBrandingSegmentation();
-  else if(state.page==='persons') content = pagePersons();
-  else if(state.page==='products') content = pageProducts();
-  else if(state.page==='sales') content = pageSales();
-  else if(state.page==='ads') content = pageAds();
-  else if(state.page==='customers') content = pageCustomers();
-  else if(state.page==='customerReports') content = pageCustomerReports();
-  else if(state.page==='meetings') content = pageMeetings();
-  else if(state.page==='okr') content = pageOkr();
   else if(state.page==='myMeetingActions') content = pageMyMeetingActions();
-  else if(state.page==='meetingActionsAdmin') content = pageMeetingActionsAdmin();
   else { state.page = 'myMeetingActions'; content = pageMyMeetingActions(); }
 
   const __modalSnap = snapshotModalFormValues();
