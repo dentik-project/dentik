@@ -172,8 +172,11 @@ function invPurchasesHtml(){
     ${dentikTable('invPurchases', { cols, list, totals:true, emptyText:'در این دوره خریدی ثبت نشده', rowClick:p=>`openInvPurchase(${p.id})` })}` });
 }
 
-/* ---- فرم خرید: همان ساختار فرم فروش (یک جدول: ردیف‌ها، «+ افزودن ردیف»، جمع‌ها با تخفیف و مالیات اختیاری) ---- */
+/* ---- فرم خرید ----
+   ردیف‌ها فقط تعداد و مبلغ واحد دارند؛ تخفیف (مبلغ) و مالیات (درصد، پیش‌فرض از تنظیمات مالی) کلی‌اند و با دکمهٔ رادیویی
+   کنار برچسبشان روشن می‌شوند. هنگام ذخیره به نسبت مبلغ ردیف‌ها روی ردیف‌ها پخش می‌شوند (سند حسابداری و گزارش‌ها همان ردیف‌ها را می‌خوانند). */
 const invEmptyRow = () => ({ kind:'stock', productId:'', catId:'', description:'', qty:1, unitCost:0, discount:0, tax:0 });
+const invGross = r => Math.round((+r.qty||0)*(+r.unitCost||0));
 function openInvPurchase(id){
   const p = id==='new' ? null : invPurchase(id);
   if(id!=='new' && !p) return;
@@ -182,7 +185,10 @@ function openInvPurchase(id){
   state.invSupplier = p ? p.supplierId : 0;
   state.invRows = p ? invItemsOf(p.id).map(i=>({ kind:i.kind, productId:i.productId||'', catId:i.catId||'', description:i.description, qty:i.qty, unitCost:i.unitCost, discount:i.discount, tax:i.tax })) : [invEmptyRow()];
   state.invFile = p && p.filePath ? { path:p.filePath, name:p.fileName } : null;
-  state.invAdj = { disc: state.invRows.some(r=>r.discount>0), tax: state.invRows.some(r=>r.tax>0) };
+  /* تخفیف و مالیات کلی از ردیف‌های ذخیره‌شده */
+  const disc = state.invRows.reduce((s,r)=>s+(+r.discount||0), 0), tax = state.invRows.reduce((s,r)=>s+(+r.tax||0), 0);
+  const net = state.invRows.reduce((s,r)=>s+invGross(r)-(+r.discount||0), 0);
+  state.invAdj = { disc: disc>0, tax: tax>0, discAmt: disc, taxPct: tax>0 && net>0 ? Math.round(tax/net*10000)/100 : null };
   if(!FIN_VAT && FIN_VAT!==0) loadFinVat();
   render();
 }
@@ -197,56 +203,42 @@ function invReadDom(){
   state.invRows = state.invRows.map((r,i)=>{
     const g = f => document.getElementById(`ip-${i}-${f}`);
     if(!g('qty')) return r;
-    return { kind: g('kind') ? g('kind').value : r.kind, productId: g('product') ? g('product').value : r.productId, catId: g('cat') ? g('cat').value : r.catId,
-      description: g('desc').value, qty: parseDec(g('qty').value)||0, unitCost: parseFa(g('cost').value),
-      discount: g('disc') ? parseFa(g('disc').value) : r.discount, tax: g('tax') ? parseFa(g('tax').value) : r.tax };
+    return { ...r, kind: g('kind') ? g('kind').value : r.kind, productId: g('product') ? g('product').value : r.productId, catId: g('cat') ? g('cat').value : r.catId,
+      description: g('desc').value, qty: parseDec(g('qty').value)||0, unitCost: parseFa(g('cost').value) };
   });
+  const adj = state.invAdj || (state.invAdj = {});
+  const d = document.getElementById('ip-all-disc'); if(d) adj.discAmt = parseFa(d.value);
+  const t = document.getElementById('ip-all-tax'); if(t) adj.taxPct = t.value.trim()==='' ? null : parseDec(t.value);
 }
+/* ردیف‌ها با تخفیف و مالیاتِ کلیِ پخش‌شده (برای جمع‌ها، بودجه و ذخیره) */
+function invSpread(rows){
+  const a = state.invAdj || {}, G = rows.reduce((s,r)=>s+invGross(r), 0);
+  const D = a.disc ? Math.min(Math.max(0, +a.discAmt||0), G) : 0, pct = a.tax ? (a.taxPct===null || a.taxPct===undefined ? (FIN_VAT||0) : +a.taxPct) : 0;
+  let left = D; const lastIdx = rows.map((r,i)=>invGross(r)>0 ? i : -1).filter(i=>i>=0).pop();
+  return rows.map((r, i)=>{ const g = invGross(r); let disc = 0;
+    if(D && g>0){ disc = i===lastIdx ? left : Math.round(D*g/G); left -= disc; }
+    return { ...r, discount:disc, tax: pct ? Math.round((g - disc)*pct/100) : 0 }; });
+}
+const invTaxPct = () => { const a = state.invAdj || {}; return a.taxPct===null || a.taxPct===undefined ? (FIN_VAT||0) : +a.taxPct; };
 function invRowAdd(){ invHarvest(); state.invRows.push(invEmptyRow()); SF_DIRTY.closeInvPurchase = true; render(); }
 function invRowDel(i){ invHarvest(); state.invRows.splice(i, 1); if(!state.invRows.length) state.invRows.push(invEmptyRow()); SF_DIRTY.closeInvPurchase = true; render(); }
 function invRowRefresh(){ invHarvest(); render(); }
 function invPickProduct(i, el){ invHarvest(); const r = state.invRows[i]; if(r && el.value && !r.unitCost){ const st = invStockOf(el.value); if(st.avg) r.unitCost = Math.round(st.avg); } render(); }
 function invMoneyInput(el){ const v = parseFa(el.value); el.value = v ? fmtNum(v) : ''; invRecalc(); }
-/* ردیف‌ها با تخفیف و مالیاتِ فقط وقتی روشن‌اند */
-const invAdjRows = rows => rows.map(r=>({ ...r, discount: state.invAdj && state.invAdj.disc ? r.discount : 0, tax: state.invAdj && state.invAdj.tax ? r.tax : 0 }));
-const invRowBase = (r, kind) => Math.max(0, Math.round(r.qty*r.unitCost) - (kind==='tax' ? r.discount : 0));
 function invRecalc(){
   invReadDom();
-  const rows = invAdjRows(state.invRows), t = invTotals(rows);
-  rows.forEach((r,i)=>{ const el = document.getElementById(`ip-${i}-total`); if(el){ const n = Math.round(r.qty*r.unitCost) - r.discount + r.tax; el.textContent = n ? fmtNum(n) : ''; } });
-  const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = v ? fmtNum(v) : '۰'; };
-  set('ip-sum-gross', t.gross); set('ip-sum-total', t.total);
-  const w = document.getElementById('ip-sum-words'); if(w) w.textContent = t.total ? `${faNumWords(t.total)} تومان` : '';
-  ['disc','tax'].forEach(k=>{ const el = document.getElementById(`ip-all-${k}-amt`); if(el && document.activeElement!==el){ const v = k==='disc' ? t.disc : t.tax; el.value = v ? fmtNum(v) : ''; } });
+  const t = invTotals(invSpread(state.invRows));
+  state.invRows.forEach((r,i)=>{ const el = document.getElementById(`ip-${i}-total`); if(el){ const n = invGross(r); el.textContent = n ? fmtNum(n) : ''; } });
+  const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = fmtNum(v); };
+  set('ip-sum-gross', t.gross); set('ip-sum-tax', t.tax); set('ip-sum-total', t.total);
 }
-/* کلید تخفیف/مالیات کنار برچسب: روشن = ستون ردیف‌ها و فیلد کلی؛ مالیات با نرخ پیش‌فرض تنظیمات مالی پر می‌شود */
+/* دکمهٔ رادیویی تخفیف / مالیات؛ مالیات با نرخ تنظیمات مالی روشن می‌شود */
 function invAdjToggle(kind){
   invHarvest();
-  state.invAdj = state.invAdj || { disc:false, tax:false };
-  state.invAdj[kind] = !state.invAdj[kind];
-  if(kind==='tax' && state.invAdj.tax && FIN_VAT>0 && state.invRows.every(r=>!r.tax))
-    state.invRows = state.invRows.map(r=>({ ...r, tax: Math.round(invRowBase(r, 'tax')*FIN_VAT/100) }));
+  const a = state.invAdj || (state.invAdj = {});
+  a[kind] = !a[kind];
+  if(kind==='tax' && a.tax && (a.taxPct===null || a.taxPct===undefined)) a.taxPct = FIN_VAT||0;
   SF_DIRTY.closeInvPurchase = true; render();
-}
-/* درصد یا مبلغ کلی ← پخش روی ردیف‌ها به نسبت مبلغشان */
-/* با تغییر تخفیف، مالیاتِ درصدی دوباره روی مبلغ پس از تخفیف حساب می‌شود */
-function invReTax(){ const pe = document.getElementById('ip-all-tax-pct'); if(state.invAdj && state.invAdj.tax && pe && parseDec(pe.value)) invAdjPct('tax', pe); }
-function invAdjPct(kind, el){
-  saleFmtPctInput(el); invReadDom();
-  const p = Math.min(parseDec(el.value)||0, kind==='disc' ? 100 : 1000);
-  state.invRows.forEach((r,i)=>{ const v = Math.round(invRowBase(r, kind)*p/100); r[kind==='disc'?'discount':'tax'] = v; const inp = document.getElementById(`ip-${i}-${kind}`); if(inp) inp.value = v ? fmtNum(v) : ''; });
-  SF_DIRTY.closeInvPurchase = true; invRecalc();
-  if(kind==='disc') invReTax();
-}
-function invAdjAmt(kind, el){
-  const v = parseFa(el.value); el.value = v ? fmtNum(v) : ''; invReadDom();
-  const bases = state.invRows.map(r=>invRowBase(r, kind)), total = bases.reduce((a,b)=>a+b, 0);
-  let left = v;
-  state.invRows.forEach((r,i)=>{ const share = total>0 ? (i===state.invRows.length-1 ? left : Math.round(v*bases[i]/total)) : 0; left -= share;
-    r[kind==='disc'?'discount':'tax'] = share; const inp = document.getElementById(`ip-${i}-${kind}`); if(inp) inp.value = share ? fmtNum(share) : ''; });
-  SF_DIRTY.closeInvPurchase = true; invRecalc();
-  const pe = document.getElementById(`ip-all-${kind}-pct`); if(pe){ const base = bases.reduce((a,b)=>a+b, 0); pe.value = base && v ? fmtDec(Math.round(v/base*10000)/100)+'٪' : ''; }
-  if(kind==='disc') invReTax();
 }
 async function invUpload(el){
   const file = el.files[0]; if(!file) return;
@@ -274,39 +266,27 @@ function invPurchaseFormHtml(){
   const curYear = v('cal-date-year-invp') || d.year, curMonth = v('cal-date-month-invp') || d.month;
   const products = invStockProducts();
   const expCats = finCatTree(['expense'], true);
-  const on = state.invAdj || { disc:false, tax:false };
-  const t = invTotals(invAdjRows(rows));
-  const money = (i, f, val) => `<input id="ip-${i}-${f}" class="inv-in num" data-no-value-restore inputmode="numeric" ${dis} value="${val? fmtNum(val) : ''}" placeholder="۰" oninput="invMoneyInput(this)"/>`;
+  const t = invTotals(invSpread(rows)), adj = state.invAdj || {};
+  const money = (i, f, val) => `<input id="ip-${i}-${f}" class="inv-in num" data-no-value-restore inputmode="numeric" ${dis} value="${val? fmtNum(val) : ''}" placeholder="—" oninput="invMoneyInput(this)"/>`;
   const rowHtml = (r, i) => `<tr>
-    <td class="inv-num">${faDigits(i+1)}</td>
+    <td class="num ip-n">${faDigits(i+1)}</td>
     <td><select id="ip-${i}-kind" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="stock" ${r.kind==='stock'?'selected':''}>کالا</option><option value="expense" ${r.kind==='expense'?'selected':''}>هزینه</option></select></td>
     <td>${r.kind==='stock'
       ? `<select id="ip-${i}-product" class="inv-in" data-no-value-restore ${dis} onchange="invPickProduct(${i}, this)"><option value="">انتخاب کالا</option>${products.map(x=>`<option value="${x.id}" ${String(r.productId)===String(x.id)?'selected':''}>${x.name}</option>`).join('')}</select>`
       : `<select id="ip-${i}-cat" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="">انتخاب سرفصل</option>${expCats.map(x=>`<option value="${x.c.id}" ${String(r.catId)===String(x.c.id)?'selected':''}>${x.depth?'— ':''}${x.c.name}</option>`).join('')}</select>`}</td>
     <td><input id="ip-${i}-desc" class="inv-in" data-no-value-restore ${dis} value="${String(r.description||'').replace(/"/g,'&quot;')}" placeholder="—"/></td>
-    <td><input id="ip-${i}-qty" class="inv-in num" data-no-value-restore inputmode="decimal" ${dis} value="${r.qty? faDigits(r.qty) : ''}" placeholder="۱" oninput="faDigitsInput(this);invRecalc()"/></td>
+    <td><input id="ip-${i}-qty" class="inv-in num ip-qty" data-no-value-restore inputmode="decimal" ${dis} value="${r.qty? faDigits(r.qty) : ''}" oninput="faDigitsInput(this);invRecalc()"/></td>
     <td>${money(i, 'cost', r.unitCost)}</td>
-    ${on.disc ? `<td>${money(i, 'disc', r.discount)}</td>` : ''}
-    ${on.tax ? `<td>${money(i, 'tax', r.tax)}</td>` : ''}
-    <td><div class="inv-out num" id="ip-${i}-total">${fmtNum(Math.round(r.qty*r.unitCost) - (on.disc?r.discount:0) + (on.tax?r.tax:0)) || ''}</div></td>
-    <td class="inv-act">${ro ? '' : `<button type="button" class="icon-only-btn inv-del" title="حذف ردیف" onclick="invRowDel(${i})">${ICO.trash}</button>`}</td>
+    <td class="num ip-total" id="ip-${i}-total">${fmtNum(invGross(r)) || ''}</td>
+    <td>${ro ? '' : `<button type="button" class="ip-del" title="حذف ردیف" onclick="invRowDel(${i})">×</button>`}</td>
   </tr>`;
-  const nCols = 7 + (on.disc?1:0) + (on.tax?1:0);   /* بدون ستون حذف */
-  const lbl = (text, kind) => `<td colspan="2" class="inv-foot-lbl"><div class="inv-lbl"><span class="inv-lbl-t">${kind && !ro ? invTogHtml(on[kind], `invAdjToggle('${kind}')`) : ''}<span>${text}</span></span></div></td>`;
-  const adjRow = kind => { const val = kind==='disc' ? t.disc : t.tax, base = invAdjRows(rows).reduce((s,r)=>s+invRowBase(r, kind), 0);
-    const pct = on[kind] && val && base ? fmtDec(Math.round(val/base*10000)/100)+'٪' : '';
-    return `<tr class="${on[kind]?'':'off'}">${lbl(kind==='disc' ? 'تخفیف' : 'مالیات', kind)}<td><div class="inv-split">
-      <input id="ip-all-${kind}-pct" class="inv-in inv-all num" data-no-value-restore inputmode="decimal" ${on[kind] && !ro ? '' : 'disabled'} placeholder="درصد ٪" value="${pct}" oninput="invAdjPct('${kind}', this)"/>
-      <input id="ip-all-${kind}-amt" class="inv-in inv-all num" data-no-value-restore inputmode="numeric" ${on[kind] && !ro ? '' : 'disabled'} placeholder="مبلغ" value="${on[kind] && val ? fmtNum(val) : ''}" oninput="invAdjAmt('${kind}', this)"/>
-    </div></td><td></td></tr>`; };
-  const before = nCols - 4;   /* ستون‌های زیر «نوع، کالا، شرح…» که یادداشت در آن‌هاست */
   /* نوار بودجه: «خرید کالا» و هر سرفصل هزینه (فقط برای کسی که دسترسی مالی دارد) */
   let bars = '';
   if(FIN.loaded && curUnit){
     const m = MONTHS.indexOf(curMonth)+1, stockCat = FIN.cats.find(c=>c.sys==='stock');
     const parts = [];
     if(stockCat && t.stock) parts.push([stockCat.id, t.stock]);
-    const byCat = {}; rows.filter(r=>r.kind==='expense' && r.catId).forEach(r=>{ byCat[r.catId] = (byCat[r.catId]||0) + Math.round(r.qty*r.unitCost) - r.discount; });
+    const byCat = {}; invSpread(rows).filter(r=>r.kind==='expense' && r.catId).forEach(r=>{ byCat[r.catId] = (byCat[r.catId]||0) + invGross(r) - r.discount; });
     Object.entries(byCat).forEach(([c, a])=>parts.push([+c, a]));
     bars = parts.map(([c, a])=>finBudgetBarHtml(finBudgetStatus(c, curUnit, curYear, m, 0, p ? p.id : 0), a)).join('');
   }
@@ -316,31 +296,29 @@ function invPurchaseFormHtml(){
       <span class="${left>0?'fin-a-payment':'fin-a-receipt'}">${left>0 ? `مانده: <b class="num">${fmtNum(left)}</b>` : 'تسویه شده'}</span>
       ${txns.map(x=>`<a class="cust-link" onclick="openFinTxn(${x.id})">پرداخت ${faDigits(x.docNo)}</a>`).join('')}
       ${left>0 && hasPerm('finance') && finCan('record') ? `<button type="button" class="btn secondary small" onclick="openFinTxn('new','payment',{personId:${p.supplierId}, purchaseId:${p.id}, amount:${left}, unitId:${p.unitId||0}})">ثبت پرداخت</button>` : ''}</div>`; })() : '';
-  return stdFormHtml({ entity: p ? `خرید ${faDigits(p.docNo)}` : 'خرید', isEdit, name: p ? invSupplierName(p) : '', width:1060, readOnly:ro, stayOpen:true,
+  return stdFormHtml({ entity: p ? `خرید ${faDigits(p.docNo)}` : 'خرید', isEdit, name: p ? invSupplierName(p) : '', width:1000, readOnly:ro, stayOpen:true,
     onSave: ro ? null : 'saveInvPurchase()', onClose:'closeInvPurchase', onDelete: isEdit && !ro ? `deleteInvPurchase(${p.id})` : null, body:`
-    <div class="inv-wrap">
-    <div class="inv-frame inv-headgrid inv-h4">
+    <div class="ip-head">
       <div class="field"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('invp', d.year, d.month, d.day)}</div>
       <div class="field"><label>انبار</label>${whSelectHtml('ip-wh', v('ip-wh') || (p ? whOf(p.whId) : whLast()), dis)}</div>
       <div class="field"><label>واحد</label>${invAllUnits() ? mkSelectHtml('ip-unit', BUSINESS_UNITS.map(u=>[u.id, u.name]), curUnit, 'انتخاب واحد', `${dis} onchange="invRowRefresh()"`) : `<div class="tf-static">${finUnitName(invMyUnit())||'—'}</div>`}</div>
     </div>
-    <table class="inv-table" data-print="اقلام">
-      <colgroup><col style="width:34px"><col style="width:92px"><col><col style="width:${on.disc||on.tax ? 110 : 150}px"><col style="width:60px"><col style="width:112px">${on.disc?'<col style="width:110px">':''}${on.tax?'<col style="width:110px">':''}<col style="width:132px"><col style="width:44px"></colgroup>
-      <tbody class="inv-thead"><tr><th>#</th><th>نوع</th><th>کالا / سرفصل</th><th>شرح</th><th class="n">تعداد</th><th class="n">مبلغ واحد <span class="inv-cur">(تومان)</span></th>${on.disc?'<th class="n">تخفیف</th>':''}${on.tax?'<th class="n">مالیات</th>':''}<th class="n">مبلغ کل</th><th></th></tr></tbody>
-      <tbody>${rows.map(rowHtml).join('')}</tbody>
-      ${ro ? '' : `<tbody class="inv-addrow"><tr><td></td><td colspan="${nCols}"><button type="button" class="inv-add" onclick="invRowAdd()">+ افزودن ردیف</button></td></tr></tbody>`}
-      <tfoot>
-        <tr><td rowspan="4"></td><td colspan="${before}" rowspan="4" class="inv-note-cell"><textarea id="ip-note" class="inv-note" ${dis} placeholder="توضیحات…">${p ? String(p.note).replace(/</g,'&lt;') : ''}</textarea></td>${lbl('مجموع')}<td><div class="inv-out inv-sum num" id="ip-sum-gross">${fmtNum(t.gross)}</div></td><td></td></tr>
-        ${adjRow('disc')}
-        ${adjRow('tax')}
-        <tr class="inv-pay">${lbl('مبلغ کل')}<td><div class="inv-out inv-sum num" id="ip-sum-total">${fmtNum(t.total)}</div></td><td></td></tr>
-        <tr class="inv-words-row"><td></td><td colspan="${before}"></td><td colspan="3"><div class="inv-words" id="ip-sum-words">${t.total ? `${faNumWords(t.total)} تومان` : ''}</div></td><td></td></tr>
-      </tfoot>
-    </table>
-    </div>
+    <div class="field" data-print="اقلام"><div class="ip-wrap"><table class="ip-table ip-t2">
+      <thead><tr><th>#</th><th>نوع</th><th>کالا / سرفصل</th><th>شرح</th><th>تعداد</th><th>مبلغ واحد</th><th>جمع</th><th></th></tr></thead>
+      <tbody>${rows.map(rowHtml).join('')}</tbody></table></div>
+      <div class="ip-foot">
+        ${ro ? '<span></span>' : `<button type="button" class="inv-add" onclick="invRowAdd()">+ افزودن ردیف</button>`}
+        <table class="ip-sums"><tr><td>مجموع</td><td class="num" id="ip-sum-gross">${fmtNum(t.gross)}</td></tr>
+          <tr class="${adj.disc?'':'off'}"><td><span class="ip-adj">${ro ? '' : invTogHtml(adj.disc, `invAdjToggle('disc')`)}تخفیف</span></td><td class="num">${adj.disc
+            ? `<input id="ip-all-disc" class="ip-adj-in num" data-no-value-restore inputmode="numeric" ${dis} value="${adj.discAmt ? fmtNum(adj.discAmt) : ''}" placeholder="مبلغ" oninput="invMoneyInput(this)"/>` : '۰'}</td></tr>
+          <tr class="${adj.tax?'':'off'}"><td><span class="ip-adj">${ro ? '' : invTogHtml(adj.tax, `invAdjToggle('tax')`)}مالیات${adj.tax
+            ? `<input id="ip-all-tax" class="ip-adj-in ip-adj-pct num" data-no-value-restore inputmode="decimal" ${dis} value="${faDigits(invTaxPct())}" oninput="faDigitsInput(this);invRecalc()"/>٪` : ''}</span></td><td class="num" id="ip-sum-tax">${fmtNum(t.tax)}</td></tr>
+          <tr class="ip-grand"><td>مبلغ کل (تومان)</td><td class="num" id="ip-sum-total">${fmtNum(t.total)}</td></tr></table>
+      </div></div>
     ${bars}
     <div class="sf-row">
+      <div class="field"><label>توضیحات</label><textarea id="ip-note" ${dis} rows="2">${p ? String(p.note).replace(/</g,'&lt;') : ''}</textarea></div>
       <div class="field"><label>پیوست</label>${state.invFile ? `<div class="tf-static fin-file"><a href="${state.invFile.path}" target="_blank" rel="noopener">${state.invFile.name||'فایل'}</a>${ro? '' : `<button type="button" title="حذف پیوست" onclick="invHarvest();state.invFile=null;SF_DIRTY.closeInvPurchase=true;render()">×</button>`}</div>` : (ro ? '<div class="tf-static">—</div>' : `<input type="file" onchange="invUpload(this)"/>`)}</div>
     </div>
     ${pay}
@@ -355,14 +333,13 @@ async function saveInvPurchase(){
   const unitId = invAllUnits() ? v('ip-unit') : invMyUnit();
   if(!unitId){ alert('واحد را انتخاب کنید.'); return; }
   const items = [];
-  for(const [i, r] of state.invRows.entries()){
+  for(const [i, r] of invSpread(state.invRows).entries()){
     const empty = !r.productId && !r.catId && !r.unitCost && !r.description;
     if(empty) continue;
     if(r.kind==='stock' && !r.productId){ alert(`ردیف ${faDigits(i+1)}: کالا را انتخاب کنید.`); return; }
     if(r.kind==='expense' && !r.catId){ alert(`ردیف ${faDigits(i+1)}: سرفصل هزینه را انتخاب کنید.`); return; }
     if(!(r.qty>0)){ alert(`ردیف ${faDigits(i+1)}: تعداد را وارد کنید.`); return; }
-    const on = state.invAdj || {};
-    items.push({ kind:r.kind, productId:r.productId, categoryId:r.catId, description:r.description, qty:r.qty, unitCost:r.unitCost, discount: on.disc ? r.discount : 0, tax: on.tax ? r.tax : 0 });
+    items.push({ kind:r.kind, productId:r.productId, categoryId:r.catId, description:r.description, qty:r.qty, unitCost:r.unitCost, discount:r.discount, tax:r.tax });
   }
   if(!items.length){ alert('حداقل یک ردیف وارد کنید.'); return; }
   const isEdit = state.invPurForm!=='new';

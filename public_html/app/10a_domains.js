@@ -4,7 +4,7 @@
      حالت تب‌های داخلی: 'hide' = تب‌های خود صفحه نمایش داده نمی‌شوند، 'sub' = در ردیف دوم زیر تب‌های حوزه.
    کلید state هر حوزه (key) در صورت امکان همان کلید قبلی است تا فراخوانی‌هایی مثل setFinTab('cheques') همچنان کار کنند. */
 const DOMAINS = {
-  perf: { title:'عملکرد', key:'perfTab', setter:'setPerfTab', tabs:[
+  perf: { title:'تسک', key:'perfTab', setter:'setPerfTab', tabs:[
     ['tasks','تسک', ()=>hasPerm('meetingActionsAdmin'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'list'; return pageMeetingActionsAdmin(); }, 'hide'],
     ['calendar','تقویم', ()=>hasPerm('meetingActionsAdmin'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'calendar'; return pageMeetingActionsAdmin(); }, 'hide'],
   ]},
@@ -36,7 +36,7 @@ const DOMAINS = {
     ['leads','فرصت', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>{ if(!MK.loaded) loadMkData().then(render); return mkLeadsHtml() + mkFormsHtml(); }],
     ['surveys','نظرسنجی', ()=>hasPerm('surveys'), 'surveys', ()=>pageSurveysTab()],
   ]},
-  mkt: { title:'بازاریابی', key:'mkTab', setter:'setMkTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
+  mkt: { title:'مارکتینگ', key:'mkTab', setter:'setMkTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
     ['overview','یک‌نگاه', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkOverviewHtml() + mkFormsHtml()],
     ['campaigns','کمپین', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkCampaignsHtml() + mkFormsHtml()],
     ['ads','تبلیغات', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkAdsHtml() + mkFormsHtml()],
@@ -53,9 +53,9 @@ const DOMAINS = {
     ['categories','سرفصل', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finCategoriesHtml)],
     ['budget','بودجه', ()=>hasPerm('finance'), 'finance', ()=>finReady(finBudgetHtml)],
   ]},
-  reports: { title:'گزارش‌ها', key:'repTab', setter:'setRepTab', tabs:[
+  reports: { title:'گزارش', key:'repTab', setter:'setRepTab', tabs:[
     ['product','محصول', ()=>rptGroupVisible('product'), 'purchasing', ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return pageRptGroup('product'); }],
-    ['mkt','بازاریابی', ()=>hasPerm('marketingLab') || funnelReportAllowed(), 'marketingLab', ()=>pageMktReportsTab()],
+    ['mkt','مارکتینگ', ()=>hasPerm('marketingLab') || funnelReportAllowed(), 'marketingLab', ()=>pageMktReportsTab()],
     ['sale','فروش', ()=>rptGroupVisible('sale'), 'customerReports', ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return pageRptGroup('sale'); }],
     ['finance','مالی', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>{ finEnsure(); invEnsure(); return finReady(()=>pageRptGroup('finance')); }],
   ]},

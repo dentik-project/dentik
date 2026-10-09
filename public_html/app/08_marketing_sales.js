@@ -886,9 +886,9 @@ function productComboRowHtml(idx, it){
       <td class="inv-act"><button type="button" class="icon-only-btn inv-del" title="حذف ردیف" onclick="removeSaleLine(${idx})">${ICO.trash}</button></td>
     </tr>`;
 }
-/* کلید مینیمال جلوی برچسب تخفیف/مالیات (فرم فروش و خرید): خاموش = دایرهٔ کم‌رنگ، روشن = تیک */
+/* دکمهٔ رادیویی مینیمال جلوی برچسب تخفیف/مالیات (فرم فروش و خرید): خاموش = دایرهٔ خالی، روشن = نقطهٔ پر */
 function invTogHtml(on, onclick){
-  return `<button type="button" class="inv-tog ${on?'on':''}" role="switch" aria-checked="${!!on}" title="${on?'خاموش کردن':'روشن کردن'}" onclick="${onclick}">${on ? '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg>' : ''}</button>`;
+  return `<button type="button" class="inv-tog ${on?'on':''}" role="switch" aria-checked="${!!on}" title="${on?'خاموش کردن':'روشن کردن'}" onclick="${onclick}"></button>`;
 }
 function saleSwitchHtml(kind, on){ return invTogHtml(on, `toggleSaleAdj('${kind}')`); }
 /* جدول فاکتور: سربرگ (تاریخ/مشتری/کارشناس)، ردیف‌ها و جمع‌ها در یک جدول‌اند تا همه دقیقاً هم‌ستون باشند:

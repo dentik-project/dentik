@@ -37,7 +37,6 @@ function stdFormHtml(o){
     o.isEdit && o.onDelete? `<button type="button" class="sf-ico sf-del" title="حذف" onclick="${o.onDelete}">${ICO.trash}</button>` : '',
     o.tools||'',
   ].join('').trim();
-  const showSave = !o.readOnly && o.onSave && !auto;
   /* فیلدهای اضافهٔ فرم‌های نرم‌افزار (از تب فرم‌ها) خودکار پایین فرم می‌آیند؛ مقدارها در حالت ویرایش با بستن فرم ذخیره می‌شوند */
   const xfFields = o.formKey ? (APP_FORM_EXTRA[o.formKey]||[]) : [];
   let extraHtml = '';
@@ -54,12 +53,14 @@ function stdFormHtml(o){
       <div class="sf-head">
         <div class="sf-row1">
           <div class="sf-titlewrap"><span class="sf-title">${title}</span>${status}</div>
-          ${showSave? `<button type="button" class="btn sf-save" onclick="${o.onSave}">${o.saveLabel||'ثبت'}</button>` : ''}
-          <button type="button" class="sf-close" title="${auto?'بستن (تغییرات خودکار ذخیره می‌شود)':'بستن'}" onclick="${close}">${ICO.close}</button>
+          <div class="sf-row2">${row2}<button type="button" class="sf-close" title="${auto?'بستن (تغییرات خودکار ذخیره می‌شود)':'بستن'}" onclick="${close}">${ICO.close}</button></div>
         </div>
-        ${row2 ? `<div class="sf-row2">${row2}</div>` : ''}
       </div>
       <div class="sf-body">${o.body}${extraHtml}</div>
+      <div class="sf-foot"><span class="sf-foot-hint">${auto ? 'تغییرات با «ذخیره» یا بستن فرم ثبت می‌شود' : ''}</span>
+        ${o.readOnly || !o.onSave ? `<button type="button" class="btn secondary" onclick="${close}">بستن</button>`
+          : `<button type="button" class="btn secondary" onclick="stdFormCancel('${key}')">انصراف</button><button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ذخیره' : (o.saveLabel||'ثبت')}</button>`}
+      </div>
     </div>
     ${o.after||''}
   </div>`;
@@ -181,6 +182,8 @@ async function commitXf(ref){
   try{ await api('form_values_save', {method:'POST', body:{ formKey:b.formKey, recordId:b.rid, data:b.values }}); (FORM_VALUES[b.formKey] = FORM_VALUES[b.formKey]||{})[b.rid] = b.values; }
   catch(e){ showToast('خطا در ذخیرهٔ فیلدهای اضافه'); }
 }
+/* «انصراف»: بستن بدون ذخیرهٔ تغییرات */
+function stdFormCancel(key){ const r = SF_REG[key]; if(!r) return; SF_DIRTY[key] = false; window[r.onClose](); }
 async function stdFormClose(key){
   const r = SF_REG[key]; if(!r) return;
   const closeFn = window[r.onClose];
@@ -954,8 +957,10 @@ const DT_RIGHT_SELECTS = ['runsProc','calView','finBudYear','finRepYear','mkChYe
 const DT_FILTER_LABELS = { tasksScope:'تسک‌های', calScope:'تسک‌های', finUnit:'واحد', invWh:'انبار', rptWh:'انبار', actDept:'واحد', actOwner:'مسئول', meetDept:'واحد', auditUser:'کاربر' };
 function dtPlaceTools(body, tools, key){
   /* فیلترهای ستونی جدول اگر صفحه خودش در ابزارها نگذاشته */
-  if(key && DT_COLS[key] && !tools.includes(`pgsel-dtf_${key}_`)) tools += dtFilterSelectsHtml(key, DT_COLS[key]);
   const t = document.createElement('template'); t.innerHTML = tools;
+  /* فیلترهای ستونی همیشه از دادهٔ همین رندر ساخته می‌شوند (نسخهٔ صفحه، اگر داده، کنار گذاشته می‌شود) */
+  if(key && DT_COLS[key]){ [...t.content.children].forEach(n=>{ if(n.querySelector && n.querySelector(`button.pg-ctl[id^="pgsel-dtf_${key}_"]`)) n.remove(); });
+    const f = document.createElement('template'); f.innerHTML = dtFilterSelectsHtml(key, DT_COLS[key]); t.content.append(...f.content.childNodes); }
   const right = [], filters = [], search = [], more = [], hidden = [];
   const isActiveLabel = s => !!s && !/همه/.test(s);
   let active = [];

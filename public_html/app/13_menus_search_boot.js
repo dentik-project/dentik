@@ -43,7 +43,7 @@ function menuAllItems(cfg){
   return out;
 }
 /* این‌ها در منو با یک خط جدا، پایین می‌آیند */
-const NAV_BOTTOM = ['reports','feedbackAdmin','settingsHub'];
+const NAV_BOTTOM = ['feedbackAdmin','reports','settingsHub'];
 function menuVisibleItems(){ return menuAllItems().filter(x=>!x.hidden && x.ok()); }
 function menuLinkHtml(x, cls){
   const inner = `${x.icon||''}<span>${x.label}</span>`;

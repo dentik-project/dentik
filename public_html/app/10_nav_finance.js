@@ -3,16 +3,16 @@
 /* منوی اصلی: داشبورد و حوزه‌های کاری (DOMAINS در 10a_domains.js)؛ گزارش‌ها، تیکت و تنظیمات (NAV_BOTTOM) جدا، پایین منو */
 const NAV_MAIN = [
   ['myMeetingActions','داشبورد',ICO.dash, ()=>hasPerm('myMeetingActions')],
-  ['perf','عملکرد',ICO.target, ()=>domainVisible('perf')],
+  ['perf','تسک',ICO.target, ()=>domainVisible('perf')],
   ['mgmt','مدیریت',ICO.briefcase, ()=>domainVisible('mgmt')],
   ['person','شخص',ICO.user, ()=>domainVisible('person')],
   ['product','محصول',ICO.box, ()=>domainVisible('product')],
   ['purchase','خرید',ICO.cart, ()=>domainVisible('purchase')],
   ['sale','فروش',ICO.people, ()=>domainVisible('sale')],
-  ['mkt','بازاریابی',ICO.funnel, ()=>domainVisible('mkt')],
+  ['mkt','مارکتینگ',ICO.funnel, ()=>domainVisible('mkt')],
   ['finance','مالی',ICO.wallet, ()=>domainVisible('finance')],
-  ['reports','گزارش‌ها',ICO.report, ()=>domainVisible('reports')],
   ['feedbackAdmin','تیکت',ICO.support, ()=>hasPerm('feedbackAdmin')],
+  ['reports','گزارش',ICO.report, ()=>domainVisible('reports')],
   ['settingsHub','تنظیمات',ICO.settings, ()=>hasAnyPerm(['users','roles','businessUnits','mktChannelsAdmin','adTypesSettings','settingsCalendar','activityAudit','tablesSettings','menuSettings'])],
 ];
 

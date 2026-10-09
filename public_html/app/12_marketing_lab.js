@@ -212,45 +212,8 @@ function mkOverviewHtml(){
       <div class="db-cell" style="grid-column:span 5">${dbCard(`قیف — ${P.label}`, funnel)}</div>
       <div class="db-cell" style="grid-column:span 7">${dbCard('کانال‌ها', chTable)}</div>
       <div class="db-cell" style="grid-column:span 12">${dbCard('کمپین‌ها (کل دوره)', cpTable)}</div>
-      <div class="db-cell" style="grid-column:span 12">${dbCard('مقایسه با گزارش‌های نسخهٔ فعلی', mkCompareHtml(P, m))}</div>
     </div>` });
 }
-/* همان دوره با منطق گزارش‌های فعلی، برای اطمینان از درستی اعداد جدید */
-function mkCompareHtml(P, m){
-  const months = [];
-  YEARS.forEach(y=>MONTHS.forEach(mo=>{ const sp = mkMonthSpan(y, mo); if(sp && sp[1]>=P.a && sp[0]<=P.b) months.push({y, mo}); }));
-  const inMonths = (y, mo) => months.some(x=>x.y===y && x.mo===mo);
-  const oldRevenue = PURCHASES.filter(p=>inMonths(p.year, p.month)).reduce((s,p)=>s+p.amount, 0);
-  const oldCost = MKT_ADS.filter(a=>inMonths(a.year, a.month)).reduce((s,a)=>s+(+a.cost||0), 0);
-  const acq = MKT_CHANNELS.filter(ch=>ch.isAcquisition).map(ch=>String(ch.id));
-  const oldLeads = CHANNEL_STATS.filter(s=>acq.includes(s.channelId) && inMonths(s.year, s.month)).reduce((t,s)=>t+s.leads, 0);
-  const oldCust = CUSTOMERS.filter(c=>c.acqYear && c.channelId && inMonths(c.acqYear, c.acqMonth)).length;
-  const oldWon = CUSTOMERS.filter(c=>c.acqYear && c.channelId && inMonths(c.acqYear, c.acqMonth) && customerPurchases(c.id).length>0).length;
-  const oldRoi = oldRevenue>0 ? Math.round(oldCost/oldRevenue*1000)/10 : null;
-  const row = (label, oldV, newV, why) => `<tr><td class="db-strong">${label}</td><td class="num">${oldV}</td><td class="num">${newV}</td><td class="mk-why">${why}</td></tr>`;
-  return `<table class="db-table mk-compare"><thead><tr><th>شاخص</th><th>نسخهٔ فعلی</th><th>نسخهٔ جدید</th><th>دلیل تفاوت</th></tr></thead><tbody>
-    ${row('فروش', fmtToman(oldRevenue), mkMoney(m.revenue), 'نسخهٔ فعلی از جدول قدیمی customer_purchases می‌خواند؛ نسخهٔ جدید از خود فاکتورها (با تخفیف و مالیات).')}
-    ${row('هزینهٔ تبلیغات', fmtToman(oldCost), mkMoney(m.cost), 'نسخهٔ فعلی کل هزینهٔ تبلیغ بازه‌ای را در ماهِ شروع حساب می‌کند؛ نسخهٔ جدید به نسبت روزها تقسیم می‌کند. ماه‌های ناقص دوره هم کامل حساب می‌شدند.')}
-    ${row('لید', fmtNum(oldLeads), mkInt(m.leads), 'نسخهٔ فعلی فقط کانال‌های تیک‌خوردهٔ «جذب» را می‌شمرد؛ نسخهٔ جدید همهٔ کانال‌ها + لیدهای ثبت‌شده.')}
-    ${row('مشتری', fmtNum(oldCust), mkInt(m.newCustomers), 'قیف فعلی همهٔ اشخاص ثبت‌شده با تاریخ آشنایی در دوره را «مشتری» می‌شمرد (حتی بدون خرید)؛ نسخهٔ جدید فقط کسانی که اولین خریدشان در دوره است.')}
-    ${row('نرخ تبدیل', fmtPct(rate(oldWon, oldLeads)), mkPct(m.conv), 'در گزارش‌های فعلی دو تعریف متفاوت بود (مشتری ÷ لید و مشتری ÷ بازدیدکننده)؛ نسخهٔ جدید فقط مشتری جدید ÷ لید.')}
-    ${row('ROI / ROAS', oldRoi===null ? '—' : fmtPct(oldRoi), mkRoas(m.roas), 'ستون «ROI» فعلی در واقع هزینه ÷ فروش است (هرچه کمتر بهتر)؛ نسخهٔ جدید ROAS = فروش ÷ هزینه (هرچه بیشتر بهتر). ROI واقعی بدون بهای تمام‌شدهٔ محصول قابل محاسبه نیست.')}
-  </tbody></table>`;
-}
-
-/* ---- لیدها ---- */
-/* ===== فرصت‌ها =====
-   شخص (جدول اشخاص/مشتریان) + فرصت (= «این شخص الان دنبال خرید این محصول است»).
-   شخص بدون خرید = لید، با خرید = مشتری (خودکار). هر فرصت: محصولات مورد علاقه، مسئول، مرحله، و سوابق (یادداشت‌ها + تعامل‌ها).
-   تعامل (تماس/مراجعه/جلسه/واتس‌آپ/پیگیری) تسک نمی‌شود؛ اگر زمان‌دار و انجام‌نشده باشد، روی کارت کانبان دیده می‌شود. */
-const MK_INT_KINDS = ['تماس','مراجعه','جلسه','واتس‌آپ','پیگیری'];
-const MK_INT_ICON = {
-  'تماس':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
-  'مراجعه':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg>',
-  'جلسه':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8.4 5 2.6 5 5.8"/></svg>',
-  'واتس‌آپ':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.4-4A8 8 0 1 1 8 18.6z"/><path d="M9 9.5c.5 2 2.5 4 4.5 4.5l1-1.2 2 .8"/></svg>',
-  'پیگیری':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/><path d="M12 8v4l2.5 2"/></svg>',
-};
 function toggleMkKindMenu(){ mkHarvestOpp(); state.mkKindOpen = !state.mkKindOpen; render(); }
 function pickMkKind(k){ mkHarvestOpp(); state.mkIntKind = k; state.mkKindOpen = false; render(); }
 const oppPerson = o => o && o.customerId ? CUSTOMERS.find(c=>c.id===o.customerId) : null;

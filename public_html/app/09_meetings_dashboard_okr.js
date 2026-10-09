@@ -1067,7 +1067,7 @@ function pageMeetingActionsAdmin(){
     { id:'due', label:'موعد', text:a=>scheduleLabel(a), cell:a=>`<span class="num">${scheduleLabel(a)}</span>` },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'],['open','انجام‌نشده و در جریان'],['done','انجام‌شده']], match:(a,v)=> v==='done' ? a.status==='done' : a.status!=='done',
       sort:a=>a.status==='done' ? 2 : a.status==='in_progress' ? 1 : 0, text:a=>ACTION_STATUS_LABEL[a.status]||'',
-      cell:a=>`${a.status==='done' ? stPill('انجام‌شده','g') : a.status==='in_progress' ? stPill('در حال انجام','a') : stPill('انجام‌نشده','n')}${a.status!=='done' && isActionOverdue(a) ? ' '+stPill('دارای تأخیر','r') : ''}` },
+      cell:a=>`${a.status==='done' ? stPill('انجام‌شده','g') : a.status==='in_progress' ? stPill('در حال انجام','a') : stPill('انجام‌نشده','n')}${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}` },
   ];
   const rows = list.slice().sort((x, y)=>(x.status==='done') - (y.status==='done'));
   return pageShell({ title:'تسک‌ها', tabs:viewTabs, viewTabs, tableKey:'tasks',

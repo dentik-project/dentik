@@ -132,10 +132,21 @@ function closePgSelect(){ state.pgSelectOpen = null; }
 function dtFilterSelectsHtml(key, cols){
   if(!tableCfg(key, 'filter', true)) return '';
   const st = getTableState(key);
-  return cols.filter(c=>c.filter==='select').map(c=>{
+  return cols.map(c=>{
     const cur = st.filters[c.id]||'all';
-    return pgSelectHtml('dtf_'+key+'_'+c.id, c.options, cur, `dtSetFilter('${key}','${c.id}','%V%')`);
+    if(c.filter==='select') return pgSelectHtml('dtf_'+key+'_'+c.id, c.options, cur, `dtSetFilter('${key}','${c.id}','%V%')`);
+    if(c.filter===true){ const vals = dtTextFilterValues(key, c); if(!vals) return '';
+      return pgSelectHtml('dtf_'+key+'_'+c.id, [['all','همه'], ...vals.map((v,i)=>[String(i), v])], cur, `dtSetFilter('${key}','${c.id}','%V%')`); }
+    return '';
   }).join('');
+}
+/* مقدارهای متمایز یک ستون متنی (۲ تا ۳۰ مقدار) برای فیلتر انتخابی */
+const DT_LISTS = {};
+const dtCellText = (c, r) => { try{ return String(c.text ? c.text(r) : '').trim(); }catch(e){ return ''; } };
+function dtTextFilterValues(key, c){
+  const list = DT_LISTS[key]; if(!list || !c.text) return null;
+  const vals = [...new Set(list.map(r=>dtCellText(c, r)).filter(Boolean))].sort((a,b)=>a.localeCompare(b, 'fa'));
+  return vals.length >= 2 && vals.length <= 30 ? vals : null;
 }
 function dtSearchBoxHtml(key, cols){
   if(!tableCfg(key, 'search', true)) return '';
@@ -154,6 +165,7 @@ function dtSetFilter(key, col, val){
 }
 function dentikTable(key, o){
   DT_COLS[key] = o.cols;
+  DT_LISTS[key] = o.list;
   DT_SEEN[key] = true;
   const st = getTableState(key);
   const prefs = dtPrefs(key, o.cols);
@@ -165,9 +177,13 @@ function dentikTable(key, o){
   let list = o.list.filter(r=>{
     if(qs && !o.cols.some(c=>searchText(c, r).includes(qs))) return false;
     return o.cols.every(c=>{
-      if(c.filter!=='select' || !canFilter) return true;
+      if(!canFilter) return true;
       const raw = st.filters[c.id]||'';
-      return !raw || raw==='all' || (c.match ? c.match(r, raw) : true);
+      if(!raw || raw==='all') return true;
+      if(c.filter==='select') return c.match ? c.match(r, raw) : true;
+      /* ستون متنی با مقدارهای محدود (مثل «دسته»): فیلتر خودکار از مقدارهای خود جدول */
+      if(c.filter===true){ const vals = dtTextFilterValues(key, c); const want = vals ? vals[+raw] : undefined; return want===undefined || dtCellText(c, r)===want; }
+      return true;
     });
   });
   const getters = {}; if(canSort) o.cols.forEach(c=>{ if(c.sort) getters[c.id] = c.sort; });
@@ -201,7 +217,7 @@ function dentikTable(key, o){
     const active = st.sortCol===c.id;
     const arrow = active ? (st.sortDir==='asc'?'▲':'▼') : '⇅';
     return (c.sort && canSort)
-      ? `<th class="dt-sortable ${align(c)} ${active?'dt-sorted':''}" onclick="tableSetSort('${key}','${c.id}')"><span class="dt-sort">${arrow}</span>${c.label}</th>`
+      ? `<th class="dt-sortable ${align(c)} ${active?'dt-sorted':''}" onclick="tableSetSort('${key}','${c.id}')">${c.label}<span class="dt-sort">${arrow}</span></th>`
       : `<th class="${align(c)}">${c.label||''}</th>`;
   }).join('');
   /* ستون با dedupe:true مقدار تکراری ردیف قبلی را دوباره نمی‌نویسد (مثل گروه در بخش‌بندی مشتریان) */
