@@ -360,6 +360,7 @@ function pageSettingsHub(){
     ['menus','منوها', hasPerm('menuSettings'), settingsMenusHtml],
     ['calendar','تقویم‌ها', hasPerm('settingsCalendar'), settingsCalendarHtml],
     ['finance','مالی', hasPerm('finance') && finCan('settings'), ()=>finReady(finSettingsOtherHtml)],
+    ['warehouses','انبارها', hasPerm('purchasing') && invCan('adjust'), settingsWarehousesHtml],
     ['database','دیتابیس', !!state.authUser && state.authUser.roleId==='admin', settingsDatabaseHtml],
   ].filter(t=>t[2]);
   let tab = state.settingsHubTab;
@@ -637,7 +638,7 @@ async function doLogin(){
     const user = await api('login', {method:'POST', body:{username, password}});
     state.authUser = user;
     state.page = user.permissions.includes('myMeetingActions') ? 'myMeetingActions' : (user.permissions.includes('customers') ? 'customers' : (user.permissions[0] || 'myMeetingActions'));
-    await Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits()]);
+    await Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits(), loadWarehouses()]);
     render();
     if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render);
     materializeScheduledTasks().then(n=>{ if(n) render(); });

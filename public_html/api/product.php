@@ -193,6 +193,7 @@ switch ($action) {
             $out['purchases'] = $pdo->query("SELECT * FROM fin_purchases ORDER BY date_key DESC, id DESC")->fetchAll();
             $out['items'] = $pdo->query("SELECT * FROM fin_purchase_items ORDER BY purchase_id, id")->fetchAll();
             $out['adjust'] = $pdo->query("SELECT * FROM fin_stock_adjust ORDER BY date_key, id")->fetchAll();
+            try { $out['warehouses'] = $pdo->query("SELECT * FROM warehouses ORDER BY sort_order, id")->fetchAll(); } catch (PDOException $e) { $out['warehouses'] = []; }
             $out['paid'] = $pdo->query("SELECT purchase_id, SUM(IF(status='done', amount, 0)) AS paid, SUM(IF(status='done', 0, amount)) AS open FROM fin_transactions WHERE purchase_id IS NOT NULL GROUP BY purchase_id")->fetchAll();
         } catch (PDOException $e) { $out = ['ready' => false, 'purchases' => [], 'items' => [], 'adjust' => [], 'paid' => []]; }
         $out['allUnits'] = fin_all_units($pdo);
@@ -208,13 +209,63 @@ switch ($action) {
     case 'stock_levels': {
         require_login();
         try {
-            $rows = $pdo->query("SELECT p.id,
-                COALESCE((SELECT SUM(a.qty) FROM fin_stock_adjust a WHERE a.product_id=p.id),0)
-              + COALESCE((SELECT SUM(i.qty) FROM fin_purchase_items i WHERE i.kind='stock' AND i.product_id=p.id),0)
-              - COALESCE((SELECT SUM(si.qty) FROM sale_items si WHERE si.product_id=p.id),0) AS qty
-              FROM products p WHERE p.is_stock=1")->fetchAll(PDO::FETCH_KEY_PAIR);
-        } catch (PDOException $e) { $rows = null; }
-        reply(['levels' => $rows]);
+            $main = inv_main_wh($pdo);
+            $rows = [];
+            $add = function ($pid, $wh, $q) use (&$rows) { $rows[$pid][$wh] = ($rows[$pid][$wh] ?? 0) + (float)$q; };
+            $st = $pdo->prepare("SELECT product_id, COALESCE(warehouse_id, ?) AS wh, to_warehouse_id AS toWh, kind, SUM(qty) AS q FROM fin_stock_adjust GROUP BY product_id, wh, toWh, kind");
+            $st->execute([$main]);
+            foreach ($st->fetchAll() as $r) {
+                if ($r['kind'] === 'transfer') { $add($r['product_id'], (int)$r['wh'], -$r['q']); $add($r['product_id'], (int)$r['toWh'], $r['q']); }
+                else $add($r['product_id'], (int)$r['wh'], $r['q']);
+            }
+            $st = $pdo->prepare("SELECT i.product_id, COALESCE(p.warehouse_id, ?) AS wh, SUM(i.qty) AS q FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE i.kind='stock' GROUP BY i.product_id, wh");
+            $st->execute([$main]);
+            foreach ($st->fetchAll() as $r) $add($r['product_id'], (int)$r['wh'], $r['q']);
+            $st = $pdo->prepare("SELECT si.product_id, COALESCE(s.warehouse_id, ?) AS wh, SUM(si.qty) AS q FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id IS NOT NULL GROUP BY si.product_id, wh");
+            $st->execute([$main]);
+            foreach ($st->fetchAll() as $r) $add($r['product_id'], (int)$r['wh'], -$r['q']);
+            $stock = $pdo->query("SELECT id FROM products WHERE is_stock=1")->fetchAll(PDO::FETCH_COLUMN);
+            $levels = []; $byWh = [];
+            foreach ($stock as $pid) { $w = $rows[$pid] ?? []; $levels[$pid] = array_sum($w); $byWh[$pid] = $w ?: new stdClass(); }
+        } catch (PDOException $e) { $levels = null; $byWh = null; }
+        reply(['levels' => $levels, 'byWh' => $byWh]);
+    }
+    // ---------- انبارها ----------
+    case 'warehouses_list': {
+        require_login();
+        try { reply($pdo->query("SELECT * FROM warehouses ORDER BY sort_order, id")->fetchAll()); }
+        catch (PDOException $e) { reply([]); }
+    }
+    case 'warehouse_save': {
+        require_cap($pdo, 'purchasing__adjust');
+        $in = input();
+        $name = trim(mb_substr((string)($in['name'] ?? ''), 0, 100));
+        if ($name === '') fail('نام انبار را وارد کنید');
+        $active = !array_key_exists('active', $in) || !empty($in['active']) ? 1 : 0;
+        if (!empty($in['id'])) {
+            if (!$active) {
+                $n = (int)$pdo->query("SELECT COUNT(*) FROM warehouses WHERE active=1")->fetchColumn();
+                $st = $pdo->prepare("SELECT active FROM warehouses WHERE id=?"); $st->execute([(int)$in['id']]);
+                if ($n <= 1 && (int)$st->fetchColumn() === 1) fail('دست‌کم یک انبار باید فعال بماند');
+            }
+            $pdo->prepare("UPDATE warehouses SET name=?, active=? WHERE id=?")->execute([$name, $active, (int)$in['id']]);
+            reply(['ok' => true, 'id' => (int)$in['id']]);
+        }
+        $sort = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM warehouses")->fetchColumn();
+        $pdo->prepare("INSERT INTO warehouses (name, active, sort_order) VALUES (?,?,?)")->execute([$name, $active, $sort]);
+        reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+    }
+    case 'warehouse_delete': {
+        require_cap($pdo, 'purchasing__adjust');
+        $id = (int)(input()['id'] ?? 0);
+        $main = inv_main_wh($pdo);
+        if ($id === $main) fail('انبار اصلی حذف نمی‌شود؛ می‌توانید نامش را عوض کنید');
+        foreach (["SELECT 1 FROM fin_stock_adjust WHERE warehouse_id=? OR to_warehouse_id=? LIMIT 1", "SELECT 1 FROM fin_purchases WHERE warehouse_id=? OR warehouse_id=? LIMIT 1", "SELECT 1 FROM sales WHERE warehouse_id=? OR warehouse_id=? LIMIT 1"] as $q) {
+            $st = $pdo->prepare($q); $st->execute([$id, $id]);
+            if ($st->fetchColumn()) fail('این انبار در اسناد استفاده شده و حذف نمی‌شود؛ آن را غیرفعال کنید');
+        }
+        $pdo->prepare("DELETE FROM warehouses WHERE id=?")->execute([$id]);
+        reply(['ok' => true]);
     }
     case 'inv_purchase_save': {
         require_cap($pdo, 'purchasing__record');
@@ -228,6 +279,8 @@ switch ($action) {
         $unit = !empty($in['unitId']) ? (int)$in['unitId'] : null;
         if (!fin_all_units($pdo)) $unit = fin_my_unit($pdo) ?: fail('واحد شما در پروفایل کاربر مشخص نیست');
         if (!$unit) fail('واحد را انتخاب کنید');
+        $wh = !empty($in['warehouseId']) ? (int)$in['warehouseId'] : inv_main_wh($pdo);
+        if ($wh && !inv_wh_ok($pdo, $wh)) fail('انبار یافت نشد');
         $lock = fin_lock_key($pdo);
         if ($lock && $dk <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند');
         if ($id) {
@@ -268,6 +321,7 @@ switch ($action) {
                 $pdo->prepare("INSERT INTO fin_purchases (supplier_id, unit_id, year, month, day, date_key, ref_no, note, file_path, file_name, doc_no, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")->execute($vals);
                 $id = (int)$pdo->lastInsertId();
             }
+            if ($wh) { try { $pdo->prepare("UPDATE fin_purchases SET warehouse_id=? WHERE id=?")->execute([$wh, $id]); } catch (PDOException $e) {} }
             $ins = $pdo->prepare("INSERT INTO fin_purchase_items (purchase_id, kind, product_id, category_id, description, qty, unit_cost, discount, tax) VALUES (?,?,?,?,?,?,?,?,?)");
             foreach ($items as $it) $ins->execute(array_merge([$id], $it));
             $pdo->commit();
@@ -318,6 +372,87 @@ switch ($action) {
         $lock = fin_lock_key($pdo);
         if ($dk !== false && $lock && (int)$dk <= $lock) fail('این سند در دورهٔ قفل‌شده است');
         $pdo->prepare("DELETE FROM fin_stock_adjust WHERE id=?")->execute([(int)($in['id'] ?? 0)]);
+        reply(['ok' => true]);
+    }
+    // ---------- اسناد انبار: موجودی اول دوره، ورود، خروج، انتقال، انبارگردانی (چندردیفی؛ ردیف‌های یک سند doc_no مشترک دارند) ----------
+    case 'inv_move_save': {
+        $in = input();
+        $kinds = ['opening', 'in', 'out', 'transfer', 'count'];
+        $kind = in_array($in['kind'] ?? '', $kinds, true) ? $in['kind'] : fail('نوع سند نامعتبر است');
+        require_cap($pdo, $kind === 'transfer' ? 'purchasing__transfer' : 'purchasing__adjust');
+        if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ را انتخاب کنید');
+        $year = fa2en($in['year']);
+        $dk = fin_date_key($in['year'], $in['month'], $in['day']);
+        $lock = fin_lock_key($pdo);
+        if ($lock && $dk <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند');
+        $wh = (int)($in['warehouseId'] ?? 0);
+        if (!$wh || !inv_wh_ok($pdo, $wh)) fail('انبار را انتخاب کنید');
+        $toWh = null;
+        if ($kind === 'transfer') {
+            $toWh = (int)($in['toWarehouseId'] ?? 0);
+            if (!$toWh || !inv_wh_ok($pdo, $toWh)) fail('انبار مقصد را انتخاب کنید');
+            if ($toWh === $wh) fail('انبار مبدأ و مقصد یکی است');
+        }
+        $reason = null;
+        if ($kind === 'out') { $reason = in_array($in['reason'] ?? '', ['internal', 'sample', 'waste'], true) ? $in['reason'] : fail('علت خروج را انتخاب کنید'); }
+        $note = mb_substr((string)($in['note'] ?? ''), 0, 255);
+        // سند قبلی (ویرایش): [year, doc_no] یا یک ردیف قدیمیِ بدون شماره
+        $old = $in['doc'] ?? null; $oldRows = [];
+        if ($old) {
+            if (!empty($old['docNo'])) { $st = $pdo->prepare("SELECT * FROM fin_stock_adjust WHERE year=? AND doc_no=?"); $st->execute([fa2en($old['year'] ?? ''), (int)$old['docNo']]); }
+            else { $st = $pdo->prepare("SELECT * FROM fin_stock_adjust WHERE id=? AND doc_no IS NULL"); $st->execute([(int)($old['id'] ?? 0)]); }
+            $oldRows = $st->fetchAll();
+            if (!$oldRows) fail('سند یافت نشد', 404);
+            foreach ($oldRows as $r) {
+                if ($lock && (int)$r['date_key'] <= $lock) fail('این سند در دورهٔ قفل‌شده است');
+                if (($r['kind'] === 'transfer') !== ($kind === 'transfer')) require_cap($pdo, 'purchasing__transfer');
+            }
+        }
+        $skip = $oldRows && $oldRows[0]['doc_no'] !== null ? [$oldRows[0]['year'], $oldRows[0]['doc_no']] : null;
+        $rows = []; $seen = [];
+        foreach ((array)($in['items'] ?? []) as $it) {
+            $pid = (int)($it['productId'] ?? 0);
+            if (!$pid) continue;
+            if ($kind === 'count') {
+                if (isset($seen[$pid])) fail('هر کالا در سند انبارگردانی فقط یک بار می‌آید');
+                $seen[$pid] = 1;
+                $counted = round((float)fa2en($it['counted'] ?? ''), 2);
+                if ($counted < 0) fail('تعداد شمارش‌شده منفی نمی‌شود');
+                $sys = inv_wh_qty($pdo, $pid, $wh, $dk, $skip);
+                if ($oldRows && !$skip) foreach ($oldRows as $r) if ((int)$r['product_id'] === $pid) $sys -= (float)$r['qty'];
+                $rows[] = [$pid, round($counted - $sys, 2), 0, $counted, $sys];
+                continue;
+            }
+            $qty = round((float)fa2en($it['qty'] ?? 0), 2);
+            if ($qty <= 0) fail('تعداد هر ردیف را وارد کنید');
+            $cost = in_array($kind, ['opening', 'in'], true) ? max(0, (int)($it['unitCost'] ?? 0)) : 0;
+            if ($kind === 'opening' && !$cost) fail('بهای واحد موجودی اول دوره را وارد کنید');
+            $rows[] = [$pid, $kind === 'out' ? -$qty : $qty, $cost, null, null];
+        }
+        if (!$rows) fail('حداقل یک ردیف کالا وارد کنید');
+        try {
+            $pdo->beginTransaction();
+            if ($skip && (string)$skip[0] === (string)$year) $docNo = (int)$skip[1];
+            else { $st = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_stock_adjust WHERE year=?"); $st->execute([$year]); $docNo = (int)$st->fetchColumn(); }
+            $createdBy = $oldRows ? $oldRows[0]['created_by'] : ($_SESSION['user_id'] ?? null);
+            if ($oldRows) { $del = $pdo->prepare("DELETE FROM fin_stock_adjust WHERE id=?"); foreach ($oldRows as $r) $del->execute([(int)$r['id']]); }
+            $ins = $pdo->prepare("INSERT INTO fin_stock_adjust (kind, product_id, year, month, day, date_key, qty, unit_cost, note, created_by, doc_no, warehouse_id, to_warehouse_id, reason, counted, system_qty) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+            foreach ($rows as [$pid, $qty, $cost, $counted, $sys]) $ins->execute([$kind, $pid, $year, $in['month'], fa2en($in['day']), $dk, $qty, $cost, $note, $createdBy, $docNo, $wh, $toWh, $reason, $counted, $sys]);
+            $pdo->commit();
+        } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('جدول انبارها ساخته نشده — به‌روزرسانی دیتابیس (0007) را اجرا کنید', 500); }
+        reply(['ok' => true, 'year' => $year, 'docNo' => $docNo]);
+    }
+    case 'inv_move_delete': {
+        $in = input();
+        if (!empty($in['docNo'])) { $st = $pdo->prepare("SELECT id, kind, date_key FROM fin_stock_adjust WHERE year=? AND doc_no=?"); $st->execute([fa2en($in['year'] ?? ''), (int)$in['docNo']]); }
+        else { $st = $pdo->prepare("SELECT id, kind, date_key FROM fin_stock_adjust WHERE id=? AND doc_no IS NULL"); $st->execute([(int)($in['id'] ?? 0)]); }
+        $rows = $st->fetchAll();
+        if (!$rows) fail('سند یافت نشد', 404);
+        require_cap($pdo, $rows[0]['kind'] === 'transfer' ? 'purchasing__transfer' : 'purchasing__adjust');
+        $lock = fin_lock_key($pdo);
+        foreach ($rows as $r) if ($lock && (int)$r['date_key'] <= $lock) fail('این سند در دورهٔ قفل‌شده است');
+        $del = $pdo->prepare("DELETE FROM fin_stock_adjust WHERE id=?");
+        foreach ($rows as $r) $del->execute([(int)$r['id']]);
         reply(['ok' => true]);
     }
 }

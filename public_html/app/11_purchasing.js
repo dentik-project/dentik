@@ -1,22 +1,44 @@
 /* ======================= خرید و انبار =======================
-   یک انبار. موجودی هر کالا = موجودی اول دوره + اصلاحیه‌ها + ردیف‌های کالاییِ فاکتور خرید − ردیف‌های فاکتور فروش (فقط کالای انباری).
+   انبارها (WAREHOUSES): خرید، فروش و هر سند انبار یک انبار دارد؛ خالی = انبار اصلی (کوچک‌ترین id).
+   موجودی هر کالا = موجودی اول دوره + ورود − خروج ± انتقال ± انبارگردانی (و اصلاحیه‌های قدیمی) + ردیف‌های کالاییِ فاکتور خرید − ردیف‌های فاکتور فروش (فقط کالای انباری).
+   بهای میانگین برای کل شرکت است (انتقال آن را تغییر نمی‌دهد)؛ موجودی هر انبار جدا نگه داشته می‌شود.
    بهای تمام‌شده: میانگین موزون؛ رویدادها به ترتیب تاریخ (در یک روز: ورودها قبل از خروج‌ها) پیمایش می‌شوند (invCompute).
    - فاکتور خرید: ردیف «کالا» به انبار می‌رود و بودجهٔ «خرید کالا»ی واحد را مصرف می‌کند؛ ردیف «هزینه» بودجهٔ سرفصل خودش را.
      مالیات خرید اعتبار مالیاتی است (نه بهای کالا و نه هزینه). سند: بدهکار موجودی/هزینه/اعتبار مالیاتی، بستانکار حساب‌های پرداختنی تأمین‌کننده.
    - فروش بیش از موجودی فقط هشدار می‌دهد. */
 let INV = { loaded:false, loading:false, ready:true, allUnits:false, myUnit:0, purchases:[], items:[], adjust:[], paid:{} };
-let INV_MEMO = null, STOCK_LEVELS = null;
+let INV_MEMO = null, STOCK_LEVELS = null, STOCK_BY_WH = null;
 const invCan = k => can('purchasing', k);
+/* ---- انبارها ---- */
+let WAREHOUSES = [];
+const mapWarehouses = rows => (rows||[]).map(w=>({ id:+w.id, name:w.name||'', active:+w.active!==0, sortOrder:+w.sort_order||0 }));
+async function loadWarehouses(){ try{ WAREHOUSES = mapWarehouses(await api('warehouses_list')); }catch(e){ WAREHOUSES = []; } }
+const whMain = () => WAREHOUSES.length ? Math.min(...WAREHOUSES.map(w=>w.id)) : 0;
+const whOf = id => +id || whMain();
+const whName = id => (WAREHOUSES.find(w=>w.id===whOf(id))||{}).name || 'انبار اصلی';
+const whActive = () => WAREHOUSES.filter(w=>w.active);
+const whMany = () => WAREHOUSES.length > 1;
+/* آخرین انبار انتخاب‌شده، پیش‌فرض فرم‌های بعدی (فقط در همین مرورگر) */
+function whLast(){ let v = 0; try{ v = +localStorage.getItem('dentik.lastWarehouse')||0; }catch(e){} return whActive().some(w=>w.id===v) ? v : ((whActive()[0]||{}).id || whMain()); }
+function whRemember(id){ try{ if(+id) localStorage.setItem('dentik.lastWarehouse', String(+id)); }catch(e){} }
+function whSelectHtml(id, cur, attrs, excludeId){
+  const list = WAREHOUSES.filter(w=>(w.active || w.id===+cur) && w.id!==+excludeId);
+  return `<select id="${id}" ${attrs||''}>${list.map(w=>`<option value="${w.id}" ${+cur===w.id?'selected':''}>${w.name}</option>`).join('')}</select>`;
+}
+const INV_KINDS = { opening:'موجودی اول دوره', in:'ورود', out:'خروج', transfer:'انتقال', count:'انبارگردانی', adjust:'اصلاح موجودی' };
+const INV_REASONS = { internal:'مصرف داخلی', sample:'نمونه و هدیه', waste:'ضایعات' };
 async function loadInvData(){
   try{
     const d = await api('inv_data');
     INV.ready = d.ready!==false;
     INV.purchases = digitsIn(d.purchases||[]).map(p=>({ id:+p.id, docNo:+p.doc_no||0, supplierId: p.supplier_id? +p.supplier_id : 0, unitId: p.unit_id? +p.unit_id : 0,
-      year:p.year, month:p.month, day:p.day, key:+p.date_key||0, refNo:p.ref_no||'', note:p.note||'', filePath:p.file_path||'', fileName:p.file_name||'', createdBy: p.created_by? String(p.created_by) : '' }));
+      year:p.year, month:p.month, day:p.day, key:+p.date_key||0, whId: p.warehouse_id ? +p.warehouse_id : 0, refNo:p.ref_no||'', note:p.note||'', filePath:p.file_path||'', fileName:p.file_name||'', createdBy: p.created_by? String(p.created_by) : '' }));
     INV.items = (d.items||[]).map(i=>({ id:+i.id, purchaseId:+i.purchase_id, kind:i.kind==='expense' ? 'expense' : 'stock', productId: i.product_id? +i.product_id : 0, catId: i.category_id? +i.category_id : 0,
       description:i.description||'', qty:+i.qty||0, unitCost:+i.unit_cost||0, discount:+i.discount||0, tax:+i.tax||0 }));
-    INV.adjust = digitsIn(d.adjust||[]).map(a=>({ id:+a.id, kind:a.kind==='opening' ? 'opening' : 'adjust', productId:+a.product_id, year:a.year, month:a.month, day:a.day, key:+a.date_key||0,
-      qty:+a.qty||0, unitCost:+a.unit_cost||0, note:a.note||'' }));
+    INV.adjust = digitsIn(d.adjust||[]).map(a=>({ id:+a.id, kind: INV_KINDS[a.kind] ? a.kind : 'adjust', productId:+a.product_id, year:a.year, month:a.month, day:a.day, key:+a.date_key||0,
+      qty:+a.qty||0, unitCost:+a.unit_cost||0, note:a.note||'', docNo: a.doc_no ? +a.doc_no : 0, whId: a.warehouse_id ? +a.warehouse_id : 0, toWhId: a.to_warehouse_id ? +a.to_warehouse_id : 0,
+      reason:a.reason||'', counted: a.counted===null||a.counted===undefined ? null : +a.counted, systemQty: a.system_qty===null||a.system_qty===undefined ? null : +a.system_qty }));
+    if(Array.isArray(d.warehouses) && d.warehouses.length) WAREHOUSES = mapWarehouses(d.warehouses);
     INV.paid = {}; (d.paid||[]).forEach(r=>{ INV.paid[+r.purchase_id] = { paid:+r.paid||0, open:+r.open||0 }; });
     INV.allUnits = !!d.allUnits; INV.myUnit = +d.myUnit||0;
     if(Array.isArray(d.categories) && !FIN.loaded){ FIN.cats = finMapCats(d.categories); }
@@ -25,7 +47,7 @@ async function loadInvData(){
   INV.loaded = true; INV_MEMO = null;
 }
 function invEnsure(){ if(!INV.loaded && !INV.loading){ INV.loading = true; loadInvData().then(()=>{ INV.loading = false; render(); }); } }
-async function loadStockLevels(){ try{ const r = await api('stock_levels'); STOCK_LEVELS = r && r.levels ? r.levels : null; }catch(e){ STOCK_LEVELS = null; } }
+async function loadStockLevels(){ try{ const r = await api('stock_levels'); STOCK_LEVELS = r && r.levels ? r.levels : null; STOCK_BY_WH = r && r.byWh ? r.byWh : null; }catch(e){ STOCK_LEVELS = null; STOCK_BY_WH = null; } }
 const invPurchase = id => INV.purchases.find(p=>p.id===+id);
 const invItemsOf = pid => INV.items.filter(i=>i.purchaseId===+pid);
 const invLineNet = i => Math.round(i.qty*i.unitCost) - i.discount;
@@ -44,31 +66,46 @@ function invQtyFmt(q){ return (Math.round(q*100)/100).toLocaleString('fa-IR'); }
 function invCompute(){
   if(INV_MEMO) return INV_MEMO;
   const ev = [];
-  INV.adjust.forEach(a=>ev.push({ pid:a.productId, key:a.key, ord: a.qty>0 ? 0 : 2, qty:a.qty, cost:a.unitCost, type:a.kind, ref:a }));
-  INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p) return; ev.push({ pid:i.productId, key:p.key, ord:1, qty:i.qty, cost: i.qty ? invLineNet(i)/i.qty : 0, type:'purchase', ref:p, item:i }); });
+  INV.adjust.forEach(a=>{
+    if(a.kind==='transfer'){   /* انتقال: ورود به مقصد و خروج از مبدأ در همان لحظه؛ موجودی کل و میانگین تغییر نمی‌کند */
+      ev.push({ pid:a.productId, key:a.key, ord:2, qty:-a.qty, wh:whOf(a.whId), type:'transfer', ref:a });
+      ev.push({ pid:a.productId, key:a.key, ord:2, qty:a.qty, wh:whOf(a.toWhId), type:'transfer', ref:a, toSide:true });
+      return;
+    }
+    ev.push({ pid:a.productId, key:a.key, ord: a.kind==='count' ? 4 : a.qty>0 ? 0 : 2, qty:a.qty, cost:a.unitCost, wh:whOf(a.whId), type:a.kind, ref:a });
+  });
+  INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p) return; ev.push({ pid:i.productId, key:p.key, ord:1, qty:i.qty, cost: i.qty ? invLineNet(i)/i.qty : 0, wh:whOf(p.whId), type:'purchase', ref:p, item:i }); });
   SALE_ITEMS.forEach(si=>{ const pr = invProduct(si.productId); if(!pr || pr.isStock===false) return; const s = SALES.find(x=>+x.id===+si.saleId); if(!s) return;
-    ev.push({ pid:+si.productId, key:finKey(s.year, s.month, s.day), ord:3, qty:-(+si.qty||0), type:'sale', ref:s, item:si }); });
-  ev.sort((a,b)=>a.key-b.key || a.ord-b.ord || (a.ref.id||0)-(b.ref.id||0));
+    ev.push({ pid:+si.productId, key:finKey(s.year, s.month, s.day), ord:3, qty:-(+si.qty||0), wh:whOf(s.warehouseId), type:'sale', ref:s, item:si }); });
+  ev.sort((a,b)=>a.key-b.key || a.ord-b.ord || (a.ref.id||0)-(b.ref.id||0) || (a.toSide?1:0)-(b.toSide?1:0));
   const st = {}, cogs = {};
   ev.forEach(e=>{
-    const s = st[e.pid] || (st[e.pid] = { qty:0, avg:0, rows:[], lastIn:null });
-    if(e.qty>0){
-      const cost = (e.type==='adjust' && !e.cost) ? s.avg : e.cost, base = Math.max(s.qty, 0);
+    const s = st[e.pid] || (st[e.pid] = { qty:0, avg:0, rows:[], lastIn:null, wh:{} });
+    if(e.type==='transfer') e.unitCost = s.avg;
+    else if(e.qty>0){
+      const cost = (!e.cost && e.type!=='purchase') ? s.avg : e.cost, base = Math.max(s.qty, 0);
       s.avg = (base*s.avg + e.qty*cost) / (base + e.qty);
       e.unitCost = cost; s.lastIn = e;
     } else {
       e.unitCost = s.avg;
       if(e.type==='sale') cogs[e.item.id] = Math.round(-e.qty*s.avg);
     }
-    s.qty += e.qty; e.balance = s.qty; e.avg = s.avg; s.rows.push(e);
+    s.qty += e.qty; s.wh[e.wh] = (s.wh[e.wh]||0) + e.qty;
+    e.balance = s.qty; e.whBalance = s.wh[e.wh]; e.avg = s.avg; s.rows.push(e);
   });
   INV_MEMO = { st, cogs, ev };
   return INV_MEMO;
 }
-function invStockOf(pid){ return (invCompute().st[+pid] || { qty:0, avg:0, rows:[] }); }
+function invStockOf(pid){ return (invCompute().st[+pid] || { qty:0, avg:0, rows:[], wh:{} }); }
+const invWhQty = (pid, wh) => wh ? (invStockOf(pid).wh[whOf(wh)] || 0) : invStockOf(pid).qty;
+/* موجودی یک کالا در یک انبار تا پایان روز key، بدون ردیف‌های یک سند (برای انبارگردانی) */
+function invWhQtyAt(pid, wh, key, skip){
+  return invStockOf(pid).rows.filter(e=>e.key<=key && e.wh===whOf(wh) && !(skip && skip(e.ref))).reduce((t,e)=>t+e.qty, 0);
+}
 /* موجودی برای هشدار فروش: از داده‌های انبار اگر بارگذاری شده، وگرنه از stock_levels */
-function invAvailable(pid){
-  if(INV.loaded && INV.ready) return invStockOf(pid).qty;
+function invAvailable(pid, wh){
+  if(INV.loaded && INV.ready) return invWhQty(pid, wh);
+  if(wh && STOCK_BY_WH && STOCK_BY_WH[pid]) return +(STOCK_BY_WH[pid][whOf(wh)]||0);
   if(STOCK_LEVELS && STOCK_LEVELS[pid]!==undefined) return +STOCK_LEVELS[pid];
   return null;
 }
@@ -78,8 +115,12 @@ function invSalesCogs(a, b){
   SALE_ITEMS.forEach(si=>{ if(cogs[si.id]===undefined) return; const s = SALES.find(x=>+x.id===+si.saleId); if(!s) return; const k = finKey(s.year, s.month, s.day); if(k>=a && k<=b) total += cogs[si.id]; });
   return total;
 }
-/* کسری/ضایعات (اصلاح کاهشی) منهای اضافهٔ شمارش، به بهای میانگین */
-function invShrink(a, b){ return invCompute().ev.filter(e=>e.type==='adjust' && e.key>=a && e.key<=b).reduce((s,e)=>s - Math.round(e.qty*e.unitCost), 0); }
+/* کسری و ضایعات انبار = اصلاح کاهشی، اختلاف انبارگردانی و خروج «ضایعات» منهای اضافهٔ شمارش، به بهای میانگین */
+const invIsShrink = e => e.type==='adjust' || e.type==='count' || (e.type==='out' && e.ref.reason!=='internal' && e.ref.reason!=='sample');
+function invShrink(a, b){ return invCompute().ev.filter(e=>invIsShrink(e) && e.key>=a && e.key<=b).reduce((s,e)=>s - Math.round(e.qty*e.unitCost), 0); }
+/* خروج‌های مصرف داخلی / نمونه و هدیه، و ورود بدون خرید (به بهای واحد خودش یا میانگین) */
+function invOutCost(reason, a, b){ return invCompute().ev.filter(e=>e.type==='out' && e.ref.reason===reason && e.key>=a && e.key<=b).reduce((s,e)=>s - Math.round(e.qty*e.unitCost), 0); }
+function invInValue(a, b){ return invCompute().ev.filter(e=>e.type==='in' && e.key>=a && e.key<=b).reduce((s,e)=>s + Math.round(e.qty*e.unitCost), 0); }
 /* سند حسابداری فاکتور خرید */
 function invJournal(p){
   const items = invItemsOf(p.id), t = invTotals(items), L = [];
@@ -237,9 +278,10 @@ function invPurchaseFormHtml(){
       ${left>0 && hasPerm('finance') && finCan('record') ? `<button type="button" class="btn secondary small" onclick="openFinTxn('new','payment',{personId:${p.supplierId}, purchaseId:${p.id}, amount:${left}, unitId:${p.unitId||0}})">ثبت پرداخت</button>` : ''}</div>`; })() : '';
   return stdFormHtml({ entity: p ? `خرید ${faDigits(p.docNo)}` : 'فاکتور خرید', isEdit, name: p ? invSupplierName(p) : '', width:1000, readOnly:ro, stayOpen:true,
     onSave: ro ? null : 'saveInvPurchase()', onClose:'closeInvPurchase', onDelete: isEdit && !ro ? `deleteInvPurchase(${p.id})` : null, body:`
-    <div class="ip-head">
+    <div class="ip-head ip-5">
       <div class="field"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('invp', d.year, d.month, d.day)}</div>
+      <div class="field"><label>انبار</label>${whSelectHtml('ip-wh', v('ip-wh') || (p ? whOf(p.whId) : whLast()), dis)}</div>
       <div class="field"><label>واحد</label>${invAllUnits() ? mkSelectHtml('ip-unit', BUSINESS_UNITS.map(u=>[u.id, u.name]), curUnit, 'انتخاب واحد', `${dis} onchange="invRowRefresh()"`) : `<div class="tf-static">${finUnitName(invMyUnit())||'—'}</div>`}</div>
       <div class="field"><label>شمارهٔ فاکتور فروشنده</label>${latinNumInputHtml('ip-ref', p ? p.refNo : '', 'text')}</div>
     </div>
@@ -278,11 +320,12 @@ async function saveInvPurchase(){
   }
   if(!items.length){ alert('حداقل یک ردیف وارد کنید.'); return; }
   const isEdit = state.invPurForm!=='new';
-  const body = { supplierId:state.invSupplier, unitId, year:v('cal-date-year-invp'), month:v('cal-date-month-invp'), day, refNo:readLatinNum('ip-ref'), note:v('ip-note'),
+  const body = { supplierId:state.invSupplier, unitId, warehouseId:v('ip-wh'), year:v('cal-date-year-invp'), month:v('cal-date-month-invp'), day, refNo:readLatinNum('ip-ref'), note:v('ip-note'),
     filePath: state.invFile ? state.invFile.path : '', fileName: state.invFile ? state.invFile.name : '', items };
   if(isEdit) body.id = state.invPurForm;
   try{
     const res = await api('inv_purchase_save', {method:'POST', body});
+    whRemember(body.warehouseId);
     await loadInvData();
     showToast(isEdit ? 'ذخیره شد' : 'فاکتور خرید ثبت شد');
     if(!isEdit){ state.invPurForm = res.id; sfForgetInputs('closeInvPurchase'); }
@@ -298,104 +341,244 @@ async function deleteInvPurchase(id){
 
 /* ---- موجودی کالا و کاردکس ---- */
 function invStockHtml(){
-  const showCost = invCan('cost');
-  const list = invStockProducts().map(p=>({ p, s:invStockOf(p.id) }));
-  const value = r => Math.round(Math.max(0, r.s.qty)*r.s.avg);
+  const showCost = invCan('cost'), many = whMany();
+  const fw = many && state.invWh ? +state.invWh : 0;   /* فیلتر انبار؛ ۰ = همه */
+  const list = invStockProducts().map(p=>({ p, s:invStockOf(p.id), q:invWhQty(p.id, fw) }));
+  const value = r => Math.round(Math.max(0, r.q)*r.s.avg);
+  const perWh = many && !fw ? WAREHOUSES.filter(w=>w.active || list.some(r=>r.s.wh[w.id])) : [];
   const cols = [
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.p.name, filter:true, text:r=>r.p.name, cell:r=>r.p.name },
     { id:'cat', label:'دسته', filter:true, text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
     { id:'code', label:'کد', cell:r=>r.p.code ? `<span class="num">${faDigits(r.p.code)}</span>` : '—' },
-    { id:'qty', label:'موجودی', sort:r=>r.s.qty, filter:'select', options:[['all','همه'],['in','موجود'],['out','ناموجود'],['neg','منفی']], match:(r,v)=> v==='in' ? r.s.qty>0 : v==='out' ? r.s.qty<=0 : r.s.qty<0,
-      cell:r=>`<b class="num ${r.s.qty<0?'fin-a-payment':r.s.qty===0?'fin-dim':''}">${invQtyFmt(r.s.qty)}</b>` },
+    ...perWh.map(w=>({ id:'wh'+w.id, label:w.name, sort:r=>r.s.wh[w.id]||0, text:r=>r.s.wh[w.id]||0, cell:r=>{ const q = r.s.wh[w.id]||0; return `<span class="num ${q<0?'fin-a-payment':q===0?'fin-dim':''}">${invQtyFmt(q)}</span>`; } })),
+    { id:'qty', label: perWh.length ? 'جمع موجودی' : 'موجودی', sort:r=>r.q, filter:'select', options:[['all','همه'],['in','موجود'],['out','ناموجود'],['neg','منفی']], match:(r,v)=> v==='in' ? r.q>0 : v==='out' ? r.q<=0 : r.q<0,
+      cell:r=>`<b class="num ${r.q<0?'fin-a-payment':r.q===0?'fin-dim':''}">${invQtyFmt(r.q)}</b>` },
     ...(showCost ? [
       { id:'avg', label:'میانگین بهای واحد', sort:r=>r.s.avg, cell:r=>r.s.avg ? fmtNum(Math.round(r.s.avg)) : '—' },
       { id:'value', label:'ارزش موجودی (تومان)', sort:value, cell:r=>value(r) ? fmtNum(value(r)) : '—', total:L=>fmtNum(L.reduce((s,r)=>s+value(r), 0)) },
     ] : []),
     { id:'last', label:'آخرین ورود', sort:r=>r.s.lastIn ? r.s.lastIn.key : 0, cell:r=>{ const e = r.s.lastIn; if(!e) return '—'; const d = e.ref; return fmtDateShort(d.day, d.month, d.year); } },
   ];
-  const neg = list.filter(r=>r.s.qty<0).length;
-  return pageShell({ title:'موجودی کالا', tableKey:'invStock', tools:`${dtToolsHtml('invStock', cols)}${invCan('adjust')? `<button class="btn" onclick="openInvAdjust('new')">+ موجودی اول دوره / اصلاح</button>` : ''}`,
+  const neg = list.filter(r=>r.q<0).length;
+  const whPick = many ? pgSelectHtml('invWh', [['','همهٔ انبارها'], ...WAREHOUSES.map(w=>[String(w.id), w.name])], fw ? String(fw) : '', "state.invWh='%V%';render()") : '';
+  return pageShell({ title:'موجودی کالا', tableKey:'invStock', tools:`${whPick}${dtToolsHtml('invStock', cols)}${invMoveKinds().length ? `<button class="btn" onclick="openInvMove('new')">+ سند انبار</button>` : ''}`,
     body:`${invNotes()}${neg ? `<div class="tf-note" style="margin-bottom:10px">${fmtNum(neg)} کالا موجودی منفی دارد — یعنی بیش از خرید ثبت‌شده فروخته شده. موجودی اول دوره یا فاکتور خرید آن را ثبت کنید.</div>` : ''}
     ${dentikTable('invStock', { cols, list, totals:showCost, emptyText:'کالای انباری تعریف نشده', rowClick:r=>`openInvCardex(${r.p.id})` })}` });
 }
 function openInvCardex(pid){ state.invCardex = +pid; render(); }
 function closeInvCardex(){ state.invCardex = null; render(); }
+/* شرح یک ردیف گردش (کاردکس و گزارش گردش کالا) */
+function invEventLabel(e){
+  if(e.type==='purchase') return `خرید ${faDigits(e.ref.docNo)} — ${invSupplierName(e.ref)}`;
+  if(e.type==='sale') return `فروش ${faDigits(saleNo(e.ref))} — ${e.ref.customerName||''}`;
+  const a = e.ref, no = a.docNo ? ` ${faDigits(a.docNo)}` : '';
+  const extra = a.kind==='out' && a.reason ? ` (${INV_REASONS[a.reason]||a.reason})` : a.kind==='transfer' ? ` (${whName(a.whId)} ← ${whName(a.toWhId)})` : '';
+  return `${INV_KINDS[a.kind]||'اصلاح موجودی'}${no}${extra}${a.note ? ' — '+a.note : ''}`;
+}
+function invEventOpen(e){ return e.type==='purchase' ? `openInvPurchase(${e.ref.id})` : e.type==='sale' ? `openSaleModal(null, ${e.ref.id})` : `openInvMove('${invDocKey(e.ref)}')`; }
 function invCardexFormHtml(){
   if(!state.invCardex) return '';
   const p = invProduct(state.invCardex); if(!p){ state.invCardex = null; return ''; }
-  const s = invStockOf(p.id), showCost = invCan('cost');
-  const label = e => e.type==='purchase' ? `خرید ${faDigits(e.ref.docNo)} — ${invSupplierName(e.ref)}` : e.type==='sale' ? `فروش ${faDigits(saleNo(e.ref))} — ${e.ref.customerName||''}` : e.type==='opening' ? 'موجودی اول دوره' : `اصلاح موجودی${e.ref.note? ' — '+e.ref.note : ''}`;
-  const open = e => e.type==='purchase' ? `openInvPurchase(${e.ref.id})` : e.type==='sale' ? `openSaleModal(null, ${e.ref.id})` : `openInvAdjust(${e.ref.id})`;
+  const s = invStockOf(p.id), showCost = invCan('cost'), many = whMany();
   const rows = s.rows.slice().reverse();
-  return stdFormHtml({ entity:'کاردکس', isEdit:true, name:p.name, width:760, readOnly:true, onClose:'closeInvCardex', body:`
-    <div class="fin-accbal">موجودی: <b class="num">${invQtyFmt(s.qty)}</b>${showCost && s.avg ? ` — میانگین بهای واحد: <b class="num">${fmtNum(Math.round(s.avg))}</b> تومان` : ''}</div>
-    <div class="field" data-print="کاردکس">${rows.length ? `<div class="fin-ledger" style="max-height:420px"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>شرح</th><th>ورود</th><th>خروج</th><th>مانده</th>${showCost ? '<th>بهای واحد</th>' : ''}</tr></thead><tbody>
-      ${rows.map(e=>`<tr class="fin-ledger-row" onclick="${open(e)}"><td class="num">${fmtDateShort(e.ref.day, e.ref.month, e.ref.year)}</td><td>${label(e)}</td><td class="num">${e.qty>0 ? invQtyFmt(e.qty) : ''}</td><td class="num">${e.qty<0 ? invQtyFmt(-e.qty) : ''}</td><td class="num">${invQtyFmt(e.balance)}</td>${showCost ? `<td class="num">${e.unitCost ? fmtNum(Math.round(e.unitCost)) : '—'}</td>` : ''}</tr>`).join('')}
+  const whTxt = many ? Object.entries(s.wh).filter(([,q])=>q).map(([w,q])=>`${whName(+w)}: <b class="num">${invQtyFmt(q)}</b>`).join(' — ') : '';
+  return stdFormHtml({ entity:'کاردکس', isEdit:true, name:p.name, width:820, readOnly:true, onClose:'closeInvCardex', body:`
+    <div class="fin-accbal">موجودی: <b class="num">${invQtyFmt(s.qty)}</b>${showCost && s.avg ? ` — میانگین بهای واحد: <b class="num">${fmtNum(Math.round(s.avg))}</b> تومان` : ''}${whTxt ? `<div class="de-hint" style="margin:4px 0 0">${whTxt}</div>` : ''}</div>
+    <div class="field" data-print="کاردکس">${rows.length ? `<div class="fin-ledger" style="max-height:420px"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>شرح</th>${many ? '<th>انبار</th>' : ''}<th>ورود</th><th>خروج</th><th>مانده</th>${showCost ? '<th>بهای واحد</th>' : ''}</tr></thead><tbody>
+      ${rows.map(e=>`<tr class="fin-ledger-row" onclick="${invEventOpen(e)}"><td class="num">${fmtDateShort(e.ref.day, e.ref.month, e.ref.year)}</td><td>${invEventLabel(e)}</td>${many ? `<td>${whName(e.wh)}</td>` : ''}<td class="num">${e.qty>0 ? invQtyFmt(e.qty) : ''}</td><td class="num">${e.qty<0 ? invQtyFmt(-e.qty) : ''}</td><td class="num">${invQtyFmt(e.balance)}</td>${showCost ? `<td class="num">${e.unitCost ? fmtNum(Math.round(e.unitCost)) : '—'}</td>` : ''}</tr>`).join('')}
       </tbody></table></div>` : '<div class="de-hint">هنوز گردشی ندارد.</div>'}</div>` });
 }
 
-/* ---- موجودی اول دوره و اصلاحیه‌ها ---- */
-function invAdjustListHtml(){
-  const showCost = invCan('cost');
-  const list = INV.adjust.slice().sort((a,b)=>b.key-a.key || b.id-a.id);
-  const pname = a => (invProduct(a.productId)||{}).name || '';
+/* ======================= گردش‌ها: اسناد انبار =======================
+   پنج نوع سند چندردیفی: موجودی اول دوره، ورود (بدون خرید)، خروج (بدون فروش، با علت)، انتقال بین انبارها، انبارگردانی (شمارش).
+   ردیف‌های یک سند یک شمارهٔ سند (doc_no در هر سال) دارند؛ اصلاحیه‌های قدیمیِ بی‌شماره هر کدام یک سند جدا هستند.
+   خرید و فروش هم در جدول گردش‌ها دیده می‌شوند (با کلیک، فاکتور خودشان باز می‌شود). */
+const invDocKey = a => a.docNo ? `${parseFa(a.year)}-${a.docNo}` : `id${a.id}`;
+function invDocs(){
+  const by = {};
+  INV.adjust.forEach(a=>{ const k = invDocKey(a); (by[k] = by[k] || { key:k, rows:[] }).rows.push(a); });
+  return Object.values(by).map(d=>Object.assign(d, (({ kind, year, month, day, key:dateKey, docNo, whId, toWhId, reason, note, id })=>({ kind, year, month, day, dateKey, docNo, whId, toWhId, reason, note, id }))(d.rows[0])));
+}
+/* نوع‌هایی که کاربر می‌تواند ثبت کند */
+function invMoveKinds(){
+  const k = [];
+  if(invCan('adjust')) k.push('in', 'out', 'count', 'opening');
+  if(invCan('transfer') && whMany()) k.splice(2, 0, 'transfer');
+  return k;
+}
+const invMoveCanKind = kind => kind==='transfer' ? invCan('transfer') : invCan('adjust');
+function invMovesHtml(){
+  const P = invPeriod(), many = whMany();
+  const docs = invDocs().map(d=>({ t:'doc', d, key:d.dateKey, kind:d.kind, no:d.docNo, wh: d.kind==='transfer' ? `${whName(d.whId)} ← ${whName(d.toWhId)}` : whName(d.whId),
+    items:d.rows.map(r=>(invProduct(r.productId)||{}).name||'').join('، '), n:d.rows.length, note: d.kind==='out' && d.reason ? `${INV_REASONS[d.reason]||''}${d.note ? ' — '+d.note : ''}` : d.note }));
+  const purchases = INV.purchases.map(p=>{ const it = invItemsOf(p.id).filter(i=>i.kind==='stock'); return it.length ? { t:'purchase', p, key:p.key, kind:'purchase', no:p.docNo, wh:whName(p.whId), items:it.map(i=>(invProduct(i.productId)||{}).name||'').join('، '), n:it.length, note:invSupplierName(p) } : null; }).filter(Boolean);
+  const sales = SALES.map(s=>{ const it = saleItemsFor(s.id).filter(i=>{ const pr = invProduct(i.productId); return pr && pr.isStock!==false; }); return it.length ? { t:'sale', s, key:finKey(s.year, s.month, s.day), kind:'sale', no:+saleNo(s)||0, wh:whName(s.warehouseId), items:it.map(i=>(invProduct(i.productId)||{}).name||'').join('، '), n:it.length, note:s.customerName||'' } : null; }).filter(Boolean);
+  const list = [...docs, ...purchases, ...sales].filter(r=>r.key>=P.a && r.key<=P.b).sort((a,b)=>b.key-a.key || b.no-a.no);
+  const kindLabel = r => r.kind==='purchase' ? 'خرید' : r.kind==='sale' ? 'فروش' : INV_KINDS[r.kind];
+  const ymd = r => r.t==='doc' ? r.d : r.t==='purchase' ? r.p : r.s;
   const cols = [
-    { id:'date', label:'تاریخ', width:96, sort:a=>a.key, cell:a=>fmtDateShort(a.day, a.month, a.year) },
-    { id:'kind', label:'نوع', filter:'select', options:[['all','همه'],['opening','موجودی اول دوره'],['adjust','اصلاح موجودی']], match:(a,v)=>a.kind===v, cell:a=>a.kind==='opening' ? 'موجودی اول دوره' : 'اصلاح موجودی' },
-    { id:'product', label:'کالا', align:'right', keepDigits:true, filter:true, text:pname, cell:pname },
-    { id:'qty', label:'تعداد', sort:a=>a.qty, cell:a=>`<b class="num ${a.qty<0?'fin-a-payment':'fin-a-receipt'}">${a.qty>0?'+':'−'}${invQtyFmt(Math.abs(a.qty))}</b>` },
-    ...(showCost ? [{ id:'cost', label:'بهای واحد', cell:a=>a.unitCost ? fmtNum(a.unitCost) : 'میانگین' }] : []),
-    { id:'note', label:'شرح', align:'right', ellipsis:true, filter:true, text:a=>a.note, cell:a=>String(a.note||'—').replace(/</g,'&lt;') },
+    { id:'no', label:'شماره', width:64, sort:r=>r.no, cell:r=>r.no ? faDigits(r.no) : '—' },
+    { id:'date', label:'تاریخ', width:96, sort:r=>r.key, cell:r=>{ const x = ymd(r); return fmtDateShort(x.day, x.month, x.year); } },
+    { id:'kind', label:'نوع', filter:'select', options:[['all','همه'], ...Object.entries(INV_KINDS).filter(([k])=>k!=='adjust' || INV.adjust.some(a=>a.kind==='adjust')), ['purchase','خرید'], ['sale','فروش']], match:(r,v)=>r.kind===v, text:kindLabel, cell:kindLabel },
+    ...(many ? [{ id:'wh', label:'انبار', filter:true, text:r=>r.wh, cell:r=>r.wh }] : []),
+    { id:'items', label:'کالاها', align:'right', keepDigits:true, ellipsis:true, filter:true, text:r=>r.items, cell:r=>r.items||'—' },
+    { id:'n', label:'ردیف', width:60, sort:r=>r.n, cell:r=>fmtNum(r.n) },
+    { id:'note', label:'شرح', align:'right', ellipsis:true, filter:true, text:r=>r.note, cell:r=>String(r.note||'—').replace(/</g,'&lt;') },
   ];
-  return pageShell({ title:'اصلاحیه‌ها', tableKey:'invAdjust', tools:`${dtToolsHtml('invAdjust', cols)}${invCan('adjust')? `<button class="btn" onclick="openInvAdjust('new')">+ موجودی اول دوره / اصلاح</button>` : ''}`,
-    body:`${invNotes()}<div class="tf-note" style="margin-bottom:10px">موجودی اول دوره را یک بار برای هر کالا با بهای واحد ثبت کنید. کسری، ضایعات یا اختلاف شمارش را با «اصلاح موجودی» ثبت کنید؛ کاهش به بهای میانگین در سود و زیان «کسری و ضایعات انبار» می‌شود.</div>
-    ${dentikTable('invAdjust', { cols, list, emptyText:'هنوز موجودی اول دوره یا اصلاحیه‌ای ثبت نشده', rowClick:a=>`openInvAdjust(${a.id})` })}` });
+  const open = r => r.t==='doc' ? `openInvMove('${r.d.key}')` : r.t==='purchase' ? `openInvPurchase(${r.p.id})` : `openSaleModal(null, ${r.s.id})`;
+  return pageShell({ title:'گردش‌ها', tableKey:'invMoves', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('invMoves', cols)}${invMoveKinds().length ? `<button class="btn" onclick="openInvMove('new')">+ سند انبار</button>` : ''}`,
+    body:`${invNotes()}${dentikTable('invMoves', { cols, list, emptyText:'در این دوره گردشی نیست', rowClick:open })}` });
 }
-function openInvAdjust(id){ sfForgetInputs('closeInvAdjust'); state.invAdjForm = id==='new' ? 'new' : +id; render(); }
-function closeInvAdjust(){ state.invAdjForm = null; render(); }
-function invAdjustFormHtml(){
-  if(!state.invAdjForm) return '';
-  const isEdit = state.invAdjForm!=='new';
-  const a = isEdit ? INV.adjust.find(x=>x.id===state.invAdjForm) : null;
-  if(isEdit && !a){ state.invAdjForm = null; return ''; }
-  const ro = !invCan('adjust') || (a && finLockKey() && a.key<=finLockKey()), dis = ro ? 'disabled' : '';
-  const kind = (document.getElementById('ia-kind')||{}).value || (a ? a.kind : 'opening');
-  const dir = (document.getElementById('ia-dir')||{}).value || (a && a.qty<0 ? 'out' : 'in');
-  const today = getCurrentPersianYMD(), d = a ? { year:a.year, month:a.month, day:a.day } : today;
-  const pid = (document.getElementById('ia-product')||{}).value || (a ? a.productId : '');
-  const st = pid ? invStockOf(pid) : null;
-  return stdFormHtml({ entity: a ? (a.kind==='opening' ? 'موجودی اول دوره' : 'اصلاح موجودی') : 'موجودی اول دوره / اصلاح', isEdit, name: a ? (invProduct(a.productId)||{}).name : '', width:520, readOnly:ro, noPrint:true,
-    onSave: ro ? null : 'saveInvAdjust()', onClose:'closeInvAdjust', onDelete: isEdit && !ro ? `deleteInvAdjust(${a.id})` : null, body:`
-    <div class="sf-row">
-      <div class="field"><label>نوع</label><select id="ia-kind" ${dis} onchange="render()"><option value="opening" ${kind==='opening'?'selected':''}>موجودی اول دوره</option><option value="adjust" ${kind==='adjust'?'selected':''}>اصلاح موجودی (شمارش، کسری، ضایعات)</option></select></div>
-      <div class="field"><label>تاریخ</label>${calendarPopupHtml('inva', d.year, d.month, d.day)}</div>
+
+/* ---- فرم سند انبار ---- */
+const imEmptyRow = () => ({ productId:'', qty:'', unitCost:0, counted:'' });
+function openInvMove(key, kind){
+  sfForgetInputs('closeInvMove');
+  if(key==='new'){
+    const kinds = invMoveKinds(); if(!kinds.length) return;
+    state.invMove = { doc:null, kind: kinds.includes(kind) ? kind : kinds[0], rows:[imEmptyRow()] };
+  } else {
+    const d = invDocs().find(x=>x.key===key); if(!d) return;
+    state.invMove = { doc:d, kind:d.kind, rows:d.rows.map(r=>({ productId:r.productId, qty:Math.abs(r.qty), unitCost:r.unitCost, counted: r.counted===null ? '' : r.counted, systemQty:r.systemQty })) };
+  }
+  render();
+}
+function closeInvMove(){ state.invMove = null; render(); }
+const imVal = id => (document.getElementById(id)||{}).value;
+function imReadDom(){
+  const m = state.invMove; if(!m) return;
+  const k = imVal('im-kind'); if(k) m.kind = k;
+  m.rows = m.rows.map((r, i)=>{
+    const g = f => document.getElementById(`im-${i}-${f}`);
+    if(!g('product')) return r;
+    return Object.assign({}, r, { productId:g('product').value, qty: g('qty') ? (parseDec(g('qty').value)||'') : r.qty, unitCost: g('cost') ? parseFa(g('cost').value) : r.unitCost,
+      counted: g('counted') ? (g('counted').value.trim()==='' ? '' : parseDec(g('counted').value)) : r.counted });
+  });
+}
+function imRefresh(){ imReadDom(); SF_DIRTY.closeInvMove = true; render(); }
+function imRowAdd(){ imReadDom(); state.invMove.rows.push(imEmptyRow()); SF_DIRTY.closeInvMove = true; render(); }
+function imRowDel(i){ imReadDom(); state.invMove.rows.splice(i, 1); if(!state.invMove.rows.length) state.invMove.rows.push(imEmptyRow()); SF_DIRTY.closeInvMove = true; render(); }
+/* انبارگردانی: همهٔ کالاهای انباری که هنوز در سند نیستند */
+function imAddAll(){
+  imReadDom(); const m = state.invMove, have = new Set(m.rows.map(r=>String(r.productId)).filter(Boolean));
+  m.rows = m.rows.filter(r=>r.productId);
+  invStockProducts().forEach(p=>{ if(!have.has(String(p.id))) m.rows.push({ productId:String(p.id), qty:'', unitCost:0, counted:'' }); });
+  if(!m.rows.length) m.rows.push(imEmptyRow());
+  SF_DIRTY.closeInvMove = true; render();
+}
+function imKeyNow(){ const d = (state.invMove && state.invMove.doc) || getCurrentPersianYMD(); return finKey(imVal('cal-date-year-invm') || d.year, imVal('cal-date-month-invm') || d.month, imVal('cal-date-day-invm') || d.day); }
+function imRecalc(){
+  const m = state.invMove; if(!m || m.kind!=='count') return;
+  imReadDom();
+  m.rows.forEach((r, i)=>{ const el = document.getElementById(`im-${i}-diff`), sy = document.getElementById(`im-${i}-sys`); if(!el || !sy) return;
+    const sys = +sy.getAttribute('data-q')||0, diff = r.counted==='' ? null : r.counted - sys;
+    el.innerHTML = diff===null ? '' : `<b class="num ${diff<0?'fin-a-payment':diff>0?'fin-a-receipt':'fin-dim'}">${diff>0?'+':diff<0?'−':''}${invQtyFmt(Math.abs(diff))}</b>`; });
+}
+function invMoveFormHtml(){
+  const m = state.invMove; if(!m) return '';
+  const d = m.doc, isEdit = !!d;
+  if(isEdit && !invDocs().some(x=>x.key===d.key)){ state.invMove = null; return ''; }
+  const kinds = invMoveKinds(), kind = m.kind;
+  const locked = isEdit && finLockKey() && d.rows.some(r=>r.key<=finLockKey());
+  const ro = !invMoveCanKind(kind) || (isEdit && !invMoveCanKind(d.kind)) || locked, dis = ro ? 'disabled' : '';
+  const date = d || getCurrentPersianYMD();
+  const wh = imVal('im-wh') || (d ? whOf(d.whId) : whLast());
+  const toWh = imVal('im-towh') || (d && d.toWhId ? d.toWhId : (WAREHOUSES.find(w=>w.active && w.id!==+wh)||{}).id || '');
+  const reason = imVal('im-reason') || (d ? d.reason : '') || 'internal';
+  const key = imKeyNow(), mine = r => d && d.rows.includes(r);
+  const products = invStockProducts();
+  const costCol = kind==='opening' || kind==='in', count = kind==='count';
+  const kindOpts = (isEdit && !kinds.includes(d.kind) ? [d.kind, ...kinds] : kinds);
+  const rowHtml = (r, i) => {
+    const sys = count ? (ro && r.systemQty!==null && r.systemQty!==undefined ? r.systemQty : (r.productId ? invWhQtyAt(r.productId, wh, key, mine) : 0)) : 0;
+    const diff = count && r.counted!=='' && r.counted!==null && r.counted!==undefined ? r.counted - sys : null;
+    return `<tr>
+    <td class="num ip-n">${faDigits(i+1)}</td>
+    <td><select id="im-${i}-product" class="inv-in" data-no-value-restore ${dis} onchange="imRefresh()"><option value="">انتخاب کالا</option>${products.map(x=>`<option value="${x.id}" ${String(r.productId)===String(x.id)?'selected':''}>${x.name}</option>`).join('')}</select></td>
+    ${count ? `<td class="num" id="im-${i}-sys" data-q="${sys}">${r.productId ? invQtyFmt(sys) : ''}</td>
+      <td><input id="im-${i}-counted" class="inv-in num ip-qty" data-no-value-restore inputmode="decimal" ${dis} value="${r.counted!=='' && r.counted!==null && r.counted!==undefined ? faDigits(r.counted) : ''}" placeholder="—" oninput="faDigitsInput(this);imRecalc()"/></td>
+      <td class="num" id="im-${i}-diff">${diff===null ? '' : `<b class="num ${diff<0?'fin-a-payment':diff>0?'fin-a-receipt':'fin-dim'}">${diff>0?'+':diff<0?'−':''}${invQtyFmt(Math.abs(diff))}</b>`}</td>`
+    : `<td>${r.productId && !ro ? `<span class="de-hint" style="margin:0">موجودی ${invQtyFmt(invWhQty(r.productId, wh))}</span>` : ''}</td>
+      <td><input id="im-${i}-qty" class="inv-in num ip-qty" data-no-value-restore inputmode="decimal" ${dis} value="${r.qty ? faDigits(r.qty) : ''}" oninput="faDigitsInput(this)"/></td>
+      ${costCol ? `<td><input id="im-${i}-cost" class="inv-in num" data-no-value-restore inputmode="numeric" ${dis} value="${r.unitCost ? fmtNum(r.unitCost) : ''}" placeholder="${kind==='opening' ? 'بهای خرید' : 'خالی = میانگین'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></td>` : ''}`}
+    <td>${ro ? '' : `<button type="button" class="ip-del" title="حذف ردیف" onclick="imRowDel(${i})">×</button>`}</td>
+  </tr>`; };
+  const head = count ? '<th>کالا</th><th class="im-w">موجودی سیستم</th><th class="im-w">شمارش‌شده</th><th class="im-w">اختلاف</th>' : `<th>کالا</th><th class="im-w"></th><th class="im-w">تعداد</th>${costCol ? '<th class="im-w">بهای واحد (تومان)</th>' : ''}`;
+  const hint = { opening:'موجودی اول دوره را یک بار برای هر کالا با بهای واحد ثبت کنید.',
+    in:'ورود کالا بدون فاکتور خرید (مثلاً نمونهٔ تأمین‌کننده یا برگشت کالا). ارزش آن در «سایر درآمدها» ثبت می‌شود؛ بهای واحد خالی = میانگین فعلی.',
+    out:'خروج کالا بدون فاکتور فروش، به بهای میانگین. فروش با فاکتور فروش از انبار خارج می‌شود.',
+    transfer:'جابه‌جایی کالا بین دو انبار؛ موجودی کل و بهای میانگین تغییر نمی‌کند.',
+    count:'تعداد شمارش‌شدهٔ هر کالا را وارد کنید؛ اختلاف با موجودی سیستم (تا پایان همین روز) در «کسری و اضافات انبار» ثبت می‌شود.' }[kind] || '';
+  return stdFormHtml({ entity: d ? `${INV_KINDS[d.kind]}${d.docNo ? ' '+faDigits(d.docNo) : ''}` : 'سند انبار', isEdit, name:'', width:820, readOnly:ro, stayOpen:true, formKey:'invMove',
+    onSave: ro ? null : 'saveInvMove()', onClose:'closeInvMove', onDelete: isEdit && !ro ? 'deleteInvMove()' : null, body:`
+    <div class="ip-head">
+      <div class="field"><label>نوع</label><select id="im-kind" ${dis || (isEdit ? '' : '')} onchange="imRefresh()">${kindOpts.map(k=>`<option value="${k}" ${k===kind?'selected':''}>${INV_KINDS[k]}</option>`).join('')}</select></div>
+      <div class="field"><label>تاریخ</label>${calendarPopupHtml('invm', date.year, date.month, date.day)}</div>
+      <div class="field"><label>${kind==='transfer' ? 'از انبار' : 'انبار'}</label>${whSelectHtml('im-wh', wh, `${dis} onchange="imRefresh()"`)}</div>
+      ${kind==='transfer' ? `<div class="field"><label>به انبار</label>${whSelectHtml('im-towh', toWh, dis, wh)}</div>`
+        : kind==='out' ? `<div class="field"><label>علت خروج</label><select id="im-reason" ${dis}>${Object.entries(INV_REASONS).map(([k,l])=>`<option value="${k}" ${k===reason?'selected':''}>${l}</option>`).join('')}</select></div>` : '<div></div>'}
     </div>
-    <div class="field"><label>کالا</label><select id="ia-product" ${dis} onchange="render()"><option value="">انتخاب کالا</option>${invStockProducts().map(x=>`<option value="${x.id}" ${String(pid)===String(x.id)?'selected':''}>${x.name}</option>`).join('')}</select>
-      ${st ? `<div class="de-hint">موجودی فعلی: ${invQtyFmt(st.qty)}${invCan('cost') && st.avg ? ` — میانگین بهای واحد: ${fmtNum(Math.round(st.avg))}` : ''}</div>` : ''}</div>
-    <div class="sf-row">
-      ${kind==='adjust' ? `<div class="field"><label>جهت</label><select id="ia-dir" ${dis} onchange="render()"><option value="in" ${dir==='in'?'selected':''}>افزایش</option><option value="out" ${dir==='out'?'selected':''}>کاهش (کسری / ضایعات)</option></select></div>` : ''}
-      <div class="field"><label>تعداد</label><input id="ia-qty" class="num" inputmode="decimal" ${dis} value="${a ? faDigits(Math.abs(a.qty)) : ''}" oninput="faDigitsInput(this)"/></div>
-      ${kind==='opening' || dir==='in' ? `<div class="field"><label>بهای واحد (تومان)</label><input id="ia-cost" class="num" inputmode="numeric" ${dis} value="${a && a.unitCost ? fmtNum(a.unitCost) : ''}" placeholder="${kind==='opening' ? 'بهای خرید' : 'خالی = میانگین فعلی'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>` : ''}
-    </div>
-    <div class="field"><label>شرح</label><input id="ia-note" ${dis} value="${a ? String(a.note).replace(/"/g,'&quot;') : ''}" placeholder="مثلاً شمارش پایان سال"/></div>` });
+    <div class="de-hint" style="margin:6px 0 10px">${hint}</div>
+    <div class="field" data-print="اقلام"><div class="ip-wrap"><table class="ip-table im-table">
+      <thead><tr><th>#</th>${head}<th class="im-x"></th></tr></thead>
+      <tbody>${m.rows.map(rowHtml).join('')}</tbody></table></div>
+      ${ro ? '' : `<div class="ip-actions" style="margin-top:8px"><button type="button" class="btn secondary small" onclick="imRowAdd()">+ ردیف</button>${count ? `<button type="button" class="btn secondary small" onclick="imAddAll()">همهٔ کالاها</button>` : ''}</div>`}</div>
+    <div class="field"><label>شرح</label><input id="im-note" ${dis} value="${d ? String(d.note||'').replace(/"/g,'&quot;') : ''}" placeholder="${count ? 'مثلاً شمارش پایان سال' : '—'}"/></div>` });
 }
-async function saveInvAdjust(){
-  const v = id => (document.getElementById(id)||{}).value || '';
-  const kind = v('ia-kind'), qty = parseDec(v('ia-qty'));
-  if(!v('ia-product')){ alert('کالا را انتخاب کنید.'); return; }
-  if(!(qty>0)){ alert('تعداد را وارد کنید.'); return; }
-  if(!v('cal-date-day-inva')){ alert('تاریخ را انتخاب کنید.'); return; }
-  if(kind==='opening' && !parseFa(v('ia-cost'))){ alert('بهای واحد موجودی اول دوره را وارد کنید.'); return; }
-  const out = kind==='adjust' && v('ia-dir')==='out';
-  const body = { kind, productId:v('ia-product'), year:v('cal-date-year-inva'), month:v('cal-date-month-inva'), day:v('cal-date-day-inva'), qty: out ? -qty : qty, unitCost: out ? 0 : parseFa(v('ia-cost')), note:v('ia-note') };
-  if(state.invAdjForm!=='new') body.id = state.invAdjForm;
-  try{ await api('inv_adjust_save', {method:'POST', body}); await loadInvData(); closeInvAdjust(); showToast('ذخیره شد'); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+async function saveInvMove(){
+  imReadDom();
+  const m = state.invMove; if(!m) return;
+  const day = imVal('cal-date-day-invm'); if(!day){ alert('تاریخ را انتخاب کنید.'); return; }
+  const items = [];
+  for(const [i, r] of m.rows.entries()){
+    if(!r.productId){ if(r.qty || r.counted!=='') { alert(`ردیف ${faDigits(i+1)}: کالا را انتخاب کنید.`); return; } continue; }
+    if(m.kind==='count'){ if(r.counted==='' || r.counted===null){ alert(`ردیف ${faDigits(i+1)}: تعداد شمارش‌شده را وارد کنید.`); return; } items.push({ productId:r.productId, counted:r.counted }); continue; }
+    if(!(r.qty>0)){ alert(`ردیف ${faDigits(i+1)}: تعداد را وارد کنید.`); return; }
+    if(m.kind==='opening' && !r.unitCost){ alert(`ردیف ${faDigits(i+1)}: بهای واحد موجودی اول دوره را وارد کنید.`); return; }
+    items.push({ productId:r.productId, qty:r.qty, unitCost:r.unitCost||0 });
+  }
+  if(!items.length){ alert('حداقل یک ردیف کالا وارد کنید.'); return; }
+  const wh = imVal('im-wh');
+  const body = { kind:m.kind, year:imVal('cal-date-year-invm'), month:imVal('cal-date-month-invm'), day, warehouseId:wh, toWarehouseId:imVal('im-towh')||'', reason:imVal('im-reason')||'', note:imVal('im-note')||'', items };
+  if(m.doc) body.doc = m.doc.docNo ? { year:parseFa(m.doc.year), docNo:m.doc.docNo } : { id:m.doc.id };
+  try{
+    const res = await api('inv_move_save', {method:'POST', body});
+    whRemember(wh);
+    await loadInvData();
+    const key = `${parseFa(String(res.year))}-${parseFa(String(res.docNo))}`;
+    showToast(m.doc ? 'ذخیره شد' : 'سند ثبت شد');
+    sfForgetInputs('closeInvMove'); SF_DIRTY.closeInvMove = false;
+    const nd = invDocs().find(x=>x.key===key);
+    state.invMove = nd ? { doc:nd, kind:nd.kind, rows:nd.rows.map(r=>({ productId:r.productId, qty:Math.abs(r.qty), unitCost:r.unitCost, counted: r.counted===null ? '' : r.counted, systemQty:r.systemQty })) } : null;
+    render();
+    return true;
+  }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
-async function deleteInvAdjust(id){
-  if(!confirm('این سند حذف شود؟')) return;
-  try{ await api('inv_adjust_delete', {method:'POST', body:{id}}); await loadInvData(); SF_DIRTY.closeInvAdjust = false; closeInvAdjust(); }
+async function deleteInvMove(){
+  const d = state.invMove && state.invMove.doc; if(!d) return;
+  if(!confirm('این سند انبار حذف شود؟')) return;
+  try{ await api('inv_move_delete', {method:'POST', body: d.docNo ? { year:parseFa(d.year), docNo:d.docNo } : { id:d.id }}); await loadInvData(); SF_DIRTY.closeInvMove = false; closeInvMove(); showToast('حذف شد'); }
   catch(e){ alert(e.message||'خطا در حذف'); }
+}
+
+/* ---- تنظیمات › انبارها ---- */
+SIMPLE_ENTITIES.warehouse = { entity:'انبار', plural:'انبارها', list:()=>WAREHOUSES, placeholder:'مثلاً: شوروم', del:'deleteWarehouse',
+  extra: w=>`<div class="field"><label style="cursor:pointer"><input type="checkbox" id="sf-wh-active" ${(!w || w.active)?'checked':''} style="width:16px;height:16px;padding:0"/> فعال</label><div class="de-hint" style="margin:0">انبار غیرفعال در فرم‌های جدید انتخاب نمی‌شود؛ اسناد قبلی‌اش سر جایشان می‌مانند.</div></div>`,
+  read: ()=>({ active: document.getElementById('sf-wh-active').checked }),
+  save: async (id, d)=>{ await api('warehouse_save', {method:'POST', body:Object.assign(id? {id} : {}, { name:d.name, active:d.active })}); await loadWarehouses(); INV_MEMO = null; } };
+async function deleteWarehouse(id){
+  if(!confirm('این انبار حذف شود؟')) return;
+  try{ await api('warehouse_delete', {method:'POST', body:{id}}); state.simpleForm = null; await loadWarehouses(); render(); }
+  catch(e){ alert(e.message||'خطا در حذف'); }
+}
+function settingsWarehousesHtml(){
+  const cols = [
+    { id:'name', label:'نام انبار', align:'right', strong:true, sort:w=>w.name, filter:true, text:w=>w.name, cell:w=>`${w.name}${w.id===whMain() ? ' <span class="fin-dim">(اصلی)</span>' : ''}` },
+    { id:'active', label:'وضعیت', width:110, sort:w=>w.active?0:1, cell:w=>w.active ? 'فعال' : '<span class="fin-dim">غیرفعال</span>' },
+  ];
+  return `<div><div class="toolbar-row"><div class="settings-h">انبارها</div><span style="flex:1"></span><button class="btn-add" title="ثبت انبار" onclick="openSimpleForm('warehouse')">${ICO.plus}</button></div>
+    ${dentikTable('warehouses', { cols, list:WAREHOUSES, emptyText:'هنوز انباری تعریف نشده', rowClick:w=>`openSimpleForm('warehouse',${w.id})` })}
+    <div class="de-hint">خرید، فروش و اسناد انبار هر کدام یک انبار دارند. اسنادی که پیش از تعریف انبارها ثبت شده‌اند در انبار اصلی هستند.</div></div>`;
 }
 
 /* ---- سود کالاها: فروش خالص − بهای تمام‌شده (میانگین موزون) ---- */

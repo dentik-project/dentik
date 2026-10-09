@@ -595,12 +595,17 @@ function finPlReportHtml(chips){
   const yk = parseFa(year)*10000, mk = i => [yk + (i+1)*100, yk + (i+1)*100 + 99];
   const cogs = MONTHS.map((_,i)=> unit ? 0 : invSalesCogs(...mk(i)));
   const shrink = MONTHS.map((_,i)=> unit ? 0 : invShrink(...mk(i)));
+  /* خروج بدون فروش (مصرف داخلی، نمونه و هدیه) و ورود بدون خرید — اسناد انبار، فقط کل شرکت */
+  const internalUse = MONTHS.map((_,i)=> unit ? 0 : invOutCost('internal', ...mk(i)));
+  const samples = MONTHS.map((_,i)=> unit ? 0 : invOutCost('sample', ...mk(i)));
+  const stockIn = MONTHS.map((_,i)=> unit ? 0 : invInValue(...mk(i)));
   const gross = MONTHS.map((_,i)=>inc.tot[i] - cogs[i]);
   const sumY = a => a.reduce((x,y)=>x+y, 0);
   const lineRow = (label, arr, cls) => `<tr class="${cls||''}"><td class="fin-bt-name">${label}</td>${arr.map(x=>`<td>${n(x)}</td>`).join('')}<td class="fin-bt-sum">${n(sumY(arr))}</td></tr>`;
   const cogsHtml = sumY(cogs) ? lineRow('بهای تمام‌شدهٔ کالای فروش‌رفته', cogs.map(x=>-x)) + lineRow('سود ناخالص', gross, 'fin-bt-tot') : '';
-  const shrinkHtml = sumY(shrink) ? lineRow('کسری و ضایعات انبار', shrink.map(x=>-x)) : '';
-  const net = MONTHS.map((_,i)=>gross[i] - exp.tot[i] - shrink[i]), netY = sumY(net);
+  const shrinkHtml = (sumY(stockIn) ? lineRow('ورود کالا بدون خرید', stockIn) : '') + (sumY(shrink) ? lineRow('کسری و ضایعات انبار', shrink.map(x=>-x)) : '')
+    + (sumY(internalUse) ? lineRow('مصرف داخلی کالا', internalUse.map(x=>-x)) : '') + (sumY(samples) ? lineRow('نمونه و هدیهٔ کالا', samples.map(x=>-x)) : '');
+  const net = MONTHS.map((_,i)=>gross[i] - exp.tot[i] - shrink[i] - internalUse[i] - samples[i] + stockIn[i]), netY = sumY(net);
   return pageShell({ title:'گزارش‌ها', tools:`${finUnitPicker()}${pgSelectHtml('finRepYear', YEARS.slice(-4).map(y=>[y,y]), year, "state.finRepYear='%V%';render()")}`, body:`${chips}
     <div class="tf-note" style="margin-bottom:10px">بر مبنای اسناد انجام‌شده، به تومان. درآمد فروش = فاکتورهای فروش پس از تخفیف و بدون مالیات (تعهدی). بهای تمام‌شده به روش میانگین موزون. خرید کالا تا فروش نرود هزینه نیست (موجودی است). سرفصل‌های ترازنامه‌ای (آورده، وام، پیش‌پرداخت) در سود و زیان نمی‌آیند.${unit? ' فروش فاکتورها فقط در «همهٔ واحدها» دیده می‌شود.' : ''}</div>
     <div class="xlsx-wrap fin-bt-wrap"><table class="xlsx fin-bt"><thead><tr><th class="fin-bt-name">${year}</th>${MONTHS.map(m=>`<th>${m}</th>`).join('')}<th>جمع سال</th></tr></thead><tbody>

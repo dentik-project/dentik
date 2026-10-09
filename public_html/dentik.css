@@ -1184,6 +1184,7 @@ table.xlsx.mk-stat input{ width:100%; box-sizing:border-box; }
    (۴۶ = فاصلهٔ ۶ + ستون # ۳۴ + فاصلهٔ ۶ · ۹۶ = فاصلهٔ ۶ + ستون حذف ۸۴ + فاصلهٔ ۶) */
 .inv-frame{ padding:0 46px 0 96px; box-sizing:border-box; }
 .inv-headgrid{ display:grid; grid-template-columns:1fr 1.4fr 1fr; gap:12px; margin-bottom:4px; }
+.inv-headgrid.inv-h4{ grid-template-columns:1fr 1.4fr 1fr 1fr; }
 .inv-headgrid .field, .inv-reasons .field{ margin:0 !important; min-width:0; }
 .inv-reasons{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; padding-top:14px; border-top:1px solid var(--border); }
 .tf-clean .inv-reasons textarea.inv-ta, .inv-ta{ width:100%; min-height:70px; resize:vertical; text-align:right; }
@@ -1436,6 +1437,7 @@ body > .row-menu-panel{ z-index:6000 !important; }
 
 /* ===== خرید و انبار ===== */
 .ip-head{ display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap:12px; }
+.ip-head.ip-5{ grid-template-columns:minmax(0,1.6fr) repeat(4, minmax(0,1fr)); }
 @media (max-width:800px){ .ip-head{ grid-template-columns:1fr 1fr; } }
 .ip-wrap{ overflow-x:auto; border:1px solid var(--border); border-radius:10px; }
 .ip-table{ width:100%; min-width:860px; border-collapse:collapse; font-size:12.5px; }
@@ -1452,6 +1454,13 @@ body > .row-menu-panel{ z-index:6000 !important; }
 .ip-table th:nth-child(6), .ip-table th:nth-child(7), .ip-table th:nth-child(8){ width:108px; }
 .ip-table th:nth-child(9){ width:112px; }
 .ip-table th:nth-child(10){ width:24px; }
+/* سند انبار: کالا پهن، ستون‌های عددی هم‌اندازه */
+.ip-table.im-table{ min-width:560px; }
+.im-table th{ width:auto !important; }
+.im-table th:first-child{ width:26px !important; }
+.im-table th.im-w{ width:130px !important; }
+.im-table th.im-x{ width:24px !important; }
+.im-table td.num{ text-align:left; direction:ltr; padding:0 10px; }
 .ip-total{ text-align:left; font-weight:700; padding-left:8px !important; white-space:nowrap; }
 .ip-del{ border:none; background:none; color:var(--ink-faint); cursor:pointer; font-size:16px; line-height:1; }
 .ip-del:hover{ color:#B4442E; }

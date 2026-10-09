@@ -5,12 +5,15 @@
      - فروش: بدهکار حساب‌های دریافتنی (شخص) / بستانکار فروش (خالص پس از تخفیف) + مالیات فروش؛
              و بهای تمام‌شده (میانگین موزون، همان invCompute): بدهکار بهای تمام‌شده / بستانکار موجودی کالا
      - خرید: همان سند invJournal — دریافت و پرداخت (فقط انجام‌شده‌ها): همان سند finJournal
-     - موجودی اول دورهٔ کالا: بدهکار موجودی کالا / بستانکار سرمایه — اصلاح موجودی: موجودی کالا ↔ کسری و اضافات انبار
+     - موجودی اول دورهٔ کالا: بدهکار موجودی کالا / بستانکار سرمایه — اصلاح موجودی و انبارگردانی: موجودی کالا ↔ کسری و اضافات انبار
+     - ورود بدون خرید: بدهکار موجودی کالا / بستانکار سایر درآمدها — خروج بدون فروش (به بهای میانگین): بدهکار کسری و اضافات انبار
+       (ضایعات)، مصرف داخلی کالا یا نمونه و هدیهٔ کالا / بستانکار موجودی کالا — انتقال بین انبارها سند حسابداری ندارد
    مبلغ‌ها به تومان (همان واحد بخش مالی). */
 const RPT_ACC = {
   cash:['1110','موجودی نقد و بانک'], ar:['1130','حساب‌های دریافتنی'], stock:['1150','موجودی کالا'], vatIn:['1160','اعتبار مالیات بر ارزش افزودهٔ خرید'],
   ap:['2110','حساب‌های پرداختنی'], vatOut:['2310','مالیات بر ارزش افزودهٔ فروش'], equity:['3100','سرمایه و مانده‌های اول دوره'],
-  sales:['4110','فروش'], cogs:['5110','بهای تمام‌شدهٔ کالای فروش‌رفته'], shrink:['5120','کسری و اضافات انبار'],
+  sales:['4110','فروش'], otherIncome:['4900','سایر درآمدها'], cogs:['5110','بهای تمام‌شدهٔ کالای فروش‌رفته'], shrink:['5120','کسری و اضافات انبار'],
+  internalUse:['5130','مصرف داخلی کالا'], samples:['5140','نمونه و هدیهٔ کالا'],
 };
 const RPT_CLASS = [['1','دارایی‌ها'],['2','بدهی‌ها'],['3','حقوق صاحبان سرمایه'],['4','درآمدها'],['5','بهای تمام‌شده'],['6','هزینه‌ها'],['7','سایر'],['8','سایر'],['9','سایر']];
 
@@ -83,13 +86,14 @@ function rptLedger(){
         (l.code===RPT_ACC.ar[0] || l.code===RPT_ACC.ap[0]) ? { pid:t.personId } : {},
         l.code===RPT_ACC.cash[0] ? { accId: t.kind==='transfer' ? (i===0 ? t.toAccountId : t.accountId) : t.accountId } : {})) });
   });
-  /* موجودی اول دوره و اصلاح موجودی کالا (به بهای میانگین همان invCompute) */
-  ev.filter(e=>e.type==='opening' || e.type==='adjust').forEach(e=>{
+  /* اسناد انبار (به بهای میانگین همان invCompute)؛ انتقال سند ندارد */
+  ev.filter(e=>['opening','adjust','count','in','out'].includes(e.type)).forEach(e=>{
     const v = Math.round(Math.abs(e.qty) * (e.unitCost||0)); if(!v) return;
-    const name = (invProduct(e.pid)||{}).name || '';
-    const L = e.type==='opening' ? [ln(RPT_ACC.stock, null, v, 0), ln(RPT_ACC.equity, null, 0, v)]
-      : e.qty>0 ? [ln(RPT_ACC.stock, null, v, 0), ln(RPT_ACC.shrink, null, 0, v)] : [ln(RPT_ACC.shrink, null, v, 0), ln(RPT_ACC.stock, null, 0, v)];
-    E.push({ key:e.key, doc: e.type==='opening' ? 'موجودی اول دوره' : 'اصلاح موجودی', desc:name, kind:e.type, lines:L });
+    const name = (invProduct(e.pid)||{}).name || '', a = e.ref;
+    const other = e.type==='opening' ? RPT_ACC.equity : e.type==='in' ? RPT_ACC.otherIncome
+      : e.type==='out' && a.reason==='internal' ? RPT_ACC.internalUse : e.type==='out' && a.reason==='sample' ? RPT_ACC.samples : RPT_ACC.shrink;
+    const L = e.qty>0 ? [ln(RPT_ACC.stock, null, v, 0), ln(other, null, 0, v)] : [ln(other, null, v, 0), ln(RPT_ACC.stock, null, 0, v)];
+    E.push({ key:e.key, doc:`${INV_KINDS[a.kind]||'اصلاح موجودی'}${a.docNo ? ' '+faDigits(a.docNo) : ''}`, desc:name, kind:e.type, lines:L });
   });
   E.sort((x, y)=>x.key-y.key);
   E.forEach((e, i)=>{ e.no = i+1; e.lines.forEach(l=>{ l.entry = e; }); });
@@ -308,21 +312,26 @@ function rptTopHtml(mode){
 }
 function rptStockFlowHtml(){
   const P = rptPeriod(), d = state.rptDrill, { st } = invCompute();
-  const flow = pid => { const s = st[pid] || { rows:[] }; const before = s.rows.filter(e=>e.key<P.a), inP = s.rows.filter(e=>e.key>=P.a && e.key<=P.b);
-    const open = before.length ? before[before.length-1].balance : 0, last = inP.length ? inP[inP.length-1] : (before[before.length-1] || null);
-    return { inP, open, inQ:rptSum(inP.filter(e=>e.qty>0), e=>e.qty), outQ:-rptSum(inP.filter(e=>e.qty<0), e=>e.qty), close: last ? last.balance : 0, avg: last ? last.avg : 0 }; };
-  const typeLabel = e => ({ purchase:'خرید', sale:'فروش', opening:'موجودی اول دوره', adjust:'اصلاح موجودی' })[e.type] || e.type;
+  /* با انتخاب یک انبار، فقط گردش و ماندهٔ همان انبار؛ بدون آن، انتقال‌ها (یک خروج و یک ورود هم‌اندازه) در جمع ورود و خروج نمی‌آیند */
+  const wh = whMany() && state.rptWh ? +state.rptWh : 0, bal = e => wh ? e.whBalance : e.balance;
+  const flow = pid => { const s = st[pid] || { rows:[] }, rows = s.rows.filter(e=>wh ? e.wh===wh : e.type!=='transfer');
+    const before = rows.filter(e=>e.key<P.a), inP = rows.filter(e=>e.key>=P.a && e.key<=P.b);
+    const open = before.length ? bal(before[before.length-1]) : 0, last = inP.length ? inP[inP.length-1] : (before[before.length-1] || null);
+    return { inP, open, inQ:rptSum(inP.filter(e=>e.qty>0), e=>e.qty), outQ:-rptSum(inP.filter(e=>e.qty<0), e=>e.qty), close: last ? bal(last) : 0, avg: last ? last.avg : 0 }; };
+  const typeLabel = e => e.type==='purchase' ? 'خرید' : e.type==='sale' ? 'فروش' : (INV_KINDS[e.type] || e.type);
+  const whPick = whMany() ? pgSelectHtml('rptWh', [['','همهٔ انبارها'], ...WAREHOUSES.map(w=>[String(w.id), w.name])], wh ? String(wh) : '', "state.rptWh='%V%';render()") : '';
   if(d && d.rep==='stock'){
     const pr = invProduct(d.id) || { name:'' }, f = flow(+d.id);
     const cols = [
       { id:'date', label:'تاریخ', sort:e=>e.key, text:e=>rptDate(e.key), cell:e=>`<span class="num">${rptDate(e.key)}</span>` },
       { id:'type', label:'نوع', text:typeLabel, cell:typeLabel },
-      { id:'doc', label:'سند', keepDigits:true, text:e=>e.type==='purchase' ? `خرید ${faDigits(e.ref.docNo)}` : e.type==='sale' ? `فروش ${faDigits(saleNo(e.ref))}` : '—', cell:e=>e.type==='purchase' ? `خرید ${faDigits(e.ref.docNo)}` : e.type==='sale' ? `فروش ${faDigits(saleNo(e.ref))}` : '—' },
+      { id:'doc', label:'سند', keepDigits:true, text:e=>invEventLabel(e), cell:e=>invEventLabel(e) },
+      ...(whMany() && !wh ? [{ id:'wh', label:'انبار', text:e=>whName(e.wh), cell:e=>whName(e.wh) }] : []),
       rptQtyCol('in', 'ورود', e=>e.qty>0 ? e.qty : 0), rptQtyCol('out', 'خروج', e=>e.qty<0 ? -e.qty : 0),
-      { id:'bal', label:'مانده', text:e=>e.balance, cell:e=>invQtyFmt(e.balance) },
+      { id:'bal', label:'مانده', text:e=>bal(e), cell:e=>invQtyFmt(bal(e)) },
       ...(invCan('cost') ? [rptMoneyCol('cost', 'بهای واحد', e=>e.unitCost||0, { total:null })] : []),
     ];
-    return rptShell(`گردش کالا — ${pr.name}`, `${rptNote(`موجودی ابتدای بازه: ${invQtyFmt(f.open)} — موجودی پایان بازه: ${invQtyFmt(f.close)}`)}${dentikTable('rptStockDetail', { cols, list:f.inP, totals:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ کالاها'));
+    return rptShell(`گردش کالا — ${pr.name}`, `${rptNote(`موجودی ابتدای بازه: ${invQtyFmt(f.open)} — موجودی پایان بازه: ${invQtyFmt(f.close)}`)}${dentikTable('rptStockDetail', { cols, list:f.inP, totals:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ کالاها') + whPick);
   }
   const list = invStockProducts().map(p=>Object.assign({ p }, flow(p.id))).filter(r=>r.open || r.inQ || r.outQ || r.close);
   const cols = [
@@ -330,8 +339,8 @@ function rptStockFlowHtml(){
     rptQtyCol('open', 'موجودی ابتدای بازه', r=>r.open), rptQtyCol('in', 'ورود', r=>r.inQ), rptQtyCol('out', 'خروج', r=>r.outQ), rptQtyCol('close', 'موجودی پایان بازه', r=>r.close),
     ...(invCan('cost') ? [rptMoneyCol('value', 'ارزش موجودی', r=>Math.max(0, r.close) * r.avg)] : []),
   ];
-  return rptShell('گردش کالا', `${rptNote('ورود = خرید، موجودی اول دوره و اصلاح افزایشی؛ خروج = فروش و اصلاح کاهشی. روی هر کالا بزنید تا کاردکس آن باز شود.')}
-    ${dentikTable('rptStockFlow', { cols, list, totals:true, emptyText:'کالای انباری گردشی ندارد', rowClick:r=>`rptDrill('stock',${r.p.id})` })}`);
+  return rptShell('گردش کالا', `${rptNote(`ورود = خرید، موجودی اول دوره، ورود بدون خرید و اضافهٔ انبارگردانی؛ خروج = فروش، خروج بدون فروش و کسری انبارگردانی${wh ? '؛ انتقال‌ها هم ورود یا خروج همین انبار هستند' : ''}. روی هر کالا بزنید تا کاردکس آن باز شود.`)}
+    ${dentikTable('rptStockFlow', { cols, list, totals:true, emptyText:'کالای انباری گردشی ندارد', rowClick:r=>`rptDrill('stock',${r.p.id})` })}`, whPick);
 }
 function rptPurchaseLines(a, b){
   return (INV.items||[]).map(i=>({ i, p:invPurchase(i.purchaseId) })).filter(x=>x.p && x.p.key>=a && x.p.key<=b);

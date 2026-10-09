@@ -16,7 +16,7 @@ const DOMAINS = {
   product: { title:'محصول', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
     ['products','محصولات', ()=>hasPerm('products'), 'products', ()=>pageProducts()],
     ['purchases','خریدها', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPurchasesHtml)],
-    ['adjust','گردش‌ها', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invAdjustListHtml)],
+    ['adjust','گردش‌ها', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
     ['stock','موجودی‌ها', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
   ]},
   mkt: { title:'بازاریابی', key:'mkTab', setter:'setMkTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[

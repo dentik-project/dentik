@@ -230,3 +230,34 @@ function fin_budget_guard($pdo, $catId, $unitId, $year, $dk, $amount, $id, $purc
     $spent = fin_budget_spent($pdo, $cat, $unitId, $year, (int)$year * 10000 + $m * 100 + 99, $id, $purchaseId);
     if ($spent + $amount > $budget) fail('این مبلغ از بودجهٔ «' . $cat['name'] . '» بیشتر است — مانده: ' . number_format(max(0, $budget - $spent)) . ' تومان');
 }
+
+// ---------- انبارها (database/migrations/0007) ----------
+// warehouse_id = NULL در خرید، فروش و اسناد انبار یعنی انبار اصلی (کوچک‌ترین id)
+function inv_main_wh($pdo) {
+    static $w = null;
+    if ($w === null) { try { $w = (int)($pdo->query("SELECT MIN(id) FROM warehouses")->fetchColumn() ?: 0); } catch (PDOException $e) { $w = 0; } }
+    return $w;
+}
+function inv_wh_ok($pdo, $id) {
+    $st = $pdo->prepare("SELECT 1 FROM warehouses WHERE id=?"); $st->execute([(int)$id]);
+    return (bool)$st->fetchColumn();
+}
+// موجودی یک کالا در یک انبار تا پایان روز $dk (اسناد سند $skip — [year, doc_no] — حساب نمی‌شوند)
+function inv_wh_qty($pdo, $pid, $wh, $dk, $skip = null) {
+    $main = inv_main_wh($pdo);
+    $q = 0.0;
+    $st = $pdo->prepare("SELECT qty, date_key, year, doc_no, kind, COALESCE(warehouse_id, ?) AS wh, to_warehouse_id AS toWh FROM fin_stock_adjust WHERE product_id=? AND date_key<=?");
+    $st->execute([$main, $pid, $dk]);
+    foreach ($st->fetchAll() as $r) {
+        if ($skip && (string)$r['year'] === (string)$skip[0] && (int)$r['doc_no'] === (int)$skip[1] && $r['doc_no'] !== null) continue;
+        if ($r['kind'] === 'transfer') { if ((int)$r['wh'] === $wh) $q -= (float)$r['qty']; if ((int)$r['toWh'] === $wh) $q += (float)$r['qty']; }
+        elseif ((int)$r['wh'] === $wh) $q += (float)$r['qty'];
+    }
+    $st = $pdo->prepare("SELECT SUM(i.qty) FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE i.kind='stock' AND i.product_id=? AND p.date_key<=? AND COALESCE(p.warehouse_id, ?)=?");
+    $st->execute([$pid, $dk, $main, $wh]);
+    $q += (float)$st->fetchColumn();
+    $st = $pdo->prepare("SELECT si.qty, s.year, s.month, s.day FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id=? AND COALESCE(s.warehouse_id, ?)=?");
+    $st->execute([$pid, $main, $wh]);
+    foreach ($st->fetchAll() as $r) if (fin_date_key($r['year'], $r['month'], $r['day']) <= $dk) $q -= (float)$r['qty'];
+    return round($q, 2);
+}

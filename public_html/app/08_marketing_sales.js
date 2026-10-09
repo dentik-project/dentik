@@ -900,8 +900,8 @@ function saleInvoiceTableHtml(items, head){
     </div></td><td></td></tr>`;
   };
   return `<div class="inv-wrap">
-    ${head? `<div class="inv-frame inv-headgrid">
-      <div class="field">${head.date}</div><div class="field">${head.customer}</div><div class="field">${head.owner}</div>
+    ${head? `<div class="inv-frame inv-headgrid ${head.warehouse ? 'inv-h4' : ''}">
+      <div class="field">${head.date}</div><div class="field">${head.customer}</div><div class="field">${head.owner}</div>${head.warehouse ? `<div class="field">${head.warehouse}</div>` : ''}
     </div>` : ''}
     <table class="inv-table">
     <colgroup><col style="width:34px"><col class="inv-c-prod"><col class="inv-c-desc" style="width:${nAdj? 100 : 150}px"><col style="width:56px"><col style="width:100px">${cfg.discOn?'<col style="width:132px">':''}${cfg.taxOn?'<col style="width:132px">':''}<col style="width:150px"><col style="width:84px"></colgroup>
@@ -979,6 +979,7 @@ function saleModalHtml(){
       ${saleInvoiceTableHtml(items, {
         date: `<label>تاریخ</label>${calendarPopupHtml('sale', saleDate.year, saleDate.month, saleDate.day)}`,
         customer: `<label>مشتری</label>${preselected ? `<div class="tf-static" style="font-weight:700"><a class="cust-link" title="پروفایل مشتری" onclick="event.stopPropagation();openCustomerProfile(${preselected.id})">${preselected.name}</a>${preselected.phone?' — '+faDigits(preselected.phone):''}</div>` : customerComboHtml('sale', state.saleModalCustomerOverride||'')}`,
+        warehouse: WAREHOUSES.length ? `<label>انبار</label>${whSelectHtml('sale-wh', (document.getElementById('sale-wh')||{}).value || (editSaleObj ? whOf(editSaleObj.warehouseId) : whLast()), state.saleModalViewOnly ? 'disabled' : '')}` : '',
         owner: `<label>کارشناس</label><select id="sale-owner"><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${defaultOwnerId===u.id?'selected':''}>${u.fullName}</option>`).join('')}</select>`,
         note: state.saleModalNoteOverride!==null && state.saleModalNoteOverride!==undefined ? state.saleModalNoteOverride : (editSaleObj ? editSaleObj.note||'' : ''),
         reasons: `<div class="field"><label>دلیل انتخاب محصول</label><textarea id="sale-product-reason" class="inv-in inv-ta">${state.saleModalProductReasonOverride!==null&&state.saleModalProductReasonOverride!==undefined ? state.saleModalProductReasonOverride : (editSaleObj?editSaleObj.productReason||'':'')}</textarea></div>
@@ -1006,14 +1007,16 @@ async function saveSaleModal(){
   }
   if(!items.length){ alert('حداقل یک ردیف با مبلغ واحد معتبر وارد کنید.'); return; }
   /* فروش بیش از موجودی فقط هشدار می‌دهد */
+  const wh = (document.getElementById('sale-wh')||{}).value || '';
   const short = [], need = {};
   items.forEach(it=>{ const pr = invProduct(it.productId); if(pr && pr.isStock!==false) need[pr.id] = (need[pr.id]||0) + (+it.qty||0); });
   Object.entries(need).forEach(([pid, q])=>{
-    let have = invAvailable(pid); if(have===null) return;
-    if(state.saleModalEditId) have += saleItemsFor(state.saleModalEditId).filter(i=>+i.productId===+pid).reduce((s,i)=>s+(+i.qty||0), 0);
+    let have = invAvailable(pid, wh); if(have===null) return;
+    const old = state.saleModalEditId ? SALES.find(s=>s.id===state.saleModalEditId) : null;
+    if(old && (!wh || whOf(old.warehouseId)===whOf(wh))) have += saleItemsFor(state.saleModalEditId).filter(i=>+i.productId===+pid).reduce((s,i)=>s+(+i.qty||0), 0);
     if(q>have) short.push(`${invProduct(pid).name}: موجودی ${invQtyFmt(have)}، فروش ${invQtyFmt(q)}`);
   });
-  if(short.length && !confirm(`موجودی کافی نیست:\n${short.join('\n')}\n\nفروش ثبت شود؟`)) return;
+  if(short.length && !confirm(`موجودی کافی نیست${whMany() && wh ? ' در '+whName(wh) : ''}:\n${short.join('\n')}\n\nفروش ثبت شود؟`)) return;
   try{
     const body = {
       customerId,
@@ -1028,8 +1031,10 @@ async function saveSaleModal(){
       taxMode: cfg.taxOn ? (cfg.taxPct? 'percent' : 'amount') : '',
       items,
     };
+    if(wh) body.warehouseId = wh;
     if(state.saleModalEditId) body.id = state.saleModalEditId;
     const res = await saveSaleApi(body);
+    whRemember(wh);
     const isEdit = !!state.saleModalEditId;
     showToast(isEdit? 'فروش به‌روزرسانی شد' : 'فروش ثبت شد');
     await Promise.all([loadCustomers(), loadSales(), INV.loaded ? null : loadStockLevels()]);

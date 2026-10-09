@@ -113,6 +113,10 @@ switch ($action) {
             $pdo->prepare("UPDATE sales SET discount_mode=?, tax_mode=? WHERE id=?")->execute([$discMode, $taxMode, $saleId]);
             // توضیحات فاکتور
             $pdo->prepare("UPDATE sales SET note=? WHERE id=?")->execute([mb_substr((string)($in['note'] ?? ''), 0, 2000), $saleId]);
+            // انبار (0007): کالاهای انباری این فاکتور از این انبار خارج می‌شوند
+            if (array_key_exists('warehouseId', $in)) {
+                try { $pdo->prepare("UPDATE sales SET warehouse_id=? WHERE id=?")->execute([!empty($in['warehouseId']) ? (int)$in['warehouseId'] : null, $saleId]); } catch (PDOException $e) {}
+            }
             $itemStmt = $pdo->prepare("INSERT INTO sale_items (sale_id, product_id, product_name, serial, price, qty, discount, tax) VALUES (?,?,?,?,?,?,?,?)");
             $total = 0;
             $names = [];
