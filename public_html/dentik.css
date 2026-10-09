@@ -1493,3 +1493,7 @@ body > .row-menu-panel{ z-index:6000 !important; }
 .pg-subtabs .pg-tabs{ gap:6px; flex-wrap:nowrap; overflow-x:auto; }
 .pg-subtabs .pg-tabs .chip-filter{ height:30px; padding:0 12px; border:1px solid var(--border); border-radius:999px; font-size:12px; font-weight:600; color:var(--ink-soft); background:var(--surface); }
 .pg-subtabs .pg-tabs .chip-filter.active{ background:var(--ink); border-color:var(--ink); color:#fff; font-weight:700; }
+/* ترازنامه: دو ستونه، نام حساب‌ها می‌شکنند تا مبلغ‌ها بیرون از کادر نروند */
+table.xlsx.fin-bt.rpt-bs{ width:100%; min-width:0; }
+.rpt-bs .fin-bt-name{ position:static; min-width:0; white-space:normal; }
+.rpt-bs td:last-child{ width:1%; white-space:nowrap; }

@@ -1,0 +1,462 @@
+/* ======================= گزارش‌ها: محصول، فروش، مالی =======================
+   همهٔ گزارش‌ها یک بازهٔ زمانی مشترک دارند (rptPeriod) و جدولشان dentikTable است (نوار جدول: ستون‌ها، چاپ، PDF، Excel).
+   گزارش‌های حسابداری از یک دفتر کل ساخته می‌شوند (rptLedger) که هر سند نرم‌افزار را دوطرفه ثبت می‌کند:
+     - مانده اول دورهٔ حساب‌های نقد و بانک: بدهکار نقد و بانک / بستانکار سرمایه و مانده‌های اول دوره
+     - فروش: بدهکار حساب‌های دریافتنی (شخص) / بستانکار فروش (خالص پس از تخفیف) + مالیات فروش؛
+             و بهای تمام‌شده (میانگین موزون، همان invCompute): بدهکار بهای تمام‌شده / بستانکار موجودی کالا
+     - خرید: همان سند invJournal — دریافت و پرداخت (فقط انجام‌شده‌ها): همان سند finJournal
+     - موجودی اول دورهٔ کالا: بدهکار موجودی کالا / بستانکار سرمایه — اصلاح موجودی: موجودی کالا ↔ کسری و اضافات انبار
+   مبلغ‌ها به تومان (همان واحد بخش مالی). */
+const RPT_ACC = {
+  cash:['1110','موجودی نقد و بانک'], ar:['1130','حساب‌های دریافتنی'], stock:['1150','موجودی کالا'], vatIn:['1160','اعتبار مالیات بر ارزش افزودهٔ خرید'],
+  ap:['2110','حساب‌های پرداختنی'], vatOut:['2310','مالیات بر ارزش افزودهٔ فروش'], equity:['3100','سرمایه و مانده‌های اول دوره'],
+  sales:['4110','فروش'], cogs:['5110','بهای تمام‌شدهٔ کالای فروش‌رفته'], shrink:['5120','کسری و اضافات انبار'],
+};
+const RPT_CLASS = [['1','دارایی‌ها'],['2','بدهی‌ها'],['3','حقوق صاحبان سرمایه'],['4','درآمدها'],['5','بهای تمام‌شده'],['6','هزینه‌ها'],['7','سایر'],['8','سایر'],['9','سایر']];
+
+/* ---- بازهٔ مشترک گزارش‌ها ---- */
+function rptPeriod(){
+  if(!state.rptRangeMode){ const t = getCurrentPersianYMD(); state.rptRangeMode = 'year'; state.rptDateFrom = {year:t.year, month:MONTHS[0], day:'۱'}; state.rptDateTo = {year:t.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))}; }
+  const f = state.rptDateFrom, t = state.rptDateTo;
+  return { a: f ? finKey(f.year, f.month, f.day) : 0, b: t ? finKey(t.year, t.month, t.day) : 1e9 };
+}
+const rptTools = (extra) => `${extra||''}${dateFilterDropdownHtml('rpt')}`;
+const rptDate = k => k ? faDigits(`${Math.floor(k/10000)}/${String(Math.floor(k%10000/100)).padStart(2,'0')}/${String(k%100).padStart(2,'0')}`) : '—';
+const rptMoney = v => `<span class="num ${v<0?'fin-a-payment':''}">${v<0?'−':''}${fmtNum(Math.abs(Math.round(v)))}</span>`;
+const rptSum = (L, f) => L.reduce((s, r)=>s + (f(r)||0), 0);
+const rptMoneyCol = (id, label, f, extra) => Object.assign({ id, label, sort:f, text:r=>Math.round(f(r)||0), cell:r=>rptMoney(f(r)||0), total:L=>rptMoney(rptSum(L, f)) }, extra||{});
+const rptQtyCol = (id, label, f) => ({ id, label, sort:f, text:r=>f(r)||0, cell:r=>invQtyFmt(f(r)||0), total:L=>invQtyFmt(rptSum(L, f)) });
+const rptBack = (label) => `<button type="button" class="pg-ctl" onclick="state.rptDrill=null;render()">${ICO.arrow||''}<span>${label||'بازگشت'}</span></button>`;
+function rptNote(t){ return `<div class="tf-note" style="margin-bottom:10px">${t}</div>`; }
+function rptShell(title, body, extraTools){ return pageShell({ title, tools:rptTools(extraTools), body }); }
+function rptDrill(rep, id){ state.rptDrill = { rep, id }; render(); }
+function rptGoPerson(id){ state.repFinTab = 'persons'; state.rptDrillGroup = 'finance:persons'; rptDrill('person', id); }
+
+/* ---- فروش: یک ردیف برای هر قلم فاکتور ---- */
+function rptSaleLines(a, b){
+  const { cogs } = invCompute(), out = [];
+  SALES.forEach(s=>{
+    const k = finKey(s.year, s.month, s.day); if(k<a || k>b) return;
+    const cfg = saleCfgOf(s);
+    saleItemsFor(s.id).forEach(si=>{ const c = saleLineCalc(si, cfg); const pr = invProduct(si.productId);
+      out.push({ s, si, k, qty:+si.qty||0, gross:c.base, disc:c.disc, net:c.base - c.disc, tax:c.tax, total:c.total, cost:cogs[si.id]||0, stock: !!(pr && pr.isStock!==false),
+        pkey: si.productId ? 'p'+si.productId : 'n'+(si.productName||''), pname: (pr||{}).name || si.productName || '—' }); });
+  });
+  return out;
+}
+function rptByProduct(a, b){
+  const by = {};
+  rptSaleLines(a, b).forEach(l=>{ const r = by[l.pkey] || (by[l.pkey] = { key:l.pkey, name:l.pname, stock:l.stock, qty:0, gross:0, disc:0, net:0, tax:0, total:0, cost:0, invoices:new Set() });
+    r.qty += l.qty; r.gross += l.gross; r.disc += l.disc; r.net += l.net; r.tax += l.tax; r.total += l.total; r.cost += l.cost; r.invoices.add(l.s.id); });
+  return Object.values(by).map(r=>Object.assign(r, { gp: r.net - r.cost, invoiceCount: r.invoices.size }));
+}
+
+/* ======================= دفتر کل ======================= */
+function rptLedger(){
+  if(RPT_MEMO) return RPT_MEMO;
+  const E = [];
+  const ln = (acc, name, debit, credit, x) => Object.assign({ code:acc[0], name: name || acc[1], debit:Math.round(debit||0), credit:Math.round(credit||0) }, x||{});
+  const salesCat = (FIN.cats||[]).find(c=>c.sys==='sales');
+  const salesAcc = salesCat ? [finCatCode(salesCat), salesCat.name] : RPT_ACC.sales;
+  /* مانده اول دورهٔ حساب‌های نقد و بانک */
+  (FIN.accounts||[]).forEach(acc=>{ if(acc.opening) E.push({ key:0, doc:'مانده اول دوره', desc:acc.name, kind:'opening', lines:[
+    ln(RPT_ACC.cash, `${RPT_ACC.cash[1]} — ${acc.name}`, acc.opening, 0, { accId:acc.id, unitId:acc.unitId }), ln(RPT_ACC.equity, null, 0, acc.opening) ] }); });
+  /* فروش و بهای تمام‌شده */
+  const { cogs, ev } = invCompute();
+  SALES.forEach(s=>{
+    const items = saleItemsFor(s.id), m = saleSums(items, saleCfgOf(s)), rev = m.gross - m.disc;
+    const pname = s.customerName || (CUSTOMERS.find(c=>c.id===+s.customerId)||{}).name || '';
+    const L = [ ln(RPT_ACC.ar, `${RPT_ACC.ar[1]} — ${pname}`, m.payable, 0, { pid:+s.customerId }), ln(salesAcc, null, 0, rev) ];
+    if(m.tax) L.push(ln(RPT_ACC.vatOut, null, 0, m.tax));
+    const c = items.reduce((t, si)=>t + (cogs[si.id]||0), 0);
+    if(c){ L.push(ln(RPT_ACC.cogs, null, c, 0)); L.push(ln(RPT_ACC.stock, null, 0, c)); }
+    E.push({ key:finKey(s.year, s.month, s.day), doc:`فروش ${faDigits(saleNo(s))}`, desc:pname, kind:'sale', ref:s, lines:L });
+  });
+  /* خرید */
+  (INV.purchases||[]).forEach(p=>{ const sup = p.supplierId;
+    E.push({ key:p.key, doc:`خرید ${faDigits(p.docNo)}`, desc:invSupplierName(p), kind:'purchase', ref:p,
+      lines: invJournal(p).map(l=>Object.assign({}, l, { debit:Math.round(l.debit), credit:Math.round(l.credit), unitId:p.unitId }, l.code===RPT_ACC.ap[0] ? { pid:sup } : {})) }); });
+  /* دریافت و پرداخت (انجام‌شده) */
+  (FIN.txns||[]).filter(finDone).forEach(t=>{
+    E.push({ key:t.key, doc:`سند ${faDigits(t.docNo)}`, desc:finSubject(t), kind:t.kind, ref:t,
+      lines: finJournal(t).map((l, i)=>Object.assign({}, l, { unitId:t.unitId },
+        (l.code===RPT_ACC.ar[0] || l.code===RPT_ACC.ap[0]) ? { pid:t.personId } : {},
+        l.code===RPT_ACC.cash[0] ? { accId: t.kind==='transfer' ? (i===0 ? t.toAccountId : t.accountId) : t.accountId } : {})) });
+  });
+  /* موجودی اول دوره و اصلاح موجودی کالا (به بهای میانگین همان invCompute) */
+  ev.filter(e=>e.type==='opening' || e.type==='adjust').forEach(e=>{
+    const v = Math.round(Math.abs(e.qty) * (e.unitCost||0)); if(!v) return;
+    const name = (invProduct(e.pid)||{}).name || '';
+    const L = e.type==='opening' ? [ln(RPT_ACC.stock, null, v, 0), ln(RPT_ACC.equity, null, 0, v)]
+      : e.qty>0 ? [ln(RPT_ACC.stock, null, v, 0), ln(RPT_ACC.shrink, null, 0, v)] : [ln(RPT_ACC.shrink, null, v, 0), ln(RPT_ACC.stock, null, 0, v)];
+    E.push({ key:e.key, doc: e.type==='opening' ? 'موجودی اول دوره' : 'اصلاح موجودی', desc:name, kind:e.type, lines:L });
+  });
+  E.sort((x, y)=>x.key-y.key);
+  E.forEach((e, i)=>{ e.no = i+1; e.lines.forEach(l=>{ l.entry = e; }); });
+  RPT_MEMO = { entries:E, lines:E.flatMap(e=>e.lines) };
+  return RPT_MEMO;
+}
+let RPT_MEMO = null;
+/* حساب‌ها: کد + نام (زیرحساب‌ها مثل «نقد و بانک — بانک ملت» جدا) */
+function rptAccounts(a, b){
+  const by = {};
+  rptLedger().lines.forEach(l=>{ const k = l.entry.key; if(k>b) return;
+    const id = l.code+'|'+l.name, r = by[id] || (by[id] = { id, code:l.code, name:l.name, open:0, debit:0, credit:0 });
+    if(k<a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
+  return Object.values(by).map(r=>Object.assign(r, { close: r.open + r.debit - r.credit })).sort((x, y)=>x.code.localeCompare(y.code) || x.name.localeCompare(y.name, 'fa'));
+}
+const rptClassOf = code => (RPT_CLASS.find(c=>c[0]===String(code)[0])||['','سایر'])[1];
+const rptIsTemp = code => /^[4-9]/.test(String(code));   /* حساب‌های موقت (درآمد و هزینه) */
+
+/* ======================= گزارش‌های مالی ======================= */
+function rptJournalHtml(){
+  const P = rptPeriod(), list = rptLedger().lines.filter(l=>l.entry.key>=P.a && l.entry.key<=P.b);
+  const cols = [
+    { id:'no', label:'ردیف سند', sort:l=>l.entry.no, cell:l=>`<span class="num">${faDigits(l.entry.no)}</span>`, text:l=>l.entry.no },
+    { id:'date', label:'تاریخ', sort:l=>l.entry.key, cell:l=>`<span class="num">${rptDate(l.entry.key)}</span>`, text:l=>rptDate(l.entry.key) },
+    { id:'doc', label:'سند', keepDigits:true, sort:l=>l.entry.doc, filter:true, text:l=>l.entry.doc, cell:l=>l.entry.doc },
+    { id:'desc', label:'شرح', align:'right', keepDigits:true, filter:true, text:l=>l.entry.desc, cell:l=>l.entry.desc||'—' },
+    { id:'code', label:'کد حساب', sort:l=>l.code, text:l=>l.code, cell:l=>`<span class="num">${faDigits(l.code)}</span>` },
+    { id:'acc', label:'حساب', align:'right', keepDigits:true, filter:true, sort:l=>l.name, text:l=>l.name, cell:l=>l.name },
+    rptMoneyCol('debit', 'بدهکار', l=>l.debit), rptMoneyCol('credit', 'بستانکار', l=>l.credit),
+  ];
+  return rptShell('دفتر روزنامه', `${rptNote('همهٔ اسناد این بازه، دوطرفه: فروش، بهای تمام‌شده، خرید، دریافت و پرداخت انجام‌شده، موجودی و اصلاح انبار. جمع بدهکار و بستانکار همیشه برابر است.')}
+    ${dentikTable('rptJournal', { cols, list, totals:true, emptyText:'در این بازه سندی نیست' })}`);
+}
+function rptTrialHtml(){
+  const P = rptPeriod(), list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);
+  const cols = [
+    { id:'code', label:'کد', sort:r=>r.code, text:r=>r.code, cell:r=>`<span class="num">${faDigits(r.code)}</span>` },
+    { id:'name', label:'حساب', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    { id:'class', label:'گروه', sort:r=>r.code, text:r=>rptClassOf(r.code), cell:r=>rptClassOf(r.code) },
+    rptMoneyCol('debit', 'گردش بدهکار', r=>r.debit), rptMoneyCol('credit', 'گردش بستانکار', r=>r.credit),
+    rptMoneyCol('cd', 'مانده بدهکار', r=>Math.max(0, r.close)), rptMoneyCol('cc', 'مانده بستانکار', r=>Math.max(0, -r.close)),
+  ];
+  return rptShell('تراز آزمایشی', `${rptNote('گردش‌ها مربوط به همین بازه است؛ مانده‌ها از ابتدا تا پایان بازه.')}
+    ${dentikTable('rptTrial', { cols, list, totals:true, emptyText:'حسابی گردش ندارد', rowClick:r=>`rptDrill('acc','${r.id.replace(/'/g,"\\'")}')` })}`);
+}
+function rptAccountsReviewHtml(){
+  const P = rptPeriod(), d = state.rptDrill;
+  if(d && d.rep==='acc'){
+    const acc = rptAccounts(P.a, P.b).find(r=>r.id===d.id) || { name:'', open:0 };
+    let run = acc.open;
+    const list = rptLedger().lines.filter(l=>(l.code+'|'+l.name)===d.id && l.entry.key>=P.a && l.entry.key<=P.b).map(l=>({ l, bal:(run += l.debit - l.credit) }));
+    const cols = [
+      { id:'date', label:'تاریخ', sort:r=>r.l.entry.key, text:r=>rptDate(r.l.entry.key), cell:r=>`<span class="num">${rptDate(r.l.entry.key)}</span>` },
+      { id:'doc', label:'سند', keepDigits:true, text:r=>r.l.entry.doc, cell:r=>r.l.entry.doc },
+      { id:'desc', label:'شرح', align:'right', keepDigits:true, filter:true, text:r=>r.l.entry.desc, cell:r=>r.l.entry.desc||'—' },
+      rptMoneyCol('debit', 'بدهکار', r=>r.l.debit), rptMoneyCol('credit', 'بستانکار', r=>r.l.credit),
+      { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>rptMoney(r.bal) },
+    ];
+    return rptShell(`مرور حساب — ${acc.name}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(acc.open)} — مانده پایان بازه: ${rptMoney(acc.close||0)}`)}
+      ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ حساب‌ها'));
+  }
+  const list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);
+  const cols = [
+    { id:'code', label:'کد', sort:r=>r.code, text:r=>r.code, cell:r=>`<span class="num">${faDigits(r.code)}</span>` },
+    { id:'name', label:'حساب', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    rptMoneyCol('open', 'مانده ابتدای بازه', r=>r.open), rptMoneyCol('debit', 'بدهکار', r=>r.debit), rptMoneyCol('credit', 'بستانکار', r=>r.credit), rptMoneyCol('close', 'مانده پایان بازه', r=>r.close),
+  ];
+  return rptShell('مرور حساب‌ها', `${rptNote('روی هر حساب بزنید تا ریز گردش آن با ماندهٔ جاری باز شود. مانده مثبت = بدهکار، منفی = بستانکار.')}
+    ${dentikTable('rptAccReview', { cols, list, totals:true, emptyText:'حسابی گردش ندارد', rowClick:r=>`rptDrill('acc','${r.id.replace(/'/g,"\\'")}')` })}`);
+}
+function rptBalanceSheetHtml(){
+  const P = rptPeriod(), acc = rptAccounts(0, P.b);
+  /* دریافتنی و پرداختنی اشخاص یک سطر جمع می‌شوند (ریزشان در «بدهکاران و بستانکاران») */
+  const ctrl = { [RPT_ACC.ar[0]]:RPT_ACC.ar[1], [RPT_ACC.ap[0]]:RPT_ACC.ap[1] };
+  const bal = (cls, sign) => { const out = [];
+    acc.filter(r=>String(r.code)[0]===cls && r.close).forEach(r=>{ const v = sign*r.close;
+      if(ctrl[r.code]){ const g = out.find(x=>x.code===r.code); if(g) g.v += v; else out.push({ name:ctrl[r.code], code:r.code, v }); }
+      else out.push({ name:r.name, code:r.code, v }); });
+    return out.filter(r=>Math.round(r.v)!==0); };
+  const assets = bal('1', 1), liab = bal('2', -1), equity = bal('3', -1);
+  const profit = -rptSum(acc.filter(r=>rptIsTemp(r.code)), r=>r.close);
+  const tA = rptSum(assets, r=>r.v), tL = rptSum(liab, r=>r.v), tE = rptSum(equity, r=>r.v) + profit;
+  const block = (title, rows, extra) => `<tr class="fin-bt-group"><td colspan="2">${title}</td></tr>${rows.map(r=>`<tr><td class="fin-bt-name">${r.name} <span class="fin-dim num">${faDigits(r.code)}</span></td><td>${rptMoney(r.v)}</td></tr>`).join('')}${extra||''}`;
+  const tot = (label, v) => `<tr class="fin-bt-tot"><td class="fin-bt-name">${label}</td><td>${rptMoney(v)}</td></tr>`;
+  const ok = Math.abs(tA - tL - tE) < 1;
+  return rptShell('ترازنامه', `${rptNote(`وضعیت حساب‌ها در پایان بازه (${rptDate(P.b)}). سود (زیان) انباشته = جمع درآمدها منهای هزینه‌ها از ابتدا تا این تاریخ. ${ok ? 'دارایی‌ها با بدهی‌ها + حقوق صاحبان سرمایه برابر است.' : '<b>عدم توازن: '+rptMoney(tA - tL - tE)+'</b>'}`)}
+    <div class="fin-set-grid">
+      <div class="xlsx-wrap fin-bt-wrap"><table class="xlsx fin-bt rpt-bs"><tbody>${block('دارایی‌ها', assets)}${tot('جمع دارایی‌ها', tA)}</tbody></table></div>
+      <div class="xlsx-wrap fin-bt-wrap"><table class="xlsx fin-bt rpt-bs"><tbody>${block('بدهی‌ها', liab)}${tot('جمع بدهی‌ها', tL)}
+        ${block('حقوق صاحبان سرمایه', equity, `<tr><td class="fin-bt-name">سود (زیان) انباشته</td><td>${rptMoney(profit)}</td></tr>`)}${tot('جمع حقوق صاحبان سرمایه', tE)}${tot('جمع بدهی‌ها و حقوق صاحبان سرمایه', tL + tE)}</tbody></table></div>
+    </div>`);
+}
+/* اشخاص: ماندهٔ هر شخص = دریافتنی منهای پرداختنی (مثبت = بدهکار به ما) */
+function rptPersons(a, b){
+  const by = {};
+  rptLedger().lines.forEach(l=>{ if(!l.pid) return; const k = l.entry.key; if(k>b) return;
+    const r = by[l.pid] || (by[l.pid] = { id:l.pid, name:(CUSTOMERS.find(c=>c.id===l.pid)||{}).name || '—', open:0, debit:0, credit:0 });
+    if(k<a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
+  return Object.values(by).map(r=>Object.assign(r, { close: r.open + r.debit - r.credit }));
+}
+function rptPersonsFlowHtml(){
+  const P = rptPeriod(), d = state.rptDrill;
+  if(d && d.rep==='person'){
+    const p = rptPersons(P.a, P.b).find(r=>r.id===+d.id) || { name:'', open:0, close:0 };
+    let run = p.open;
+    const list = rptLedger().lines.filter(l=>l.pid===+d.id && l.entry.key>=P.a && l.entry.key<=P.b).map(l=>({ l, bal:(run += l.debit - l.credit) }));
+    const cols = [
+      { id:'date', label:'تاریخ', sort:r=>r.l.entry.key, text:r=>rptDate(r.l.entry.key), cell:r=>`<span class="num">${rptDate(r.l.entry.key)}</span>` },
+      { id:'doc', label:'سند', keepDigits:true, text:r=>r.l.entry.doc, cell:r=>r.l.entry.doc },
+      { id:'desc', label:'شرح', align:'right', keepDigits:true, text:r=>r.l.entry.desc, cell:r=>r.l.entry.desc||'—' },
+      rptMoneyCol('debit', 'بدهکار', r=>r.l.debit), rptMoneyCol('credit', 'بستانکار', r=>r.l.credit),
+      { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>rptMoney(r.bal) },
+    ];
+    return rptShell(`گردش شخص — ${p.name}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(p.open)} — مانده پایان بازه: ${rptMoney(p.close)} (مثبت = بدهکار به ما، منفی = طلبکار از ما)`)}
+      ${dentikTable('rptPersonDetail', { cols, list, totals:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ اشخاص'));
+  }
+  const list = rptPersons(P.a, P.b).filter(r=>r.debit || r.credit);
+  const cols = [
+    { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    rptMoneyCol('open', 'مانده ابتدای بازه', r=>r.open), rptMoneyCol('debit', 'بدهکار (فروش، پرداخت به او)', r=>r.debit), rptMoneyCol('credit', 'بستانکار (دریافت، خرید از او)', r=>r.credit), rptMoneyCol('close', 'مانده پایان بازه', r=>r.close),
+  ];
+  return rptShell('گردش اشخاص', `${rptNote('روی هر شخص بزنید تا ریز گردشش باز شود. مانده مثبت = بدهکار به ما، منفی = طلبکار از ما.')}
+    ${dentikTable('rptPersonsFlow', { cols, list, totals:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>`rptDrill('person',${r.id})` })}`);
+}
+function rptDebtorsHtml(){
+  const P = rptPeriod(), list = rptPersons(0, P.b).filter(r=>Math.round(r.close)!==0);
+  const cols = [
+    { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    { id:'side', label:'وضعیت', filter:'select', options:[['all','همه'],['d','بدهکار'],['c','بستانکار']], match:(r, v)=>v==='d' ? r.close>0 : r.close<0, sort:r=>r.close>0?0:1, text:r=>r.close>0?'بدهکار':'بستانکار', cell:r=>r.close>0 ? 'بدهکار' : 'بستانکار' },
+    rptMoneyCol('d', 'بدهکار', r=>Math.max(0, r.close)), rptMoneyCol('c', 'بستانکار', r=>Math.max(0, -r.close)),
+  ];
+  return rptShell('بدهکاران و بستانکاران', `${rptNote(`مانده در پایان بازه (${rptDate(P.b)}). بدهکار = باید به ما بپردازد؛ بستانکار = ما باید بپردازیم.`)}
+    ${dentikTable('rptDebtors', { cols, list, totals:true, emptyText:'شخصی مانده ندارد', rowClick:r=>`rptGoPerson(${r.id})` })}`, dtFilterSelectsHtml('rptDebtors', cols));
+}
+function rptCashFlowHtml(){
+  const P = rptPeriod(), d = state.rptDrill;
+  const accs = (FIN.accounts||[]).map(acc=>{ const L = rptLedger().lines.filter(l=>l.accId===acc.id);
+    const open = rptSum(L.filter(l=>l.entry.key<P.a), l=>l.debit - l.credit), inn = rptSum(L.filter(l=>l.entry.key>=P.a && l.entry.key<=P.b), l=>l.debit), out = rptSum(L.filter(l=>l.entry.key>=P.a && l.entry.key<=P.b), l=>l.credit);
+    return { acc, L, open, inn, out, close: open + inn - out }; });
+  if(d && d.rep==='cash'){
+    const r = accs.find(x=>x.acc.id===+d.id); if(!r){ state.rptDrill = null; return rptCashFlowHtml(); }
+    let run = r.open;
+    const list = r.L.filter(l=>l.entry.key>=P.a && l.entry.key<=P.b).map(l=>({ l, bal:(run += l.debit - l.credit) }));
+    const cols = [
+      { id:'date', label:'تاریخ', sort:x=>x.l.entry.key, text:x=>rptDate(x.l.entry.key), cell:x=>`<span class="num">${rptDate(x.l.entry.key)}</span>` },
+      { id:'doc', label:'سند', keepDigits:true, text:x=>x.l.entry.doc, cell:x=>x.l.entry.doc },
+      { id:'desc', label:'شرح', align:'right', keepDigits:true, text:x=>x.l.entry.desc, cell:x=>x.l.entry.desc||'—' },
+      rptMoneyCol('in', 'ورود', x=>x.l.debit), rptMoneyCol('out', 'خروج', x=>x.l.credit), { id:'bal', label:'مانده', text:x=>x.bal, cell:x=>rptMoney(x.bal) },
+    ];
+    return rptShell(`گردش حساب — ${r.acc.name}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(r.open)} — مانده پایان بازه: ${rptMoney(r.close)}`)}${dentikTable('rptCashDetail', { cols, list, totals:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ حساب‌ها'));
+  }
+  const cols = [
+    { id:'name', label:'حساب', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.acc.name, text:r=>r.acc.name, cell:r=>r.acc.name },
+    { id:'kind', label:'نوع', sort:r=>r.acc.kind, text:r=>mkLabel(FIN_ACC_KINDS, r.acc.kind), cell:r=>mkLabel(FIN_ACC_KINDS, r.acc.kind) },
+    rptMoneyCol('open', 'مانده ابتدای بازه', r=>r.open), rptMoneyCol('in', 'ورود', r=>r.inn), rptMoneyCol('out', 'خروج', r=>r.out), rptMoneyCol('close', 'مانده پایان بازه', r=>r.close),
+  ];
+  return rptShell('گردش حساب‌ها', `${rptNote('حساب‌های بانک، صندوق و تنخواه. فقط اسناد انجام‌شده؛ روی هر حساب بزنید تا ریز گردش باز شود.')}
+    ${dentikTable('rptCashFlow', { cols, list:accs, totals:true, emptyText:'حسابی تعریف نشده', rowClick:r=>`rptDrill('cash',${r.acc.id})` })}`);
+}
+/* مرکز هزینه = واحد کسب‌وکار */
+function rptCostCenterHtml(){
+  const P = rptPeriod(), d = state.rptDrill;
+  const L = rptLedger().lines.filter(l=>rptIsTemp(l.code) && l.entry.key>=P.a && l.entry.key<=P.b);
+  const unitName = id => id ? (finUnitName(id) || '—') : 'بدون واحد (کل شرکت)';
+  const uid = l => l.unitId || 0;
+  if(d && d.rep==='unit'){
+    const by = {};
+    L.filter(l=>uid(l)===+d.id).forEach(l=>{ const k = l.code+'|'+l.name, r = by[k] || (by[k] = { code:l.code, name:l.name, inc:0, exp:0 }); if(/^4/.test(l.code)) r.inc += l.credit - l.debit; else r.exp += l.debit - l.credit; });
+    const cols = [
+      { id:'code', label:'کد', sort:r=>r.code, text:r=>r.code, cell:r=>`<span class="num">${faDigits(r.code)}</span>` },
+      { id:'name', label:'سرفصل', align:'right', strong:true, keepDigits:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+      rptMoneyCol('inc', 'درآمد', r=>r.inc), rptMoneyCol('exp', 'هزینه', r=>r.exp), rptMoneyCol('net', 'خالص', r=>r.inc - r.exp),
+    ];
+    return rptShell(`مرکز هزینه — ${unitName(+d.id)}`, dentikTable('rptUnitDetail', { cols, list:Object.values(by), totals:true, emptyText:'گردشی نیست' }), rptBack('همهٔ واحدها'));
+  }
+  const by = {};
+  L.forEach(l=>{ const u = uid(l), r = by[u] || (by[u] = { id:u, name:unitName(u), inc:0, exp:0 }); if(/^4/.test(l.code)) r.inc += l.credit - l.debit; else r.exp += l.debit - l.credit; });
+  const cols = [
+    { id:'name', label:'واحد', align:'right', strong:true, keepDigits:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    rptMoneyCol('inc', 'درآمد', r=>r.inc), rptMoneyCol('exp', 'هزینه و بهای تمام‌شده', r=>r.exp), rptMoneyCol('net', 'خالص', r=>r.inc - r.exp),
+  ];
+  return rptShell('گردش مرکز هزینه', `${rptNote('هر واحد کسب‌وکار یک مرکز هزینه است. فروش‌ها واحد ندارند و در «بدون واحد» می‌آیند. روی هر واحد بزنید تا به تفکیک سرفصل باز شود.')}
+    ${dentikTable('rptCostCenter', { cols, list:Object.values(by), totals:true, emptyText:'در این بازه درآمد یا هزینه‌ای نیست', rowClick:r=>`rptDrill('unit',${r.id})` })}`);
+}
+
+/* ======================= گزارش‌های محصول ======================= */
+function rptProductProfitHtml(){
+  const P = rptPeriod(), list = rptByProduct(P.a, P.b);
+  const tot = { rev:rptSum(list, r=>r.net), cost:rptSum(list, r=>r.cost) };
+  const cols = [
+    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.name, filter:true, text:r=>r.name, cell:r=>r.name },
+    rptQtyCol('qty', 'تعداد فروش', r=>r.qty), rptMoneyCol('net', 'فروش خالص', r=>r.net),
+    rptMoneyCol('cost', 'بهای تمام‌شده', r=>r.cost, { cell:r=>r.stock ? rptMoney(r.cost) : '<span class="fin-dim">خدمت</span>' }),
+    rptMoneyCol('gp', 'سود ناخالص', r=>r.gp), { id:'margin', label:'حاشیهٔ سود', sort:r=>r.net ? r.gp/r.net : 0, text:r=>r.net ? Math.round(r.gp/r.net*100) : '', cell:r=>r.net ? `${Math.round(r.gp/r.net*100).toLocaleString('fa-IR')}٪` : '—' },
+  ];
+  return rptShell('سود و زیان کالا', `<div class="db-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px">
+      ${dbKpi('فروش خالص', fmtToman(tot.rev), 'پس از تخفیف، بدون مالیات')}${dbKpi('بهای تمام‌شده', fmtToman(tot.cost), 'میانگین موزون')}${dbKpi('سود ناخالص', fmtToman(tot.rev - tot.cost), tot.rev ? `حاشیهٔ سود ${Math.round((tot.rev-tot.cost)/tot.rev*100).toLocaleString('fa-IR')}٪` : '')}</div>
+    ${dentikTable('rptProductProfit', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست' })}`);
+}
+/* ۲۰٪ برتر: کالاهایی که بیشترین سهم را دارند (به تعداد ۲۰٪ کالاهای فروش‌رفته) */
+function rptTopHtml(mode){
+  const P = rptPeriod(), all = rptByProduct(P.a, P.b), n = Math.max(1, Math.ceil(all.length * 0.2));
+  const topBy = f => all.slice().sort((x, y)=>f(y)-f(x)).slice(0, n);
+  const bySales = topBy(r=>r.net), byProfit = topBy(r=>r.gp);
+  const list = mode==='sales' ? bySales : mode==='profit' ? byProfit : bySales.filter(r=>byProfit.includes(r));
+  const totNet = rptSum(all, r=>r.net) || 1, totGp = rptSum(all, r=>r.gp) || 1;
+  const cols = [
+    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    rptQtyCol('qty', 'تعداد فروش', r=>r.qty), rptMoneyCol('net', 'فروش خالص', r=>r.net),
+    { id:'shareS', label:'سهم از فروش', sort:r=>r.net, text:r=>Math.round(r.net/totNet*100), cell:r=>`${(Math.round(r.net/totNet*1000)/10).toLocaleString('fa-IR')}٪` },
+    ...(invCan('cost') ? [rptMoneyCol('gp', 'سود ناخالص', r=>r.gp), { id:'shareP', label:'سهم از سود', sort:r=>r.gp, text:r=>Math.round(r.gp/totGp*100), cell:r=>`${(Math.round(r.gp/totGp*1000)/10).toLocaleString('fa-IR')}٪` }] : []),
+  ];
+  const title = mode==='sales' ? '۲۰٪ کالای پرفروش' : mode==='profit' ? '۲۰٪ کالای پرسود' : '۲۰٪ کالای پرسود و پرفروش';
+  const note = mode==='both' ? `کالاهایی که هم در ${fmtNum(n)} کالای پرفروش و هم در ${fmtNum(n)} کالای پرسود این بازه هستند.` : `${fmtNum(n)} کالا از ${fmtNum(all.length)} کالای فروش‌رفته (۲۰٪) با بیشترین ${mode==='sales' ? 'فروش خالص' : 'سود ناخالص'}.`;
+  return rptShell(title, `${rptNote(note + ' جمع سهم‌ها نشان می‌دهد این کالاها چند درصد کل را می‌سازند.')}${dentikTable('rptTop_'+mode, { cols, list, totals:true, paging:false, emptyText:'در این بازه کالایی نیست' })}`);
+}
+function rptStockFlowHtml(){
+  const P = rptPeriod(), d = state.rptDrill, { st } = invCompute();
+  const flow = pid => { const s = st[pid] || { rows:[] }; const before = s.rows.filter(e=>e.key<P.a), inP = s.rows.filter(e=>e.key>=P.a && e.key<=P.b);
+    const open = before.length ? before[before.length-1].balance : 0, last = inP.length ? inP[inP.length-1] : (before[before.length-1] || null);
+    return { inP, open, inQ:rptSum(inP.filter(e=>e.qty>0), e=>e.qty), outQ:-rptSum(inP.filter(e=>e.qty<0), e=>e.qty), close: last ? last.balance : 0, avg: last ? last.avg : 0 }; };
+  const typeLabel = e => ({ purchase:'خرید', sale:'فروش', opening:'موجودی اول دوره', adjust:'اصلاح موجودی' })[e.type] || e.type;
+  if(d && d.rep==='stock'){
+    const pr = invProduct(d.id) || { name:'' }, f = flow(+d.id);
+    const cols = [
+      { id:'date', label:'تاریخ', sort:e=>e.key, text:e=>rptDate(e.key), cell:e=>`<span class="num">${rptDate(e.key)}</span>` },
+      { id:'type', label:'نوع', text:typeLabel, cell:typeLabel },
+      { id:'doc', label:'سند', keepDigits:true, text:e=>e.type==='purchase' ? `خرید ${faDigits(e.ref.docNo)}` : e.type==='sale' ? `فروش ${faDigits(saleNo(e.ref))}` : '—', cell:e=>e.type==='purchase' ? `خرید ${faDigits(e.ref.docNo)}` : e.type==='sale' ? `فروش ${faDigits(saleNo(e.ref))}` : '—' },
+      rptQtyCol('in', 'ورود', e=>e.qty>0 ? e.qty : 0), rptQtyCol('out', 'خروج', e=>e.qty<0 ? -e.qty : 0),
+      { id:'bal', label:'مانده', text:e=>e.balance, cell:e=>invQtyFmt(e.balance) },
+      ...(invCan('cost') ? [rptMoneyCol('cost', 'بهای واحد', e=>e.unitCost||0, { total:null })] : []),
+    ];
+    return rptShell(`گردش کالا — ${pr.name}`, `${rptNote(`موجودی ابتدای بازه: ${invQtyFmt(f.open)} — موجودی پایان بازه: ${invQtyFmt(f.close)}`)}${dentikTable('rptStockDetail', { cols, list:f.inP, totals:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ کالاها'));
+  }
+  const list = invStockProducts().map(p=>Object.assign({ p }, flow(p.id))).filter(r=>r.open || r.inQ || r.outQ || r.close);
+  const cols = [
+    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
+    rptQtyCol('open', 'موجودی ابتدای بازه', r=>r.open), rptQtyCol('in', 'ورود', r=>r.inQ), rptQtyCol('out', 'خروج', r=>r.outQ), rptQtyCol('close', 'موجودی پایان بازه', r=>r.close),
+    ...(invCan('cost') ? [rptMoneyCol('value', 'ارزش موجودی', r=>Math.max(0, r.close) * r.avg)] : []),
+  ];
+  return rptShell('گردش کالا', `${rptNote('ورود = خرید، موجودی اول دوره و اصلاح افزایشی؛ خروج = فروش و اصلاح کاهشی. روی هر کالا بزنید تا کاردکس آن باز شود.')}
+    ${dentikTable('rptStockFlow', { cols, list, totals:true, emptyText:'کالای انباری گردشی ندارد', rowClick:r=>`rptDrill('stock',${r.p.id})` })}`);
+}
+function rptPurchaseLines(a, b){
+  return (INV.items||[]).map(i=>({ i, p:invPurchase(i.purchaseId) })).filter(x=>x.p && x.p.key>=a && x.p.key<=b);
+}
+function rptPurchasesByProductHtml(){
+  const P = rptPeriod(), by = {};
+  rptPurchaseLines(P.a, P.b).forEach(({ i, p })=>{ const name = i.kind==='stock' ? ((invProduct(i.productId)||{}).name || '—') : `${(finCat(i.catId)||{}).name || 'هزینه'} (هزینه)`;
+    const key = i.kind==='stock' ? 'p'+i.productId : 'c'+i.catId, r = by[key] || (by[key] = { name, qty:0, net:0, tax:0, docs:new Set(), stock:i.kind==='stock' });
+    r.qty += i.qty; r.net += invLineNet(i); r.tax += i.tax; r.docs.add(p.id); });
+  const list = Object.values(by);
+  const cols = [
+    { id:'name', label:'کالا / هزینه', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    rptQtyCol('qty', 'تعداد', r=>r.stock ? r.qty : 0), { id:'docs', label:'تعداد فاکتور', sort:r=>r.docs.size, text:r=>r.docs.size, cell:r=>fmtNum(r.docs.size) },
+    rptMoneyCol('net', 'مبلغ خالص', r=>r.net), { id:'avg', label:'میانگین بهای واحد', sort:r=>r.qty ? r.net/r.qty : 0, text:r=>r.stock && r.qty ? Math.round(r.net/r.qty) : '', cell:r=>r.stock && r.qty ? rptMoney(r.net/r.qty) : '—' },
+    rptMoneyCol('tax', 'مالیات', r=>r.tax),
+  ];
+  return rptShell('خرید به تفکیک کالا', dentikTable('rptPurByProduct', { cols, list, totals:true, emptyText:'در این بازه خریدی نیست' }));
+}
+function rptPurchasesByInvoiceHtml(){
+  const P = rptPeriod(), list = (INV.purchases||[]).filter(p=>p.key>=P.a && p.key<=P.b).map(p=>{ const t = invTotals(invItemsOf(p.id)), pd = invPaid(p.id); return { p, t, paid:pd.paid, items:invItemsOf(p.id).length }; });
+  const cols = [
+    { id:'no', label:'شماره', sort:r=>r.p.docNo, text:r=>r.p.docNo, cell:r=>`<span class="num">${faDigits(r.p.docNo)}</span>` },
+    { id:'date', label:'تاریخ', sort:r=>r.p.key, text:r=>rptDate(r.p.key), cell:r=>`<span class="num">${rptDate(r.p.key)}</span>` },
+    { id:'sup', label:'تأمین‌کننده', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>invSupplierName(r.p), text:r=>invSupplierName(r.p), cell:r=>invSupplierName(r.p)||'—' },
+    { id:'unit', label:'واحد', sort:r=>finUnitName(r.p.unitId), text:r=>finUnitName(r.p.unitId), cell:r=>finUnitName(r.p.unitId)||'—' },
+    { id:'items', label:'اقلام', sort:r=>r.items, text:r=>r.items, cell:r=>fmtNum(r.items) },
+    rptMoneyCol('net', 'مبلغ پس از تخفیف', r=>r.t.total - r.t.tax), rptMoneyCol('tax', 'مالیات', r=>r.t.tax), rptMoneyCol('total', 'جمع فاکتور', r=>r.t.total),
+    rptMoneyCol('paid', 'پرداخت‌شده', r=>r.paid), rptMoneyCol('rest', 'مانده', r=>r.t.total - r.paid),
+  ];
+  return rptShell('خرید به تفکیک فاکتور', dentikTable('rptPurByInvoice', { cols, list, totals:true, emptyText:'در این بازه خریدی نیست' }));
+}
+function rptDeadStockHtml(){
+  const P = rptPeriod(), { st } = invCompute();
+  const list = invStockProducts().map(p=>{ const s = st[p.id]; if(!s) return null;
+    const upto = s.rows.filter(e=>e.key<=P.b), last = upto[upto.length-1]; if(!last || last.balance<=0) return null;
+    const sold = s.rows.some(e=>e.type==='sale' && e.key>=P.a && e.key<=P.b); if(sold) return null;
+    const lastSale = s.rows.filter(e=>e.type==='sale' && e.key<=P.b).pop();
+    return { p, qty:last.balance, value:last.balance*last.avg, lastSale: lastSale ? lastSale.key : 0 }; }).filter(Boolean);
+  const cols = [
+    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
+    rptQtyCol('qty', 'موجودی', r=>r.qty), ...(invCan('cost') ? [rptMoneyCol('value', 'ارزش موجودی', r=>r.value)] : []),
+    { id:'last', label:'آخرین فروش', sort:r=>r.lastSale, text:r=>r.lastSale ? rptDate(r.lastSale) : 'هرگز', cell:r=>r.lastSale ? `<span class="num">${rptDate(r.lastSale)}</span>` : '<span class="fin-dim">هرگز</span>' },
+  ];
+  return rptShell('کالاهای راکد', `${rptNote('کالاهای انباری که در پایان بازه موجودی دارند ولی در این بازه هیچ فروشی نداشته‌اند.')}${dentikTable('rptDeadStock', { cols, list, totals:true, emptyText:'کالای راکدی نیست' })}`);
+}
+
+/* ======================= گزارش‌های فروش ======================= */
+function rptSalesByProductHtml(){
+  const P = rptPeriod(), list = rptByProduct(P.a, P.b);
+  const cols = [
+    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    rptQtyCol('qty', 'تعداد', r=>r.qty), { id:'inv', label:'تعداد فاکتور', sort:r=>r.invoiceCount, text:r=>r.invoiceCount, cell:r=>fmtNum(r.invoiceCount) },
+    rptMoneyCol('gross', 'مبلغ', r=>r.gross), rptMoneyCol('disc', 'تخفیف', r=>r.disc), rptMoneyCol('net', 'فروش خالص', r=>r.net), rptMoneyCol('tax', 'مالیات', r=>r.tax), rptMoneyCol('total', 'جمع', r=>r.total),
+  ];
+  return rptShell('فروش به تفکیک کالا', dentikTable('rptSalesByProduct', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست' }));
+}
+function rptSalesByInvoiceHtml(){
+  const P = rptPeriod(), fin = FIN.loaded && hasPerm('finance');
+  const list = SALES.filter(s=>{ const k = finKey(s.year, s.month, s.day); return k>=P.a && k<=P.b; }).map(s=>{ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s));
+    return { s, k:finKey(s.year, s.month, s.day), m, items:saleItemsFor(s.id).length, paid: fin ? finSalePaid(s.id) : 0 }; });
+  const expert = r => r.s.ownerName || ((APP_USERS.find(u=>String(u.id)===String(r.s.ownerId))||{}).fullName) || '—';
+  const cols = [
+    { id:'no', label:'شماره', sort:r=>+saleNo(r.s), text:r=>saleNo(r.s), cell:r=>`<span class="num">${faDigits(saleNo(r.s))}</span>` },
+    { id:'date', label:'تاریخ', sort:r=>r.k, text:r=>rptDate(r.k), cell:r=>`<span class="num">${rptDate(r.k)}</span>` },
+    { id:'cust', label:'مشتری', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.s.customerName, text:r=>r.s.customerName, cell:r=>r.s.customerName||'—' },
+    { id:'exp', label:'کارشناس', filter:true, sort:expert, text:expert, cell:expert },
+    { id:'items', label:'اقلام', sort:r=>r.items, text:r=>r.items, cell:r=>fmtNum(r.items) },
+    rptMoneyCol('net', 'فروش خالص', r=>r.m.gross - r.m.disc), rptMoneyCol('tax', 'مالیات', r=>r.m.tax), rptMoneyCol('total', 'جمع فاکتور', r=>r.m.payable),
+    ...(fin ? [rptMoneyCol('paid', 'دریافت‌شده', r=>r.paid), rptMoneyCol('rest', 'مانده', r=>r.m.payable - r.paid)] : []),
+  ];
+  return rptShell('فروش به تفکیک فاکتور', dentikTable('rptSalesByInvoice', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست' }));
+}
+function rptSalesByExpertHtml(){
+  const P = rptPeriod(), by = {};
+  rptSaleLines(P.a, P.b).forEach(l=>{ const id = l.s.ownerId || '', r = by[id] || (by[id] = { id, name: l.s.ownerName || ((APP_USERS.find(u=>String(u.id)===String(id))||{}).fullName) || 'بدون کارشناس', inv:new Set(), cust:new Set(), qty:0, net:0, total:0 });
+    r.inv.add(l.s.id); r.cust.add(l.s.customerId); r.qty += l.qty; r.net += l.net; r.total += l.total; });
+  const list = Object.values(by);
+  const cols = [
+    { id:'name', label:'کارشناس', align:'right', strong:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    { id:'inv', label:'تعداد فاکتور', sort:r=>r.inv.size, text:r=>r.inv.size, cell:r=>fmtNum(r.inv.size), total:L=>fmtNum(rptSum(L, r=>r.inv.size)) },
+    { id:'cust', label:'تعداد مشتری', sort:r=>r.cust.size, text:r=>r.cust.size, cell:r=>fmtNum(r.cust.size) },
+    rptQtyCol('qty', 'تعداد کالا', r=>r.qty), rptMoneyCol('net', 'فروش خالص', r=>r.net), rptMoneyCol('total', 'جمع با مالیات', r=>r.total),
+    { id:'avg', label:'میانگین فاکتور', sort:r=>r.inv.size ? r.total/r.inv.size : 0, text:r=>r.inv.size ? Math.round(r.total/r.inv.size) : '', cell:r=>r.inv.size ? rptMoney(r.total/r.inv.size) : '—' },
+  ];
+  return rptShell('فروش به تفکیک کارشناس', dentikTable('rptSalesByExpert', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست' }));
+}
+
+/* ======================= گروه‌ها (تب‌های گزارش‌ها) ======================= */
+const RPT_GROUPS = {
+  product: { key:'repProductTab', items:[
+    ['profit','سود و زیان کالا', ()=>invCan('cost'), rptProductProfitHtml],
+    ['stock','گردش کالا', ()=>hasPerm('purchasing'), rptStockFlowHtml],
+    ['purProduct','خرید به تفکیک کالا', ()=>hasPerm('purchasing'), rptPurchasesByProductHtml],
+    ['purInvoice','خرید به تفکیک فاکتور', ()=>hasPerm('purchasing'), rptPurchasesByInvoiceHtml],
+    ['topSales','۲۰٪ پرفروش', ()=>hasPerm('sales') || hasPerm('purchasing'), ()=>rptTopHtml('sales')],
+    ['topProfit','۲۰٪ پرسود', ()=>invCan('cost'), ()=>rptTopHtml('profit')],
+    ['topBoth','۲۰٪ پرسود و پرفروش', ()=>invCan('cost'), ()=>rptTopHtml('both')],
+    ['dead','کالاهای راکد', ()=>hasPerm('purchasing'), rptDeadStockHtml],
+  ]},
+  sale: { key:'repSaleTab', items:[
+    ['byProduct','فروش به تفکیک کالا', ()=>hasPerm('sales'), rptSalesByProductHtml],
+    ['byInvoice','فروش به تفکیک فاکتور', ()=>hasPerm('sales'), rptSalesByInvoiceHtml],
+    ['byExpert','فروش به تفکیک کارشناس', ()=>hasPerm('sales'), rptSalesByExpertHtml],
+    ['overall','گزارش جامع', ()=>hasPerm('customerReports'), ()=>pageCustomerReports()],
+  ]},
+  finance: { key:'repFinTab', items:[
+    ['pl','سود و زیان', ()=>true, ()=>finPlReportHtml('')],
+    ['balance','ترازنامه', ()=>true, rptBalanceSheetHtml],
+    ['trial','تراز آزمایشی', ()=>true, rptTrialHtml],
+    ['journal','دفتر روزنامه', ()=>true, rptJournalHtml],
+    ['accounts','مرور حساب‌ها', ()=>true, rptAccountsReviewHtml],
+    ['cash','گردش حساب‌ها', ()=>true, rptCashFlowHtml],
+    ['persons','گردش اشخاص', ()=>true, rptPersonsFlowHtml],
+    ['debtors','بدهکاران و بستانکاران', ()=>true, rptDebtorsHtml],
+    ['units','گردش مرکز هزینه', ()=>true, rptCostCenterHtml],
+  ]},
+};
+function rptGroupVisible(g){ return RPT_GROUPS[g].items.some(it=>it[2]()); }
+function setRptSub(g, id){ state[RPT_GROUPS[g].key] = id; state.rptDrill = null; render(); }
+function pageRptGroup(g){
+  const G = RPT_GROUPS[g], items = G.items.filter(it=>it[2]());
+  let cur = items.find(it=>it[0]===state[G.key]) || items[0];
+  if(!cur) return pageShell({ body:'<div class="tf-note">به گزارشی در این بخش دسترسی ندارید.</div>' });
+  if(state.rptDrillGroup!==g+':'+cur[0]){ state.rptDrill = null; state.rptDrillGroup = g+':'+cur[0]; }
+  RPT_MEMO = null;
+  if(HUB_CTX) HUB_CTX.subTabs = items.map(([id, label])=>`<button class="chip-filter ${cur[0]===id?'active':''}" onclick="setRptSub('${g}','${id}')">${label}</button>`).join('');
+  return cur[3]();
+}

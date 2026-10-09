@@ -441,7 +441,7 @@ function dbSellersHtml(){
   const rows = Object.values(by).sort((a,b)=>b.value-a.value);
   const total = rows.reduce((s,r)=>s+r.value,0);
   const u = dbUnit(Math.max(...rows.map(r=>r.value), 0));
-  const body = rows.length ? `<table class="db-table"><thead><tr><th>فروشنده</th><th>فاکتور</th><th>فروش <span class="db-muted">(${u.word})</span></th><th>میانگین فاکتور</th><th style="width:26%">سهم</th></tr></thead><tbody>
+  const body = rows.length ? `<table class="db-table"><thead><tr><th>کارشناس</th><th>فاکتور</th><th>فروش <span class="db-muted">(${u.word})</span></th><th>میانگین فاکتور</th><th style="width:26%">سهم</th></tr></thead><tbody>
     ${rows.map(r=>`<tr><td class="db-strong">${r.name}</td><td>${fmtNum(r.n)}</td><td>${dbNum(r.value, u)}</td><td>${dbNum(r.value/r.n, u)}</td>
       <td><div class="db-share" data-hint="${fmtNum(Math.round(r.value/total*100))}٪ از فروش ${P.label}"><span style="width:${total? r.value/total*100 : 0}%"></span></div></td></tr>`).join('')}
   </tbody></table>` : dbEmpty();

@@ -41,10 +41,10 @@ const DOMAINS = {
     ['budget','بودجه', ()=>hasPerm('finance'), 'finance', ()=>finReady(finBudgetHtml)],
   ]},
   reports: { title:'گزارش‌ها', key:'repTab', setter:'setRepTab', tabs:[
-    ['product','محصول', ()=>hasPerm('purchasing') && invCan('cost'), 'purchasing', ()=>{ invEnsure(); return invReady(invProfitHtml); }],
+    ['product','محصول', ()=>rptGroupVisible('product'), 'purchasing', ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return pageRptGroup('product'); }],
     ['mkt','بازاریابی', ()=>hasPerm('marketingLab') || funnelReportAllowed(), 'marketingLab', ()=>pageMktReportsTab()],
-    ['sale','فروش', ()=>hasPerm('customerReports'), 'customerReports', ()=>pageCustomerReports()],
-    ['finance','مالی', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>{ finEnsure(); return finReady(finReportsHtml); }],
+    ['sale','فروش', ()=>rptGroupVisible('sale'), 'customerReports', ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return pageRptGroup('sale'); }],
+    ['finance','مالی', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>{ finEnsure(); invEnsure(); return finReady(()=>pageRptGroup('finance')); }],
   ]},
 };
 /* صفحه‌هایی که داده‌شان برای هر حوزه بارگذاری می‌شود (همان شاخه‌های قبلی nav) */
@@ -64,6 +64,7 @@ const LEGACY_PAGES = {
 const LEGACY_TABS = {
   mkt:{ leads:['sale','leads'], notes:['sale','leads'], attribution:['mkt','overview'], reports:['reports','mkt'] },
   product:{ profit:['reports','product'] },
+  reports:{},
   finance:{ reports:['reports','finance'], settings:['settingsHub','finance'] },
   sale:{ products:['product','products'] },
 };
