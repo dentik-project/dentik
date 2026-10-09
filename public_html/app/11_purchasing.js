@@ -216,7 +216,7 @@ function invSpread(rows){
   const D = a.disc ? Math.min(Math.max(0, +a.discAmt||0), G) : 0, pct = a.tax ? (a.taxPct===null || a.taxPct===undefined ? (FIN_VAT||0) : +a.taxPct) : 0;
   let left = D; const lastIdx = rows.map((r,i)=>invGross(r)>0 ? i : -1).filter(i=>i>=0).pop();
   return rows.map((r, i)=>{ const g = invGross(r); let disc = 0;
-    if(D && g>0){ disc = i===lastIdx ? left : Math.round(D*g/G); left -= disc; }
+    if(D && g>0){ disc = Math.min(g, i===lastIdx ? left : Math.floor(D*g/G)); left -= disc; }
     return { ...r, discount:disc, tax: pct ? Math.round((g - disc)*pct/100) : 0 }; });
 }
 const invTaxPct = () => { const a = state.invAdj || {}; return a.taxPct===null || a.taxPct===undefined ? (FIN_VAT||0) : +a.taxPct; };

@@ -1629,3 +1629,24 @@ html[data-look="glass"] .sf-foot{ border-color:var(--g-edge); }
 .sf input.ip-adj-in{ width:120px !important; height:30px; padding:4px 8px !important; font-size:12.5px !important; background:#fff !important; border:1px solid var(--border) !important; border-radius:8px !important; box-shadow:none !important; }
 .sf input.ip-adj-in.ip-adj-pct{ width:56px !important; }
 .sf input.ip-adj-in:focus{ border-color:var(--ink) !important; }
+/* فرم فروش: همان جدول فرم خرید؛ فهرست محصول باید از قاب جدول بیرون بزند */
+.ip-head.ip-3{ grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr); }
+.ip-wrap.ip-sale-wrap{ overflow:visible; }
+.ip-table.ip-sale{ min-width:0; }
+.ip-table.ip-sale th:nth-child(2){ width:auto; }
+.ip-table.ip-sale th:nth-child(3){ width:26%; }
+.ip-table.ip-sale th:nth-child(4){ width:64px; }
+.ip-table.ip-sale th:nth-child(5){ width:118px; }
+.ip-table.ip-sale th:nth-child(6){ width:120px; }
+.ip-table.ip-sale th:nth-child(7){ width:28px; }
+.ip-table.ip-sale thead th:first-child{ border-top-right-radius:10px; }
+.ip-table.ip-sale thead th:last-child{ border-top-left-radius:10px; }
+.ip-sale .inv-combo{ z-index:60; }
+.ip-sums tr.ip-words td{ font-size:11px; color:var(--ink-faint); padding-top:2px; text-align:left; }
+@media (max-width:700px){
+  .ip-foot{ flex-direction:column; align-items:stretch; }
+  .sf .ip-sums{ width:100% !important; min-width:0; }
+  .ip-table.ip-sale th:nth-child(3), .ip-table.ip-sale tr > td:nth-child(3){ display:none; }
+  .ip-table.ip-sale th:nth-child(4){ width:34px; } .ip-table.ip-sale th:nth-child(5){ width:70px; } .ip-table.ip-sale th:nth-child(6){ width:74px; } .ip-table.ip-sale th:nth-child(7){ width:20px; }
+  .ip-foot .inv-add{ align-self:flex-start; }
+}
