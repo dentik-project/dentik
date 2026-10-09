@@ -17,6 +17,7 @@ switch ($action) {
             $stmt = $pdo->prepare("UPDATE products SET category=?, name=?, price=?, price_usd=? WHERE id=?");
             $stmt->execute([$in['category'], $in['name'], (int)$in['price'], $priceUsd, $in['id']]);
             save_product_stock_flag($pdo, (int)$in['id'], $in);
+            save_product_planning($pdo, (int)$in['id'], $in);
             reply(['ok' => true, 'id' => (int)$in['id']]);
         } else {
             // کد محصول خالی = کد دسته + شمارهٔ چهاررقمی بعدی (0012)
@@ -26,6 +27,7 @@ switch ($action) {
             $stmt->execute([$in['category'], $code, $in['name'], (int)$in['price'], $priceUsd]);
             $pid = (int)$pdo->lastInsertId();
             save_product_stock_flag($pdo, $pid, $in, false);   // کد همین الان با نوع درست ساخته شد
+            save_product_planning($pdo, $pid, $in);
             reply(['ok' => true, 'id' => $pid]);
         }
     }

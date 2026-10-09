@@ -651,7 +651,7 @@ function productModalHtml(){
   return stdFormHtml({ recordId: p? p.id : null, entity:'کالا', isEdit:isEdit, name:p? p.name : '', formKey:'product', onSave:`saveProductModal()`, onClose:'closeProductModal', onDelete:p? `deleteProduct(${p.id})` : null, tools:`${isEdit?'':`<input type="file" id="pr-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleProductsUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadProductsTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('pr-upload-input').click()">${ICO.upload}</button>`}`, after:`${categoryManagerModalHtml()}`, body:`
       <div class="sf-row">
         <div class="field"><label>کد</label><div class="tf-static num">${p && p.code ? faDigits(p.code) : 'خودکار'}</div></div>
-        <div class="field"><label>نوع</label><select id="pr-type" onchange="document.getElementById('pr-wh-field').style.display = this.value==='service' ? 'none' : ''">
+        <div class="field"><label>نوع</label><select id="pr-type" onchange="['pr-wh-field','pr-plan-field'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = this.value==='service' ? 'none' : ''; })">
           <option value="stock" ${!p || p.isStock!==false ? 'selected' : ''}>کالا</option><option value="service" ${p && p.isStock===false ? 'selected' : ''}>خدمات</option></select></div>
       </div>
       <div class="field"><label>دسته‌بندی</label>
@@ -666,7 +666,15 @@ function productModalHtml(){
         <div class="field"><label>قیمت (دلار)</label><input id="pr-price-usd" type="text" inputmode="numeric" value="${p&&p.priceUsd?fmtNum(p.priceUsd):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
         <div class="field"><label>قیمت (تومان)</label><input id="pr-price" type="text" inputmode="numeric" value="${p&&p.price?fmtNum(p.price):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
       </div>
-      <div class="field" id="pr-wh-field" style="${p && p.isStock===false ? 'display:none' : ''}"><label>انبار</label><div class="pr-whs">${WAREHOUSES.filter(w=>w.active || (p && p.warehouseIds.includes(w.id))).map(w=>`<label class="fin-check"><input type="checkbox" name="pr-wh" value="${w.id}" ${!p || !p.warehouseIds.length || p.warehouseIds.includes(w.id) ? 'checked' : ''}/> ${w.name}</label>`).join('') || '<div class="tf-static">انبار اصلی</div>'}</div></div>` });
+      <div class="field" id="pr-wh-field" style="${p && p.isStock===false ? 'display:none' : ''}"><label>انبار</label><div class="pr-whs">${WAREHOUSES.filter(w=>w.active || (p && p.warehouseIds.includes(w.id))).map(w=>`<label class="fin-check"><input type="checkbox" name="pr-wh" value="${w.id}" ${!p || !p.warehouseIds.length || p.warehouseIds.includes(w.id) ? 'checked' : ''}/> ${w.name}</label>`).join('') || '<div class="tf-static">انبار اصلی</div>'}</div></div>
+      <div id="pr-plan-field" style="${p && p.isStock===false ? 'display:none' : ''}">
+        <div class="sf-row">
+          <div class="field"><label>حداقل موجودی</label><input id="pr-min" class="num" inputmode="decimal" value="${p && p.minStock!==null ? faDigits(p.minStock) : ''}" placeholder="—" oninput="faDigitsInput(this)"/></div>
+          <div class="field"><label>زمان تأمین (روز)</label><input id="pr-lead" class="num" inputmode="numeric" value="${p && p.leadDays!==null ? faDigits(p.leadDays) : ''}" placeholder="از سفارش تا رسیدن" oninput="faDigitsInput(this)"/></div>
+          <div class="field"><label>حداقل سفارش / بسته</label><input id="pr-moq" class="num" inputmode="decimal" value="${p && p.minOrder!==null ? faDigits(p.minOrder) : ''}" placeholder="—" oninput="faDigitsInput(this)"/></div>
+        </div>
+        <div class="field"><label>تأمین‌کنندهٔ اصلی</label><select id="pr-supplier"><option value="">—</option>${CUSTOMERS.filter(c=>personTypeOf(c)==='supplier' || (p && c.id===p.supplierId)).map(c=>`<option value="${c.id}" ${p && c.id===p.supplierId ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div>
+      </div>` });
 }
 function onProductCategorySelectChange(value){
   if(value==='__manage__'){ openCategoryManager(); }
@@ -698,6 +706,9 @@ async function saveProductModal(){
   const isStock = (document.getElementById('pr-type')||{}).value!=='service';
   const warehouseIds = [...document.querySelectorAll('input[name="pr-wh"]:checked')].map(x=>+x.value);
   const body = { category, name, price: parseFa(document.getElementById('pr-price').value||'0'), priceUsd: document.getElementById('pr-price-usd').value? parseFa(document.getElementById('pr-price-usd').value) : '', isStock, warehouseIds };
+  /* برنامهٔ خرید (0015) */
+  const pv = id => toLatinDigits((document.getElementById(id)||{}).value||'').trim();
+  if(isStock && document.getElementById('pr-min')) Object.assign(body, { minStock:pv('pr-min'), leadDays:pv('pr-lead'), minOrder:pv('pr-moq'), supplierId:pv('pr-supplier') });
   if(isEdit) body.id = state.productModal;   /* کد محصول تازه را سرور می‌سازد: کالا = کد دسته + ۴ رقم، خدمات = ۹ + ۴ رقم */
   try{
     const res = await saveProductApi(body);

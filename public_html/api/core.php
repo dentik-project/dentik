@@ -189,6 +189,14 @@ function fin_my_unit($pdo) {
     }
     return $u;
 }
+// برنامهٔ خرید (0015): حداقل موجودی، زمان تأمین، حداقل سفارش و تأمین‌کنندهٔ اصلی — فقط وقتی کلاینت بفرستد
+function save_product_planning($pdo, $id, $in) {
+    if (!array_key_exists('minStock', $in)) return;
+    $num = fn($v) => ($v === '' || $v === null) ? null : max(0, (float)fa2en((string)$v));
+    try { $pdo->prepare("UPDATE products SET min_stock=?, lead_days=?, min_order=?, supplier_id=? WHERE id=?")
+        ->execute([$num($in['minStock']), ($in['leadDays'] ?? '') === '' ? null : max(0, (int)fa2en((string)$in['leadDays'])), $num($in['minOrder'] ?? ''), !empty($in['supplierId']) ? (int)$in['supplierId'] : null, $id]); }
+    catch (PDOException $e) { /* 0015 هنوز اجرا نشده */ }
+}
 // products.is_stock (add_purchases_inventory.sql): کالای انباری یا خدمت
 function save_product_stock_flag($pdo, $id, $in, $recode = true) {
     if (!array_key_exists('isStock', $in)) return;
