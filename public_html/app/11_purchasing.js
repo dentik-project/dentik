@@ -387,30 +387,38 @@ async function deleteInvPurchase(id){
 }
 
 /* ---- موجودی کالا و کاردکس ---- */
-function invStockHtml(){
-  const showCost = invCan('cost'), many = whMany();
+/* موجودی کالا در یک بازه: اول دوره، ورود، خروج و پایان دوره — تعدادی (mode = 'qty') یا مبلغی (mode = 'value'، دسترسی «مشاهدهٔ بهای تمام‌شده»).
+   ارزش = تعداد × بهای میانگین موزون که از بهای خرید (پس از تخفیف، بدون مالیات)، موجودی اول دوره و ورودها ساخته می‌شود (invCompute).
+   با انتخاب یک انبار فقط گردش همان انبار؛ بدون آن انتقال‌ها (خروج و ورود هم‌اندازه) در ورود و خروج نمی‌آیند. */
+function invStockFlow(pid, wh, a, b){
+  const s = invStockOf(pid), rows = s.rows.filter(e=>wh ? e.wh===wh : e.type!=='transfer'), bal = e => wh ? e.whBalance : e.balance;
+  const before = rows.filter(e=>e.key<a), inP = rows.filter(e=>e.key>=a && e.key<=b), last0 = before[before.length-1], last = inP[inP.length-1] || last0;
+  const r = { open: last0 ? bal(last0) : 0, openAvg: last0 ? last0.avg : 0, inQ:0, outQ:0, inV:0, outV:0, close: last ? bal(last) : 0, avg: last ? last.avg : 0 };
+  inP.forEach(e=>{ const v = Math.abs(e.qty)*(e.unitCost||0); if(e.qty>0){ r.inQ += e.qty; r.inV += v; } else { r.outQ -= e.qty; r.outV += v; } });
+  r.openV = Math.max(0, r.open)*r.openAvg; r.closeV = Math.max(0, r.close)*r.avg;
+  return r;
+}
+function invStockHtml(mode){
+  const val = mode==='value' && invCan('cost'), many = whMany(), P = invPeriod();
   const fw = many && state.invWh ? +state.invWh : 0;   /* فیلتر انبار؛ ۰ = همه */
-  const list = invStockProducts().map(p=>({ p, s:invStockOf(p.id), q:invWhQty(p.id, fw) }));
-  const value = r => Math.round(Math.max(0, r.q)*r.s.avg);
-  const perWh = many && !fw ? WAREHOUSES.filter(w=>w.active || list.some(r=>r.s.wh[w.id])) : [];
+  const list = invStockProducts().map(p=>Object.assign({ p }, invStockFlow(p.id, fw, P.a, P.b)));
+  const q = (id, label, f, extra) => Object.assign({ id, label, sort:f, text:f, cell:r=>{ const v = f(r); return `<span class="num ${v<0?'fin-a-payment':v===0?'fin-dim':''}">${invQtyFmt(v)}</span>`; }, total:L=>invQtyFmt(L.reduce((t,r)=>t+f(r), 0)) }, extra||{});
+  const m = (id, label, f) => ({ id, label, sort:f, text:r=>Math.round(f(r)), cell:r=>f(r) ? `<span class="num">${fmtNum(Math.round(f(r)))}</span>` : '<span class="fin-dim">—</span>', total:L=>fmtNum(Math.round(L.reduce((t,r)=>t+f(r), 0))) });
   const cols = [
+    { id:'code', label:'کد', sort:r=>+r.p.code||0, text:r=>r.p.code||'', cell:r=>r.p.code ? `<span class="num">${faDigits(r.p.code)}</span>` : '—' },
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.p.name, filter:true, text:r=>r.p.name, cell:r=>r.p.name },
     { id:'cat', label:'دسته', filter:true, text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
-    { id:'code', label:'کد', cell:r=>r.p.code ? `<span class="num">${faDigits(r.p.code)}</span>` : '—' },
-    ...perWh.map(w=>({ id:'wh'+w.id, label:w.name, sort:r=>r.s.wh[w.id]||0, text:r=>r.s.wh[w.id]||0, cell:r=>{ const q = r.s.wh[w.id]||0; return `<span class="num ${q<0?'fin-a-payment':q===0?'fin-dim':''}">${invQtyFmt(q)}</span>`; } })),
-    { id:'qty', label: perWh.length ? 'جمع موجودی' : 'موجودی', sort:r=>r.q, filter:'select', options:[['all','همه'],['in','موجود'],['out','ناموجود'],['neg','منفی']], match:(r,v)=> v==='in' ? r.q>0 : v==='out' ? r.q<=0 : r.q<0,
-      cell:r=>`<b class="num ${r.q<0?'fin-a-payment':r.q===0?'fin-dim':''}">${invQtyFmt(r.q)}</b>` },
-    ...(showCost ? [
-      { id:'avg', label:'میانگین بهای واحد', sort:r=>r.s.avg, cell:r=>r.s.avg ? fmtNum(Math.round(r.s.avg)) : '—' },
-      { id:'value', label:'ارزش موجودی (تومان)', sort:value, cell:r=>value(r) ? fmtNum(value(r)) : '—', total:L=>fmtNum(L.reduce((s,r)=>s+value(r), 0)) },
-    ] : []),
-    { id:'last', label:'آخرین ورود', sort:r=>r.s.lastIn ? r.s.lastIn.key : 0, cell:r=>{ const e = r.s.lastIn; if(!e) return '—'; const d = e.ref; return fmtDateShort(d.day, d.month, d.year); } },
+    ...(val ? [m('open', 'اول دوره', r=>r.openV), m('in', 'ورود', r=>r.inV), m('out', 'خروج', r=>r.outV), m('close', 'موجودی (تومان)', r=>r.closeV),
+      { id:'avg', label:'بهای میانگین واحد', sort:r=>r.avg, text:r=>Math.round(r.avg), cell:r=>r.avg ? `<span class="num">${fmtNum(Math.round(r.avg))}</span>` : '—' }]
+      : [q('open', 'اول دوره', r=>r.open), q('in', 'ورود', r=>r.inQ), q('out', 'خروج', r=>r.outQ),
+         q('close', 'موجودی', r=>r.close, { filter:'select', options:[['all','همه'],['in','موجود'],['out','ناموجود'],['neg','منفی']], match:(r,v)=> v==='in' ? r.close>0 : v==='out' ? r.close<=0 : r.close<0 })]),
   ];
-  const neg = list.filter(r=>r.q<0).length;
+  const neg = list.filter(r=>r.close<0).length, key = val ? 'invStockValue' : 'invStock';
   const whPick = many ? pgSelectHtml('invWh', [['','همهٔ انبارها'], ...WAREHOUSES.map(w=>[String(w.id), w.name])], fw ? String(fw) : '', "state.invWh='%V%';render()") : '';
-  return pageShell({ title:'موجودی کالا', tableKey:'invStock', tools:`${whPick}${dtToolsHtml('invStock', cols)}${invMoveKinds().length ? `<button class="btn" onclick="openInvMove('new')">+ سند انبار</button>` : ''}`,
-    body:`${invNotes()}${neg ? `<div class="tf-note" style="margin-bottom:10px">${fmtNum(neg)} کالا موجودی منفی دارد — یعنی بیش از خرید ثبت‌شده فروخته شده. موجودی اول دوره یا فاکتور خرید آن را ثبت کنید.</div>` : ''}
-    ${dentikTable('invStock', { cols, list, totals:showCost, emptyText:'کالای انباری تعریف نشده', rowClick:r=>`openInvCardex(${r.p.id})` })}` });
+  return pageShell({ title: val ? 'موجودی مبلغی' : 'موجودی تعدادی', tableKey:key, tools:`${dateFilterDropdownHtml('inv')}${whPick}${dtToolsHtml(key, cols)}${invMoveKinds().length ? `<button class="btn" onclick="openInvMove('new')">+ سند انبار</button>` : ''}`,
+    body:`${invNotes()}${dentikTable(key, { cols, list, totals:true, emptyText:'کالای انباری تعریف نشده', rowClick:r=>`openInvCardex(${r.p.id})` })}
+    ${neg ? `<div class="tf-note">${fmtNum(neg)} کالا موجودی منفی دارد — یعنی بیش از خرید ثبت‌شده فروخته شده. موجودی اول دوره یا فاکتور خرید آن را ثبت کنید.</div>` : ''}
+    <div class="tf-note">${val ? 'ارزش به بهای میانگین موزون خرید (پس از تخفیف، بدون مالیات)؛ خروج‌ها به بهای میانگین همان زمان.' : 'ورود = خرید، موجودی اول دوره، ورود بدون خرید، اضافهٔ انبارگردانی و برگشت از فروش؛ خروج = فروش، خروج بدون فروش، کسری انبارگردانی و برگشت از خرید.'} روی هر کالا بزنید تا کاردکس آن باز شود.</div>` });
 }
 function openInvCardex(pid){ state.invCardex = +pid; render(); }
 function closeInvCardex(){ state.invCardex = null; render(); }

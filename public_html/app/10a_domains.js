@@ -25,7 +25,8 @@ const DOMAINS = {
   product: { title:'محصول', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
     ['products','محصول', ()=>hasPerm('products'), 'products', ()=>pageProducts()],
     ['categories','دسته‌بندی', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
-    ['stock','موجودی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
+    ['stock','موجودی تعدادی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(()=>invStockHtml('qty'))],
+    ['stockValue','موجودی مبلغی', ()=>hasPerm('purchasing') && invCan('cost'), 'purchasing', ()=>invReady(()=>invStockHtml('value'))],
     ['adjust','گردش', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
     ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
   ]},
