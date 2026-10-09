@@ -938,6 +938,8 @@ function pageShell(o){
   let body = o.body||'';
   const slot = '<!--DT_PAGE_TOOLS-->', inTable = body.includes(slot);
   if(inTable) body = dtPlaceTools(body, tools, (body.match(/id="dt-src-([\w-]+)"/)||[])[1]);
+  /* توضیحات صفحه (tf-note) مثل پیش‌نمایش: ریز و کم‌رنگ، زیر اولین جدول */
+  if(body.includes('class="tf-note"') && body.includes('class="dt-wrap"')) body = dtNotesUnder(body);
   return `<div class="pg-head"><div class="pg-title">${title}</div>${adds}</div>
   ${tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : ''}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div></div>` : ''}
@@ -993,6 +995,14 @@ function dtPlaceTools(body, tools, key){
     .replace('<!--DT_MORE_ITEMS-->', ()=>more.length ? `<div class="pg-select-sep"></div>${more.join('')}` : '')
     .replace('<!--DT_CHIPS-->', ()=>chips)
     .replace('<!--DT_HAS_MORE-->', ()=>more.length ? '1' : '');
+}
+function dtNotesUnder(body){
+  const t = document.createElement('template'); t.innerHTML = body;
+  const kids = [...t.content.children], tbl = kids.find(k=>k.classList.contains('dt-wrap'));
+  if(!tbl) return body;
+  let after = tbl;
+  kids.slice(0, kids.indexOf(tbl)).filter(k=>k.classList.contains('tf-note')).forEach(n=>{ n.removeAttribute('style'); n.classList.add('tf-note-under'); after.after(n); after = n; });
+  return t.innerHTML;
 }
 function dtToggleFilter(key){ state.dtColMenu = null; state.dtMoreMenu = null; state.dtFilterMenu = state.dtFilterMenu===key ? null : key; render(); }
 /* تب استاندارد: تنها سازندهٔ ردیف تب‌های صفحه — tabs = [[id, label], ...] */

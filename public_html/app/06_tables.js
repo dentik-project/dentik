@@ -207,7 +207,7 @@ function dentikTable(key, o){
   /* ستون با dedupe:true مقدار تکراری ردیف قبلی را دوباره نمی‌نویسد (مثل گروه در بخش‌بندی مشتریان) */
   const tdOf = (c, r, isChild, prev) => (c.dedupe && prev && c.text && String(c.text(prev))===String(c.text(r)))
     ? `<td class="${align(c)} dt-dup"></td>`
-    : `<td class="${align(c)} ${c.strong?'dt-strong':''}">${dtDigits(c, clipOn? dtClip(c, r, c.cell(r, isChild)) : c.cell(r, isChild))}</td>`;
+    : `<td class="${align(c)} ${c.strong?'dt-strong':''}" data-l="${dtLabelText(c)}">${dtDigits(c, clipOn? dtClip(c, r, c.cell(r, isChild)) : c.cell(r, isChild))}</td>`;
   const spacerTd = o.compact ? '<td class="dt-spacer"></td>' : '';
   const spacerTh = o.compact ? '<th class="dt-spacer"></th>' : '';
   const ncols = vis.length + 1 + (o.compact?1:0);
@@ -230,7 +230,7 @@ function dentikTable(key, o){
     }
     return out;
   }).join('');
-  const foot = o.totals && list.length && vis.some(c=>c.total) ? `<tfoot><tr>${vis.map(c=>`<td class="${align(c)}">${c.total? c.total(list) : ''}</td>`).join('')}${spacerTd}<td></td></tr></tfoot>` : '';
+  const foot = o.totals && list.length && vis.some(c=>c.total) ? `<tfoot><tr>${vis.map(c=>`<td class="${align(c)}" data-l="${c.total ? 'جمع '+dtLabelText(c) : ''}">${c.total? c.total(list) : ''}</td>`).join('')}${spacerTd}<td></td></tr></tfoot>` : '';
   const aw = o.actionsWidth ? `${o.actionsWidth}px` : 'var(--dt-row-actions-width)';
   const spacerCol = o.compact ? `<col class="dt-spacer" style="width:100%">` : '';
   const clipW = tableCfg(key, 'clipWidth', 0);
@@ -253,6 +253,8 @@ function dentikTable(key, o){
     </table></div>
   </div></div>${menu}${moreMenu}`;
 }
+/* عنوان ستون برای کارت‌های موبایل (data-l) */
+const dtLabelText = c => String(c.label||c.menuLabel||'').replace(/<[^>]*>/g,'').replace(/"/g,'&quot;').trim();
 /* متن بلندِ هر سلول سه‌نقطه می‌خورد و با نگه‌داشتن موس کاملش دیده می‌شود (پیش‌فرضِ همهٔ جدول‌ها؛ ستون با clip:false مستثناست) */
 function dtClip(c, r, html){
   if(c.clip===false || html===null || html===undefined) return html;

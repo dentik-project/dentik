@@ -1203,7 +1203,9 @@ table.xlsx.mk-stat input{ width:100%; box-sizing:border-box; }
 /* فرم فروش: اندازهٔ فونت هم‌اندازهٔ منو (۱۳px) */
 .sf[data-sf="closeSaleModal"] input, .sf[data-sf="closeSaleModal"] select, .sf[data-sf="closeSaleModal"] textarea,
 .sf[data-sf="closeSaleModal"] .inv-out, .sf[data-sf="closeSaleModal"] .tf-static, .sf[data-sf="closeSaleModal"] .pg-ctl,
-.sf[data-sf="closeSaleModal"] .inv-foot-lbl{ font-size:13px !important; }
+.sf[data-sf="closeSaleModal"] .inv-foot-lbl,
+.sf[data-sf="closeInvPurchase"] input, .sf[data-sf="closeInvPurchase"] select, .sf[data-sf="closeInvPurchase"] textarea,
+.sf[data-sf="closeInvPurchase"] .inv-out, .sf[data-sf="closeInvPurchase"] .tf-static, .sf[data-sf="closeInvPurchase"] .inv-foot-lbl{ font-size:13px !important; }
 .sf[data-sf="closeSaleModal"] .inv-adj-in{ font-size:12.5px !important; }
 .sf[data-sf="closeSaleModal"] input::placeholder, .sf[data-sf="closeSaleModal"] textarea::placeholder{ font-size:12px !important; }
 .sf[data-sf="closeSaleModal"] .field label{ font-size:12px; }
@@ -1213,7 +1215,7 @@ table.xlsx.mk-stat input{ width:100%; box-sizing:border-box; }
 .inv-split input:last-child{ flex:2 1 0 !important; }
 .inv-split input:first-child{ flex:none !important; width:calc((100% - 4px) / 3) !important; }
 .inv-split input:last-child{ flex:none !important; width:calc((100% - 4px) * 2 / 3) !important; }
-.sf[data-sf="closeSaleModal"] .inv-table input.inv-in.num{ padding-left:6px; padding-right:6px; }
+.sf[data-sf="closeSaleModal"] .inv-table input.inv-in.num, .sf[data-sf="closeInvPurchase"] .inv-table input.inv-in.num{ padding-left:6px; padding-right:6px; }
 /* فاکتور: واحد پول در عنوان، مبلغ به حروف، هشدار قیمت، قالب چاپ */
 .inv-table th .inv-cur{ display:block; font-size:9.5px; font-weight:500; color:var(--ink-faint); margin-top:1px; }
 .inv-words{ font-size:11.5px; color:var(--ink-soft); text-align:left; line-height:1.7; padding:2px 2px 0; }
@@ -1548,3 +1550,39 @@ table.dt .desk-check{ margin:0; }
 .inv-reasons-toggle{ border:none; background:none; font-family:inherit; font-size:12.5px; font-weight:700; color:var(--ink-soft); cursor:pointer; padding:8px 2px; }
 .inv-reasons-toggle:hover{ color:var(--ink); }
 .dt-fp-l{ font-size:11px; font-weight:700; color:var(--ink-faint); margin:0 2px 4px; }
+
+/* فرم فروش و خرید: عنوان ستون‌ها دقیقاً بالای متن فیلد (فاصلهٔ داخلی فیلد متنی ۱۲px، عددی ۶px) */
+.inv-table th, .inv-table th:nth-child(2), .inv-table th:nth-child(3){ text-align:right; padding:0 12px 0 2px; }
+.inv-table th.n{ padding-right:6px; }
+.inv-table th:first-child{ text-align:center; padding:0; }
+.inv-table select.inv-in{ padding-right:10px; }
+/* کلید مینیمال تخفیف/مالیات */
+.inv-tog{ width:18px; height:18px; flex:none; display:inline-flex; align-items:center; justify-content:center; padding:0; border:1.5px solid var(--border-strong); border-radius:50%; background:transparent; color:#fff; cursor:pointer; vertical-align:middle; }
+.inv-tog:hover{ border-color:var(--ink-soft); }
+.inv-tog.on{ background:var(--ink); border-color:var(--ink); }
+.inv-lbl-t{ gap:8px; }
+.inv-add{ white-space:nowrap; }
+/* توضیحات صفحه: ریز و کم‌رنگ (مثل پیش‌نمایش)؛ زیر جدول با فاصلهٔ کم */
+.tf-note{ font-size:11.5px; color:var(--ink-faint); line-height:1.9; }
+.tf-note-under{ margin:8px 4px 0 !important; }
+/* منو: گزینهٔ فعال با نگه‌داشتن موس هم مشکی و خوانا می‌ماند */
+.nav-item.active:hover, html[data-look="glass"] .nav-item.active:hover{ background:var(--ink); color:#fff; }
+/* ===== موبایل: هر ردیف جدول یک کارت (عنوان = ستون اصلی، بقیه «برچسب: مقدار») ===== */
+@media (max-width:700px){
+  .dt-card table.dt:not(.dt-nested){ display:block; width:100%; min-width:0; }
+  .dt-card table.dt:not(.dt-nested) colgroup, .dt-card table.dt:not(.dt-nested) thead{ display:none; }
+  .dt-card table.dt:not(.dt-nested) tbody, .dt-card table.dt:not(.dt-nested) tfoot{ display:block; }
+  .dt-card table.dt:not(.dt-nested) tr{ display:flex; flex-direction:column; position:relative; padding:12px 14px; border-bottom:1px solid var(--dt-line); }
+  .dt-card table.dt:not(.dt-nested) td{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; height:auto; padding:3px 0; border:none !important; white-space:normal; text-align:left; background:transparent !important; }
+  .dt-card table.dt:not(.dt-nested) td::before{ content:attr(data-l); flex:none; font-size:11.5px; font-weight:600; color:var(--ink-faint); text-align:right; }
+  .dt-card table.dt:not(.dt-nested) td[data-l=""]::before, .dt-card table.dt:not(.dt-nested) td.dt-strong::before{ display:none; }
+  .dt-card table.dt:not(.dt-nested) td.dt-strong{ order:-1; justify-content:flex-start; text-align:right; font-size:14px; font-weight:800; padding-bottom:6px; padding-left:34px; }
+  .dt-card table.dt:not(.dt-nested) td[data-l=""]:empty, .dt-card table.dt:not(.dt-nested) td.dt-actions:empty, .dt-card table.dt:not(.dt-nested) td.dt-dup{ display:none; }
+  .dt-card table.dt:not(.dt-nested) td.dt-actions{ position:absolute; left:10px; top:8px; padding:0; }
+  .dt-card table.dt:not(.dt-nested) td[data-l=""]:not(.dt-actions):not(:empty){ position:absolute; left:12px; top:12px; padding:0; }
+  .dt-card table.dt:not(.dt-nested) td.dt-empty{ display:block; text-align:center; }
+  .dt-card table.dt:not(.dt-nested) tfoot tr{ background:var(--dt-foot-bg); }
+  .dt-card table.dt:not(.dt-nested) tfoot td:empty, .dt-card table.dt:not(.dt-nested) tfoot td[data-l=""]{ display:none; }
+  .dt-card table.dt:not(.dt-nested) .dt-clip{ max-width:none; white-space:normal; }
+  .dt-card .dt-scroll{ overflow:visible; }
+}

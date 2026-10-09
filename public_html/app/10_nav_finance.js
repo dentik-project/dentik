@@ -126,7 +126,7 @@ function finSubject(t){
   const c = finCat(t.catId);
   if(c) return c.name;
   if(t.saleId){ const s = SALES.find(x=>+x.id===t.saleId); return s ? `تسویهٔ فاکتور ${faDigits(saleNo(s))}` : 'تسویهٔ فاکتور'; }
-  if(t.purchaseId){ const p = invPurchase(t.purchaseId); return p ? `تسویهٔ خرید ${faDigits(p.docNo)}` : 'تسویهٔ فاکتور خرید'; }
+  if(t.purchaseId){ const p = invPurchase(t.purchaseId); return p ? `تسویهٔ خرید ${faDigits(p.docNo)}` : 'تسویهٔ خرید'; }
   return t.kind==='receipt' ? 'دریافت از طرف حساب' : 'پرداخت به طرف حساب';
 }
 function finKindBadge(k){ return stPill(finKindLabel(k), k==='receipt' ? 'g' : k==='payment' ? 'r' : 'b'); }

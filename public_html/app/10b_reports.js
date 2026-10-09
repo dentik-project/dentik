@@ -186,6 +186,27 @@ function rptBalanceSheetHtml(){
         ${block('حقوق صاحبان سرمایه', equity, `<tr><td class="fin-bt-name">سود (زیان) انباشته</td><td>${rptMoney(profit)}</td></tr>`)}${tot('جمع حقوق صاحبان سرمایه', tE)}${tot('جمع بدهی‌ها و حقوق صاحبان سرمایه', tL + tE)}</tbody></table></div>
     </div>`);
 }
+/* گردش سرمایه (صورت تغییرات حقوق صاحبان سرمایه): برای هر حساب سرمایه (کد ۳) و سود انباشته —
+   مانده ابتدای بازه + آورده − برداشت + سود (زیان) دوره = مانده پایان بازه (همان «جمع حقوق صاحبان سرمایه» ترازنامه در پایان بازه) */
+function rptEquityHtml(){
+  const P = rptPeriod(), acc = rptAccounts(P.a, P.b);
+  const eq = acc.filter(r=>String(r.code)[0]==='3');
+  const temp = acc.filter(r=>rptIsTemp(r.code));
+  const openProfit = -rptSum(temp, r=>r.open), periodProfit = -rptSum(temp, r=>r.debit - r.credit);
+  const cols = [...eq.map(r=>({ name:r.name, code:r.code, open:-r.open, add:r.credit, draw:r.debit, profit:0 })),
+    { name:'سود (زیان) انباشته', code:'', open:openProfit, add:0, draw:0, profit:periodProfit }];
+  cols.forEach(c=>{ c.close = c.open + c.add - c.draw + c.profit; });
+  const tot = k => rptSum(cols, c=>c[k]);
+  const row = (label, k, cls) => `<tr class="${cls||''}"><td class="fin-bt-name">${label}</td>${cols.map(c=>`<td>${rptMoney(c[k])}</td>`).join('')}<td class="fin-bt-sum">${rptMoney(tot(k))}</td></tr>`;
+  return rptShell('گردش سرمایه', `<div class="xlsx-wrap fin-bt-wrap"><table class="xlsx fin-bt"><thead><tr><th class="fin-bt-name">${rptDate(P.a)} تا ${rptDate(P.b)}</th>${cols.map(c=>`<th>${c.name}${c.code ? ` <span class="fin-dim num">${faDigits(c.code)}</span>` : ''}</th>`).join('')}<th>جمع</th></tr></thead><tbody>
+      ${row('مانده ابتدای بازه', 'open', 'fin-bt-tot')}
+      ${row('آورده (افزایش سرمایه)', 'add')}
+      <tr><td class="fin-bt-name">برداشت</td>${cols.map(c=>`<td>${c.draw ? rptMoney(-c.draw) : rptMoney(0)}</td>`).join('')}<td class="fin-bt-sum">${rptMoney(-tot('draw'))}</td></tr>
+      ${row('سود (زیان) دوره', 'profit')}
+      ${row('مانده پایان بازه', 'close', 'fin-bt-net')}
+    </tbody></table></div>
+    ${rptNote('آورده و برداشت از گردش بستانکار و بدهکار حساب‌های سرمایه (کد ۳) در این بازه؛ سود دوره = درآمدها منهای بهای تمام‌شده و هزینه‌ها. مانده پایان بازه با «جمع حقوق صاحبان سرمایه» ترازنامه یکی است.')}`);
+}
 /* اشخاص: ماندهٔ هر شخص = دریافتنی منهای پرداختنی (مثبت = بدهکار به ما) */
 function rptPersons(a, b){
   const by = {};
@@ -449,6 +470,7 @@ const RPT_GROUPS = {
   finance: { key:'repFinTab', items:[
     ['pl','سود و زیان', ()=>true, ()=>finPlReportHtml('')],
     ['balance','ترازنامه', ()=>true, rptBalanceSheetHtml],
+    ['equity','گردش سرمایه', ()=>true, rptEquityHtml],
     ['trial','تراز آزمایشی', ()=>true, rptTrialHtml],
     ['journal','دفتر روزنامه', ()=>true, rptJournalHtml],
     ['accounts','مرور حساب‌ها', ()=>true, rptAccountsReviewHtml],

@@ -11,7 +11,7 @@ const MENU_FORMS = {
   task:     { label:'ثبت تسک', ok:()=>hasAnyPerm(['meetingActionsAdmin','myMeetingActions']), load:()=>loadUsersAndRoles(), open:()=>openMeetingActionModal() },
   meeting:  { label:'ثبت جلسه', ok:()=>hasPerm('meetings'), load:()=>loadUsersAndRoles(), open:()=>openMeetingModal() },
   ad:       { label:'ثبت تبلیغ', ok:()=>hasPerm('ads'), load:()=>Promise.all([loadMktChannels(), loadAdTypes(), loadMktAds()]), open:()=>openMktAdModal() },
-  purchase: { label:'ثبت فاکتور خرید', ok:()=>invCan('record'), load:()=>Promise.all([loadInvData(), loadCustomers(), loadProducts(), hasPerm('finance') ? loadFinData() : null]), open:()=>openInvPurchase('new') },
+  purchase: { label:'ثبت خرید', ok:()=>invCan('record'), load:()=>Promise.all([loadInvData(), loadCustomers(), loadProducts(), hasPerm('finance') ? loadFinData() : null]), open:()=>openInvPurchase('new') },
   finPayment: { label:'ثبت پرداخت', ok:()=>finCan('record'), load:()=>Promise.all([loadFinData(), loadCustomers(), loadSales()]), open:()=>openFinTxn('new','payment') },
   finReceipt: { label:'ثبت دریافت', ok:()=>finCan('record'), load:()=>Promise.all([loadFinData(), loadCustomers(), loadSales()]), open:()=>openFinTxn('new','receipt') },
   feedback: { label:'ثبت پیشنهاد بهبود', ok:()=>true, load:()=>Promise.resolve(), open:()=>openFeedbackModal() },

@@ -370,7 +370,7 @@ function customerTransactions(c){
   if(hasPerm('finance') && FIN.loaded) FIN.txns.filter(t=>t.personId===c.id).forEach(t=>out.push({ y:t.year, m:t.month, d:t.day, kind:finKindLabel(t.kind), title:`${finSubject(t)}${t.note? ' — '+t.note : ''}`,
     meta:`${t.status!=='done'? statusBadge3(t.status)+' ' : ''}${finAmountHtml(t)}`, open:`openFinTxn(${t.id})` }));
   if((hasPerm('finance') || hasPerm('purchasing')) && INV.loaded) INV.purchases.filter(p=>p.supplierId===c.id).forEach(p=>out.push({ y:p.year, m:p.month, d:p.day, kind:'خرید',
-    title: invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، ') || 'فاکتور خرید',
+    title: invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، ') || 'خرید',
     meta:`<span class="num" style="font-weight:700">${fmtNum(invPurchaseTotal(p.id))}</span>`, open:`openInvPurchase(${p.id})` }));
   SALES.filter(s=>s.customerId===c.id).forEach(s=>out.push({ y:s.year, m:s.month, d:s.day, kind:'فروش', title: saleItemsFor(s.id).map(i=>i.productName).filter(Boolean).join('، ') || 'فروش', meta:`<span class="num" style="font-weight:700">${fmtNum(saleTotal(s.id))}</span>`, open:`openSaleDetailModal(${s.id})` }));
   const runTaskIds = new Set();
@@ -886,9 +886,11 @@ function productComboRowHtml(idx, it){
       <td class="inv-act"><button type="button" class="icon-only-btn inv-del" title="حذف ردیف" onclick="removeSaleLine(${idx})">${ICO.trash}</button></td>
     </tr>`;
 }
-function saleSwitchHtml(kind, on){
-  return `<button type="button" class="inv-switch ${on?'on':''}" role="switch" aria-checked="${on}" title="${on?'خاموش کردن':'روشن کردن'}" onclick="toggleSaleAdj('${kind}')"><span></span></button>`;
+/* کلید مینیمال جلوی برچسب تخفیف/مالیات (فرم فروش و خرید): خاموش = دایرهٔ کم‌رنگ، روشن = تیک */
+function invTogHtml(on, onclick){
+  return `<button type="button" class="inv-tog ${on?'on':''}" role="switch" aria-checked="${!!on}" title="${on?'خاموش کردن':'روشن کردن'}" onclick="${onclick}">${on ? '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg>' : ''}</button>`;
 }
+function saleSwitchHtml(kind, on){ return invTogHtml(on, `toggleSaleAdj('${kind}')`); }
 /* جدول فاکتور: سربرگ (تاریخ/مشتری/کارشناس)، ردیف‌ها و جمع‌ها در یک جدول‌اند تا همه دقیقاً هم‌ستون باشند:
    تاریخ = # + محصول · مشتری = شرح + تعداد · کارشناس = مبلغ واحد … مبلغ کل؛ جمع‌ها زیر «مبلغ کل» و برچسب‌هایشان در یک ستون. */
 function saleInvoiceTableHtml(items, head){
@@ -896,7 +898,7 @@ function saleInvoiceTableHtml(items, head){
   const sum = saleSums(items, cfg);
   const nAdj = (cfg.discOn?1:0) + (cfg.taxOn?1:0);
   const nBefore = 4 + nAdj; /* ستون‌های قبل از ستون برچسب (۲ ستونِ برچسب، سپس مبلغ کل) */
-  const lbl = (text, kind) => `<td colspan="2" class="inv-foot-lbl"><div class="inv-lbl"><span class="inv-lbl-t"><span>${text}</span>${kind? saleSwitchHtml(kind, cfg[kind+'On']) : ''}</span></div></td>`;
+  const lbl = (text, kind) => `<td colspan="2" class="inv-foot-lbl"><div class="inv-lbl"><span class="inv-lbl-t">${kind? saleSwitchHtml(kind, cfg[kind+'On']) : ''}<span>${text}</span></span></div></td>`;
   const adjRow = kind => {
     const on = cfg[kind+'On'], v = on ? saleGlobalAdjValues(kind, items, cfg) : {pct:'', amt:''};
     return `<tr class="${on?'':'off'}">${lbl(kind==='disc'?'تخفیف':'مالیات', kind)}<td><div class="inv-split">
@@ -910,7 +912,7 @@ function saleInvoiceTableHtml(items, head){
     </div>` : ''}
     <table class="inv-table">
     <colgroup><col style="width:34px"><col class="inv-c-prod"><col class="inv-c-desc" style="width:${nAdj? 100 : 150}px"><col style="width:56px"><col style="width:100px">${cfg.discOn?'<col style="width:132px">':''}${cfg.taxOn?'<col style="width:132px">':''}<col style="width:150px"><col style="width:84px"></colgroup>
-    <tbody class="inv-thead"><tr><th>#</th><th>محصول</th><th>شرح</th><th>تعداد</th><th>مبلغ واحد <span class="inv-cur">(تومان)</span></th>${cfg.discOn? '<th>تخفیف <span class="inv-cur">(٪ · تومان)</span></th>' : ''}${cfg.taxOn? '<th>مالیات <span class="inv-cur">(٪ · تومان)</span></th>' : ''}<th>مبلغ کل <span class="inv-cur">(تومان)</span></th><th></th></tr></tbody>
+    <tbody class="inv-thead"><tr><th>#</th><th>محصول</th><th>شرح</th><th class="n">تعداد</th><th class="n">مبلغ واحد <span class="inv-cur">(تومان)</span></th>${cfg.discOn? '<th class="n">تخفیف <span class="inv-cur">(٪ · تومان)</span></th>' : ''}${cfg.taxOn? '<th class="n">مالیات <span class="inv-cur">(٪ · تومان)</span></th>' : ''}<th class="n">مبلغ کل <span class="inv-cur">(تومان)</span></th><th></th></tr></tbody>
     <tbody id="sale-items-wrap">${items.map((it,idx)=>productComboRowHtml(idx, it)).join('')}</tbody>
     <tbody class="inv-addrow"><tr><td></td><td colspan="${nBefore+2}"><button type="button" class="inv-add" onclick="addSaleLine()">+ افزودن ردیف</button></td></tr></tbody>
     <tfoot>
