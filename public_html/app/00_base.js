@@ -803,11 +803,8 @@ function isActionDueToday(a){
   if(a.scheduleType==='yearly') return a.schMonth===today.month && parseFa(a.schDay)===parseFa(today.day);
   return false;
 }
-function actionStatusBadge(s){
-  const color = ACTION_STATUS_COLOR[s] || 'gray';
-  const isOrange = s==='in_progress';
-  return `<span class="status ${color}" style="${isOrange?'color:var(--orange) !important':''}"><span class="dot" style="${isOrange?'background:var(--orange) !important':''}"></span>${ACTION_STATUS_LABEL[s]||s}</span>`;
-}
+/* برچسب وضعیت سه‌حالته (تسک، اجرای فرایند، سند مالی): کپسول رنگی مثل پیش‌نمایش */
+function actionStatusBadge(s){ return `<span class="st-pill st-${s==='done'?'g':s==='in_progress'?'a':'n'}">${ACTION_STATUS_LABEL[s]||ACTION_STATUS_LABEL.pending}</span>`; }
 
 function pct(baseline, target, current, higherBetter){
   if(target===baseline) return current>=target?100:0;

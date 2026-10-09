@@ -1,15 +1,18 @@
 /* ======================= NAV / SHELL ======================= */
 
-/* منوی اصلی: داشبورد، پنج حوزهٔ کاری (DOMAINS در 10a_domains.js)، گزارش‌ها، بازخوردها، تنظیمات */
+/* منوی اصلی: داشبورد و حوزه‌های کاری (DOMAINS در 10a_domains.js)؛ گزارش‌ها، تیکت و تنظیمات (NAV_BOTTOM) جدا، پایین منو */
 const NAV_MAIN = [
   ['myMeetingActions','داشبورد',ICO.dash, ()=>hasPerm('myMeetingActions')],
   ['perf','عملکرد',ICO.target, ()=>domainVisible('perf')],
+  ['mgmt','مدیریت',ICO.briefcase, ()=>domainVisible('mgmt')],
+  ['person','شخص',ICO.user, ()=>domainVisible('person')],
   ['product','محصول',ICO.box, ()=>domainVisible('product')],
-  ['mkt','بازاریابی',ICO.funnel, ()=>domainVisible('mkt')],
+  ['purchase','خرید',ICO.cart, ()=>domainVisible('purchase')],
   ['sale','فروش',ICO.people, ()=>domainVisible('sale')],
+  ['mkt','بازاریابی',ICO.funnel, ()=>domainVisible('mkt')],
   ['finance','مالی',ICO.wallet, ()=>domainVisible('finance')],
   ['reports','گزارش‌ها',ICO.report, ()=>domainVisible('reports')],
-  ['feedbackAdmin','بازخوردها',ICO.support, ()=>hasPerm('feedbackAdmin')],
+  ['feedbackAdmin','تیکت',ICO.support, ()=>hasPerm('feedbackAdmin')],
   ['settingsHub','تنظیمات',ICO.settings, ()=>hasAnyPerm(['users','roles','businessUnits','mktChannelsAdmin','adTypesSettings','settingsCalendar','activityAudit','tablesSettings','menuSettings'])],
 ];
 
@@ -126,7 +129,7 @@ function finSubject(t){
   if(t.purchaseId){ const p = invPurchase(t.purchaseId); return p ? `تسویهٔ خرید ${faDigits(p.docNo)}` : 'تسویهٔ فاکتور خرید'; }
   return t.kind==='receipt' ? 'دریافت از طرف حساب' : 'پرداخت به طرف حساب';
 }
-function finKindBadge(k){ return `<span class="fin-kind fin-k-${k}">${finKindLabel(k)}</span>`; }
+function finKindBadge(k){ return stPill(finKindLabel(k), k==='receipt' ? 'g' : k==='payment' ? 'r' : 'b'); }
 function finAmountHtml(t){
   const sign = t.kind==='receipt' ? '+' : t.kind==='payment' ? '−' : '';
   return `<span class="num fin-amt fin-a-${t.kind}">${sign}${fmtNum(t.amount)}</span>`;
@@ -197,37 +200,38 @@ function finUnitPicker(allLabel){
 }
 
 /* ---- دریافت و پرداخت ---- */
-function finTxnsHtml(){
+/* مالی › دریافت / پرداخت / انتقال: یک صفحه برای هر نوع (kind) */
+function finTxnsHtml(kind){
+  kind = ['receipt','payment','transfer'].includes(kind) ? kind : 'receipt';
   const P = finPeriod();
-  const scope = finTxnsInScope();
+  const scope = finTxnsInScope().filter(t=>t.kind===kind);
   const list = scope.filter(t=>t.key>=P.a && t.key<=P.b);
   const cash = finAccountsInScope().reduce((s,a)=>s+finAccBalance(a.id), 0);
   const sumOf = (kind, done) => list.filter(t=>t.kind===kind && finDone(t)===done).reduce((s,t)=>s+t.amount, 0);
   const openIn = sumOf('receipt', false), openOut = sumOf('payment', false);
+  const kindLabel = mkLabel(FIN_KINDS, kind), open = kind==='receipt' ? openIn : kind==='payment' ? openOut : sumOf('transfer', false);
   const tiles = [
     dbKpi('موجودی نقد و بانک', fmtToman(cash), `${fmtNum(finAccountsInScope().length)} حساب`, 'موجودی امروزِ حساب‌ها (فقط اسناد انجام‌شده)'),
-    dbKpi('دریافت', fmtToman(sumOf('receipt', true)), openIn ? `در جریان: ${fmtToman(openIn)}` : '', 'دریافت‌های انجام‌شدهٔ دوره'),
-    dbKpi('پرداخت', fmtToman(sumOf('payment', true)), openOut ? `در جریان: ${fmtToman(openOut)}` : '', 'پرداخت‌های انجام‌شدهٔ دوره'),
-    dbKpi('خالص', fmtToman(sumOf('receipt', true) - sumOf('payment', true)), '', 'دریافت − پرداخت (انجام‌شده)'),
+    dbKpi(`${kindLabel} انجام‌شده`, fmtToman(sumOf(kind, true)), `${fmtNum(list.filter(finDone).length)} سند`, `اسناد ${kindLabel} انجام‌شدهٔ دوره`),
+    dbKpi('در جریان', fmtToman(open), `${fmtNum(list.filter(t=>!finDone(t)).length)} سند`, 'برنامه‌ریزی‌شده یا در حال انجام (مثل چک وصول‌نشده)'),
   ];
   const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
   const accTxt = t => t.kind==='transfer' ? `${(finAcc(t.accountId)||{}).name||'—'} ← ${(finAcc(t.toAccountId)||{}).name||'—'}` : ((finAcc(t.accountId)||{}).name||'—');
   const cols = [
     { id:'no', label:'شماره', width:64, sort:t=>t.docNo, cell:t=>faDigits(t.docNo) },
     { id:'date', label:'تاریخ', width:96, sort:t=>t.key*100000+t.id, cell:t=>fmtDateShort(t.day, t.month, t.year) },
-    { id:'kind', label:'نوع', width:80, filter:'select', options:[['all','همهٔ انواع'], ...FIN_KINDS], match:(t,v)=>t.kind===v, cell:t=>finKindBadge(t.kind) },
-    { id:'party', label:'طرف حساب', align:'right', keepDigits:true, sort:party, filter:true, text:party, cell:t=>t.personId ? customerLinkHtml(t.personId) : '—' },
+    ...(kind==='transfer' ? [] : [{ id:'party', label:'طرف حساب', align:'right', keepDigits:true, sort:party, filter:true, text:party, cell:t=>t.personId ? customerLinkHtml(t.personId) : '—' }]),
     { id:'subject', label:'بابت', align:'right', keepDigits:true, filter:true, text:finSubject, cell:t=>`${finSubject(t)}${t.note? `<span class="fin-sub">${String(t.note).replace(/</g,'&lt;')}</span>` : ''}` },
     ...(FIN.allUnits ? [{ id:'unit', label:'واحد', filter:true, text:t=>finUnitName(t.unitId), cell:t=>finUnitName(t.unitId)||'—' }] : []),
     { id:'account', label:'حساب', keepDigits:true, filter:true, text:accTxt, cell:accTxt },
     { id:'method', label:'روش', filter:true, text:t=>mkLabel(FIN_METHODS, t.method), cell:t=>`${mkLabel(FIN_METHODS, t.method)}${t.method==='cheque' && t.dueYear ? `<span class="fin-sub">سررسید ${fmtDateShort(t.dueDay, t.dueMonth, t.dueYear)}</span>` : ''}` },
-    { id:'amount', label:'مبلغ (تومان)', sort:t=>t.amount, cell:finAmountHtml,
-      total:L=>{ const n = L.reduce((s,t)=>s + (t.kind==='receipt' ? t.amount : t.kind==='payment' ? -t.amount : 0), 0); return `<span class="num fin-amt ${n<0?'fin-a-payment':'fin-a-receipt'}">${n<0?'−':''}${fmtNum(Math.abs(n))}</span>`; } },
+    { id:'amount', label:'مبلغ (تومان)', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtNum(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'], ...Object.entries(ACTION_STATUS_LABEL)], match:(t,v)=>t.status===v, cell:t=>statusBadge3(t.status) },
   ];
-  return pageShell({ title:'دریافت و پرداخت', tableKey:'finTxns', tools:`${finUnitPicker()}${dateFilterDropdownHtml('fin')}${dtToolsHtml('finTxns', cols)}${finCan('record')? `<button class="btn" onclick="openFinTxn('new','payment')">+ ثبت دریافت یا پرداخت</button>` : ''}`,
+  const tk = 'finTxns_'+kind;
+  return pageShell({ title:kindLabel, tableKey:tk, tools:`${finUnitPicker()}${dateFilterDropdownHtml('fin')}${dtToolsHtml(tk, cols)}${finCan('record')? `<button class="btn" onclick="openFinTxn('new','${kind}')">+ ثبت ${kindLabel}</button>` : ''}`,
     body:`${finNotes()}<div class="db-kpis mk-kpis" style="margin-bottom:14px">${tiles.join('')}</div>
-    ${dentikTable('finTxns', { cols, list, totals:true, emptyText:'در این دوره دریافت یا پرداختی ثبت نشده', rowClick:t=>`openFinTxn(${t.id})` })}` });
+    ${dentikTable(tk, { cols, list, totals:true, emptyText:`در این دوره سند ${kindLabel} ثبت نشده`, rowClick:t=>`openFinTxn(${t.id})` })}` });
 }
 
 /* ---- فرم دریافت / پرداخت / انتقال ---- */

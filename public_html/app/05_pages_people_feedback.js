@@ -732,7 +732,7 @@ async function deleteProduct(id){
 let FEEDBACK_LIST = [];
 async function loadFeedbackList(){
   try{ FEEDBACK_LIST = (await api('feedback_list')).map(f=>({ id:f.id, title:f.title||'', userId: f.user_id? String(f.user_id) : '', assigneeId: f.assignee_user_id? String(f.assignee_user_id) : '', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'', resolutionNote:f.resolution_note||'', resolvedYear:f.resolved_year||'', resolvedMonth:f.resolved_month||'', resolvedDay:f.resolved_day||'', fullName:f.full_name||'—' })); }
-  catch(e){ showToast('خطا در دریافت بازخوردها'); }
+  catch(e){ showToast('خطا در دریافت تیکت‌ها'); }
 }
 let MY_FEEDBACK = [];
 async function loadMyFeedback(){
@@ -866,7 +866,7 @@ function pageFeedbackAdmin(){
     ...(activeTab==='done' ? [ { id:'note', label:'نتیجه', align:'right', text:f=>f.resolutionNote||'', cell:f=>(f.resolutionNote||'—').replace(/</g,'&lt;') } ] : []),
   ];
   const key = 'feedback-'+activeTab;
-  return pageShell({ title:'بازخوردها', tabs: stdTabsHtml(tabs, activeTab, 'setFeedbackAdminTab'),
+  return pageShell({ title:'تیکت', tabs: stdTabsHtml(tabs, activeTab, 'setFeedbackAdminTab'),
     tools:`${dateFilterDropdownHtml('fbAdmin')}${dtSearchBoxHtml(key, cols)}<button class="btn" onclick="openFeedbackAdminForm()">+ ثبت</button>`, body:`
   ${dentikTable(key, { cols, list:items, emptyText:'موردی نیست', rowClick:f=>`openFeedbackAdminForm(${f.id})` })}
   ${resolveFeedbackModalHtml()}

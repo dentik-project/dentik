@@ -5,40 +5,52 @@
    کلید state هر حوزه (key) در صورت امکان همان کلید قبلی است تا فراخوانی‌هایی مثل setFinTab('cheques') همچنان کار کنند. */
 const DOMAINS = {
   perf: { title:'عملکرد', key:'perfTab', setter:'setPerfTab', tabs:[
-    ['tasks','تسک‌ها', ()=>hasPerm('meetingActionsAdmin'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'list'; return pageMeetingActionsAdmin(); }, 'hide'],
+    ['tasks','تسک', ()=>hasPerm('meetingActionsAdmin'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'list'; return pageMeetingActionsAdmin(); }, 'hide'],
     ['calendar','تقویم', ()=>hasPerm('meetingActionsAdmin'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'calendar'; return pageMeetingActionsAdmin(); }, 'hide'],
-    ['okr','اهداف', ()=>hasPerm('okr'), 'okr', ()=>pageOkr()],
-    ['meetings','جلسات', ()=>hasPerm('meetings'), 'meetings', ()=>pageMeetings()],
-    ['processes','فرایندها', ()=>hasPerm('activities'), 'activities', ()=>pageActivitiesTab() + activitiesModalsHtml()],
-    ['runs','اجراها', ()=>hasPerm('activities'), 'activities', ()=>pageRunsTab()],
+  ]},
+  mgmt: { title:'مدیریت', key:'mgmtTab', setter:'setMgmtTab', tabs:[
+    ['okr','هدف', ()=>hasPerm('okr'), 'okr', ()=>pageOkr()],
+    ['meetings','جلسه', ()=>hasPerm('meetings'), 'meetings', ()=>pageMeetings()],
+    ['processes','فرایند', ()=>hasPerm('activities'), 'activities', ()=>pageActivitiesTab() + activitiesModalsHtml()],
+    ['runs','اجرا', ()=>hasPerm('activities'), 'activities', ()=>pageRunsTab()],
     ['docs','اسناد', ()=>hasPerm('activities'), 'activities', ()=>pageDocsTab() + activitiesModalsHtml()],
   ]},
+  person: { title:'شخص', key:'personTab', setter:'setPersonTab', pre:()=>{ if(hasPerm('finance')){ finEnsure(); invEnsure(); } }, tabs:[
+    ['lead','لید', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('lead')],
+    ['customer','مشتری', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('customer')],
+    ['supplier','تأمین‌کننده', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('supplier')],
+    ['employee','کارمند', ()=>hasPerm('persons'), 'persons', ()=>pageEmployeesTab()],
+  ]},
   product: { title:'محصول', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
-    ['products','محصولات', ()=>hasPerm('products'), 'products', ()=>pageProducts()],
-    ['purchases','خریدها', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPurchasesHtml)],
-    ['adjust','گردش‌ها', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
-    ['stock','موجودی‌ها', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
+    ['products','محصول', ()=>hasPerm('products'), 'products', ()=>pageProducts()],
+    ['categories','دسته‌بندی', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
+    ['stock','موجودی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
+    ['adjust','گردش', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
+  ]},
+  purchase: { title:'خرید', key:'purTab', setter:'setPurTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
+    ['purchases','خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPurchasesHtml)],
+  ]},
+  sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); }, tabs:[
+    ['sales','فروش', ()=>hasPerm('sales'), 'sales', ()=>pageSales()],
+    ['services','خدمات', ()=>hasPerm('services'), 'services', ()=>pageServicesTab()],
+    ['leads','فرصت', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>{ if(!MK.loaded) loadMkData().then(render); return mkLeadsHtml() + mkFormsHtml(); }],
+    ['surveys','نظرسنجی', ()=>hasPerm('surveys'), 'surveys', ()=>pageSurveysTab()],
   ]},
   mkt: { title:'بازاریابی', key:'mkTab', setter:'setMkTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
     ['overview','یک‌نگاه', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkOverviewHtml() + mkFormsHtml()],
-    ['campaigns','کمپین‌ها', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkCampaignsHtml() + mkFormsHtml()],
+    ['campaigns','کمپین', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkCampaignsHtml() + mkFormsHtml()],
     ['ads','تبلیغات', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkAdsHtml() + mkFormsHtml()],
-    ['channels','کانال‌ها', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkChannelsHtml() + mkFormsHtml()],
+    ['channels','کانال', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkChannelsHtml() + mkFormsHtml()],
     ['brand','برندبوک', ()=>hasPerm('brandingSegmentation'), 'brandingSegmentation', ()=>pageBrandingSegmentation(), 'sub'],
-  ]},
-  sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', tabs:[
-    ['persons','اشخاص', ()=>hasPerm('persons'), 'persons', ()=>pagePersons()],
-    ['leads','فرصت‌ها', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>{ if(!MK.loaded) loadMkData().then(render); return mkLeadsHtml() + mkFormsHtml(); }],
-    ['sales','فروش‌ها', ()=>hasPerm('sales'), 'sales', ()=>pageSales()],
-    ['services','خدمات', ()=>hasPerm('services'), 'services', ()=>pageServicesTab()],
-    ['surveys','نظرسنجی‌ها', ()=>hasPerm('surveys'), 'surveys', ()=>pageSurveysTab()],
   ]},
   finance: { title:'مالی', key:'finTab', setter:'setFinTab', pre:()=>{ finEnsure(); if(FIN.loaded && !SALES.length && !state.finSalesLoaded){ state.finSalesLoaded = true; Promise.all([loadSales(), loadCustomers()]).then(render); } },
     titleSuffix:()=> !FIN.allUnits && finMyUnitId() ? ` — ${finUnitName(finMyUnitId())}` : '', tabs:[
-    ['txns','تراکنش‌ها', ()=>hasPerm('finance'), 'finance', ()=>finReady(finTxnsHtml)],
-    ['cheques','چک‌ها', ()=>hasPerm('finance'), 'finance', ()=>finReady(finChequesHtml)],
-    ['accounts','حساب‌ها', ()=>hasPerm('finance'), 'finance', ()=>finReady(finAccountsHtml)],
-    ['categories','سرفصل‌ها', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finCategoriesHtml)],
+    ['receipts','دریافت', ()=>hasPerm('finance'), 'finance', ()=>finReady(()=>finTxnsHtml('receipt'))],
+    ['payments','پرداخت', ()=>hasPerm('finance'), 'finance', ()=>finReady(()=>finTxnsHtml('payment'))],
+    ['transfers','انتقال', ()=>hasPerm('finance'), 'finance', ()=>finReady(()=>finTxnsHtml('transfer'))],
+    ['cheques','چک', ()=>hasPerm('finance'), 'finance', ()=>finReady(finChequesHtml)],
+    ['accounts','حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finAccountsHtml)],
+    ['categories','سرفصل', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finCategoriesHtml)],
     ['budget','بودجه', ()=>hasPerm('finance'), 'finance', ()=>finReady(finBudgetHtml)],
   ]},
   reports: { title:'گزارش‌ها', key:'repTab', setter:'setRepTab', tabs:[
@@ -50,24 +62,25 @@ const DOMAINS = {
 };
 /* صفحه‌هایی که داده‌شان برای هر حوزه بارگذاری می‌شود (همان شاخه‌های قبلی nav) */
 const DOMAIN_LOADS = {
-  perf:['meetingActionsAdmin','activities'], product:['purchasing','products'], mkt:['marketingLab','brandingSegmentation'],
-  sale:['salesHub','marketingLab'], finance:['finance'], reports:['purchasing','marketingLab','customerReports','finance'],
+  perf:['meetingActionsAdmin'], mgmt:['meetingActionsAdmin','activities'], person:['salesHub'], product:['purchasing','products'], purchase:['purchasing'],
+  mkt:['marketingLab','brandingSegmentation'], sale:['salesHub','marketingLab'], finance:['finance'], reports:['purchasing','marketingLab','customerReports','finance'],
 };
 /* آدرس‌ها و فراخوانی‌های قدیمی ← حوزه و تب تازه */
 const LEGACY_PAGES = {
-  meetingActionsAdmin:['perf','tasks'], calendar:['perf','calendar'], processes:['perf','processes'], okr:['perf','okr'], meetings:['perf','meetings'], activities:['perf','processes'],
+  meetingActionsAdmin:['perf','tasks'], calendar:['perf','calendar'], processes:['mgmt','processes'], okr:['mgmt','okr'], meetings:['mgmt','meetings'], activities:['mgmt','processes'],
   products:['product','products'], purchasing:['product',null],
   marketingLab:['mkt',null], marketingHub:['mkt','overview'], ads:['mkt','ads'], customers:['mkt','channels'], brandingSegmentation:['mkt','brand'],
-  salesHub:['sale',null], persons:['sale','persons'], sales:['sale','sales'], services:['sale','services'], surveys:['sale','surveys'],
+  salesHub:['sale',null], persons:['person','customer'], sales:['sale','sales'], services:['sale','services'], surveys:['sale','surveys'],
   customerReports:['reports','sale'],
 };
 /* تب‌هایی که در حوزهٔ تازه جای دیگری دارند (همان کلید state با مقدار قدیمی) */
 const LEGACY_TABS = {
   mkt:{ leads:['sale','leads'], notes:['sale','leads'], attribution:['mkt','overview'], reports:['reports','mkt'] },
-  product:{ profit:['reports','product'] },
+  perf:{ okr:['mgmt','okr'], meetings:['mgmt','meetings'], processes:['mgmt','processes'], runs:['mgmt','runs'], docs:['mgmt','docs'] },
+  product:{ profit:['reports','product'], purchases:['purchase','purchases'] },
   reports:{},
-  finance:{ reports:['reports','finance'], settings:['settingsHub','finance'] },
-  sale:{ products:['product','products'] },
+  finance:{ reports:['reports','finance'], settings:['settingsHub','finance'], txns:['finance','receipts'] },
+  sale:{ products:['product','products'], persons:['person','customer'] },
 };
 /* قیف فروش قبلاً تب «بازاریابی» قدیمی بود: همان دو شرط (دیدن بازاریابی قدیمی + دیدن قیف) */
 function funnelReportAllowed(){ return hasAnyPerm(['ads','campaigns','customers','customerReports']) && hasAnyPerm(['ads','customers','sales']); }
@@ -78,7 +91,7 @@ function domainVisible(id){ return domainTabs(id).length > 0; }
 function normalizeLegacyPage(){
   const p = state.page;
   if(p==='meetingActionsAdmin' && state.tasksViewTab==='calendar'){ state.page = 'perf'; state.perfTab = 'calendar'; return true; }
-  if(p==='activities' && ['protocols','forms','checklists'].includes(state.actMainTab)){ state.page = 'perf'; state.perfTab = 'docs'; state.docsTab = state.actMainTab; return true; }
+  if(p==='activities' && ['protocols','forms','checklists'].includes(state.actMainTab)){ state.page = 'mgmt'; state.mgmtTab = 'docs'; state.docsTab = state.actMainTab; return true; }
   const r = LEGACY_PAGES[p];
   if(r){ state.page = r[0]; if(r[1]) state[DOMAINS[r[0]].key] = r[1]; }
   const d = DOMAINS[state.page], moved = d && LEGACY_TABS[state.page] && LEGACY_TABS[state.page][state[d.key]];
@@ -96,11 +109,15 @@ function pageDomain(id){
   if(!tabs.find(t=>t[0]===tab)) tab = tabs[0] ? tabs[0][0] : null;
   const cur = tabs.find(t=>t[0]===tab);
   state.leaf = cur ? cur[3] : null;
-  const tabsHtml = stdTabsHtml(tabs.map(t=>[t[0], t[1]]), tab, d.setter);
+  /* حوزهٔ تک‌تب (مثل «خرید») نوار تب ندارد */
+  const tabsHtml = tabs.length > 1 ? stdTabsHtml(tabs.map(t=>[t[0], t[1]]), tab, d.setter) : '';
   const title = d.title + (d.titleSuffix ? d.titleSuffix() : '');
   return hubRender(title, tabsHtml, ()=> cur ? cur[4]() : pageShell({ body:'<div class="tf-note">دسترسی به هیچ بخشی از این قسمت ندارید.</div>' }), cur ? cur[5] : null);
 }
 function setPerfTab(t){ state.perfTab = t; render(); }
+function setMgmtTab(t){ state.mgmtTab = t; render(); }
+function setPersonTab(t){ state.personTab = t; render(); }
+function setPurTab(t){ state.purTab = t; render(); }
 function setRepTab(t){ state.repTab = t; render(); }
 function setDocsTab(t){ state.docsTab = t; render(); }
 function setRepMktTab(t){ state.repMktTab = t; render(); }
@@ -133,3 +150,30 @@ function pageMktReportsTab(){
   if(tab==='lab'){ if(!MK.loaded) loadMkData().then(render); return mkReportsHtml() + mkFormsHtml(); }
   return pageSalesFunnel();
 }
+/* ---- شخص › کارمند: کاربرهای نرم‌افزار (فقط خواندنی؛ افزودن و ویرایش در تنظیمات › کاربرها) ---- */
+function pageEmployeesTab(){
+  const roleName = u => (ROLES.find(r=>r.id===u.roleId)||{}).name || '';
+  const cols = [
+    { id:'name', label:'نام و نام‌خانوادگی', strong:true, sort:u=>u.fullName, filter:true, text:u=>u.fullName||'', cell:u=>u.fullName||'—' },
+    { id:'role', label:'نقش', sort:roleName, filter:true, text:roleName, cell:u=>roleName(u)||'—' },
+    { id:'unit', label:'واحد', sort:u=>u.department, filter:true, text:u=>u.department||'', cell:u=>u.department||'—' },
+    { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['on','فعال'],['off','غیرفعال']], match:(u,v)=> v==='on' ? u.active : !u.active, text:u=>u.active ? 'فعال' : 'غیرفعال', cell:u=>u.active ? stPill('فعال','g') : stPill('غیرفعال','n') },
+  ];
+  const canEdit = hasPerm('users');
+  return pageShell({ title:'کارمند', tableKey:'employees', tools:dtSearchBoxHtml('employees', cols), body:`
+    ${dentikTable('employees', { cols, list:APP_USERS, emptyText:'کاربری تعریف نشده', rowClick: canEdit ? u=>`nav('settingsHub');setSettingsHubTab('users')` : null })}
+    <div class="de-hint">کارمندان همان کاربرهای نرم‌افزارند${canEdit ? '؛ افزودن و ویرایش از تنظیمات › کاربرها' : ''}.</div>` });
+}
+/* ---- محصول › دسته‌بندی ---- */
+function pageProductCategoriesTab(){
+  const n = c => PRODUCTS.filter(p=>p.category===c.name).length;
+  const cols = [
+    { id:'name', label:'دسته‌بندی', strong:true, sort:c=>c.name, filter:true, text:c=>c.name, cell:c=>c.name },
+    { id:'count', label:'تعداد محصول', sort:n, text:n, cell:c=>fmtNum(n(c)) },
+  ];
+  const canEdit = can('products','edit') || can('products','add');
+  return pageShell({ title:'دسته‌بندی', tableKey:'productCategories', tools:`${dtSearchBoxHtml('productCategories', cols)}${canEdit ? `<button class="btn" onclick="openSimpleForm('category')">+ دسته‌بندی</button>` : ''}`, body:
+    dentikTable('productCategories', { cols, list:PRODUCT_CATEGORIES, emptyText:'دسته‌بندی‌ای تعریف نشده', rowClick: canEdit ? c=>`openSimpleForm('category',${c.id})` : null }) });
+}
+/* برچسب رنگی کوچک برای وضعیت‌ها و نوع‌ها: g سبز، a کهربایی، r قرمز، b آبی، n خنثی */
+function stPill(text, tone){ return `<span class="st-pill st-${tone||'n'}">${text}</span>`; }

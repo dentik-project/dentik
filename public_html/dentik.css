@@ -450,8 +450,8 @@ table.dt.dt-compact td.dt-spacer, table.dt.dt-compact th.dt-spacer{ padding:0; b
 table.dt.dt-compact tr.dt-child td.dt-spacer{ border-bottom:none; }
 
 table.dt{ width:max-content; min-width:100%; border-collapse:separate; border-spacing:0; table-layout:auto; background:var(--dt-bg); font-size:var(--dt-font); color:var(--dt-text); }
-table.dt th{ background:var(--dt-head-bg); color:var(--dt-head-color); font-size:var(--dt-head-font); font-weight:800; padding:var(--dt-head-pad); text-align:center; border-bottom:1px solid var(--dt-line); white-space:nowrap; }
-table.dt td{ padding:var(--dt-cell-pad); border-bottom:1px solid var(--dt-line); text-align:center; background:var(--dt-bg); white-space:nowrap; height:var(--dt-row-h); font-weight:400; }
+table.dt th{ background:var(--dt-head-bg); color:var(--dt-head-color); font-size:var(--dt-head-font); font-weight:800; padding:var(--dt-head-pad); text-align:right; border-bottom:1px solid var(--dt-line); white-space:nowrap; }
+table.dt td{ padding:var(--dt-cell-pad); border-bottom:1px solid var(--dt-line); text-align:right; background:var(--dt-bg); white-space:nowrap; height:var(--dt-row-h); font-weight:400; }
 table.dt td, table.dt td *{ font-weight:400 !important; }
 table.dt td .status{ font-weight:400; }
 table.dt input, table.dt select, table.dt button, table.dt textarea{ font-family:var(--dt-font-family); }
@@ -1095,12 +1095,12 @@ a.cust-link:hover{ text-decoration:underline; }
 /* ===== فاکتور فروش: ردیف‌ها و جمع‌ها در یک جدول، تا ستون‌ها دقیقاً زیر هم باشند ===== */
 .inv-wrap{ margin:0 -2px; }
 .inv-table{ width:100%; table-layout:fixed; border-collapse:separate; border-spacing:6px 6px; }
-.inv-table th{ font-size:11px; font-weight:700; color:var(--ink-faint); text-align:center; padding:0 2px 0; white-space:nowrap; }
+.inv-table th{ font-size:11px; font-weight:700; color:var(--ink-faint); text-align:right; padding:0 2px 0; white-space:nowrap; }
 .inv-table th:nth-child(2), .inv-table th:nth-child(3){ text-align:right; padding-right:6px; }
 .inv-table td{ padding:0; vertical-align:middle; }
 .inv-num{ text-align:center; font-size:12px; color:var(--ink-faint); }
 .tf-clean .inv-table input.inv-in, .inv-in{ width:100%; box-sizing:border-box; font-family:inherit; font-size:13.5px; padding:12px 12px; border:none; border-radius:12px; background:#F5F5F3; color:var(--ink); outline:none; }
-.inv-in.num{ text-align:center; }
+.inv-in.num{ text-align:right; }
 .inv-in:focus{ box-shadow:0 0 0 1.5px var(--border-strong); }
 .inv-out{ box-sizing:border-box; min-height:44px; display:flex; align-items:center; justify-content:center; padding:0 10px; border-radius:12px; background:#F5F5F3; font-size:13.5px; color:var(--ink); white-space:nowrap; overflow:hidden; }
 .inv-sum{ font-weight:800; }
@@ -1513,3 +1513,38 @@ table.xlsx.fin-bt.rpt-bs{ width:100%; min-width:0; }
 .run-next{ margin-top:8px; display:inline-flex; align-items:center; gap:5px; border:1px solid var(--border-strong); background:var(--surface); border-radius:8px; padding:4px 9px; font-family:inherit; font-size:11.5px; font-weight:700; color:var(--ink-soft); cursor:pointer; }
 .run-next:hover{ background:var(--ink); color:#fff; border-color:var(--ink); }
 .run-next svg{ width:12px; height:12px; }
+/* منو: گزارش‌ها، تیکت و تنظیمات با یک خط جدا، پایین منو */
+.sidebar .nav-bottom{ margin-top:auto; padding-top:10px; border-top:1px solid var(--border); }
+.sidebar .nav-bottom + .sidebar-foot{ margin-top:12px; }
+.mm-items .nav-bottom{ margin-top:10px; padding-top:10px; border-top:1px solid var(--border); }
+/* برچسب وضعیت (stPill) */
+.st-pill{ display:inline-block; font-size:11.5px; font-weight:700; line-height:1.7; padding:0 9px; border-radius:999px; background:var(--gray-bg); color:var(--ink-soft); white-space:nowrap; }
+.st-pill.st-g{ background:var(--green-bg); color:var(--green); }
+.st-pill.st-a{ background:var(--amber-bg); color:var(--amber); }
+.st-pill.st-r{ background:var(--red-bg); color:var(--red); }
+.st-pill.st-b{ background:var(--blue-bg); color:var(--blue); }
+/* نوار جدول: فیلتر، برچسب فیلترهای فعال */
+.dt-colbtn{ position:relative; }
+.dt-badge{ position:absolute; top:-6px; left:-6px; min-width:16px; height:16px; padding:0 4px; box-sizing:border-box; border-radius:999px; background:var(--ink); color:#fff; font-size:10px; font-weight:800; line-height:16px; text-align:center; }
+.dt-filterpanel{ min-width:250px; max-width:320px; padding:8px 10px 10px; }
+.dt-fp-row{ margin-top:8px; }
+.dt-fp-row > div{ display:block !important; }
+.dt-fp-row .pg-ctl{ width:100%; justify-content:space-between; }
+.dt-fp-row .chip-filter{ margin:0 0 4px 4px; }
+.dt-fp-row .sub-tabs, .dt-fp-row .chips{ display:flex; flex-wrap:wrap; margin:0; }
+.dt-chips{ display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px; border-bottom:1px solid var(--dt-line); }
+.dt-chip{ font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:999px; background:var(--gray-bg); color:var(--ink-soft); cursor:pointer; }
+.dt-bar-r .pg-search{ height:28px; }
+/* جدول‌ها راست‌چین؛ عددها هم (مثل پیش‌نمایش) */
+table.dt th .dt-sort{ margin-left:4px; }
+/* فلش مرتب‌سازی فقط روی ستون مرتب‌شده (و با نگه‌داشتن موس) */
+table.dt th.dt-sortable:not(.dt-sorted) .dt-sort{ opacity:0; }
+table.dt th.dt-sortable:hover .dt-sort{ opacity:.45; }
+.tk-done-t{ text-decoration:line-through; color:var(--ink-faint); }
+table.dt .desk-check{ margin:0; }
+/* فرم فروش: دلایل خرید جمع‌شده تا وقتی لازم شود */
+.inv-reasons-wrap:not(.open) .inv-reasons{ display:none; }
+.inv-reasons-wrap.open .inv-reasons-toggle{ display:none; }
+.inv-reasons-toggle{ border:none; background:none; font-family:inherit; font-size:12.5px; font-weight:700; color:var(--ink-soft); cursor:pointer; padding:8px 2px; }
+.inv-reasons-toggle:hover{ color:var(--ink); }
+.dt-fp-l{ font-size:11px; font-weight:700; color:var(--ink-faint); margin:0 2px 4px; }

@@ -42,6 +42,8 @@ function menuAllItems(cfg){
   pages.forEach(p=>{ if(!out.some(x=>x.key===p.key)) out.push(p); });
   return out;
 }
+/* این‌ها در منو با یک خط جدا، پایین می‌آیند */
+const NAV_BOTTOM = ['reports','feedbackAdmin','settingsHub'];
 function menuVisibleItems(){ return menuAllItems().filter(x=>!x.hidden && x.ok()); }
 function menuLinkHtml(x, cls){
   const inner = `${x.icon||''}<span>${x.label}</span>`;
@@ -204,7 +206,8 @@ function sidebar(){
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <span>جست‌وجو…</span>
     </button>
-    ${mainItems.map(x=>menuLinkHtml(x, 'nav-item')).join('')}
+    ${mainItems.filter(x=>!NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}
+    ${mainItems.some(x=>NAV_BOTTOM.includes(x.page)) ? `<div class="nav-bottom">${mainItems.filter(x=>NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}</div>` : ''}
 
     <div class="sidebar-foot" style="display:flex;align-items:center;gap:8px">
       <div style="position:relative;flex:1;min-width:0">

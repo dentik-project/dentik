@@ -199,7 +199,7 @@ function processRunListPageHtml(opts){
   const nameOf = it => runLogTitle(it.log);
   const cols = [
     { id:'name', label:'عنوان', align:'right', strong:true, sort:nameOf, filter:true, text:nameOf, cell:it=>nameOf(it) },
-    ...fieldCols.map(col=>({ id:`f:${col.stepId}:${col.fid}`, label:col.label, keepDigits:/عنوان|نام/.test(col.label||'') || col.src==='customers', text:it=>processRunFieldCell(it.data, col),
+    ...fieldCols.map((col, ci)=>({ id:`f:${col.stepId}:${col.fid}`, label:col.label, defaultHidden: ci >= 4, keepDigits:/عنوان|نام/.test(col.label||'') || col.src==='customers', text:it=>processRunFieldCell(it.data, col),
       cell:it=> col.src==='customers' ? customerNamesLinkHtml(processRunFieldCell(it.data, col)) : processRunFieldCell(it.data, col) })),
     { id:'status', label:'وضعیت', cell:it=>processRunBadge(it.data) },
   ];

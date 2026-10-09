@@ -1006,6 +1006,14 @@ function calendarWorkBodyHtml(){
 function doneTasksOpen(){ try{ return localStorage.getItem('dentik.doneTasksOpen')!=='0'; }catch(e){ return true; } }
 function toggleDoneTasksOpen(){ try{ localStorage.setItem('dentik.doneTasksOpen', doneTasksOpen()? '0' : '1'); }catch(e){} render(); }
 function setTasksSearchQ(v){ state.tasksSearchQ = v; render(); }
+/* منشأ هر تسک: جلسه، هدف، تکراری (از تقویم کار)، آزاد */
+const TASK_ORIGINS = [['meeting','جلسه','n'],['objective','هدف','g'],['recurring','تکراری','a'],['free','آزاد','n']];
+function taskOriginOf(a){
+  if(a.originType==='meeting' || a.meetingId){ const m = MEETINGS.find(x=>+x.id===+a.meetingId); return { k:'meeting', l:'جلسه', t:'n', ref: m ? m.title : '' }; }
+  if(a.originType==='objective' || a.krId){ const k = OKR_KRS.find(x=>+x.id===+a.krId); return { k:'objective', l:'هدف', t:'g', ref: k ? k.title : '' }; }
+  if(['daily','weekly','monthly','yearly'].includes(a.scheduleType)) return { k:'recurring', l:'تکراری', t:'a', ref:'' };
+  return { k:'free', l:'آزاد', t:'n', ref:'' };
+}
 function adminTaskRowHtml(a, doneMode){
   const overdue = !doneMode && isActionOverdue(a);
   const ownerNm = (userById(a.ownerId)||{}).fullName || '—';
@@ -1047,16 +1055,27 @@ function pageMeetingActionsAdmin(){
     }
     return true;
   });
-  const open = list.filter(a=>a.status!=='done');
-  const done = list.filter(a=>a.status==='done');
-  const emptyBox = `<div class="dt-empty-box">${ICO.inbox}<span>تسکی برای این فیلتر یافت نشد</span></div>`;
+  /* جدول تمیز تسک‌ها (مثل پیش‌نمایش): تیک · تسک · منشأ · مرجع · مسئول · موعد · وضعیت؛ انجام‌شده‌ها خط‌خورده و ته جدول */
+  const origin = taskOriginOf;
+  const ownerNm = a => (userById(a.ownerId)||{}).fullName || '';
+  const cols = [
+    { id:'tick', label:'', width:44, clip:false, cell:a=>`<span class="desk-check ${a.status==='done'?'done':''}" title="${a.status==='done'?'بازگشایی':'انجام شد'}" onclick="event.stopPropagation();setTaskStatus(${a.id}, '${a.status==='done'?'in_progress':'done'}')">${a.status==='done'?ICO.checkmark:''}</span>` },
+    { id:'title', label:'تسک', strong:true, sort:a=>a.title||a.description||'', text:a=>a.title||a.description||'', cell:a=>`<span class="${a.status==='done'?'tk-done-t':''}">${a.title||a.description||''}</span>` },
+    { id:'origin', label:'منشأ', filter:'select', options:[['all','همهٔ منشأها'], ...TASK_ORIGINS.map(o=>[o[0], o[1]])], match:(a,v)=>origin(a).k===v, text:a=>origin(a).l, cell:a=>stPill(origin(a).l, origin(a).t) },
+    { id:'ref', label:'مرجع', text:a=>origin(a).ref, cell:a=>origin(a).ref ? `<span class="fin-dim">${origin(a).ref}</span>` : '<span class="fin-dim">—</span>' },
+    { id:'owner', label:'مسئول', sort:ownerNm, text:ownerNm, cell:a=>ownerNm(a)||'—' },
+    { id:'due', label:'موعد', text:a=>scheduleLabel(a), cell:a=>`<span class="num">${scheduleLabel(a)}</span>` },
+    { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'],['open','انجام‌نشده و در جریان'],['done','انجام‌شده']], match:(a,v)=> v==='done' ? a.status==='done' : a.status!=='done',
+      sort:a=>a.status==='done' ? 2 : a.status==='in_progress' ? 1 : 0, text:a=>ACTION_STATUS_LABEL[a.status]||'',
+      cell:a=>`${a.status==='done' ? stPill('انجام‌شده','g') : a.status==='in_progress' ? stPill('در حال انجام','a') : stPill('انجام‌نشده','n')}${a.status!=='done' && isActionOverdue(a) ? ' '+stPill('دارای تأخیر','r') : ''}` },
+  ];
+  const rows = list.slice().sort((x, y)=>(x.status==='done') - (y.status==='done'));
   return pageShell({ title:'تسک‌ها', tabs:viewTabs, viewTabs, tableKey:'tasks',
     tools:`${dateFilterDropdownHtml('tasks', {time:true})}
-      ${taskScopeSelectHtml('tasksScope')}
+      ${taskScopeSelectHtml('tasksScope')}${dtFilterSelectsHtml('tasks', cols)}
       <label class="pg-search ${state.tasksSearchQ?'has-val':''}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="text" placeholder="جستجو" value="${(state.tasksSearchQ||'').replace(/"/g,'&quot;')}" oninput="setTasksSearchQ(this.value)"/></label>
       <button class="btn" onclick="openMeetingActionModal()">+ تسک جدید</button>`, body:`
-    ${open.length? `<div class="desk-list tasks-dense">${open.map(a=>adminTaskRowHtml(a,false)).join('')}</div>` : emptyBox}
-    ${done.length ? `<div class="desk-sep desk-sep-toggle" onclick="toggleDoneTasksOpen()"><span class="desk-sep-chev">${doneTasksOpen()?'−':'+'}</span>انجام‌شده (${fmtNum(done.length)})</div>${doneTasksOpen()? `<div class="desk-list tasks-dense">${done.map(a=>adminTaskRowHtml(a,true)).join('')}</div>` : ''}` : ''}
+    ${dentikTable('tasks', { cols, list:rows, emptyText:'تسکی برای این فیلتر یافت نشد', rowClick:a=>`openActionDetail(${a.id})` })}
   ` });
 }
 let autoSaveTimer = null;

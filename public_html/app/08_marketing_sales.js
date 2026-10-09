@@ -270,12 +270,14 @@ async function deleteMktChannel(id){
 
 /* ---- Tab: مشتریان ---- */
 /* اشخاص: یک جدول، سه تب بر اساس نوع — لید (بدون خرید)، مشتری (با خرید)، تأمین‌کننده (دستی) */
-const PERSON_TYPES = [['lead','لیدها'],['customer','مشتریان'],['supplier','تأمین‌کنندگان']];
-function personTypeOf(c){ return c.personType==='supplier' ? 'supplier' : (personHasSale(c.id) ? 'customer' : 'lead'); }
+const PERSON_TYPES = [['lead','لید'],['customer','مشتری'],['supplier','تأمین‌کننده']];
+/* نوع شخص دستی است (فیلد «نوع» در فرم شخص)؛ برای کسی که هنوز نوعش ثبت نشده: با فاکتور فروش «مشتری»، وگرنه «لید» */
+function personTypeOf(c){ return ['lead','customer','supplier'].includes(c.personType) ? c.personType : (personHasSale(c.id) ? 'customer' : 'lead'); }
 function setPersonsType(t){ state.personsType = t; render(); }
-function pagePersons(){
-  const key = 'persons';
-  const ptype = PERSON_TYPES.some(t=>t[0]===state.personsType) ? state.personsType : 'customer';
+function pagePersons(type){
+  const ptype = PERSON_TYPES.some(t=>t[0]===type) ? type : 'customer';
+  state.personsType = ptype;
+  const key = 'persons_'+ptype;
   const list = CUSTOMERS.filter(c=>personTypeOf(c)===ptype).filter(c=>{
     if(state.personsDateFrom && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateFrom.year,state.personsDateFrom.month,state.personsDateFrom.day) < 0) return false;
     if(state.personsDateTo && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateTo.year,state.personsDateTo.month,state.personsDateTo.day) > 0) return false;
@@ -291,15 +293,16 @@ function pagePersons(){
     { id:'channel', label:'شیوه آشنایی', sort:c=>mktChannelName(c.channelId), filter:true, text:c=>mktChannelName(c.channelId), cell:c=>mktChannelName(c.channelId) },
     { id:'acq', label:'تاریخ آشنایی', sort:c=>`${c.acqYear}${c.acqMonth}${c.acqDay}`, cell:c=>c.acqYear? fmtDateShort(c.acqDay,c.acqMonth,c.acqYear) : '—' },
     { id:'note', label:'خصوصیات فردی', align:'right', filter:true, ellipsis:true, text:c=>c.note||'', cell:c=>c.note||'—' },
+    /* مانده‌حساب (فقط برای کسی که مالی را می‌بیند): + بدهکار به ما، − بستانکار */
+    ...(hasPerm('finance') && FIN.loaded ? [{ id:'balance', label:'مانده حساب (تومان)', sort:c=>finPersonBalance(c.id), text:c=>finPersonBalance(c.id),
+      cell:c=>{ const b = finPersonBalance(c.id); return b ? `<span class="num ${b>0?'fin-a-payment':''}">${fmtNum(Math.abs(b))} ${b>0?'بدهکار':'بستانکار'}</span>` : '<span class="fin-dim">—</span>'; } }] : []),
   ];
-  const typeTabs = `<div class="sub-tabs">${PERSON_TYPES.map(([k,l])=>`<button class="chip-filter ${ptype===k?'active':''}" onclick="setPersonsType('${k}')">${l} <span class="sub-n">${fmtNum(CUSTOMERS.filter(c=>personTypeOf(c)===k).length)}</span></button>`).join('')}</div>`;
-  return pageShell({ title:'اشخاص', tools:`
+  return pageShell({ title:'شخص', tools:`
       ${dateFilterDropdownHtml('persons')}
       <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadCustomersSheet()">${ICO.excel}</button>
-      <button class="icon-only-btn" title="دانلود PDF" onclick="exportTablePdf('persons','گزارش اشخاص')">${ICO.pdf}</button>
-      ${dtSearchBoxHtml('persons', cols)}
-      <button class="btn" onclick="openCustomerModal(false, '${ptype==='supplier'?'supplier':''}')">+ افزودن</button>
-    `, body:`${typeTabs}
+      ${dtSearchBoxHtml(key, cols)}
+      <button class="btn" onclick="openCustomerModal(false, '${ptype}')">+ افزودن</button>
+    `, body:`
   ${dentikTable(key, {
     cols, list, emptyText:'در این دسته کسی ثبت نشده',
     rowClick: c=>`editCustomer(${c.id})`,
@@ -435,7 +438,8 @@ function customerModalHtml(){
   const defaultOwnerId = c ? c.ownerId : (state.authUser? String(state.authUser.id) : '');
   if(isEdit && !c){ state.customerModal = null; return ''; }
   const ptLabel = t => t==='supplier' ? 'تأمین‌کننده' : t==='lead' ? 'لید' : 'مشتری';
-  return stdFormHtml({ recordId: c? c.id : null, entity: ptLabel(c ? personTypeOf(c) : (state.customerModalType==='supplier' ? 'supplier' : ((pageIs('salesHub') || pageIs('persons')) && state.personsType==='lead' ? 'lead' : 'customer'))), isEdit:isEdit, name:c? c.name : '', formKey:'customer', width:480,
+  const curType = c ? personTypeOf(c) : (['lead','customer','supplier'].includes(state.customerModalType) ? state.customerModalType : (state.customerModalFromSale ? 'customer' : 'lead'));
+  return stdFormHtml({ recordId: c? c.id : null, entity: ptLabel(curType), isEdit:isEdit, name:c? c.name : '', formKey:'customer', width:480,
     links: c? `<button type="button" class="sf-ico" title="سوابق (تراکنش‌ها)" onclick="stdFormClose('closeCustomerModal').then(()=>openPersonHistory(${c.id}))">${ICO.clock}</button>` : '', onSave:`saveCustomerModal()`, onClose:'closeCustomerModal', onDelete:c? `deleteCustomer(${c.id})` : null, tools:`${isEdit?'':`<input type="file" id="cu-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleCustomersUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadCustomersTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('cu-upload-input').click()">${ICO.upload}</button>`}`, body:`
 
       <div class="field"><label>نام و نام‌خانوادگی</label>
@@ -472,7 +476,7 @@ function customerModalHtml(){
         ${MKT_CHANNELS.map(ch=>`<option value="${ch.id}" ${c&&c.channelId===String(ch.id)?'selected':''}>${ch.name}</option>`).join('')}
       </select></div>
       <div class="field" id="cu-ref-row" style="${c && isReferralChannel(c.channelId)? '' : 'display:none'}"><label>معرف</label>${customerComboHtml('ref', c && c.referrerId ? c.referrerId : '')}</div>
-      <div class="field"><label>نوع</label><select id="cu-ptype"><option value="">لید / مشتری (خودکار، بر اساس خرید)</option><option value="supplier" ${(c? c.personType : state.customerModalType)==='supplier'?'selected':''}>تأمین‌کننده</option></select></div>
+      <div class="field"><label>نوع شخص</label><select id="cu-ptype">${PERSON_TYPES.map(([k,l])=>`<option value="${k}" ${curType===k?'selected':''}>${l}</option>`).join('')}</select></div>
       ${c && CUSTOMERS.some(x=>x.referrerId===c.id) ? `<div class="field"><label>معرفی کرده</label><div class="tf-static">${CUSTOMERS.filter(x=>x.referrerId===c.id).map(x=>customerLinkHtml(x.id, x.name)).join('، ')}</div></div>` : ''}
 
       <div class="field"><label>خصوصیات فردی</label><textarea id="cu-note">${c?c.note:''}</textarea></div>` });
@@ -561,6 +565,7 @@ function padSaleLines(items){ const a = items.slice(); if(!a.length || !saleLine
 function saleMaybeAddRow(idx){ const rows = saleRowEls(); if(rows.length && +rows[rows.length-1].getAttribute('data-idx')===idx && !saleLineEmpty(readSaleLine(idx))){ syncSaleItemsFromDom(); render(); } }
 function openSaleModal(customerId, editId, viewOnly){
   state.saleModalOpen = true;
+  state.saleReasonsOpen = false;
   if(FIN_VAT===null) loadFinVat();
   if(!INV.loaded) loadStockLevels().then(()=>{ if(state.saleModalOpen) render(); });
   state.saleModalCustomerId = customerId || null;
@@ -916,7 +921,7 @@ function saleInvoiceTableHtml(items, head){
       <tr class="inv-words-row"><td></td><td colspan="${nBefore-2}"></td><td colspan="3"><div class="inv-words" id="sale-sum-words">${sum.payable? `${faNumWords(sum.payable)} تومان` : ''}</div></td><td></td></tr>
     </tfoot>
   </table>
-  ${head && head.reasons ? `<div class="inv-frame inv-reasons">${head.reasons}</div>` : ''}
+  ${head && head.reasons ? `<div class="inv-reasons-wrap ${head.reasonsOpen?'open':''}"><button type="button" class="inv-reasons-toggle" onclick="state.saleReasonsOpen=true;this.closest('.inv-reasons-wrap').classList.add('open')">+ دلایل خرید (دلیل انتخاب محصول و دلیل انتخاب ما)</button><div class="inv-frame inv-reasons">${head.reasons}</div></div>` : ''}
   </div>`;
 }
 /* ===== انتخابگر استاندارد مشتری؛ جست‌وجوپذیر، فقط نام — هر جا فیلد مشتری لازم باشد از همین استفاده شود ===== */
@@ -983,6 +988,7 @@ function saleModalHtml(){
         warehouse: WAREHOUSES.length ? `<label>انبار</label>${whSelectHtml('sale-wh', (document.getElementById('sale-wh')||{}).value || (editSaleObj ? whOf(editSaleObj.warehouseId) : whLast()), state.saleModalViewOnly ? 'disabled' : '')}` : '',
         owner: `<label>کارشناس</label><select id="sale-owner"><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${defaultOwnerId===u.id?'selected':''}>${u.fullName}</option>`).join('')}</select>`,
         note: state.saleModalNoteOverride!==null && state.saleModalNoteOverride!==undefined ? state.saleModalNoteOverride : (editSaleObj ? editSaleObj.note||'' : ''),
+        reasonsOpen: state.saleReasonsOpen || !!(editSaleObj && (editSaleObj.productReason || editSaleObj.whyUsReason)) || !!(state.saleModalProductReasonOverride || state.saleModalWhyUsOverride),
         reasons: `<div class="field"><label>دلیل انتخاب محصول</label><textarea id="sale-product-reason" class="inv-in inv-ta">${state.saleModalProductReasonOverride!==null&&state.saleModalProductReasonOverride!==undefined ? state.saleModalProductReasonOverride : (editSaleObj?editSaleObj.productReason||'':'')}</textarea></div>
           <div class="field"><label>دلیل انتخاب ما</label><textarea id="sale-why-us" class="inv-in inv-ta">${state.saleModalWhyUsOverride!==null&&state.saleModalWhyUsOverride!==undefined ? state.saleModalWhyUsOverride : (editSaleObj?editSaleObj.whyUsReason||'':'')}</textarea></div>`,
       })}
@@ -1229,7 +1235,7 @@ function handleChannelsUpload(input){
 const CUSTOMERS_HEADER = ['نام و نام‌خانوادگی','شماره تماس','شهر','آدرس','سال تولد','ماه تولد','روز تولد','سال آشنایی','ماه آشنایی','روز آشنایی','شیوه آشنایی','شغل','کد ملی','خصوصیات فردی'];
 function downloadCustomersSheet(){
   if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
-  const list = DT_FILTERED_LISTS['persons'] || CUSTOMERS;
+  const list = DT_FILTERED_LISTS['persons_'+(state.personsType||'customer')] || CUSTOMERS;
   const rows = list.map(c=>[c.name, c.phone||'', c.city||'', c.address||'', c.birthYear||'', c.birthMonth||'', c.birthDay||'', c.acqYear, c.acqMonth, c.acqDay, mktChannelName(c.channelId), c.occupation||'', c.nationalId||'', c.note||'']);
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([CUSTOMERS_HEADER, ...rows]);

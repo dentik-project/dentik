@@ -348,6 +348,7 @@ async function deleteSale(id){
   try{ await deleteSaleApi(id); await loadSales(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
+function salePayState(s){ const t = saleTotal(s.id), p = finSalePaid(s.id); return p >= t ? 'paid' : p > 0 ? 'part' : 'due'; }
 function pageSales(){
   const key = 'sales';
   if(!state.salesRangeMode){
@@ -370,6 +371,10 @@ function pageSales(){
     { id:'products', label:'محصول', width:190, filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
     { id:'total', label:'مبلغ', width:110, sort:s=>saleTotal(s.id), filter:true, text:s=>String(saleTotal(s.id)), cell:s=>`<span class="num">${fmtNum(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+saleTotal(a.id),0))}</span>` },
     { id:'owner', label:'کارشناس', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
+    /* وضعیت دریافت (فقط برای کسی که مالی را می‌بیند) */
+    ...(hasPerm('finance') && FIN.loaded ? [{ id:'pay', label:'دریافت', width:120, filter:'select', options:[['all','همه'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده']],
+      match:(s,v)=>salePayState(s)===v, sort:s=>finSalePaid(s.id)/Math.max(1, saleTotal(s.id)), text:s=>({paid:'تسویه‌شده',part:'بخشی',due:'دریافت‌نشده'})[salePayState(s)],
+      cell:s=>{ const st = salePayState(s); return st==='paid' ? stPill('تسویه‌شده','g') : st==='part' ? stPill('بخشی','a') : stPill('دریافت‌نشده','r'); } }] : []),
     { id:'productReason', label:'دلیل انتخاب محصول', align:'right', filter:true, ellipsis:true, text:s=>s.productReason||'', cell:s=>s.productReason||'—' },
     { id:'whyUsReason', label:'دلیل انتخاب ما', align:'right', filter:true, ellipsis:true, text:s=>s.whyUsReason||'', cell:s=>s.whyUsReason||'—' },
     ...(hasPerm('surveys') && surveyProc() ? [{ id:'survey', label:'نظرسنجی', width:110, filter:'select', options:[['all','همه'],['done','انجام‌شده'],['none','نظرسنجی‌نشده']], match:(s,v)=> v==='done' ? !!svBySale[s.id] : !svBySale[s.id],
@@ -931,14 +936,65 @@ function pageShell(o){
   const adds = (tools.match(ADD_RE)||[]).join('');
   tools = tools.replace(ADD_RE, '').trim();
   let body = o.body||'';
-  const slot = '<!--DT_PAGE_TOOLS-->', inTable = !!tools && body.includes(slot);
-  if(inTable) body = body.replace(slot, ()=>tools);
+  const slot = '<!--DT_PAGE_TOOLS-->', inTable = body.includes(slot);
+  if(inTable) body = dtPlaceTools(body, tools, (body.match(/id="dt-src-([\w-]+)"/)||[])[1]);
   return `<div class="pg-head"><div class="pg-title">${title}</div>${adds}</div>
   ${tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : ''}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div></div>` : ''}
   ${tools && !inTable ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;
 }
+/* ابزارهای صفحه در نوار جدول، مثل پیش‌نمایش:
+   راست: بازهٔ تاریخ، حالت نمایش (لیست/کانبان) و انتخاب‌گرهایی که «کدام داده» را عوض می‌کنند (فرایند، سال)
+   چپ: جست‌وجو · فیلتر (همهٔ فیلترهای صفحه و ستون‌ها در یک پنل، با شمارهٔ فیلترهای فعال و برچسب زیر نوار) · ستون‌ها · ⋯ (چاپ و خروجی + بقیهٔ دکمه‌های صفحه) · صفحه‌بندی */
+const DT_RIGHT_SELECTS = ['runsProc','calView','finBudYear','finRepYear','mkChYear','mkRepYear'];
+/* عنوان فیلترهای صفحه در پنل فیلتر (فیلترهای ستونی عنوان ستون را می‌گیرند) */
+const DT_FILTER_LABELS = { tasksScope:'تسک‌های', calScope:'تسک‌های', finUnit:'واحد', invWh:'انبار', rptWh:'انبار', actDept:'واحد', actOwner:'مسئول', meetDept:'واحد', auditUser:'کاربر' };
+function dtPlaceTools(body, tools, key){
+  /* فیلترهای ستونی جدول اگر صفحه خودش در ابزارها نگذاشته */
+  if(key && DT_COLS[key] && !tools.includes(`pgsel-dtf_${key}_`)) tools += dtFilterSelectsHtml(key, DT_COLS[key]);
+  const t = document.createElement('template'); t.innerHTML = tools;
+  const right = [], filters = [], search = [], more = [], hidden = [];
+  const isActiveLabel = s => !!s && !/همه/.test(s);
+  let active = [];
+  [...t.content.childNodes].forEach(n=>{
+    if(n.nodeType===3){ if(n.textContent.trim()) right.push(n.textContent); return; }
+    if(n.nodeType!==1) return;
+    const sel = n.querySelector && n.querySelector('button.pg-ctl[id^="pgsel-"]');
+    const html = n.outerHTML;
+    if(n.matches('label.pg-search') || n.querySelector('.pg-search')) search.push(html);
+    else if(n.matches('.dt-views') || n.querySelector('.dt-datepop, .cal-quick') || /dateFilter|setRangeMode/.test(html) || (sel && DT_RIGHT_SELECTS.includes(sel.id.slice(6)))) right.push(html);
+    else if(sel){
+      const id = sel.id.slice(6), cm = id.match(/^dtf_(.+)_([^_]+)$/), col = cm && DT_COLS[cm[1]] ? DT_COLS[cm[1]].find(c=>c.id===cm[2]) : null;
+      const title = col ? (col.label||'') : (DT_FILTER_LABELS[id]||'');
+      filters.push((title ? `<div class="dt-fp-l">${title}</div>` : '') + html);
+      const l = sel.textContent.trim(); if(isActiveLabel(l)) active.push(title ? `${title}: ${l}` : l);
+    }
+    else if(n.matches('.inv-mode')){ filters.push(html); const a = n.querySelector('button.on'); if(a && isActiveLabel(a.textContent)) active.push(a.textContent.trim()); }   /* دکمه‌های گروهیِ فیلتر (مثل باز / موفق / ازدست‌رفته) */
+    else if(n.matches('.chip-filter, .sub-tabs, .chips') || n.querySelector('.chip-filter')){ filters.push(html); const a = n.querySelector('.chip-filter.active') || (n.matches('.chip-filter.active') ? n : null); if(a && isActiveLabel(a.textContent)) active.push(a.textContent.trim()); }
+    else if(n.matches('input[type="file"]') || n.style.display==='none') hidden.push(html);
+    else if(n.matches('button, a')){
+      const oc = n.getAttribute('onclick')||'';
+      if(/^exportTablePdf\(/.test(oc)) return;   /* همان «خروجی PDF» منوی ⋯ */
+      const label = n.getAttribute('title') || n.textContent.trim();
+      const ico = n.querySelector('svg') ? n.querySelector('svg').outerHTML : '';
+      more.push(`<button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;${oc.replace(/"/g,'&quot;')}">${ico}<span>${label}</span></button>`);
+    }
+    else right.push(html);
+  });
+  const fOpen = state.dtFilterMenu===key, fid = `dt-filt-${key}`;
+  const fIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+  const fBtn = filters.length ? `<button type="button" id="${fid}" class="dt-colbtn ${fOpen||active.length?'on':''}" title="فیلتر" onclick="event.stopPropagation();dtToggleFilter('${key}')">${fIcon}${active.length ? `<b class="dt-badge">${fmtNum(active.length)}</b>` : ''}</button>
+    ${fOpen ? `<div class="row-menu-panel dt-filterpanel" data-btn-id="${fid}" style="visibility:hidden" onclick="event.stopPropagation()"><div class="dt-colmenu-title"><span>فیلترها</span></div>${filters.map(f=>`<div class="dt-fp-row">${f}</div>`).join('')}</div>` : ''}` : '';
+  const chips = active.length ? `<div class="dt-chips">${active.map(l=>`<span class="dt-chip" onclick="event.stopPropagation();dtToggleFilter('${key}')">${l}</span>`).join('')}</div>` : '';
+  return body.replace('<!--DT_PAGE_TOOLS-->', ()=>right.join('') + hidden.join(''))
+    .replace('<!--DT_SEARCH-->', ()=>search.join(''))
+    .replace('<!--DT_FILTER-->', ()=>fBtn)
+    .replace('<!--DT_MORE_ITEMS-->', ()=>more.length ? `<div class="pg-select-sep"></div>${more.join('')}` : '')
+    .replace('<!--DT_CHIPS-->', ()=>chips)
+    .replace('<!--DT_HAS_MORE-->', ()=>more.length ? '1' : '');
+}
+function dtToggleFilter(key){ state.dtColMenu = null; state.dtMoreMenu = null; state.dtFilterMenu = state.dtFilterMenu===key ? null : key; render(); }
 /* تب استاندارد: تنها سازندهٔ ردیف تب‌های صفحه — tabs = [[id, label], ...] */
 function stdTabsHtml(tabs, active, setter){
   tabs = menuApplyTabs(tabs, setter);

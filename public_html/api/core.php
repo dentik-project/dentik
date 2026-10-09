@@ -115,7 +115,7 @@ function require_cap($pdo, $keys) {
 // customers.person_type / referrer_id — only touched when the client sends them.
 function save_person_extras($pdo, $id, $in) {
     if (array_key_exists('personType', $in))
-        $pdo->prepare("UPDATE customers SET person_type=? WHERE id=?")->execute([$in['personType'] === 'supplier' ? 'supplier' : null, $id]);
+        $pdo->prepare("UPDATE customers SET person_type=? WHERE id=?")->execute([in_array($in['personType'] ?? '', ['lead', 'customer', 'supplier'], true) ? $in['personType'] : null, $id]);
     if (array_key_exists('referrerId', $in))
         $pdo->prepare("UPDATE customers SET referrer_id=? WHERE id=?")->execute([!empty($in['referrerId']) && (int)$in['referrerId'] !== (int)$id ? (int)$in['referrerId'] : null, $id]);
 }

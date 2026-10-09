@@ -32,6 +32,12 @@ const DT_FILTERED_LISTS = {};
 /* نسخهٔ ترتیب پیش‌فرض ستون‌ها: با تغییر ترتیب پیش‌فرض یک جدول، نسخه‌اش بالا می‌رود تا ترتیب ذخیره‌شدهٔ قبلی کاربران کنار گذاشته شود */
 const DT_PREFS_VER = { activities:2 };
 const dtPrefsKey = key => 'dentik.cols.'+key+(DT_PREFS_VER[key]? '.v'+DT_PREFS_VER[key] : '');
+/* ستون‌هایی که در اولین نمایش هر جدول پنهان‌اند (از منوی ستون‌ها قابل نمایش؛ کلید با پیشوند: persons_* همهٔ جدول‌های شخص) */
+const DT_DEFAULT_HIDDEN = {
+  sales:['productReason','whyUsReason'], persons:['nationalId','occupation','birth','note'],
+  mkAds:['imp','clicks','ctr','cpc','cpm'], mkLeads:['phone','kind'], invPurchases:['ref','unit'], finTxns:['unit'],
+};
+const dtDefaultHidden = key => DT_DEFAULT_HIDDEN[key] || DT_DEFAULT_HIDDEN[String(key).split('_')[0]] || [];
 function dtPrefs(key, cols){
   let p = null; try{ p = JSON.parse(localStorage.getItem(dtPrefsKey(key))||'null'); }catch(e){}
   const fresh = !p;
@@ -40,12 +46,12 @@ function dtPrefs(key, cols){
   const order = (p.order||[]).filter(id=>ids.includes(id));
   ids.forEach(id=>{ if(!order.includes(id)) order.push(id); });
   /* ستون‌های defaultHidden تا وقتی کاربر خودش روشنشان نکند پنهان‌اند */
-  const hidden = fresh ? cols.filter(c=>c.defaultHidden).map(c=>c.id) : (p.hidden||[]).filter(id=>ids.includes(id));
+  const hidden = fresh ? cols.filter(c=>c.defaultHidden || dtDefaultHidden(key).includes(c.id)).map(c=>c.id) : (p.hidden||[]).filter(id=>ids.includes(id));
   return { order, hidden };
 }
 function dtSavePrefs(key, p){ try{ localStorage.setItem(dtPrefsKey(key), JSON.stringify(p)); }catch(e){} }
-function dtToggleMenu(key){ state.dtMoreMenu = null; state.dtColMenu = state.dtColMenu===key ? null : key; render(); }
-function dtToggleMore(key){ state.dtColMenu = null; state.dtMoreMenu = state.dtMoreMenu===key ? null : key; render(); }
+function dtToggleMenu(key){ state.dtMoreMenu = null; state.dtFilterMenu = null; state.dtColMenu = state.dtColMenu===key ? null : key; render(); }
+function dtToggleMore(key){ state.dtColMenu = null; state.dtFilterMenu = null; state.dtMoreMenu = state.dtMoreMenu===key ? null : key; render(); }
 /* خروجی Excel همان ردیف‌ها و ستون‌هایی که کاربر الان می‌بیند (بعد از جست‌وجو، فیلتر و مرتب‌سازی) */
 function dtExportExcel(key){
   state.dtMoreMenu = null;
@@ -181,6 +187,7 @@ function dentikTable(key, o){
       <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','print')">${ICO.print}<span>چاپ</span></button>
       <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','pdf')">${ICO.print}<span>خروجی PDF</span></button>
       <button type="button" class="pg-select-item" onclick="dtExportExcel('${key}')">${ICO.download||ICO.print}<span>خروجی Excel</span></button>
+      <!--DT_MORE_ITEMS-->
     </div>` : '';
   const menu = menuOpen ? `<div class="row-menu-panel dt-colmenu" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
       <div class="dt-colmenu-title"><span>ستون‌ها</span><button type="button" style="border:none;background:none;font-family:inherit;font-size:11px;color:var(--ink-faint);cursor:pointer" onclick="dtResetCols('${key}')">بازنشانی</button></div>
@@ -230,11 +237,12 @@ function dentikTable(key, o){
   /* نوار استاندارد بالای هر جدول: سمت راست ابزارهای صفحه (pageShell در <!--DT_PAGE_TOOLS--> می‌گذارد)، سمت چپ ستون‌ها، چاپ و خروجی، صفحه‌بندی */
   const moreIcon = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>';
   const bar = `<div class="dt-bar"><div class="dt-bar-l"><!--DT_PAGE_TOOLS--></div><div class="dt-bar-r">
+      <!--DT_SEARCH--><!--DT_FILTER-->
       ${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn ${menuOpen?'on':''}" title="ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}
       ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="چاپ و خروجی" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
       ${paging ? dtPagerBarHtml(key, pageInfo) : `<span class="dt-range num">${fmtNum(list.length)} ردیف</span>`}
     </div></div>`;
-  return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}
+  return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}<!--DT_CHIPS-->
     <div class="dt-scroll ${o.nested?'dt-scroll-free':''}"><table class="dt ${o.compact?'dt-compact':''} ${o.cls||''} ${o.nested?'dt-nested':''} ${!o.nested?'dt-zebra':''}">
       <colgroup>${vis.map(c=>`<col ${c.width?`style="width:${c.width}px"`:''}>`).join('')}${spacerCol}<col style="width:${aw}"></colgroup>
       <thead>
@@ -286,7 +294,7 @@ const TABLE_REGISTRY = [
   ['activities','فعالیت‌ها','فرایندها'], ['protocolsBank','پروتکل‌ها','فرایندها'], ['appForms','فرم‌ها','فرایندها'], ['checklists','چک‌لیست‌ها','فرایندها'],
   ['tasks','تسک‌ها','تسک‌ها'], ['meetings','جلسات','جلسات'], ['meetingTasks','تسک‌های جلسه','جلسات'], ['branding','برندبوک','برندینگ'], ['segments','بخش‌بندی مشتریان','برندینگ'],
   ['ads','تبلیغات','بازاریابی'], ['campaigns','کمپین‌ها','بازاریابی'],
-  ['mkLeads','فرصت‌ها (آزمایشی)','بازاریابی'], ['mkNotes','یادداشت‌ها (آزمایشی)','بازاریابی'], ['mkCampaigns','کمپین‌ها (آزمایشی)','بازاریابی'], ['mkAds','تبلیغات (آزمایشی)','بازاریابی'], ['mkChannels','کانال‌ها (آزمایشی)','بازاریابی'], ['mkAttribution','منبع مشتریان (آزمایشی)','بازاریابی'], ['sales','فروش‌ها','فروش'], ['persons','مشتریان','فروش'], ['finTxns','دریافت و پرداخت','مالی'], ['finCheques','چک‌ها','مالی'], ['invPurchases','خریدها','خرید و انبار'], ['invStock','موجودی کالا','خرید و انبار'], ['invMoves','گردش‌ها','خرید و انبار'], ['invProfit','سود کالاها','خرید و انبار'], ['finAccounts','حساب‌ها','مالی'], ['finPersons','مانده اشخاص','مالی'], ['products','محصولات','فروش'],
+  ['mkLeads','فرصت‌ها (آزمایشی)','بازاریابی'], ['mkNotes','یادداشت‌ها (آزمایشی)','بازاریابی'], ['mkCampaigns','کمپین‌ها (آزمایشی)','بازاریابی'], ['mkAds','تبلیغات (آزمایشی)','بازاریابی'], ['mkChannels','کانال‌ها (آزمایشی)','بازاریابی'], ['mkAttribution','منبع مشتریان (آزمایشی)','بازاریابی'], ['sales','فروش‌ها','فروش'], ['persons_lead','لیدها','شخص'], ['persons_customer','مشتریان','شخص'], ['persons_supplier','تأمین‌کنندگان','شخص'], ['employees','کارمندان','شخص'], ['productCategories','دسته‌بندی محصولات','محصول'], ['finTxns_receipt','دریافت','مالی'], ['finTxns_payment','پرداخت','مالی'], ['finTxns_transfer','انتقال','مالی'], ['finCheques','چک‌ها','مالی'], ['invPurchases','خریدها','خرید و انبار'], ['invStock','موجودی کالا','خرید و انبار'], ['invMoves','گردش‌ها','خرید و انبار'], ['invProfit','سود کالاها','خرید و انبار'], ['finAccounts','حساب‌ها','مالی'], ['finPersons','مانده اشخاص','مالی'], ['products','محصولات','فروش'],
   ['services','خدمات','خدمات'], ['feedback-review','پیشنهادها — در حال بررسی','نرم‌افزار'], ['feedback-in_progress','پیشنهادها — در حال انجام','نرم‌افزار'], ['feedback-done','پیشنهادها — انجام‌شده','نرم‌افزار'], ['feedback-cancelled','پیشنهادها — ردشده','نرم‌افزار'],
   ['roles','نقش‌ها','تنظیمات'], ['users','کاربرها','تنظیمات'], ['businessUnits','واحدها','تنظیمات'], ['mktChannels','کانال‌ها','تنظیمات'], ['adTypes','روش‌های تبلیغات','تنظیمات'],
 ];
@@ -416,6 +424,7 @@ function closeAllDropdownsGlobal(){
   });
   if(state.dtColMenu){ state.dtColMenu=null; changed=true; }
   if(state.dtMoreMenu){ state.dtMoreMenu=null; changed=true; }
+  if(state.dtFilterMenu){ state.dtFilterMenu=null; changed=true; }
   if(state.pgSelectOpen){ state.pgSelectOpen=null; changed=true; }
   if(state.calViewMenuOpen){ state.calViewMenuOpen=false; changed=true; }
   if(state.calDatePickerOpen){ state.calDatePickerOpen=false; changed=true; }
