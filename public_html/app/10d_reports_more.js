@@ -228,8 +228,12 @@ function rptOutReasonsHtml(){
 /* تحلیل ABC: الف = کالاهایی که ۸۰٪ اول را می‌سازند، ب = ۱۵٪ بعدی، ج = بقیه (جای سه گزارش ۲۰٪ قبلی) */
 function rptAbcHtml(){
   const P = rptPeriod(), cost = invCan('cost');
-  const opts = [['net','فروش خالص'], ...(cost ? [['gp','سود ناخالص']] : []), ['qty','تعداد']], by = rptMode('rptAbcBy', opts), byL = opts.find(o=>o[0]===by)[1];
-  const list = rptByProduct(P.a, P.b).filter(r=>r[by]>0).sort((a,b)=>b[by]-a[by]);
+  /* معیارها: پرفروش (مبلغ فروش خالص)، پرتعداد، پرسود (سود ناخالص)، پرسود-پرفروش (جمع سهم از فروش و سهم از سود) */
+  const opts = [['net','پرفروش'], ['qty','پرتعداد'], ...(cost ? [['gp','پرسود'], ['both','پرسود-پرفروش']] : [])], by = rptMode('rptAbcBy', opts);
+  const byL = { net:'فروش خالص', qty:'تعداد فروش', gp:'سود ناخالص', both:'سهم فروش و سود' }[by];
+  const all = rptByProduct(P.a, P.b), tn = rptSum(all, r=>Math.max(0, r.net)) || 1, tg = rptSum(all, r=>Math.max(0, r.gp)) || 1;
+  all.forEach(r=>{ r.both = Math.max(0, r.net)/tn + Math.max(0, r.gp)/tg; });
+  const list = all.filter(r=>r[by]>0).sort((a,b)=>b[by]-a[by]);
   const total = rptSum(list, r=>r[by]) || 1; let cum = 0;
   list.forEach((r, i)=>{ r.rank = i+1; const before = cum; cum += r[by]; r.share = r[by]/total; r.cum = cum/total; r.cls = before/total < .8 ? 'A' : before/total < .95 ? 'B' : 'C'; });
   const CL = { A:['الف','g'], B:['ب','a'], C:['ج','n'] };
@@ -243,7 +247,7 @@ function rptAbcHtml(){
   ];
   const tile = c => { const L = list.filter(r=>r.cls===c); return dbKpi(`گروه ${CL[c][0]}`, `${fmtNum(L.length)} کالا`, `${rptPct(rptSum(L, r=>r[by]), total)} ${byL}`); };
   return rptShell('تحلیل ABC', `${rptKpis(['A','B','C'].map(tile))}${dentikTable('rptAbc', { cols, list, totals:false, emptyText:'در این بازه فروشی نیست' })}
-    ${rptNote(`کالاها به ترتیب ${byL}: گروه الف ۸۰٪ اول، ب ۱۵٪ بعدی، ج بقیه. برای کالاهای پرفروش و پرسود، معیار را عوض کنید.`)}`, rptModeHtml('rptAbcBy', opts));
+    ${rptNote(`کالاها به ترتیب ${byL}: گروه الف ۸۰٪ اول، ب ۱۵٪ بعدی، ج بقیه. پرفروش بر اساس مبلغ فروش خالص، پرتعداد بر اساس تعداد، پرسود بر اساس سود ناخالص و پرسود-پرفروش بر اساس جمع سهم هر کالا از فروش و از سود.`)}`, rptModeHtml('rptAbcBy', opts));
 }
 function rptPurchasesBySupplierHtml(){
   const P = rptPeriod(), by = {};
@@ -501,30 +505,44 @@ function rptExpensesHtml(){
 /* ======================= تب‌های گزارش (دو سطح: تب › گزارش) ======================= */
 /* گزارش‌های گروه‌های قبلی با شناسه‌شان؛ تب‌ها از همین‌ها ساخته می‌شوند */
 const RPT_ITEM = {};
-['product','sale','finance'].forEach(g=>RPT_GROUPS[g].items.forEach(it=>{ RPT_ITEM[it[0]] = it; }));
-RPT_ITEM.expenses = ['expenses','هزینه‌ها به تفکیک سرفصل', ()=>true, rptExpensesHtml];
+['product','sale','finance','perf'].forEach(g=>RPT_GROUPS[g].items.forEach(it=>{ RPT_ITEM[it[0]] = it; }));
 const finRpt = () => hasPerm('finance') && FIN.allUnits;
+const mkRpt = fn => ()=>{ if(!MK.loaded) loadMkData().then(render); return fn(); };
+Object.assign(RPT_ITEM, {
+  expenses:['expenses','به تفکیک سرفصل', ()=>true, rptExpensesHtml],
+  /* مارکتینگ */
+  mkDash:['mkDash','داشبورد', ()=>hasPerm('marketingLab'), mkRpt(()=>mkOverviewHtml()), true],
+  funnel:['funnel','قیف فروش', ()=>funnelReportAllowed(), ()=>pageSalesFunnel()],
+  mkOverall:['mkOverall','گزارش جامع', ()=>hasPerm('marketingLab'), mkRpt(()=>mkReportsHtml())],
+  mkCampaigns:['mkCampaigns','کمپین‌ها', ()=>hasPerm('marketingLab'), mkRpt(()=>mkCampaignsHtml(true))],
+  mkAds:['mkAds','تبلیغات‌ها', ()=>hasPerm('marketingLab'), mkRpt(()=>mkAdsHtml(true))],
+  mkChannels:['mkChannels','کانال‌ها', ()=>hasPerm('customerReports'), ()=>pageCustomerReports('channels')],
+  /* فروش: گزارش جامع (ماهانهٔ لید، مشتری، فروش و هزینهٔ جذب) */
+  overall:['overall','گزارش جامع', ()=>hasPerm('customerReports'), ()=>pageCustomerReports('comprehensive')],
+  /* مالی */
+  pl:['pl','سود و زیان', ()=>true, rptPlHtml],
+  wcTurn:['wcTurn','سرعت گردش سرمایه', ()=>true, rptWcTurnHtml],
+  incomeTax:['incomeTax','مالیات بر عملکرد', ()=>true, rptIncomeTaxHtml],
+});
+/* نام‌های کوتاه در زیرتب‌ها (عنوان تب اصلی موضوع را می‌گوید) */
+const RPT_LABELS = { byProduct:'به تفکیک کالا', byInvoice:'به تفکیک فاکتور', byExpert:'به تفکیک کارشناس', byCustomer:'به تفکیک مشتری', newRepeat:'مشتریان به تفکیک تعداد خرید',
+  stockAt:'موجودی', stock:'گردش کالا', dead:'کالای راکد', countDiff:'انبارگردانی', purProduct:'به تفکیک کالا', purInvoice:'به تفکیک فاکتور', purSupplier:'به تفکیک تأمین‌کننده',
+  cash:'گردش‌ها', forecast:'پیش‌بینی نقدینگی', units:'به تفکیک واحد', budget:'بودجه', okr:'اهداف', runs:'فرایندها', tasks:'تسک‌ها', accounts:'دفتر کل' };
+/* تب اصلی: [id, عنوان, گزارش‌ها, شرط تب, صفحهٔ دادهٔ آن] — بقیهٔ گزارش‌های قبلی فعلاً برداشته شده‌اند */
 const RPT_TABS = [
-  ['sales','فروش', ['byProduct','byInvoice','byExpert','byCustomer','trend','discounts']],
-  ['customers','مشتریان', ['newRepeat','rfm','surveys','overall']],
-  ['stock','کالا و انبار', ['stockAt','stock','dead','countDiff','outs','profit','abc']],
+  ['mkt','مارکتینگ', ['mkDash','funnel','mkOverall','mkCampaigns','mkAds','mkChannels','newRepeat'], null, 'marketingLab'],
+  ['sales','فروش', ['overall','byProduct','byInvoice','byExpert','byCustomer','surveys','discounts']],
+  ['stock','محصول', ['stockAt','stock','dead','countDiff','abc']],
   ['purchase','خرید', ['purProduct','purInvoice','purSupplier']],
-  ['mkt'],
-  ['statements','صورت‌های مالی', ['pl','balance','equity','cashStmt'], finRpt],
-  ['books','دفاتر', ['journal','accounts','trial'], finRpt],
-  ['arap','اشخاص', ['debtors','persons','aging','chequeDue'], finRpt],
-  ['treasury','تراکنش', ['cash','forecast'], finRpt],
-  ['costs','هزینه و بودجه', ['expenses','units','budget','unitPl','vat'], finRpt],
-  ['perf'],
+  ['statements','مالی', ['pl','profit','balance','trial','journal','accounts','wcTurn','cashStmt'], finRpt, 'finance'],
+  ['treasury','تراکنش', ['cash','forecast'], finRpt, 'finance'],
+  ['costs','هزینه‌ها', ['expenses','units','incomeTax','vat','budget'], finRpt, 'finance'],
+  ['perf','مدیریت', ['okr','runs','tasks'], null, 'meetingActionsAdmin'],
 ];
 (function(){
-  const old = DOMAINS.reports.tabs, keep = id => old.find(t=>t[0]===id);
-  RPT_TABS.filter(t=>t[2]).forEach(([id, , ids])=>{ RPT_GROUPS[id] = { key:'rep'+id[0].toUpperCase()+id.slice(1)+'Tab', items: ids.map(x=>RPT_ITEM[x]).filter(Boolean) }; });
-  DOMAINS.reports.tabs = RPT_TABS.map(([id, label, ids, gate])=>{
-    if(!ids) return keep(id);
-    return [id, label, ()=>(!gate || gate()) && rptGroupVisible(id), gate ? 'finance' : 'purchasing',
-      ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return gate ? finReady(()=>pageRptGroup(id)) : pageRptGroup(id); }];
-  }).filter(Boolean);
+  RPT_TABS.forEach(([id, , ids])=>{ RPT_GROUPS[id] = { key:'rep'+id[0].toUpperCase()+id.slice(1)+'Tab', items: ids.map(x=>RPT_ITEM[x]).filter(Boolean).map(it=>{ const c = it.slice(); if(RPT_LABELS[c[0]]) c[1] = RPT_LABELS[c[0]]; return c; }) }; });
+  DOMAINS.reports.tabs = RPT_TABS.map(([id, label, ids, gate, leaf])=>[id, label, ()=>(!gate || gate()) && rptGroupVisible(id), leaf || 'purchasing',
+    ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return gate ? finReady(()=>pageRptGroup(id)) : pageRptGroup(id); }]);
 })();
 
 /* ======================= داشبورد هر تب گزارش =======================
@@ -627,13 +645,12 @@ const RPT_DASH = {
        rdList('پیشرفت اهداف', OKR_OBJECTIVES.map(o=>{ const K = OKR_KRS.filter(k=>k.objectiveId===o.id); const p = K.length ? Math.round(rptSum(K, k=>k.progress||0)/K.length) : 0; return [o.title, `${fmtNum(p)}٪`, p]; }).sort((a,b)=>b[2]-a[2]).slice(0, 8))]);
   },
 };
-/* بدون کارت در گزارش‌های جدولی */
+/* بدون کارت در گزارش‌های جدولی؛ اولین زیرتب هر تب داشبورد است */
 function rptStripKpis(html){ const t = document.createElement('template'); t.innerHTML = html; t.content.querySelectorAll('.db-kpis').forEach(n=>n.remove()); return t.innerHTML; }
+const RPT_DASH_OF = { sales:'sales', stock:'stock', purchase:'purchase', statements:'statements', treasury:'treasury', costs:'costs', perf:'perf' };
 (function(){
-  RPT_TABS.filter(t=>t[2]).forEach(([id])=>{ const G = RPT_GROUPS[id]; if(!G) return;
-    G.items = G.items.map(it=>[it[0], it[1], it[2], ()=>rptStripKpis(it[3]())]);
-    if(RPT_DASH[id]) G.items.unshift(['dash', 'داشبورد', ()=>true, RPT_DASH[id]]); });
-  /* گروه عملکرد هم داشبورد دارد */
-  RPT_GROUPS.perf.items = RPT_GROUPS.perf.items.map(it=>[it[0], it[1], it[2], ()=>rptStripKpis(it[3]())]);
-  RPT_GROUPS.perf.items.unshift(['dash', 'داشبورد', ()=>RPT_GROUPS.perf.items.some(it=>it[0]!=='dash' && it[2]()), RPT_DASH.perf]);
+  RPT_TABS.forEach(([id])=>{ const G = RPT_GROUPS[id]; if(!G) return;
+    G.items = G.items.map(it=>it[4] ? it : [it[0], it[1], it[2], ()=>rptStripKpis(it[3]())]);
+    const d = RPT_DASH[RPT_DASH_OF[id]];
+    if(d) G.items.unshift(['dash', 'داشبورد', ()=>G.items.some(it=>it[0]!=='dash' && it[2]()), d]); });
 })();

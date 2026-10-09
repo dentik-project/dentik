@@ -1504,10 +1504,14 @@ body > .row-menu-panel{ z-index:6000 !important; }
 .dt-moremenu .pg-select-item svg{ width:15px; height:15px; flex:none; opacity:.75; }
 @media (max-width:820px){ .dt-bar-r{ flex-wrap:wrap; justify-content:flex-end; } }
 /* ردیف دوم تب‌ها (زیربخش یک تب، مثل اسناد: پروتکل‌ها / فرم‌ها / چک‌لیست‌ها) */
-.pg-subtabs{ margin:-6px 0 16px; }
-.pg-subtabs .pg-tabs{ gap:6px; flex-wrap:nowrap; overflow-x:auto; }
-.pg-subtabs .pg-tabs .chip-filter{ height:30px; padding:0 12px; border:1px solid var(--border); border-radius:999px; font-size:12px; font-weight:600; color:var(--ink-soft); background:var(--surface); }
-.pg-subtabs .pg-tabs .chip-filter.active{ background:var(--ink); border-color:var(--ink); color:#fff; font-weight:700; }
+/* زیرتب‌ها: نوار متنی سبک با خط زیرِ تب فعال؛ ابزارهای صفحه‌های بی‌جدول (تاریخ) سمت چپ همین ردیف */
+.pg-subtabs{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin:-6px 0 18px; border-bottom:1px solid var(--border); }
+.pg-subtabs .pg-tabs{ gap:2px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; flex:1 1 auto; min-width:0; }
+.pg-subtabs .pg-tabs::-webkit-scrollbar{ display:none; }
+.pg-subtabs .pg-tabs .chip-filter{ height:36px; padding:0 12px; border:0; border-radius:0; border-bottom:2px solid transparent; margin-bottom:-1px; font-size:12.5px; font-weight:600; color:var(--ink-faint); background:transparent; box-shadow:none; white-space:nowrap; }
+.pg-subtabs .pg-tabs .chip-filter:hover{ color:var(--ink); background:transparent; }
+.pg-subtabs .pg-tabs .chip-filter.active{ color:var(--ink); border-bottom-color:var(--ink); font-weight:800; background:transparent; }
+.pg-subtools{ display:flex; align-items:center; gap:8px; flex:0 0 auto; padding-bottom:4px; }
 /* ترازنامه: دو ستونه، نام حساب‌ها می‌شکنند تا مبلغ‌ها بیرون از کادر نروند */
 table.xlsx.fin-bt.rpt-bs{ width:100%; min-width:0; }
 .rpt-bs .fin-bt-name{ position:static; min-width:0; white-space:normal; }

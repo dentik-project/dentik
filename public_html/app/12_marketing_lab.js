@@ -518,9 +518,10 @@ async function saveMkLostReasons(){
 }
 
 /* ---- کمپین‌ها (نتایج کلِ عمر کمپین) ---- */
-function mkCampaignsHtml(){
-  const ctx = mkCtx();
-  const rows = campaignRunsList().map(c=>{ const meta = MK.campaignMeta[String(c.id)] || {}; return { ...c, meta, m: mkMetrics(MK_ALL[0], MK_ALL[1], {campaignId:c.id}, ctx) }; })
+/* rpt: نسخهٔ گزارش (گزارش › مارکتینگ › کمپین‌ها): نتایج در بازهٔ تاریخ، بدون افزودن و ویرایش */
+function mkCampaignsHtml(rpt){
+  const ctx = mkCtx(), P = rpt ? mkPeriod() : null;
+  const rows = campaignRunsList().map(c=>{ const meta = MK.campaignMeta[String(c.id)] || {}; return { ...c, meta, m: mkMetrics(P ? P.a : MK_ALL[0], P ? P.b : MK_ALL[1], {campaignId:c.id}, ctx) }; })
     .sort((x,y)=>y.log.id-x.log.id);
   const period = r => r.meta.start_year ? `${fmtDateShort(r.meta.start_day, r.meta.start_month, r.meta.start_year)}${r.meta.end_year? ' تا '+fmtDateShort(r.meta.end_day, r.meta.end_month, r.meta.end_year) : ''}` : '—';
   const cols = [
@@ -538,6 +539,8 @@ function mkCampaignsHtml(){
     { id:'cac', label:'CAC', sort:r=>r.m.cac||0, cell:r=>r.m.cac===null? '—' : fmtNum(Math.round(r.m.cac)) },
     { id:'roas', label:'ROAS', sort:r=>r.m.roas||0, cell:r=>mkRoas(r.m.roas) },
   ];
+  if(rpt) return pageShell({ title:'کمپین‌ها', tools:`${mkPeriodTool()}${dtSearchBoxHtml('rptMkCampaigns', cols)}`, body:`${mkNotReadyHtml()}${dentikTable('rptMkCampaigns', { cols, list:rows, totals:false, emptyText:'کمپینی ثبت نشده' })}
+    <div class="tf-note">هزینه، لید، مشتری جدید و فروش هر کمپین در بازهٔ انتخاب‌شده. CPL = هزینه ÷ لید، CAC = هزینه ÷ مشتری جدید، ROAS = فروش ÷ هزینه.</div>` });
   return pageShell({ title:'کمپین‌ها', tools:`${dtSearchBoxHtml('mkCampaigns', cols)}${hasPerm('campaigns')? `<button class="btn" onclick="startProcessRunNew('campaigns')">+ کمپین جدید</button>` : ''}`,
     body:`${mkNotReadyHtml()}<div class="tf-note" style="margin-bottom:12px">هر کمپین همان اجرای فرایند «برگزاری کمپین» است؛ اینجا هدف، بودجه و نتایجش اضافه شده. مبلغ‌ها به تومان؛ نتایج از ابتدای کمپین تا امروز.</div>
     ${dentikTable('mkCampaigns', { cols, list:rows, emptyText:'کمپینی ثبت نشده', rowClick:r=>`openMkCampaign(${r.id})` })}` });
@@ -593,7 +596,7 @@ async function saveMkCampaign(){
 }
 
 /* ---- تبلیغات ---- */
-function mkAdsHtml(){
+function mkAdsHtml(rpt){
   const P = mkPeriod();
   const ctx = mkCtx();
   const list = MKT_ADS.filter(ad=>{ const [s,e] = mkAdSpan(ad); return s===null || mkFrac(s, e, P.a, P.b)>0; }).map(ad=>{
@@ -616,6 +619,8 @@ function mkAdsHtml(){
     { id:'leads', label:'لید', sort:r=>r.leads, cell:r=>fmtNum(r.leads) },
     { id:'cpl', label:'CPL', cell:r=>r.leads? fmtNum(Math.round(r.cost/r.leads)) : '—' },
   ];
+  if(rpt) return pageShell({ title:'تبلیغات', tools:`${mkPeriodTool()}${dtSearchBoxHtml('rptMkAds', cols)}`, body:`${mkNotReadyHtml()}${dentikTable('rptMkAds', { cols, list, totals:true, emptyText:'تبلیغی در این دوره ثبت نشده' })}
+    <div class="tf-note">تبلیغ‌های بازهٔ انتخاب‌شده با هزینه، نمایش، کلیک و لید. CTR = کلیک ÷ نمایش، CPC = هزینه ÷ کلیک، CPM = هزینهٔ هزار نمایش، CPL = هزینه ÷ لید.</div>` });
   return pageShell({ title:'تبلیغات', tools:`${mkPeriodTool()}${dtSearchBoxHtml('mkAds', cols)}${mkExcelTools('ads')}${mkCanManage()? `<button class="btn" onclick="openMkAd()">+ تبلیغ جدید</button>` : ''}`,
     body:`${mkNotReadyHtml()}<div class="tf-note" style="margin-bottom:12px">همان تبلیغ‌های بخش فعلی؛ کمپین و معیارهای ثابت (نمایش، کلیک) اینجا اضافه می‌شوند. ستون «لید» از لیدهای ثبت‌شده با همین تبلیغ شمرده می‌شود.</div>
     ${dentikTable('mkAds', { cols, list, totals:true, emptyText:'تبلیغی در این دوره ثبت نشده', rowClick:r=>`openMkAd(${r.ad.id})` })}` });

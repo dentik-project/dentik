@@ -958,16 +958,18 @@ function pageShell(o){
   else if(body.includes('class="xlsx-wrap')){ const b2 = pvPlaceBar(body); if(b2!==body){ body = dtPlaceTools(b2, tools, 'pivot'); inPivot = true; } }
   /* توضیحات صفحه (tf-note) مثل پیش‌نمایش: ریز و کم‌رنگ، زیر اولین جدول */
   if(/class="(tf-note|de-hint)/.test(body)) body = dtNotesUnder(body);
+  /* صفحهٔ بی‌جدول با زیرتب (مثل داشبوردها): ابزارها (تاریخ، …) در سمت چپ همان ردیف زیرتب‌ها */
+  const subTools = subTabs && tools && !inTable && !inPivot ? tools : '';
   return `<div class="pg-head"><div class="pg-title">${title}</div>${adds}</div>
   ${tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : ''}
-  ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div></div>` : ''}
-  ${tools && !inTable && !inPivot ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
+  ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
+  ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;
 }
 /* ابزارهای صفحه در نوار جدول، مثل پیش‌نمایش:
    راست: بازهٔ تاریخ، حالت نمایش (لیست/کانبان) و انتخاب‌گرهایی که «کدام داده» را عوض می‌کنند (فرایند، سال)
    چپ: جست‌وجو · فیلتر (همهٔ فیلترهای صفحه و ستون‌ها در یک پنل، با شمارهٔ فیلترهای فعال و برچسب زیر نوار) · ستون‌ها · ⋯ (چاپ و خروجی + بقیهٔ دکمه‌های صفحه) · صفحه‌بندی */
-const DT_RIGHT_SELECTS = ['runsProc','calView','finBudYear','finRepYear','mkChYear','mkRepYear'];
+const DT_RIGHT_SELECTS = ['runsProc','calView','finBudYear','finRepYear','mkChYear','mkRepYear','cuRepYear'];
 /* عنوان فیلترهای صفحه در پنل فیلتر (فیلترهای ستونی عنوان ستون را می‌گیرند) */
 const DT_FILTER_LABELS = { tasksScope:'تسک‌های', calScope:'تسک‌های', finUnit:'واحد', invWh:'انبار', rptWh:'انبار', actDept:'واحد', actOwner:'مسئول', meetDept:'واحد', auditUser:'کاربر' };
 function dtPlaceTools(body, tools, key){

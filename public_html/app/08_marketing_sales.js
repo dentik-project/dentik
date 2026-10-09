@@ -227,33 +227,6 @@ function mktAdsMonthTotals(channelId, year, month){
 }
 
 
-/* ---- Tab: کانال‌های بازاریابی ---- */
-function channelsSystemFlowHtml(year){
-  if(!MKT_CHANNELS.length) return '';
-  const rows = MKT_CHANNELS.map(ch=>{
-    const visitors = MONTHS.reduce((sum,m)=>sum+channelStatFor(ch.id,year,m).visitors,0);
-    const leads = MONTHS.reduce((sum,m)=>sum+channelStatFor(ch.id,year,m).leads,0);
-    return { name:ch.name, visitors, leads, convRate: rate(leads, visitors) };
-  });
-  const sysRows = rows.map(r=>`<div class="ch-sys-row">
-      <div class="ch-sys-io">
-        <span class="ch-sys-io-l">ورود</span>
-        <span class="ch-sys-io-n">${fmtNum(r.visitors)}</span>
-      </div>
-      <div class="ch-sys-arrow">${ICO.chevronLeft||'←'}</div>
-      <div class="ch-sys-box">${r.name}</div>
-      <div class="ch-sys-arrow">${ICO.chevronLeft||'←'}</div>
-      <div class="ch-sys-io">
-        <span class="ch-sys-io-l">خروج</span>
-        <span class="ch-sys-io-n">${fmtNum(r.leads)}</span>
-      </div>
-      <div class="ch-sys-rate">${fmtPct(r.convRate)}<span class="ch-sys-rate-l">نرخ تبدیل</span></div>
-    </div>`).join('');
-  return `<div class="card card-pad" style="margin-bottom:16px">
-    <div style="font-size:15px;font-weight:800;margin-bottom:16px">نمای کلی کانال‌ها — ${year}</div>
-    <div style="display:flex;flex-direction:column;gap:10px">${sysRows}</div>
-  </div>`;
-}
 function openChannelMgmt(){ state.channelMgmtOpen = true; render(); }
 function closeChannelMgmt(){ state.channelMgmtOpen = false; render(); }
 function channelMgmtModalHtml(){ return state.channelMgmtOpen ? listManagerHtml('channel', 'closeChannelMgmt') : ''; }
@@ -1323,20 +1296,11 @@ function handleMktAdsUpload(input){
 }
 
 /* ======================= PAGE: MARKETING REPORTS (گزارش بازاریابی و فروش) ======================= */
-function pageCustomerReports(){
+/* گزارش جامع (فروش) و کانال‌ها (مارکتینگ): جدول ماهانهٔ سال، بدون تب و کارت داخلی */
+function pageCustomerReports(kind){
+  if(kind) state.customerReportsTab = kind;
   const year = state.customerReportYear;
-  const tabs = `
-  <div class="pg-tabs rep-tabs">
-    <button class="chip-filter ${state.customerReportsTab==='comprehensive'?'active':''}" onclick="setCustomerReportsTab('comprehensive')">گزارش جامع</button>
-    <button class="chip-filter ${state.customerReportsTab==='channels'?'active':''}" onclick="setCustomerReportsTab('channels')">کانال‌های بازاریابی</button>
-    <button class="chip-filter ${state.customerReportsTab==='ads'?'active':''}" onclick="setCustomerReportsTab('ads')">تبلیغات</button>
-  </div>`;
-  const dateControls = `
-    <select class="pg-ctl" onchange="changeCustomerReportYear(this)">${YEARS.map(y=>`<option ${y===year?'selected':''}>${y}</option>`).join('')}</select>
-    <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadCustomerReportExcel()">${ICO.download}</button>
-    <button class="icon-only-btn" title="دانلود PDF" onclick="downloadReportPDF()">${ICO.pdf}</button>
-  `;
-
+  const dateControls = pgSelectHtml('cuRepYear', YEARS.slice(-5).reverse().map(y=>[y,y]), year, "state.customerReportYear='%V%';render()");
   let body = '';
   if(state.customerReportsTab==='comprehensive'){
     let totalLeads=0, totalWon=0, totalRevenue=0, totalPurchases=0, totalAdCost=0;
@@ -1375,10 +1339,7 @@ function pageCustomerReports(){
       <td class="num">${totalLeads>0?fmtNum(Math.round(totalAdCost/totalLeads)):'—'}</td>
       <td class="num">${totalWon>0?fmtNum(Math.round(totalAdCost/totalWon)):'—'}</td>
     </tr>`;
-    const nowStamp = getCurrentPersianYMD();
     body = `
-    <div class="card card-pad">
-      <div style="font-size:19px;font-weight:800;margin-bottom:14px">گزارش جامع — سال ${year}</div>
       <div class="xlsx-wrap">
         <table class="xlsx white-table clean-table compact">
           <thead><tr><th>ماه</th><th>تعداد لید</th><th>نرخ تبدیل</th><th>تعداد مشتری</th><th>میانگین سبد فروش</th><th>مبلغ فروش</th><th>هزینه تبلیغات</th><th>هزینه جذب لید</th><th>هزینه جذب مشتری</th></tr></thead>
@@ -1386,8 +1347,7 @@ function pageCustomerReports(){
           <tfoot>${totalRow}</tfoot>
         </table>
       </div>
-      <div style="font-size:11.5px;color:var(--ink-faint);margin-top:10px">(تاریخ به‌روزرسانی: ${fmtDate(nowStamp.day,nowStamp.month,nowStamp.year)})</div>
-    </div>`;
+      <div class="tf-note">لید از آمار کانال‌های جذب؛ مشتری = مشتریانی که در همان ماه آشنا شده و خرید کرده‌اند؛ هزینهٔ جذب = هزینهٔ تبلیغات ÷ لید یا مشتری.</div>`;
   }
 
   else if(state.customerReportsTab==='channels'){
@@ -1437,54 +1397,7 @@ function pageCustomerReports(){
       </tr>`;
     }).join('');
 
-    const perChannelTables = MKT_CHANNELS.map(ch=>{
-      let ty={visitors:0,leads:0,customers:0,revenue:0,adCost:0};
-      const rows = MONTHS.map(m=>{
-        const s = channelStatFor(ch.id, year, m);
-        const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && c.acqMonth===m && c.acqYear===year);
-        const won = custs.filter(c=>customerPurchases(c.id).length>0);
-        const revenue = won.reduce((sum,c)=>sum+customerPurchaseTotal(c.id),0);
-        const adCost = MKT_ADS.filter(a=>a.channelId===String(ch.id) && a.year===year && a.month===m).reduce((s2,a)=>s2+a.cost,0);
-        const convRate = rate(won.length, s.visitors);
-        const roi = revenue>0 ? Math.round((adCost/revenue)*1000)/10 : null;
-        ty.visitors+=s.visitors; ty.leads+=s.leads; ty.customers+=won.length; ty.revenue+=revenue; ty.adCost+=adCost;
-        return `<tr>
-          <td style="font-weight:700">${m}</td>
-          <td class="num">${fmtNum(s.visitors)}</td>
-          <td class="num">${fmtNum(s.leads)}</td>
-          <td class="num">${fmtNum(won.length)}</td>
-          <td class="num">${fmtPct(convRate)}</td>
-          <td class="num">${fmtNum(revenue)}</td>
-          <td class="num">${roi===null?'—':fmtPct(roi)}</td>
-        </tr>`;
-      }).join('');
-      const tConvRate = rate(ty.customers, ty.visitors);
-      const tRoi = ty.revenue>0 ? Math.round((ty.adCost/ty.revenue)*1000)/10 : null;
-      return `
-      <div class="card card-pad" style="margin-top:16px">
-        <div style="font-size:19px;font-weight:800;margin-bottom:14px">کانال بازاریابی ${ch.name}</div>
-        <div class="xlsx-wrap">
-          <table class="xlsx white-table clean-table compact">
-            <thead><tr><th>ماه</th><th>بازدیدکننده</th><th>لید</th><th>مشتری</th><th>نرخ تبدیل</th><th>مبلغ فروش</th><th>ROI</th></tr></thead>
-            <tbody>${rows}</tbody>
-            <tfoot><tr style="font-weight:800">
-              <td>جمع کل</td>
-              <td class="num">${fmtNum(ty.visitors)}</td>
-              <td class="num">${fmtNum(ty.leads)}</td>
-              <td class="num">${fmtNum(ty.customers)}</td>
-              <td class="num">${fmtPct(tConvRate)}</td>
-              <td class="num">${fmtNum(ty.revenue)}</td>
-              <td class="num">${tRoi===null?'—':fmtPct(tRoi)}</td>
-            </tr></tfoot>
-          </table>
-        </div>
-      </div>`;
-    }).join('');
-
     body = `
-    ${channelsSystemFlowHtml(year)}
-    <div class="card card-pad">
-      <div style="font-size:19px;font-weight:800;margin-bottom:14px">کانال‌های بازاریابی — سال ${year}</div>
       <div class="xlsx-wrap">
         <table class="xlsx white-table clean-table compact">
           <thead><tr><th>ماه</th><th>کانال</th><th>بازدیدکننده</th><th>لید</th><th>مشتری</th><th>مبلغ فروش</th><th>نرخ تبدیل</th><th>ROI</th></tr></thead>
@@ -1492,9 +1405,7 @@ function pageCustomerReports(){
           ${MKT_CHANNELS.length ? `<tfoot>${totalRows}</tfoot>` : ''}
         </table>
       </div>
-    </div>
-    ${perChannelTables}
-    `;
+      <div class="tf-note">برای هر ماه و کانال: بازدیدکننده و لید از آمار کانال، مشتری = آشنا‌شده در همان ماه که خرید کرده، ROI = هزینهٔ تبلیغات ÷ فروش.</div>`;
   }
 
   else if(state.customerReportsTab==='ads'){
@@ -1584,7 +1495,7 @@ function pageCustomerReports(){
     `;
   }
 
-  return pageShell({ title:'گزارش بازاریابی و فروش', tools:dateControls, body:`<div class="rep-box">${tabs}${body}</div>` });
+  return pageShell({ title: state.customerReportsTab==='channels' ? 'کانال‌ها' : 'گزارش جامع', tools:dateControls, body });
 }
 function setCustomerReportsTab(t){ state.customerReportsTab = t; render(); }
 function changeCustomerReportYear(sel){ state.customerReportYear = sel.value; render(); }

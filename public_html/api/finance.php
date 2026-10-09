@@ -311,7 +311,7 @@ switch ($action) {
     case 'fin_settings_save': {
         require_cap($pdo, 'finance__settings');
         $in = input();
-        $allowed = ['vatRate', 'lockYear', 'lockMonth', 'lockDay'];
+        $allowed = ['vatRate', 'lockYear', 'lockMonth', 'lockDay', 'incomeTaxRate'];
         try {
             $st = $pdo->prepare("INSERT INTO fin_settings (k, v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)");
             foreach ((array)($in['values'] ?? []) as $k => $v) if (in_array($k, $allowed, true)) $st->execute([$k, fa2en((string)$v)]);
