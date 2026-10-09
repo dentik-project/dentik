@@ -741,104 +741,31 @@ async function deleteMeetingActionInline(id){
   try{ await deleteMeetingActionApi(id); MEETING_ACTIONS = MEETING_ACTIONS.filter(a=>a.id!==id); render(); }
   catch(e){ showToast('خطا در حذف'); }
 }
-function toggleOkrAll(open){
-  if(open) state.okrOpenObjIds = OKR_OBJECTIVES.map(o=>o.id);
-  else state.okrOpenObjIds = [];
-  render();
-}
+
+/* اهداف: جدول استاندارد؛ هر هدف با دکمهٔ +/− نتایج کلیدی (KR) خودش را زیرش باز می‌کند */
 function pageOkr(){
   const openIds = state.okrOpenObjIds || [];
-  const allOpen = OKR_OBJECTIVES.length>0 && OKR_OBJECTIVES.every(o=>openIds.includes(o.id));
-  const rows = OKR_OBJECTIVES.map((o,idx)=>{
-    const isOpen = openIds.includes(o.id);
-    const krs = OKR_KRS.filter(k=>k.objectiveId===o.id);
-    const hasObjNumbers = o.baseline!==null && o.target!==null;
-    const objProgress = hasObjNumbers ? computeKrProgress(o.baseline, o.target, o.current!==null?o.current:o.baseline) : null;
-
-    let krRows = '';
-    if(isOpen){
-      krRows = krs.map(kr=>{
-        const owner = userById(kr.ownerId);
-        const taskCount = MEETING_ACTIONS.filter(a=>a.krId===kr.id).length;
-        const doneCount = MEETING_ACTIONS.filter(a=>a.krId===kr.id && a.status==='done').length;
-        return `<div class="okr-click" style="display:flex;align-items:flex-start;gap:12px;padding:7px 16px 7px 8px;border-top:1px solid var(--border);background:#fff;cursor:pointer" onclick="editKrProgress(${kr.id})">
-          <div style="width:40px;flex:none;display:flex;align-items:center;justify-content:space-between;height:20px">
-            <span style="width:14px"></span>
-            <span style="color:var(--ink-faint);font-size:15px">•</span>
-          </div>
-          <div style="width:260px;flex:none;font-size:12.5px;font-weight:600;text-align:right;padding-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${kr.title}</div>
-          <div style="flex:none">${progressChartHtml(kr.baseline, kr.target, kr.current, kr.unit, kr.progress, 'kr')}</div>
-          <div style="flex:1"></div>
-          <div style="flex:none;display:flex;align-items:center;gap:0;padding-top:2px">
-            <span style="font-size:11.5px;font-weight:600;white-space:nowrap">${owner? owner.fullName : ''}</span>
-            <button onclick="event.stopPropagation();toggleOkrKrTasksModal(${kr.id})" style="display:flex;align-items:center;gap:4px;border:none;background:#F5F5F3;border-radius:20px;padding:4px 10px;margin-right:8px;cursor:pointer;font-family:inherit" title="تسک‌ها">
-              <span style="display:inline-flex;width:13px;height:13px">${ICO.checkmark}</span><span class="num" style="font-size:11px;font-weight:700">${fmtNum(doneCount)}/${fmtNum(taskCount)}</span>
-            </button>
-          </div>
-        </div>`;
-      }).join('');
-      krRows += `<div style="display:flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;border-top:1px solid var(--border);background:#fff">
-        <div style="width:40px;flex:none"></div>
-        <div style="width:260px;flex:none;text-align:right"><button class="btn small" onclick="openKrModal(${o.id})">+KR</button></div>
-      </div>`;
-    }
-
-    return `
-    <div class="card" style="overflow:hidden;margin-bottom:8px;box-shadow:none;border-radius:12px" data-okr-obj-id="${o.id}">
-      <div class="okr-click" style="display:flex;align-items:flex-start;gap:12px;padding:10px 16px;cursor:pointer" onclick="editObjective(${o.id})">
-        <div style="width:40px;flex:none;display:flex;align-items:center;justify-content:space-between;height:22px">
-          <span onpointerdown="okrPointerDown(event, ${o.id})" onclick="event.stopPropagation()" style="touch-action:none;cursor:grab;color:#C9C9C4;display:flex;align-items:center;justify-content:center" title="جابه‌جایی">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
-          </span>
-          <span onclick="event.stopPropagation();toggleOkrObj(${o.id})" title="${isOpen?'بستن':'نمایش KRها'}" style="font-size:17px;color:var(--ink-faint);display:inline-block;line-height:1;font-weight:400;width:16px;text-align:center;cursor:pointer">${isOpen?'−':'+'}</span>
-        </div>
-        <div style="width:260px;flex:none;text-align:right;padding-top:2px;overflow:hidden;text-overflow:ellipsis">
-          <div style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${o.title}</div>
-        </div>
-        <div style="flex:none">${hasObjNumbers? progressChartHtml(o.baseline, o.target, o.current, o.unit, objProgress, 'obj') : `<div style="width:220px"></div>`}</div>
-        <div style="flex:1"></div>
-        <div style="width:110px;flex:none;text-align:center;padding-top:2px">${statusBadge3(o.status)}</div>
-        <div style="width:75px;flex:none;font-size:12px;color:var(--ink-faint);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:2px">${o.department}</div>
-      </div>
-      ${krRows}
-    </div>`;
-  }).join('');
-  return pageShell({ title:'اهداف', tools:`
-      <button class="pg-ctl" onclick="toggleOkrAll(${!allOpen})">${allOpen?'بستن همه':'بازکردن همه'}</button>
-      <button class="btn" onclick="openObjectiveModal()">+ افزودن</button>`, body:`
-  ${rows || `<div class="card card-pad" style="color:var(--ink-faint)">هنوز هدفی تعریف نشده</div>`}
+  const krsOf = o => OKR_KRS.filter(k=>k.objectiveId===o.id);
+  const objP = o => (o.baseline!==null && o.target!==null) ? computeKrProgress(o.baseline, o.target, o.current!==null ? o.current : o.baseline) : (krsOf(o).length ? Math.round(krsOf(o).reduce((t,k)=>t+(k.progress||0), 0)/krsOf(o).length) : null);
+  const isKr = r => r.objectiveId!==undefined;
+  const bar = p => p===null ? '<span class="fin-dim">—</span>' : `<span class="okr-bar"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></span><span class="num">${fmtNum(p)}٪</span>`;
+  const cols = [
+    { id:'title', label:'عنوان', align:'right', strong:true, sort:r=>r.title, filter:true, text:r=>r.title||'',
+      cell:(r, ch)=> ch ? `<span class="okr-kr">• ${r.title}</span>` : `<button type="button" class="coa-tog" title="${openIds.includes(r.id) ? 'بستن' : 'نمایش نتایج کلیدی'}" onclick="event.stopPropagation();toggleOkrObj(${r.id})">${openIds.includes(r.id) ? '−' : '+'}</button> ${r.title}` },
+    { id:'progress', label:'پیشرفت', sort:r=>isKr(r) ? r.progress||0 : objP(r)||0, text:r=>isKr(r) ? r.progress||0 : objP(r)||0, cell:r=>bar(isKr(r) ? (r.progress||0) : objP(r)) },
+    { id:'values', label:'پایه / فعلی / هدف', text:r=>'', cell:r=> isKr(r) || (r.baseline!==null && r.target!==null) ? `<span class="num">${fmtOkrNum(r.baseline, '')} / ${fmtOkrNum(r.current!==null && r.current!==undefined ? r.current : r.baseline, '')} / ${fmtOkrNum(r.target, r.unit)}</span>` : '—' },
+    { id:'owner', label:'مسئول', filter:true, text:r=>isKr(r) ? ((userById(r.ownerId)||{}).fullName||'') : '', cell:r=>isKr(r) ? ((userById(r.ownerId)||{}).fullName||'—') : '' },
+    { id:'tasks', label:'تسک', text:r=>'', cell:r=>{ if(!isKr(r)) return ''; const all = MEETING_ACTIONS.filter(a=>a.krId===r.id), done = all.filter(a=>a.status==='done').length;
+      return `<button type="button" class="okr-tasks" onclick="event.stopPropagation();toggleOkrKrTasksModal(${r.id})" title="تسک‌ها"><span class="num">${fmtNum(done)}/${fmtNum(all.length)}</span></button>`; } },
+    { id:'status', label:'وضعیت', filter:true, text:r=>isKr(r) ? '' : status3(r.status), cell:r=>isKr(r) ? '' : statusBadge3(r.status) },
+    { id:'dept', label:'واحد', filter:true, sort:r=>r.department||'', text:r=>r.department||'', cell:r=>isKr(r) ? '' : (r.department||'—') },
+  ];
+  return pageShell({ title:'اهداف', tableKey:'okr', tools:`${dtToolsHtml('okr', cols)}<button class="btn" onclick="openObjectiveModal()">+ افزودن</button>`, body:`
+  ${dentikTable('okr', { cols, list:OKR_OBJECTIVES, paging:false, emptyText:'هنوز هدفی تعریف نشده', rowClick:o=>`editObjective(${o.id})`,
+    children:o=>openIds.includes(o.id) ? krsOf(o).map(k=>({ row:k, attrs:`onclick="editKrProgress(${k.id})"`, cls:'dt-click' })) : [],
+    rowActions:(r, ch)=> ch ? '<td class="dt-actions"></td>' : `<td class="dt-actions" onclick="event.stopPropagation()"><button type="button" class="btn secondary small" onclick="openKrModal(${r.id})">+ KR</button></td>`, actionsWidth:70 })}
   ${okrKrTasksModalHtml()}
   ` });
-}
-let okrDragObjId = null;
-function okrPointerDown(e, id){
-  e.preventDefault();
-  okrDragObjId = id;
-  document.addEventListener('pointermove', okrPointerMove);
-  document.addEventListener('pointerup', okrPointerUp);
-}
-function okrPointerMove(e){
-  if(okrDragObjId===null) return;
-  const el = document.elementFromPoint(e.clientX, e.clientY);
-  if(!el) return;
-  const card = el.closest('[data-okr-obj-id]');
-  if(!card) return;
-  const targetId = parseInt(card.getAttribute('data-okr-obj-id'), 10);
-  if(targetId===okrDragObjId) return;
-  const fromIdx = OKR_OBJECTIVES.findIndex(o=>o.id===okrDragObjId);
-  const toIdx = OKR_OBJECTIVES.findIndex(o=>o.id===targetId);
-  if(fromIdx<0||toIdx<0) return;
-  const [moved] = OKR_OBJECTIVES.splice(fromIdx,1);
-  OKR_OBJECTIVES.splice(toIdx,0,moved);
-  render();
-}
-async function okrPointerUp(){
-  document.removeEventListener('pointermove', okrPointerMove);
-  document.removeEventListener('pointerup', okrPointerUp);
-  if(okrDragObjId===null) return;
-  okrDragObjId = null;
-  try{ await api('okr_objectives_reorder', {method:'POST', body:{order: OKR_OBJECTIVES.map((o,i)=>({id:o.id, sortOrder:i}))}}); }
-  catch(e){ showToast('خطا در ذخیرهٔ ترتیب'); }
 }
 function openObjectiveModal(){ state.okrObjModal='new'; state.objFormDate=null; state.objFormDateMenuOpen=false; render(); }
 function editObjective(id){

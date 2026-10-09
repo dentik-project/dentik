@@ -371,7 +371,9 @@ function pageSettingsHub(){
   if(!tabs.find(t=>t[0]===tab)) tab = tabs[0] ? tabs[0][0] : '';
   const cur = tabs.find(t=>t[0]===tab);
   const tabsHtml = stdTabsHtml(tabs, tab, 'setSettingsHubTab');
-  return pageShell({ title:'تنظیمات', tabs:tabsHtml, body: cur ? cur[3]() : '' });
+  /* تبی که جدول استاندارد دارد { tools, body } برمی‌گرداند تا ابزارهایش در نوار جدول بنشیند */
+  const out = cur ? cur[3]() : '';
+  return pageShell({ title:'تنظیمات', tabs:tabsHtml, tools: out && out.body!==undefined ? out.tools : '', body: out && out.body!==undefined ? out.body : out });
 }
 function settingsUsersRolesHtml(showUsers, showRoles){
   if(state.permsEditorRoleId) return pagePermsEditor(state.permsEditorRoleId);
@@ -572,7 +574,6 @@ async function loadAuditLog(){
 }
 function setAuditFilterMode(m){ state.auditFilterMode = m; state.auditPage = 1; loadAuditLog(); }
 function setAuditFilterUser(v){ state.auditFilterUser = v; state.auditPage = 1; loadAuditLog(); }
-function setAuditPage(p){ state.auditPage = p; render(); }
 const AUDIT_ENTITY_NAV = {
   meeting_actions:'meetingActionsAdmin', customers:'customers', sales:'sales', users:'users', roles:'roles',
   business_units:'businessUnits', mkt_channels:'mktChannelsAdmin', ad_types:'adTypesSettings', activities:'activities',
@@ -609,30 +610,19 @@ function settingsActivityAuditHtml(){
   const mode = state.auditFilterMode || 'today';
   if(!state.auditLogInited){ state.auditLogInited = true; loadAuditLog(); }
   const modes = [['today','امروز'],['month','ماه جاری'],['year','سال جاری'],['custom','بازهٔ خاص']];
-  const pageSize = 50;
-  const totalPages = Math.max(1, Math.ceil(AUDIT_LOG.length / pageSize));
-  const page = Math.min(Math.max(1, state.auditPage||1), totalPages);
-  const pageItems = AUDIT_LOG.slice((page-1)*pageSize, page*pageSize);
-  const rows = pageItems.map(l=>{
-    const clickable = !!auditRowNavPage(l.action);
-    return `<div class="desk-row" style="cursor:${clickable?'pointer':'default'}" ${clickable?`onclick="openAuditRowTarget(${l.id})"`:''}>
-      <div class="desk-title" style="flex:none;font-weight:700">${l.user_name||'—'}</div>
-      <div class="desk-meta">${l.label||l.action}${l.entity_label?` — ${l.entity_label}`:''}</div>
-      <div style="flex:1"></div>
-      ${(()=>{ const t = isoToFaDateTime(l.created_at); return `<div class="desk-meta audit-when"><span class="num">${t.date}</span>${t.time? `<span class="audit-time num">${t.time}</span>` : ''}</div>`; })()}
-    </div>`;
-  }).join('');
-  const pager = totalPages>1 ? `<div class="dt-foot" style="justify-content:center !important;margin-top:14px">${pagerHtml(page, totalPages, p=>`setAuditPage(${p})`)}<span class="pg-of">صفحهٔ ${fmtNum(page)} از ${fmtNum(totalPages)}</span></div>` : '';
-  return `<div class="card card-pad">
-    <div class="settings-h" style="margin-bottom:14px">عملکردها</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px">
-      ${modes.map(([k,l])=>`<button class="chip-filter ${mode===k?'active':''}" onclick="setAuditFilterMode('${k}')">${l}</button>`).join('')}
+  const when = l => isoToFaDateTime(l.created_at);
+  const cols = [
+    { id:'user', label:'کاربر', strong:true, filter:true, sort:l=>l.user_name||'', text:l=>l.user_name||'', cell:l=>l.user_name||'—' },
+    { id:'action', label:'عملکرد', align:'right', filter:true, sort:l=>l.label||l.action, text:l=>l.label||l.action, cell:l=>l.label||l.action },
+    { id:'entity', label:'مورد', align:'right', keepDigits:true, text:l=>l.entity_label||'', cell:l=>l.entity_label||'—' },
+    { id:'when', label:'زمان', sort:l=>l.created_at||'', text:l=>`${when(l).date} ${when(l).time||''}`, cell:l=>{ const t = when(l); return `<span class="num">${t.date}</span>${t.time ? ` <span class="fin-dim num">${t.time}</span>` : ''}`; } },
+  ];
+  return { tools:`
+      <div class="inv-mode fin-budmode">${modes.map(([k,l])=>`<button type="button" class="${mode===k?'on':''}" onclick="setAuditFilterMode('${k}')">${l}</button>`).join('')}</div>
       ${pgSelectHtml('auditUser', [['all','همهٔ کاربران'], ...APP_USERS.map(u=>[String(u.id), u.fullName])], state.auditFilterUser||'all', "setAuditFilterUser('%V%')")}
-      ${mode==='custom' ? dateFilterDropdownHtml('audit', Object.assign({ onPick:(from,to)=>setAuditCustomRange(from,to) },
-          state.auditRangeMode ? {} : { label:'انتخاب بازه' })) : ''}
-    </div>
-    ${AUDIT_LOG.length ? `<div class="desk-list">${rows}</div>${pager}` : `<div class="dt-empty-box">${ICO.inbox}<span>فعالیتی برای این فیلتر یافت نشد</span></div>`}
-  </div>`;
+      ${mode==='custom' ? dateFilterDropdownHtml('audit', Object.assign({ onPick:(from,to)=>setAuditCustomRange(from,to) }, state.auditRangeMode ? {} : { label:'انتخاب بازه' })) : ''}
+      ${dtToolsHtml('audit', cols)}`, body:
+    dentikTable('audit', { cols, list:AUDIT_LOG, emptyText:'فعالیتی برای این فیلتر یافت نشد', rowClick:l=>auditRowNavPage(l.action) ? `openAuditRowTarget(${l.id})` : '' }) };
 }
 async function doLogin(){
   const username = document.getElementById('login-username').value.trim();

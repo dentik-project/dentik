@@ -1671,3 +1671,23 @@ html[data-look="glass"] .sf-foot{ border-color:var(--g-edge); }
 .coa-tog{ width:20px; height:20px; flex:none; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--border-strong); border-radius:6px; background:#fff; color:var(--ink); font-size:13px; line-height:1; cursor:pointer; padding:0; }
 .coa-l3{ padding-right:84px; }
 .ip-table.ip-fj{ min-width:720px; } .ip-fj th:nth-child(2){ width:30%; } .ip-fj th:nth-child(5), .ip-fj th:nth-child(6){ width:120px; } .ip-fj th:nth-child(7){ width:28px; }
+/* ردیف‌های جدول مثل پیش‌نمایش: بدون یکی‌درمیان؛ فقط خط کم‌رنگ بین ردیف‌ها */
+table.dt.dt-zebra td{ border-bottom:1px solid var(--dt-line) !important; }
+table.dt.dt-zebra tbody tr:nth-child(even) td, table.dt.dt-zebra tbody tr.dt-alt > td, table.xlsx tbody tr:nth-child(even) td{ background:var(--dt-bg, transparent) !important; }
+table.xlsx tbody td{ border-bottom:1px solid var(--dt-line, #EEE); }
+table.dt tbody tr:last-child td{ border-bottom:none; }
+/* جدول‌های چندستونی گزارش (سود و زیان، ترازنامه، …): همان نوار ابزار جدول در ردیف اول */
+.pv-card{ border:1px solid var(--dt-line); border-radius:var(--dt-radius, 14px); background:var(--dt-bg, #fff); overflow:hidden; margin-bottom:12px; }
+.pv-card > .xlsx-wrap{ border:none !important; border-radius:0 !important; box-shadow:none !important; margin:0 !important; }
+html[data-look="glass"] .pv-card{ background:var(--g-strong); border:1px solid var(--g-border); box-shadow:var(--g-shadow), var(--g-hi); border-radius:20px; }
+html[data-look="glass"] .pv-card > .xlsx-wrap{ background:transparent !important; }
+.okr-bar{ display:inline-block; width:90px; height:6px; border-radius:3px; background:var(--gray-bg, #EFEFEC); overflow:hidden; vertical-align:middle; margin-left:8px; }
+.okr-bar i{ display:block; height:100%; background:#C69A3E; border-radius:3px; }
+.okr-kr{ padding-right:28px; color:var(--ink-soft); }
+.okr-tasks{ border:none; background:#F5F5F3; border-radius:20px; padding:3px 10px; cursor:pointer; font-family:inherit; font-size:11px; }
+/* داشبورد گزارش‌ها */
+.rd-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:14px; }
+.rd-panel .settings-h{ margin-bottom:10px; }
+.rd-row{ display:grid; grid-template-columns:minmax(0,1fr) 110px auto; align-items:center; gap:10px; padding:5px 0; border-bottom:1px solid var(--dt-line, #EEE); font-size:12.5px; }
+.rd-row:last-child{ border-bottom:none; }
+.rd-row .rd-l{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .rd-row .rpt-bar{ width:110px; } .rd-row b{ font-weight:700; text-align:left; white-space:nowrap; }

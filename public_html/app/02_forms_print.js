@@ -950,13 +950,16 @@ function pageShell(o){
   tools = tools.replace(ADD_RE, '').trim();
   let body = o.body||'';
   const slot = '<!--DT_PAGE_TOOLS-->', inTable = body.includes(slot);
+  let inPivot = false;
   if(inTable) body = dtPlaceTools(body, tools, (body.match(/id="dt-src-([\w-]+)"/)||[])[1]);
+  /* صفحه‌ای که فقط جدول چندستونی (xlsx) دارد: همان نوار ابزار در ردیف اول همان جدول */
+  else if(body.includes('class="xlsx-wrap')){ const b2 = pvPlaceBar(body); if(b2!==body){ body = dtPlaceTools(b2, tools, null); inPivot = true; } }
   /* توضیحات صفحه (tf-note) مثل پیش‌نمایش: ریز و کم‌رنگ، زیر اولین جدول */
-  if(body.includes('class="tf-note"') && body.includes('class="dt-wrap"')) body = dtNotesUnder(body);
+  if(/class="(tf-note|de-hint)/.test(body)) body = dtNotesUnder(body);
   return `<div class="pg-head"><div class="pg-title">${title}</div>${adds}</div>
   ${tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : ''}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div></div>` : ''}
-  ${tools && !inTable ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
+  ${tools && !inTable && !inPivot ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;
 }
 /* ابزارهای صفحه در نوار جدول، مثل پیش‌نمایش:
@@ -1011,13 +1014,36 @@ function dtPlaceTools(body, tools, key){
     .replace('<!--DT_CHIPS-->', ()=>chips)
     .replace('<!--DT_HAS_MORE-->', ()=>more.length ? '1' : '');
 }
+/* توضیحات بالای اولین جدول (tf-note / de-hint) به زیر همان جدول می‌روند؛ جدول = جدول استاندارد، جدول چندستونی یا کارتی که جدول دارد */
 function dtNotesUnder(body){
   const t = document.createElement('template'); t.innerHTML = body;
-  const kids = [...t.content.children], tbl = kids.find(k=>k.classList.contains('dt-wrap'));
+  const isTbl = k => k.matches('.dt-wrap, .pv-card, .xlsx-wrap') || !!k.querySelector('.dt-wrap, .xlsx-wrap, table.dt');
+  const kids = [...t.content.children], tbl = kids.find(isTbl);
   if(!tbl) return body;
   let after = tbl;
-  kids.slice(0, kids.indexOf(tbl)).filter(k=>k.classList.contains('tf-note')).forEach(n=>{ n.removeAttribute('style'); n.classList.add('tf-note-under'); after.after(n); after = n; });
+  kids.slice(0, kids.indexOf(tbl)).filter(k=>k.matches('.tf-note, .de-hint')).forEach(n=>{ n.removeAttribute('style'); n.classList.add('tf-note', 'tf-note-under'); after.after(n); after = n; });
   return t.innerHTML;
+}
+/* نوار جدول برای اولین جدول چندستونی صفحه: همان جای‌نگهدارهای dentikTable، با چاپ و خروجی Excel همان جدول در منوی ⋯ */
+function pvPlaceBar(body){
+  const t = document.createElement('template'); t.innerHTML = body;
+  const x = t.content.querySelector('.xlsx-wrap'); if(!x || x.closest('.dt-card, .pv-card, .modal')) return body;
+  const open = state.dtMoreMenu==='pivot';
+  const card = document.createElement('div'); card.className = 'pv-card';
+  card.innerHTML = `<div class="dt-bar"><div class="dt-bar-l"><!--DT_PAGE_TOOLS--></div><div class="dt-bar-r"><!--DT_SEARCH--><!--DT_FILTER-->
+      <button type="button" id="dt-more-pivot" class="dt-colbtn" title="بیشتر" onclick="event.stopPropagation();state.dtMoreMenu=state.dtMoreMenu==='pivot'?null:'pivot';render()">⋯</button>
+      ${open ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-end="1" data-btn-id="dt-more-pivot" style="visibility:hidden" onclick="event.stopPropagation()">
+        <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;pvPrint()">${ICO.print}<span>چاپ</span></button>
+        <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;pvExcel()">${ICO.download||ICO.print}<span>خروجی Excel</span></button><!--DT_MORE_ITEMS--></div>` : '<!--DT_MORE_ITEMS-->'}</div></div>`;
+  x.before(card); card.appendChild(x);
+  return t.innerHTML;
+}
+function pvTable(){ return document.querySelector('.pv-card table.xlsx'); }
+function pvPrint(){ const tb = pvTable(); if(tb) printHtmlInPage(`<h3>${(document.querySelector('.pg-title')||{}).textContent||''}</h3>${tb.outerHTML}`); render(); }
+function pvExcel(){
+  const tb = pvTable(); render(); if(!tb) return;
+  if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
+  const wb = XLSX.utils.table_to_book(tb, { raw:false }); XLSX.writeFile(wb, `dentik-${((document.querySelector('.pg-title')||{}).textContent||'report').trim()}.xlsx`);
 }
 function dtToggleFilter(key){ state.dtColMenu = null; state.dtMoreMenu = null; state.dtFilterMenu = state.dtFilterMenu===key ? null : key; render(); }
 /* تب استاندارد: تنها سازندهٔ ردیف تب‌های صفحه — tabs = [[id, label], ...] */
