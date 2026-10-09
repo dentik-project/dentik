@@ -31,7 +31,6 @@ const DOMAINS = {
   ]},
   /* معامله: همهٔ اسناد تجاری — پیش‌فاکتور، فاکتور فروش، فاکتور خرید، خدمات و برگشت‌ها */
   sale: { title:'معامله', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); }, tabs:[
-    ['proforma','پیش‌فاکتور', ()=>hasPerm('sales'), 'sales', ()=>pageSales('proforma')],
     ['sales','فروش', ()=>hasPerm('sales'), 'sales', ()=>pageSales('invoice')],
     ['purchases','خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPurchasesHtml)],
     ['services','خدمات', ()=>hasPerm('services'), 'services', ()=>pageServicesTab()],
@@ -91,7 +90,7 @@ const LEGACY_TABS = {
   product:{ profit:['reports','product'], purchases:['sale','purchases'] },
   reports:{ product:['reports','stock'], sale:['reports','sales'], finance:['reports','statements'], customers:['reports','sales'], books:['reports','statements'], arap:['reports','statements'] },
   finance:{ reports:['reports','finance'], settings:['acct','settings'], txns:['finance','receipts'], categories:['acct','coa'], budget:['acct','budget'] },
-  sale:{ products:['product','products'], persons:['person','customer'], leads:['mkt','leads'], surveys:['mkt','surveys'] },
+  sale:{ proforma:['sale','sales'], products:['product','products'], persons:['person','customer'], leads:['mkt','leads'], surveys:['mkt','surveys'] },
   settingsHub:{ finance:['acct','settings'], warehouses:['product','warehouses'] },
 };
 /* قیف فروش قبلاً تب «بازاریابی» قدیمی بود: همان دو شرط (دیدن بازاریابی قدیمی + دیدن قیف) */

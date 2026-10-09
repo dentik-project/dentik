@@ -527,7 +527,7 @@ Object.assign(RPT_ITEM, {
 /* نام‌های کوتاه در زیرتب‌ها (عنوان تب اصلی موضوع را می‌گوید) */
 const RPT_LABELS = { byProduct:'به تفکیک کالا', byInvoice:'به تفکیک فاکتور', byExpert:'به تفکیک کارشناس', byCustomer:'به تفکیک مشتری', newRepeat:'مشتریان به تفکیک تعداد خرید',
   stockAt:'موجودی', stock:'گردش کالا', dead:'کالای راکد', countDiff:'انبارگردانی', purProduct:'به تفکیک کالا', purInvoice:'به تفکیک فاکتور', purSupplier:'به تفکیک تأمین‌کننده',
-  cash:'گردش‌ها', forecast:'پیش‌بینی نقدینگی', units:'به تفکیک واحد', budget:'بودجه', okr:'اهداف', runs:'فرایندها', tasks:'تسک‌ها', accounts:'دفتر کل' };
+  cash:'گردش‌ها', forecast:'پیش‌بینی نقدینگی', debtors:'بدهکاران و بستانکاران', units:'به تفکیک واحد', budget:'بودجه', okr:'اهداف', runs:'فرایندها', tasks:'تسک‌ها', accounts:'دفتر کل' };
 /* تب اصلی: [id, عنوان, گزارش‌ها, شرط تب, صفحهٔ دادهٔ آن] — بقیهٔ گزارش‌های قبلی فعلاً برداشته شده‌اند */
 const RPT_TABS = [
   ['mkt','مارکتینگ', ['mkDash','funnel','mkOverall','mkCampaigns','mkAds','mkChannels','newRepeat'], null, 'marketingLab'],
@@ -535,8 +535,8 @@ const RPT_TABS = [
   ['stock','محصول', ['stockAt','stock','dead','countDiff','abc']],
   ['purchase','خرید', ['purProduct','purInvoice','purSupplier']],
   ['statements','مالی', ['pl','profit','balance','trial','journal','accounts','wcTurn','cashStmt'], finRpt, 'finance'],
-  ['treasury','تراکنش', ['cash','forecast'], finRpt, 'finance'],
-  ['costs','هزینه‌ها', ['expenses','units','incomeTax','vat','budget'], finRpt, 'finance'],
+  ['treasury','تراکنش', ['cash','forecast','debtors'], finRpt, 'finance'],
+  ['costs','هزینه', ['expenses','units','incomeTax','vat','budget'], finRpt, 'finance'],
   ['perf','مدیریت', ['okr','runs','tasks'], null, 'meetingActionsAdmin'],
 ];
 (function(){

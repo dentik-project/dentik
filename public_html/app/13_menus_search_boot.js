@@ -60,6 +60,9 @@ async function openMenuForm(k){
 function menuApplyTabs(tabs, setter){
   const conf = (menuCfg().tabs||{})[setter];
   if(!Array.isArray(conf) || !conf.length) return tabs;
+  /* تنظیمِ ذخیره‌شدهٔ قدیمی (تبی دارد که دیگر وجود ندارد) کنار گذاشته می‌شود تا ترتیب تازهٔ نرم‌افزار دیده شود */
+  const d = typeof DOMAINS!=='undefined' && Object.values(DOMAINS).find(x=>x.setter===setter);
+  if(d && conf.some(c=>!d.tabs.some(t=>t[0]===c.id))) return tabs;
   const out = [];
   conf.forEach(c=>{ const t = tabs.find(x=>x[0]===c.id); if(t && !c.hidden) out.push([t[0], c.label || t[1]]); });
   tabs.forEach(t=>{ if(!conf.some(c=>c.id===t[0])) out.push(t); });

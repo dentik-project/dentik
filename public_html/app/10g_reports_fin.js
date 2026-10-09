@@ -102,3 +102,9 @@ function rptIncomeTaxHtml(){
     ${rptNote('برآورد مالیات بر عملکرد از سود قبل از مالیات دفاتر همین نرم‌افزار (نرخ پیش‌فرض ۲۵٪ مالیات شرکت‌ها؛ قابل تغییر). معافیت‌ها، هزینه‌های غیرقابل‌قبول و تعدیلات مالیاتی در نظر گرفته نشده‌اند.')}` });
 }
 DT_RIGHT_SELECTS.push('rptWcYear', 'rptItYear');
+
+/* ترتیب تب‌های گزارش (تب منابع انسانی را 10f_hr اضافه کرده) */
+(function(){
+  const order = ['perf','stock','purchase','sales','hr','statements','treasury','costs','mkt'];
+  DOMAINS.reports.tabs.sort((a, b)=>{ const i = order.indexOf(a[0]), j = order.indexOf(b[0]); return (i<0 ? 99 : i) - (j<0 ? 99 : j); });
+})();
