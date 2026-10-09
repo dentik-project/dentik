@@ -210,15 +210,7 @@ function finTxnsHtml(kind){
   const P = finPeriod();
   const scope = finTxnsInScope().filter(t=>t.kind===kind);
   const list = scope.filter(t=>t.key>=P.a && t.key<=P.b);
-  const cash = finAccountsInScope().reduce((s,a)=>s+finAccBalance(a.id), 0);
-  const sumOf = (kind, done) => list.filter(t=>t.kind===kind && finDone(t)===done).reduce((s,t)=>s+t.amount, 0);
-  const openIn = sumOf('receipt', false), openOut = sumOf('payment', false);
-  const kindLabel = mkLabel(FIN_KINDS, kind), open = kind==='receipt' ? openIn : kind==='payment' ? openOut : sumOf('transfer', false);
-  const tiles = [
-    dbKpi('موجودی نقد و بانک', fmtToman(cash), `${fmtNum(finAccountsInScope().length)} حساب`, 'موجودی امروزِ حساب‌ها (فقط اسناد انجام‌شده)'),
-    dbKpi(`${kindLabel} انجام‌شده`, fmtToman(sumOf(kind, true)), `${fmtNum(list.filter(finDone).length)} سند`, `اسناد ${kindLabel} انجام‌شدهٔ دوره`),
-    dbKpi('در جریان', fmtToman(open), `${fmtNum(list.filter(t=>!finDone(t)).length)} سند`, 'برنامه‌ریزی‌شده یا در حال انجام (مثل چک وصول‌نشده)'),
-  ];
+  const kindLabel = mkLabel(FIN_KINDS, kind);
   const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
   const accTxt = t => t.kind==='transfer' ? `${(finAcc(t.accountId)||{}).name||'—'} ← ${(finAcc(t.toAccountId)||{}).name||'—'}` : ((finAcc(t.accountId)||{}).name||'—');
   const cols = [
@@ -234,8 +226,7 @@ function finTxnsHtml(kind){
   ];
   const tk = 'finTxns_'+kind;
   return pageShell({ title:kindLabel, tableKey:tk, tools:`${finUnitPicker()}${dateFilterDropdownHtml('fin')}${dtToolsHtml(tk, cols)}${finCan('record')? `<button class="btn" onclick="openFinTxn('new','${kind}')">+ ثبت ${kindLabel}</button>` : ''}`,
-    body:`${finNotes()}<div class="db-kpis mk-kpis" style="margin-bottom:14px">${tiles.join('')}</div>
-    ${dentikTable(tk, { cols, list, totals:true, emptyText:`در این دوره سند ${kindLabel} ثبت نشده`, rowClick:t=>`openFinTxn(${t.id})` })}` });
+    body:`${finNotes()}${dentikTable(tk, { cols, list, totals:true, emptyText:`در این دوره سند ${kindLabel} ثبت نشده`, rowClick:t=>`openFinTxn(${t.id})` })}` });
 }
 
 /* ---- فرم دریافت / پرداخت / انتقال ---- */
@@ -528,33 +519,14 @@ function finBudgetHtml(){
     const foot = `<tr class="fin-bt-tot"><td class="fin-bt-name">جمع ${title}</td>${MONTHS.map((mn,i)=>`<td>${mode==='plan' ? `<span class="num">${tot[i+1]? fmtNum(tot[i+1]) : '—'}</span>` : ctlCell(tot[i+1], tAct[i+1])}</td>`).join('')}<td class="fin-bt-sum">${mode==='plan' ? `<b class="num">${fmtNum(tot[0])}</b>` : ctlCell(tot[0], tAct[0])}</td></tr>`;
     return `<tr class="fin-bt-group"><td colspan="14">${title}</td></tr>${body}${foot}`;
   };
-  /* شاخص‌های سال تا امروز */
-  const expRows = rowsOf('expense').concat(rowsOf('purchase'));
-  const ytd = nowM || 12;
-  const eBud = expRows.reduce((s,{c})=>s + MONTHS.slice(0, 12).reduce((a,_,i)=>a+budOf(c, i+1), 0), 0);
-  const eBudYtd = expRows.reduce((s,{c})=>s + MONTHS.slice(0, ytd).reduce((a,_,i)=>a+budOf(c, i+1), 0), 0);
-  const eAct = expRows.reduce((s,{c})=>{ const a = finActual(c, uFilter, year, 1, 12); return { done:s.done+a.done, open:s.open+a.open }; }, {done:0, open:0});
-  const tiles = [
-    dbKpi('بودجهٔ هزینه و خرید سال', fmtToman(eBud), `تا پایان ${MONTHS[ytd-1]}: ${fmtToman(eBudYtd)}`),
-    dbKpi('هزینه و خرید انجام‌شده', fmtToman(eAct.done), eBudYtd ? `${Math.round(eAct.done/eBudYtd*100).toLocaleString('fa-IR')}٪ بودجهٔ تا امروز` : ''),
-    dbKpi('تعهدشده', fmtToman(eAct.open), 'پرداخت‌های انجام‌نشده یا در جریان'),
-    dbKpi('مانده بودجهٔ سال', fmtToman(eBud - eAct.done - eAct.open), ''),
-  ];
-  if(showIncome){
-    const incRows = rowsOf('income');
-    const iBud = incRows.reduce((s,{c})=>s + MONTHS.reduce((a,_,i)=>a+budOf(c, i+1), 0), 0);
-    const iAct = incRows.reduce((s,{c})=>s + finActual(c, null, year, 1, 12).done, 0);
-    tiles.push(dbKpi('درآمد', fmtToman(iAct), iBud ? `از بودجهٔ ${fmtToman(iBud)} (${Math.round(iAct/iBud*100).toLocaleString('fa-IR')}٪)` : 'بودجهٔ درآمد تعیین نشده'));
-  }
   const tools = `${finUnitPicker('همهٔ واحدها')}${pgSelectHtml('finBudYear', YEARS.slice(-4).concat([faDigits(parseFa(YEARS[YEARS.length-1])+1)]).map(y=>[y,y]), year, "state.finBudYear='%V%';render()")}
-    <div class="inv-mode fin-budmode"><button type="button" class="${mode==='control'?'on':''}" onclick="setFinBudMode('control')">کنترل بودجه</button><button type="button" class="${mode==='plan'?'on':''}" onclick="setFinBudMode('plan')">بودجه‌ریزی</button></div>
+    <div class="inv-mode fin-budmode dt-right"><button type="button" class="${mode==='control'?'on':''}" onclick="setFinBudMode('control')">کنترل بودجه</button><button type="button" class="${mode==='plan'?'on':''}" onclick="setFinBudMode('plan')">بودجه‌ریزی</button></div>
     ${mode==='plan' && (canEditExp || canEditInc) ? `<button class="btn secondary small" onclick="finBudCopyPrev()">کپی از سال قبل</button>` : ''}`;
   const hint = mode==='plan'
     ? (unit ? `بودجهٔ هزینهٔ واحد «${finUnitName(unit)}» (واحد دیگر را از بالا انتخاب کنید) و بودجهٔ درآمد کل شرکت، به تومان. هر خانه یا «جمع سال» را وارد کنید؛ جمع سال به‌طور مساوی بین ماه‌ها پخش می‌شود. با تغییر هر خانه ذخیره می‌شود.${finCan('budget') ? '' : ' (دسترسی ویرایش بودجه ندارید.)'}`
       : `ابتدا در «واحدها» یک واحد تعریف کنید؛ بودجهٔ هزینه برای هر واحد جداست.`)
     : `هر خانه: هزینهٔ انجام‌شده (${mUnit.word}) و نوار مصرف بودجه (با تعهدشده‌ها). برای جزئیات، نشانگر را روی خانه نگه دارید. درآمد فروش = مبلغ فاکتورها پس از تخفیف و بدون مالیات.`;
   return pageShell({ title:'بودجه', tools, body:`${finNotes()}
-    ${mode==='control' ? `<div class="db-kpis" style="grid-template-columns:repeat(${tiles.length},minmax(0,1fr));margin-bottom:14px">${tiles.join('')}</div>` : ''}
     <div class="tf-note" style="margin-bottom:10px">${hint}</div>
     <div class="xlsx-wrap fin-bt-wrap"><table class="xlsx fin-bt ${mode==='plan'?'is-plan':''}">${head}<tbody>
       ${section('expense', 'هزینه‌ها', canEditExp)}
@@ -718,15 +690,6 @@ function finChequesHtml(){
   const all = finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer');
   const show = state.finChqShow || 'open';
   const list = all.filter(t=>show==='all' || !finDone(t)).sort((a,b)=>(finDueDays(a)??1e9)-(finDueDays(b)??1e9) || b.id-a.id);
-  const open = all.filter(t=>!finDone(t));
-  const sum = (k, f) => open.filter(t=>t.kind===k && (!f || f(t))).reduce((s,t)=>s+t.amount, 0);
-  const soon = t => { const n = finDueDays(t); return n!==null && n<=7; };
-  const tiles = [
-    dbKpi('چک‌های دریافتنی در جریان', fmtToman(sum('receipt')), `${fmtNum(open.filter(t=>t.kind==='receipt').length)} چک`),
-    dbKpi('چک‌های پرداختنی در جریان', fmtToman(sum('payment')), `${fmtNum(open.filter(t=>t.kind==='payment').length)} چک`),
-    dbKpi('سررسید تا ۷ روز آینده', fmtToman(sum('receipt', soon) + sum('payment', soon)), `دریافتنی ${fmtToman(sum('receipt', soon))} — پرداختنی ${fmtToman(sum('payment', soon))}`),
-    dbKpi('سررسید گذشته', fmtNum(open.filter(t=>(finDueDays(t)??0)<0).length) + ' چک', 'وصول یا پاس‌نشده'),
-  ];
   const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
   const cols = [
     { id:'due', label:'سررسید', width:96, sort:t=>finDueDays(t)??1e9, cell:t=>t.dueYear ? fmtDateShort(t.dueDay, t.dueMonth, t.dueYear) : '—' },
@@ -743,8 +706,7 @@ function finChequesHtml(){
   return pageShell({ title:'چک‌ها', tableKey:'finCheques', tools:`${finUnitPicker()}
       <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finChqShow='open';render()">در جریان</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finChqShow='all';render()">همه</button></div>
       ${dtToolsHtml('finCheques', cols)}${finCan('record')? `<button class="btn" onclick="finNewCheque()">+ ثبت چک</button>` : ''}`,
-    body:`${finNotes()}<div class="db-kpis mk-kpis" style="margin-bottom:14px">${tiles.join('')}</div>
-    <div class="tf-note" style="margin-bottom:10px">چک همان دریافت یا پرداختی است که روشش «چک» است. تا وصول یا پاس نشده «در حال انجام» است و روی موجودی حساب اثر ندارد؛ با «وصول شد / پاس شد» انجام‌شده می‌شود. چک برگشتی را «انجام‌نشده» کنید و در شرح بنویسید.</div>
+    body:`${finNotes()}<div class="tf-note" style="margin-bottom:10px">چک همان دریافت یا پرداختی است که روشش «چک» است. تا وصول یا پاس نشده «در حال انجام» است و روی موجودی حساب اثر ندارد؛ با «وصول شد / پاس شد» انجام‌شده می‌شود. چک برگشتی را «انجام‌نشده» کنید و در شرح بنویسید.</div>
     ${dentikTable('finCheques', { cols, list, emptyText: show==='open' ? 'چک در جریانی نیست' : 'چکی ثبت نشده', rowClick:t=>`openFinTxn(${t.id})`,
       rowActions:t=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">${canAct(t) ? `<button type="button" class="btn secondary small" onclick="finSetStatus(${t.id},'done')">${t.kind==='receipt' ? 'وصول شد' : 'پاس شد'}</button>` : ''}</td>`, actionsWidth:96 })}` });
 }

@@ -12,7 +12,7 @@ const rptYear = key => state[key] || getCurrentPersianYMD().year;
 const rptYearPick = key => pgSelectHtml(key, YEARS.slice(-5).map(y=>[y,y]), rptYear(key), `state.${key}='%V%';render()`);
 const rptMode = (key, opts) => opts.some(o=>o[0]===state[key]) ? state[key] : opts[0][0];
 const rptModeHtml = (key, opts) => { const cur = rptMode(key, opts);
-  return `<div class="inv-mode fin-budmode">${opts.map(([v,l])=>`<button type="button" class="${cur===v?'on':''}" onclick="state.${key}='${v}';render()">${l}</button>`).join('')}</div>`; };
+  return `<div class="inv-mode fin-budmode dt-right">${opts.map(([v,l])=>`<button type="button" class="${cur===v?'on':''}" onclick="state.${key}='${v}';render()">${l}</button>`).join('')}</div>`; };
 const rptPersonName = id => (CUSTOMERS.find(c=>c.id===+id)||{}).name || '—';
 const rptKpis = tiles => `<div class="db-kpis mk-kpis" style="margin-bottom:14px">${tiles.join('')}</div>`;
 const rptDelta = (cur, prev) => { if(!prev) return cur ? '<span class="fin-dim">تازه</span>' : '—'; const d = (cur - prev)/Math.abs(prev);

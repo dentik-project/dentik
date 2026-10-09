@@ -134,8 +134,14 @@ function openFinJournal(id){
 function closeFinJournal(){ state.fjForm = null; state.fjLines = null; render(); }
 function fjRead(){
   (state.fjLines||[]).forEach((l, i)=>{ const g = f => document.getElementById(`fj-${i}-${f}`); if(!g('code')) return;
-    l.code = g('code').value; l.personId = g('person').value; l.debit = parseFa(g('debit').value); l.credit = parseFa(g('credit').value); l.note = g('note').value; });
+    l.code = fjCodeOf(g('code').value); l.personId = fjPersonOf(g('person').value); l.debit = parseFa(g('debit').value); l.credit = parseFa(g('credit').value); l.note = g('note').value; });
 }
+/* حساب و شخص با تایپ جست‌وجو می‌شوند (datalist): «کد — نام» و نام شخص */
+const fjAccLabel = a => `${faDigits(a.code)} — ${a.name}`;
+function fjCodeOf(v){ v = String(v||'').trim(); if(!v) return ''; const leaves = coaLeaves(), d = toLatinDigits(v).replace(/\D/g, '');
+  const hit = leaves.find(a=>fjAccLabel(a)===v) || (d ? leaves.find(a=>a.code===d.slice(0, 4)) : null) || leaves.find(a=>a.name===v);
+  return hit ? hit.code : ''; }
+function fjPersonOf(v){ v = String(v||'').trim(); if(!v) return ''; const c = CUSTOMERS.find(x=>x.name===v); return c ? c.id : ''; }
 function fjAdd(){ fjRead(); state.fjLines.push(fjEmptyLine()); render(); }
 function fjDel(i){ fjRead(); state.fjLines.splice(i, 1); if(state.fjLines.length<2) state.fjLines.push(fjEmptyLine()); render(); }
 function fjRecalc(){
@@ -153,8 +159,8 @@ function finJournalFormHtml(){
   const sumD = lines.reduce((s,l)=>s+(+l.debit||0), 0), sumC = lines.reduce((s,l)=>s+(+l.credit||0), 0);
   const row = (l, i) => `<tr>
     <td class="num ip-n">${faDigits(i+1)}</td>
-    <td><select id="fj-${i}-code" class="inv-in" data-no-value-restore><option value="">انتخاب حساب معین</option>${accs.map(a=>`<option value="${a.code}" ${String(l.code)===a.code?'selected':''}>${faDigits(a.code)} — ${a.name}</option>`).join('')}</select></td>
-    <td><select id="fj-${i}-person" class="inv-in" data-no-value-restore><option value="">—</option>${CUSTOMERS.map(c=>`<option value="${c.id}" ${String(l.personId)===String(c.id)?'selected':''}>${c.name}</option>`).join('')}</select></td>
+    <td><input id="fj-${i}-code" class="inv-in" data-no-value-restore list="fj-acc-list" autocomplete="off" placeholder="کد یا نام حساب معین" value="${(()=>{ const a = accs.find(x=>x.code===String(l.code)); return a ? fjAccLabel(a).replace(/"/g,'&quot;') : ''; })()}"/></td>
+    <td><input id="fj-${i}-person" class="inv-in" data-no-value-restore list="fj-person-list" autocomplete="off" placeholder="—" value="${(()=>{ const c = CUSTOMERS.find(x=>String(x.id)===String(l.personId)); return c ? c.name.replace(/"/g,'&quot;') : ''; })()}"/></td>
     <td><input id="fj-${i}-note" class="inv-in" data-no-value-restore value="${String(l.note||'').replace(/"/g,'&quot;')}" placeholder="—"/></td>
     <td>${money(i, 'debit', l.debit)}</td><td>${money(i, 'credit', l.credit)}</td>
     <td><button type="button" class="ip-del" title="حذف ردیف" onclick="fjDel(${i})">×</button></td></tr>`;
@@ -162,6 +168,8 @@ function finJournalFormHtml(){
     onSave:'saveFinJournal()', onClose:'closeFinJournal', onDelete: j ? `deleteFinJournal(${j.id})` : null, body:`
     <div class="ip-head ip-3"><div class="field"><label>شرح سند</label><input id="fj-desc" value="${j ? String(j.description).replace(/"/g,'&quot;') : ''}" placeholder="مثلاً: استهلاک ماهانه، سند اصلاحی"/></div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('finj', d.year, d.month, d.day)}</div><div></div></div>
+    <datalist id="fj-acc-list">${accs.map(a=>`<option value="${fjAccLabel(a).replace(/"/g,'&quot;')}"></option>`).join('')}</datalist>
+    <datalist id="fj-person-list">${CUSTOMERS.map(c=>`<option value="${String(c.name).replace(/"/g,'&quot;')}"></option>`).join('')}</datalist>
     <div class="field"><div class="ip-wrap"><table class="ip-table ip-fj"><thead><tr><th>#</th><th>حساب</th><th>شخص (تفصیلی)</th><th>شرح ردیف</th><th>بدهکار</th><th>بستانکار</th><th></th></tr></thead>
       <tbody>${lines.map(row).join('')}</tbody>
       <tfoot><tr><td></td><td colspan="3"><button type="button" class="inv-add" onclick="fjAdd()">+ افزودن ردیف</button> <span id="fj-diff" style="margin-right:12px">${sumD===sumC ? '<span class="fin-a-receipt">متوازن</span>' : `<span class="fin-a-payment">اختلاف ${fmtNum(Math.abs(sumD-sumC))}</span>`}</span></td>
@@ -173,6 +181,8 @@ async function saveFinJournal(){
   const v = id => (document.getElementById(id)||{}).value || '';
   const day = v('cal-date-day-finj'); if(!day){ alert('تاریخ سند را انتخاب کنید.'); return; }
   const leaves = coaLeaves();
+  const bad = state.fjLines.findIndex(l=>!l.code && (l.debit || l.credit));
+  if(bad>=0){ alert(`ردیف ${faDigits(bad+1)}: حساب معین را از فهرست انتخاب کنید.`); return; }
   const lines = state.fjLines.filter(l=>l.code && (l.debit || l.credit)).map(l=>({ code:l.code, name:(leaves.find(a=>a.code===l.code)||{}).name || l.code, personId:l.personId||null, debit:+l.debit||0, credit:+l.credit||0, note:l.note }));
   if(lines.some(l=>l.debit && l.credit)){ alert('هر ردیف فقط بدهکار یا بستانکار است.'); return; }
   if(lines.length<2){ alert('سند حداقل دو ردیف با مبلغ دارد.'); return; }

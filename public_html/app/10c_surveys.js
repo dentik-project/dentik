@@ -45,18 +45,9 @@ const svNpsFmt = v => v===null ? '—' : `${v<0?'−':''}${fmtNum(Math.abs(v))}`
 function pageSurveysTab(){
   const dk = 'run_surveys';
   if(!state[dk+'RangeMode']){ const t = getCurrentPersianYMD(); state[dk+'RangeMode'] = 'year'; state[dk+'DateFrom'] = {year:t.year, month:MONTHS[0], day:'۱'}; state[dk+'DateTo'] = {year:t.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))}; }
-  const rf = state[dk+'DateFrom'], rt = state[dk+'DateTo'];
-  const rows = surveyRows().filter(r=>!r.y || !rf || dateInRange(r.y, r.m, r.d, rf, rt)), s = surveyStats(rows);
-  const tiles = [
-    dbKpi('نظرسنجی', fmtNum(s.n), 'در این دوره'),
-    dbKpi('میانگین رضایت', s.avg===null ? '—' : `${svAvgFmt(s.avg)} از ۵`, 'رضایت کلی'),
-    dbKpi('NPS', svNpsFmt(s.nps), 'درصد ۹ و ۱۰ منهای درصد ۰ تا ۶'),
-    dbKpi('نیاز به پیگیری', fmtNum(s.follow), 'نظرسنجی‌هایی که پیگیری لازم دارند'),
-  ];
   return processRunListPageHtml({
     title:'نظرسنجی‌ها', tableKey:'surveys', proc:surveyProc(), canManage:hasPerm('surveys'), itemLabel:PROCESS_RUN_PAGES.surveys.itemLabel,
     emptyProcMsg:PROCESS_RUN_PAGES.surveys.notFoundMsg, emptyListMsg:'هنوز نظرسنجی‌ای ثبت نشده',
-    headHtml:`<div class="db-kpis mk-kpis" style="margin-bottom:14px">${tiles.join('')}</div>`,
   });
 }
 /* از فرم فروش: نظرسنجی تازه با مشتری و فاکتور همین فروش */

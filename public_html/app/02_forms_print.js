@@ -383,7 +383,8 @@ function pageSales(docType){
     { id:'date', label:'تاریخ', width:110, sort:s=>`${s.year}${s.month}${s.day}`, filter:true, text:s=>fmtDateShort(s.day,s.month,s.year), cell:s=>fmtDateShort(s.day,s.month,s.year) },
     { id:'customer', label:'مشتری', width:150, sort:s=>s.customerName, filter:true, strong:true, text:s=>s.customerName||'', cell:s=>customerLinkHtml(s.customerId, s.customerName) },
     { id:'owner', label:'فروشنده', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
-    { id:'products', label:'اقلام', width:190, filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
+    { id:'products', label:'اقلام', sort:s=>saleItemsFor(s.id).length, text:s=>saleItemsFor(s.id).length, cell:s=>`<span class="num">${fmtNum(saleItemsFor(s.id).length)}</span>` },
+    { id:'names', label:'محصولات', align:'right', filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
     { id:'total', label:'مبلغ (تومان)', width:110, sort:s=>saleTotal(s.id), filter:true, text:s=>String(saleTotal(s.id)), cell:s=>`<span class="num">${fmtNum(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+saleTotal(a.id),0))}</span>` },
     /* وضعیت دریافت (فقط برای کسی که مالی را می‌بیند) */
     ...(hasPerm('finance') && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده']],
@@ -984,7 +985,7 @@ function dtPlaceTools(body, tools, key){
     const sel = n.querySelector && n.querySelector('button.pg-ctl[id^="pgsel-"]');
     const html = n.outerHTML;
     if(n.matches('label.pg-search') || n.querySelector('.pg-search')) search.push(html);
-    else if(n.matches('.dt-views') || n.querySelector('.dt-datepop, .cal-quick') || /dateFilter|setRangeMode/.test(html) || (sel && DT_RIGHT_SELECTS.includes(sel.id.slice(6)))) right.push(html);
+    else if(n.matches('.dt-views, .dt-right') || n.querySelector('.dt-datepop, .cal-quick') || /dateFilter|setRangeMode/.test(html) || (sel && DT_RIGHT_SELECTS.includes(sel.id.slice(6)))) right.push(html);
     else if(sel){
       const id = sel.id.slice(6), cm = id.match(/^dtf_(.+)_([^_]+)$/), col = cm && DT_COLS[cm[1]] ? DT_COLS[cm[1]].find(c=>c.id===cm[2]) : null;
       const title = col ? (col.label||'') : (DT_FILTER_LABELS[id]||'');

@@ -30,13 +30,13 @@ function changeActFilter(col, value){ state.actFilters[col] = value; render(); }
 const DT_COLS = {};
 const DT_FILTERED_LISTS = {};
 /* نسخهٔ ترتیب پیش‌فرض ستون‌ها: با تغییر ترتیب پیش‌فرض یک جدول، نسخه‌اش بالا می‌رود تا ترتیب ذخیره‌شدهٔ قبلی کاربران کنار گذاشته شود */
-const DT_PREFS_VER = { activities:2, sales:2, persons:2, products:2, productCategories:2 };
+const DT_PREFS_VER = { activities:2, sales:3, persons:2, products:3, productCategories:2, invPurchases:2, returns:2 };
 const dtPrefsVer = key => DT_PREFS_VER[key] || DT_PREFS_VER[String(key).split('_')[0]] || 0;
 const dtPrefsKey = key => 'dentik.cols.'+key+(dtPrefsVer(key)? '.v'+dtPrefsVer(key) : '');
 /* ستون‌هایی که در اولین نمایش هر جدول پنهان‌اند (از منوی ستون‌ها قابل نمایش؛ کلید با پیشوند: persons_* همهٔ جدول‌های شخص) */
 const DT_DEFAULT_HIDDEN = {
-  sales:['productReason','whyUsReason','survey','type'], products:['type','whs'], persons:['nationalId','occupation','birth','note','acq','type'],
-  mkAds:['imp','clicks','ctr','cpc','cpm'], mkLeads:['phone','kind'], invPurchases:['ref','unit'], finTxns:['unit'],
+  sales:['productReason','whyUsReason','survey','type','names'], products:['type','whs'], invPurchases:['ref','unit','names'], returns:['items'], persons:['nationalId','occupation','birth','note','acq','type'],
+  mkAds:['imp','clicks','ctr','cpc','cpm'], mkLeads:['phone','kind'], finTxns:['unit'],
 };
 const dtDefaultHidden = key => DT_DEFAULT_HIDDEN[key] || DT_DEFAULT_HIDDEN[String(key).split('_')[0]] || [];
 function dtPrefs(key, cols){
@@ -499,7 +499,8 @@ function repositionRowMenuPanels(){
     if(top + panelHeight > window.innerHeight) top = rect.top - panelHeight - 4;
     if(top < 4) top = 4;
     const panelWidth = panel.offsetWidth || 110;
-    let left = panel.getAttribute('data-align-end') ? rect.right - panelWidth : rect.left;
+    /* راست‌به‌چپ: لبهٔ راست منو با لبهٔ راست دکمه (data-align-start = لبهٔ چپ) */
+    let left = panel.getAttribute('data-align-start') ? rect.left : rect.right - panelWidth;
     if(left + panelWidth > window.innerWidth) left = window.innerWidth - panelWidth - 4;
     if(left < 4) left = 4;
     panel.style.top = top + 'px';

@@ -148,14 +148,6 @@ function invPeriod(){
 function invPurchasesHtml(){
   const P = invPeriod();
   const list = invPurchasesInScope().filter(p=>p.docType!=='return' && p.key>=P.a && p.key<=P.b);
-  const sumK = k => list.reduce((s,p)=>s+invTotals(invItemsOf(p.id))[k], 0);
-  const due = invPurchasesInScope().reduce((s,p)=>s + Math.max(0, invPurchaseTotal(p.id) - invPaid(p.id).paid), 0);
-  const tiles = [
-    dbKpi('خرید دوره', fmtToman(sumK('total')), `${fmtNum(list.length)} خرید`),
-    dbKpi('خرید کالا', fmtToman(sumK('stock')), 'بدون مالیات'),
-    dbKpi('خرید هزینه‌ای', fmtToman(sumK('expense')), 'بدون مالیات'),
-    dbKpi('بدهی به تأمین‌کنندگان', fmtToman(due), 'مانده پرداخت‌نشدهٔ همهٔ خریدها'),
-  ];
   const sup = p => invSupplierName(p);
   const itemsTxt = p => invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، ');
   const left = p => invPurchaseTotal(p.id) - invPaid(p.id).paid;
@@ -163,7 +155,8 @@ function invPurchasesHtml(){
     { id:'no', label:'شماره', width:64, sort:p=>p.docNo, cell:p=>faDigits(p.docNo) },
     { id:'date', label:'تاریخ', width:96, sort:p=>p.key*100000+p.id, cell:p=>fmtDateShort(p.day, p.month, p.year) },
     { id:'supplier', label:'تأمین‌کننده', align:'right', keepDigits:true, sort:sup, filter:true, text:sup, cell:p=>p.supplierId ? customerLinkHtml(p.supplierId) : '—' },
-    { id:'items', label:'اقلام', align:'right', keepDigits:true, filter:true, text:itemsTxt, cell:itemsTxt },
+    { id:'items', label:'اقلام', sort:p=>invItemsOf(p.id).length, text:p=>invItemsOf(p.id).length, cell:p=>`<span class="num">${fmtNum(invItemsOf(p.id).length)}</span>` },
+    { id:'names', label:'کالا / هزینه', align:'right', keepDigits:true, filter:true, text:itemsTxt, cell:itemsTxt },
     { id:'type', label:'نوع', filter:'select', options:[['all','همه'],['invoice','خرید'],['return','برگشت از خرید']], match:(p,v)=>p.docType===v, sort:p=>p.docType, text:p=>p.docType==='return' ? 'برگشت از خرید' : 'خرید', cell:p=>p.docType==='return' ? stPill('برگشت از خرید','r') : stPill('خرید','n') },
     ...(invAllUnits() ? [{ id:'unit', label:'واحد', filter:true, text:p=>finUnitName(p.unitId), cell:p=>finUnitName(p.unitId)||'—' }] : []),
     { id:'total', label:'مبلغ کل (تومان)', sort:p=>invPurchaseTotal(p.id), cell:p=>`<b class="num">${fmtNum(invPurchaseTotal(p.id))}</b>`, total:L=>fmtNum(L.reduce((s,p)=>s+invPurchaseTotal(p.id), 0)) },
@@ -171,8 +164,7 @@ function invPurchasesHtml(){
       cell:p=>{ if(p.docType==='return') return '<span class="fin-dim">—</span>'; const l = left(p); return l>0 ? `<span class="num fin-a-payment">${fmtNum(l)}</span>` : '<span class="fin-a-receipt">تسویه</span>'; }, total:L=>fmtNum(L.reduce((s,p)=>s+Math.max(0, left(p)), 0)) },
   ];
   return pageShell({ title:'خرید', tableKey:'invPurchases', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('invPurchases', cols)}${invCan('record')? `<button class="btn" onclick="openInvPurchase('new')">+ ثبت خرید</button>` : ''}`,
-    body:`${invNotes()}<div class="db-kpis mk-kpis" style="margin-bottom:14px">${tiles.join('')}</div>
-    ${dentikTable('invPurchases', { cols, list, totals:true, emptyText:'در این دوره خریدی ثبت نشده', rowClick:p=>`openInvPurchase(${p.id})` })}` });
+    body:`${invNotes()}${dentikTable('invPurchases', { cols, list, totals:true, emptyText:'در این دوره خریدی ثبت نشده', rowClick:p=>`openInvPurchase(${p.id})` })}` });
 }
 
 /* ---- فرم خرید ----
@@ -416,7 +408,7 @@ function invStockHtml(){
   ];
   const neg = list.filter(r=>r.close<0).length, key = val ? 'invStockValue' : 'invStock';
   const whPick = many ? pgSelectHtml('invWh', [['','همهٔ انبارها'], ...WAREHOUSES.map(w=>[String(w.id), w.name])], fw ? String(fw) : '', "state.invWh='%V%';render()") : '';
-  const modeTog = invCan('cost') ? `<div class="inv-mode fin-budmode"><button type="button" class="${val?'':'on'}" onclick="state.invStockMode='qty';render()">تعدادی</button><button type="button" class="${val?'on':''}" onclick="state.invStockMode='value';render()">مبلغی</button></div>` : '';
+  const modeTog = invCan('cost') ? `<div class="inv-mode fin-budmode dt-right"><button type="button" class="${val?'':'on'}" onclick="state.invStockMode='qty';render()">تعدادی</button><button type="button" class="${val?'on':''}" onclick="state.invStockMode='value';render()">مبلغی</button></div>` : '';
   return pageShell({ title:'موجودی', tableKey:key, tools:`${dateFilterDropdownHtml('inv')}${modeTog}${whPick}${dtToolsHtml(key, cols)}${invMoveKinds().length ? `<button class="btn" onclick="openInvMove('new')">+ حواله</button>` : ''}`,
     body:`${invNotes()}${dentikTable(key, { cols, list, totals:true, emptyText:'کالای انباری تعریف نشده', rowClick:r=>`openInvCardex(${r.p.id})` })}
     ${neg ? `<div class="tf-note tf-keep">${fmtNum(neg)} کالا موجودی منفی دارد — یعنی بیش از خرید ثبت‌شده فروخته شده. موجودی اول دوره یا فاکتور خرید آن را ثبت کنید.</div>` : ''}
@@ -660,17 +652,18 @@ function pageReturnsTab(){
   if(hasPerm('sales')) SALES.filter(s=>s.docType==='return').forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(k<P.a || k>P.b) return;
     const ref = s.refId ? saleById(s.refId) : null;
     rows.push({ kind:'sale', id:s.id, no:saleNo(s), k, y:s.year, m:s.month, d:s.day, party:s.customerName||'', pid:+s.customerId, ref: ref ? `فروش ${faDigits(saleNo(ref))}` : '—',
-      items: saleItemsFor(s.id).map(i=>i.productName).join('، '), total: -saleTotal(s.id) }); });
+      items: saleItemsFor(s.id).map(i=>i.productName).join('، '), n: saleItemsFor(s.id).length, total: -saleTotal(s.id) }); });
   if(hasPerm('purchasing')) invPurchasesInScope().filter(p=>p.docType==='return' && p.key>=P.a && p.key<=P.b).forEach(p=>{ const ref = p.refId ? invPurchase(p.refId) : null;
     rows.push({ kind:'purchase', id:p.id, no:p.docNo, k:p.key, y:p.year, m:p.month, d:p.day, party:invSupplierName(p), pid:p.supplierId, ref: ref ? `خرید ${faDigits(ref.docNo)}` : '—',
-      items: invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، '), total: -invPurchaseTotal(p.id) }); });
+      items: invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، '), n: invItemsOf(p.id).length, total: -invPurchaseTotal(p.id) }); });
   const cols = [
     { id:'no', label:'شماره', width:64, sort:r=>+r.no, text:r=>r.no, cell:r=>`<span class="num">${faDigits(r.no)}</span>` },
     { id:'date', label:'تاریخ', width:96, sort:r=>r.k, text:r=>fmtDateShort(r.d, r.m, r.y), cell:r=>fmtDateShort(r.d, r.m, r.y) },
     { id:'kind', label:'نوع', filter:'select', options:[['all','همه'],['sale','برگشت از فروش'],['purchase','برگشت از خرید']], match:(r,v)=>r.kind===v, sort:r=>r.kind, text:r=>r.kind==='sale' ? 'برگشت از فروش' : 'برگشت از خرید', cell:r=>r.kind==='sale' ? stPill('برگشت از فروش','r') : stPill('برگشت از خرید','a') },
     { id:'party', label:'طرف حساب', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.party, text:r=>r.party, cell:r=>r.pid ? customerLinkHtml(r.pid, r.party) : '—' },
     { id:'ref', label:'سند اصلی', keepDigits:true, text:r=>r.ref, cell:r=>r.ref },
-    { id:'items', label:'اقلام', align:'right', keepDigits:true, filter:true, text:r=>r.items, cell:r=>r.items||'—' },
+    { id:'n', label:'اقلام', sort:r=>r.n, text:r=>r.n, cell:r=>`<span class="num">${fmtNum(r.n)}</span>` },
+    { id:'items', label:'کالا', align:'right', keepDigits:true, filter:true, text:r=>r.items, cell:r=>r.items||'—' },
     { id:'total', label:'مبلغ (تومان)', sort:r=>r.total, text:r=>r.total, cell:r=>`<span class="num">${fmtNum(r.total)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((t,r)=>t+r.total, 0))}</span>` },
   ];
   return pageShell({ title:'بازگشت', tableKey:'returns', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('returns', cols)}`, body:`
