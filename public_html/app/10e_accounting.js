@@ -29,13 +29,16 @@ function finCoaHtml(){
   const body = groups.map(g=>{
     const ks = kols.filter(k=>k.code[0]===g.code);
     return `<div class="coa-group">
-      <div class="mn-row coa-row coa-l1" ${ed ? `onclick="openCoa(${g.id})"` : ''}><span class="coa-code num">${faDigits(g.code)}</span><span class="coa-name">${g.name}</span><span class="coa-flag">${btn('+ حساب کل', `openCoa('new','${g.code}')`)}</span></div>
-      ${ks.map(k=>{ const L = leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)); L.forEach(l=>placed.add(l.code+'|'+l.name));
-        return `<div class="mn-row coa-row coa-l2" ${ed ? `onclick="openCoa(${k.id})"` : ''}><span class="coa-code num">${faDigits(k.code)}</span><span class="coa-name">${k.name}</span><span class="coa-flag">${btn('+ معین', `openCoaLeaf('${k.code}')`)}</span></div>
-        ${L.map(leafRow).join('')}`; }).join('')}
+      <div class="mn-row coa-row coa-l1" ${ed ? `onclick="openCoa(${g.id})"` : ''}>${coaTogBtn(g.code)}<span class="coa-code num">${faDigits(g.code)}</span><span class="coa-name">${g.name}</span><span class="coa-flag">${btn('افزودن کل', `openCoa('new','${g.code}')`)}</span></div>
+      ${coaIsOpen(g.code) ? ks.map(k=>{ const L = leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)); L.forEach(l=>placed.add(l.code+'|'+l.name));
+        return `<div class="mn-row coa-row coa-l2" ${ed ? `onclick="openCoa(${k.id})"` : ''}>${coaTogBtn(k.code)}<span class="coa-code num">${faDigits(k.code)}</span><span class="coa-name">${k.name}</span><span class="coa-flag">${fmtNum(L.length)} معین ${btn('افزودن معین', `openCoaLeaf('${k.code}')`)}</span></div>
+        ${coaIsOpen(k.code) ? L.map(leafRow).join('') : ''}`; }).join('') : (ks.forEach(k=>leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)).forEach(l=>placed.add(l.code+'|'+l.name))), '')}
     </div>`; }).join('');
   const orphan = leaves.filter(l=>!placed.has(l.code+'|'+l.name));
-  return pageShell({ title:'درخت حساب‌ها', tools: ed ? `<button class="btn" onclick="openCoa('new','')">+ گروه</button>` : '', body:`${finNotes()}
+  const tools = `<button type="button" class="icon-only-btn" title="باز کردن همه" onclick="coaToggleAll(true)">+</button><button type="button" class="icon-only-btn" title="بستن همه" onclick="coaToggleAll(false)">−</button>
+    <button type="button" class="icon-only-btn" title="دانلود اکسل" onclick="coaExcelDownload()">${ICO.excel}</button>
+    ${ed ? `<input type="file" id="coa-upload" accept=".xlsx,.xls" style="display:none" onchange="coaExcelUpload(this)"/><button type="button" class="icon-only-btn" title="بارگذاری از اکسل (افزودن یا تغییر نام؛ چیزی حذف نمی‌شود)" onclick="document.getElementById('coa-upload').click()">${ICO.upload}</button><button class="btn" onclick="openCoa('new','')">+ گروه</button>` : ''}`;
+  return pageShell({ title:'درخت حساب‌ها', tools, body:`${finNotes()}
     ${coa.length ? '' : '<div class="tf-note" style="margin-bottom:12px">درخت حساب‌ها هنوز ساخته نشده — در «تنظیمات › دیتابیس» به‌روزرسانی 0011 را اجرا کنید.</div>'}
     <div class="card card-pad coa-tree">${body}
       ${orphan.length ? `<div class="coa-group"><div class="mn-row coa-row coa-l1"><span class="coa-code"></span><span class="coa-name">بدون حساب کل</span></div>${orphan.map(leafRow).join('')}</div>` : ''}</div>
@@ -78,4 +81,139 @@ function coaPathOf(code){
   code = String(code||''); const coa = FIN.coa || [];
   const k = coa.find(c=>c.level===2 && code.startsWith(c.code)), g = coa.find(c=>c.level===1 && code.startsWith(c.code));
   return [g, k].filter(Boolean).map(c=>`${faDigits(c.code)} ${c.name}`).join(' › ');
+}
+
+/* ---- درخت: باز و بسته شدن ردیف‌های گروه و کل (state.coaOpen = کدهای باز؛ پیش‌فرض گروه‌ها باز، کل‌ها بسته) ---- */
+function coaIsOpen(code){ const o = state.coaOpen; return o ? o.includes(code) : code.length===1; }
+function coaToggle(code){ const o = state.coaOpen || (FIN.coa||[]).filter(c=>c.level===1).map(c=>c.code); state.coaOpen = o.includes(code) ? o.filter(x=>x!==code) : o.concat([code]); render(); }
+function coaToggleAll(open){ state.coaOpen = open ? (FIN.coa||[]).map(c=>c.code) : []; render(); }
+const coaTogBtn = code => `<button type="button" class="coa-tog" title="${coaIsOpen(code) ? 'بستن' : 'باز کردن'}" onclick="event.stopPropagation();coaToggle('${code}')">${coaIsOpen(code) ? '−' : '+'}</button>`;
+
+/* ---- اکسل درخت حساب‌ها: ستون‌های کد، نام، سطح؛ بارگذاری = افزودن یا تغییر نام (هیچ حسابی حذف نمی‌شود) ---- */
+const COA_XLSX_HEAD = ['کد','نام','سطح'];
+const coaLevelLabel = code => code.length===1 ? 'گروه' : code.length===2 ? 'کل' : 'معین';
+function coaExcelDownload(){
+  if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
+  const rows = (FIN.coa||[]).map(c=>[c.code, c.name, coaLevelLabel(c.code)]).concat(coaLeaves().map(l=>[l.code, l.name, 'معین'])).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([COA_XLSX_HEAD, ...rows]), 'درخت حساب');
+  XLSX.writeFile(wb, 'dentik-درخت-حساب.xlsx');
+}
+async function coaExcelUpload(input){
+  const file = input.files && input.files[0]; input.value = ''; if(!file) return;
+  if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد'); return; }
+  const wb = XLSX.read(await file.arrayBuffer(), { type:'array' }), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1 }).slice(1);
+  const items = rows.map(r=>({ code: toLatinDigits(String(r[0]||'')).replace(/\D/g, ''), name: String(r[1]||'').trim() })).filter(x=>x.code && x.name).sort((a,b)=>a.code.length-b.code.length);
+  if(!items.length){ alert('ردیفی با کد و نام پیدا نشد. ستون‌ها: کد، نام، سطح'); return; }
+  let added = 0, renamed = 0; const errs = [];
+  for(const x of items){
+    try{
+      if(x.code.length<=2){ const c = (FIN.coa||[]).find(k=>k.code===x.code);
+        if(!c){ await api('fin_coa_save', {method:'POST', body:{ code:x.code, name:x.name }}); added++; }
+        else if(c.name!==x.name){ await api('fin_coa_save', {method:'POST', body:{ id:c.id, code:c.code, name:x.name }}); renamed++; }
+      } else if(x.code.length===4){ const c = FIN.cats.find(k=>String(finCatCode(k))===x.code), sys = Object.values(RPT_ACC).some(a=>a[0]===x.code);
+        if(!c && !sys){ await api('fin_category_save', {method:'POST', body:{ name:x.name, type:coaTypeOf(x.code), code:x.code }}); added++; }
+        else if(c && c.name!==x.name){ await api('fin_category_save', {method:'POST', body:{ id:c.id, name:x.name, type:c.type, code:c.code, parentId:c.parentId||'', ctrl:c.ctrl, active:c.active }}); renamed++; }
+      } else errs.push(`${x.code}: کد باید ۱، ۲ یا ۴ رقم باشد`);
+    }catch(e){ errs.push(`${x.code}: ${e.message||'خطا'}`); }
+    if(x.code.length<=2) await loadFinData();
+  }
+  await loadFinData(); render();
+  showToast(`${fmtNum(added)} حساب افزوده و ${fmtNum(renamed)} نام اصلاح شد`);
+  if(errs.length) alert('این ردیف‌ها ثبت نشدند:\n' + errs.slice(0, 15).join('\n'));
+}
+
+/* ======================= سند حسابداری دستی ======================= */
+const fjEmptyLine = () => ({ code:'', personId:'', debit:0, credit:0, note:'' });
+function openFinJournal(id){
+  const j = id==='new' ? null : (FIN.journals||[]).find(x=>x.id===+id); if(id!=='new' && !j) return;
+  sfForgetInputs('closeFinJournal');
+  state.fjForm = j ? j.id : 'new';
+  state.fjLines = j ? j.lines.map(l=>({ code:l.code, personId:l.personId||'', debit:l.debit, credit:l.credit, note:l.note })) : [fjEmptyLine(), fjEmptyLine()];
+  render();
+}
+function closeFinJournal(){ state.fjForm = null; state.fjLines = null; render(); }
+function fjRead(){
+  (state.fjLines||[]).forEach((l, i)=>{ const g = f => document.getElementById(`fj-${i}-${f}`); if(!g('code')) return;
+    l.code = g('code').value; l.personId = g('person').value; l.debit = parseFa(g('debit').value); l.credit = parseFa(g('credit').value); l.note = g('note').value; });
+}
+function fjAdd(){ fjRead(); state.fjLines.push(fjEmptyLine()); render(); }
+function fjDel(i){ fjRead(); state.fjLines.splice(i, 1); if(state.fjLines.length<2) state.fjLines.push(fjEmptyLine()); render(); }
+function fjRecalc(){
+  fjRead(); const d = state.fjLines.reduce((s,l)=>s+(+l.debit||0), 0), c = state.fjLines.reduce((s,l)=>s+(+l.credit||0), 0);
+  const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = fmtNum(v); };
+  set('fj-sum-d', d); set('fj-sum-c', c); const df = document.getElementById('fj-diff'); if(df) df.innerHTML = d===c ? '<span class="fin-a-receipt">متوازن</span>' : `<span class="fin-a-payment">اختلاف ${fmtNum(Math.abs(d-c))}</span>`;
+}
+function finJournalFormHtml(){
+  if(!state.fjForm) return '';
+  const isEdit = state.fjForm!=='new', j = isEdit ? (FIN.journals||[]).find(x=>x.id===state.fjForm) : null;
+  if(isEdit && !j){ state.fjForm = null; return ''; }
+  const t = getCurrentPersianYMD(), d = j ? { year:j.year, month:j.month, day:j.day } : t;
+  const accs = coaLeaves(), money = (i, f, v) => `<input id="fj-${i}-${f}" class="inv-in num" data-no-value-restore inputmode="numeric" value="${v ? fmtNum(v) : ''}" placeholder="—" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):'';fjRecalc()"/>`;
+  const lines = state.fjLines || [];
+  const sumD = lines.reduce((s,l)=>s+(+l.debit||0), 0), sumC = lines.reduce((s,l)=>s+(+l.credit||0), 0);
+  const row = (l, i) => `<tr>
+    <td class="num ip-n">${faDigits(i+1)}</td>
+    <td><select id="fj-${i}-code" class="inv-in" data-no-value-restore><option value="">انتخاب حساب معین</option>${accs.map(a=>`<option value="${a.code}" ${String(l.code)===a.code?'selected':''}>${faDigits(a.code)} — ${a.name}</option>`).join('')}</select></td>
+    <td><select id="fj-${i}-person" class="inv-in" data-no-value-restore><option value="">—</option>${CUSTOMERS.map(c=>`<option value="${c.id}" ${String(l.personId)===String(c.id)?'selected':''}>${c.name}</option>`).join('')}</select></td>
+    <td><input id="fj-${i}-note" class="inv-in" data-no-value-restore value="${String(l.note||'').replace(/"/g,'&quot;')}" placeholder="—"/></td>
+    <td>${money(i, 'debit', l.debit)}</td><td>${money(i, 'credit', l.credit)}</td>
+    <td><button type="button" class="ip-del" title="حذف ردیف" onclick="fjDel(${i})">×</button></td></tr>`;
+  return stdFormHtml({ entity: j ? `سند دستی ${faDigits(j.docNo)}` : 'سند دستی', isEdit, name:'', width:960, stayOpen:true, noPrint:true,
+    onSave:'saveFinJournal()', onClose:'closeFinJournal', onDelete: j ? `deleteFinJournal(${j.id})` : null, body:`
+    <div class="ip-head ip-3"><div class="field"><label>شرح سند</label><input id="fj-desc" value="${j ? String(j.description).replace(/"/g,'&quot;') : ''}" placeholder="مثلاً: استهلاک ماهانه، سند اصلاحی"/></div>
+      <div class="field"><label>تاریخ</label>${calendarPopupHtml('finj', d.year, d.month, d.day)}</div><div></div></div>
+    <div class="field"><div class="ip-wrap"><table class="ip-table ip-fj"><thead><tr><th>#</th><th>حساب</th><th>شخص (تفصیلی)</th><th>شرح ردیف</th><th>بدهکار</th><th>بستانکار</th><th></th></tr></thead>
+      <tbody>${lines.map(row).join('')}</tbody>
+      <tfoot><tr><td></td><td colspan="3"><button type="button" class="inv-add" onclick="fjAdd()">+ افزودن ردیف</button> <span id="fj-diff" style="margin-right:12px">${sumD===sumC ? '<span class="fin-a-receipt">متوازن</span>' : `<span class="fin-a-payment">اختلاف ${fmtNum(Math.abs(sumD-sumC))}</span>`}</span></td>
+        <td class="num ip-total" id="fj-sum-d">${fmtNum(sumD)}</td><td class="num ip-total" id="fj-sum-c">${fmtNum(sumC)}</td><td></td></tr></tfoot></table></div></div>
+    <div class="tf-note">هر ردیف فقط بدهکار یا بستانکار است و جمع دو ستون باید برابر باشد. برای حساب‌های دریافتنی و پرداختنی، شخص را انتخاب کنید تا در حساب آن شخص بیاید.</div>` });
+}
+async function saveFinJournal(){
+  fjRead();
+  const v = id => (document.getElementById(id)||{}).value || '';
+  const day = v('cal-date-day-finj'); if(!day){ alert('تاریخ سند را انتخاب کنید.'); return; }
+  const leaves = coaLeaves();
+  const lines = state.fjLines.filter(l=>l.code && (l.debit || l.credit)).map(l=>({ code:l.code, name:(leaves.find(a=>a.code===l.code)||{}).name || l.code, personId:l.personId||null, debit:+l.debit||0, credit:+l.credit||0, note:l.note }));
+  if(lines.some(l=>l.debit && l.credit)){ alert('هر ردیف فقط بدهکار یا بستانکار است.'); return; }
+  if(lines.length<2){ alert('سند حداقل دو ردیف با مبلغ دارد.'); return; }
+  const d = lines.reduce((s,l)=>s+l.debit, 0), c = lines.reduce((s,l)=>s+l.credit, 0);
+  if(d!==c){ alert(`جمع بدهکار (${fmtNum(d)}) و بستانکار (${fmtNum(c)}) برابر نیست.`); return; }
+  const body = { year:v('cal-date-year-finj'), month:v('cal-date-month-finj'), day, description:v('fj-desc'), lines };
+  if(state.fjForm!=='new') body.id = state.fjForm;
+  try{ const r = await api('fin_journal_save', {method:'POST', body}); await loadFinData(); RPT_MEMO = null; state.fjForm = r.id; sfForgetInputs('closeFinJournal'); showToast('سند ذخیره شد'); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ذخیره'); }
+}
+async function deleteFinJournal(id){
+  if(!confirm('این سند حذف شود؟')) return;
+  try{ await api('fin_journal_delete', {method:'POST', body:{id}}); await loadFinData(); RPT_MEMO = null; SF_DIRTY.closeFinJournal = false; closeFinJournal(); }
+  catch(e){ alert(e.message||'خطا در حذف'); }
+}
+
+/* ======================= تأیید اسناد ======================= */
+/* دریافت، پرداخت و انتقال‌های انجام‌شده‌ای که مدیر مالی هنوز (با صورت‌حساب بانک) تأیید نکرده؛ تأیید = همان «تطبیق بانکی» قبلی */
+function finApproveHtml(){
+  const show = state.finApvShow || 'open';
+  const list = finTxnsInScope().filter(t=>finDone(t) && (show==='all' || !t.reconciled)).sort((a,b)=>a.key-b.key || a.id-b.id);
+  const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
+  const cols = [
+    { id:'date', label:'تاریخ', width:96, sort:t=>t.key, text:t=>fmtDateShort(t.day, t.month, t.year), cell:t=>fmtDateShort(t.day, t.month, t.year) },
+    { id:'no', label:'شماره', width:64, sort:t=>t.docNo, text:t=>t.docNo, cell:t=>`<span class="num">${faDigits(t.docNo)}</span>` },
+    { id:'kind', label:'نوع', filter:'select', options:[['all','همه'], ...FIN_KINDS], match:(t,v)=>t.kind===v, sort:t=>t.kind, text:t=>finKindLabel(t.kind), cell:t=>finKindBadge(t.kind) },
+    { id:'subject', label:'بابت', align:'right', keepDigits:true, filter:true, text:finSubject, cell:finSubject },
+    { id:'party', label:'طرف حساب', align:'right', keepDigits:true, filter:true, text:party, cell:t=>party(t)||'—' },
+    { id:'account', label:'حساب', keepDigits:true, filter:true, text:t=>(finAcc(t.accountId)||{}).name||'', cell:t=>(finAcc(t.accountId)||{}).name||'—' },
+    { id:'amount', label:'مبلغ (تومان)', sort:t=>t.amount, text:t=>t.amount, cell:finAmountHtml },
+    { id:'state', label:'وضعیت', text:t=>t.reconciled ? 'تأییدشده' : 'تأییدنشده', cell:t=>t.reconciled ? stPill('تأییدشده','g') : stPill('تأییدنشده','a') },
+  ];
+  const ids = list.filter(t=>!t.reconciled).map(t=>t.id);
+  return pageShell({ title:'تأیید اسناد', tableKey:'finApprove', tools:`${finUnitPicker()}
+      <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finApvShow='open';render()">تأییدنشده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finApvShow='all';render()">همه</button></div>
+      ${dtToolsHtml('finApprove', cols)}${ids.length ? `<button class="btn" onclick="finApprove([${ids.join(',')}], true)">تأیید همه (${fmtNum(ids.length)})</button>` : ''}`,
+    body:`${dentikTable('finApprove', { cols, list, emptyText: show==='open' ? 'سند تأییدنشده‌ای نیست' : 'سندی نیست', rowClick:t=>`openFinTxn(${t.id})`,
+      rowActions:t=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()"><button type="button" class="btn secondary small" onclick="finApprove([${t.id}], ${!t.reconciled})">${t.reconciled ? 'لغو تأیید' : 'تأیید'}</button></td>`, actionsWidth:90 })}
+    <div class="tf-note">اسناد انجام‌شده را با صورت‌حساب بانک یا مدارک مقایسه و تأیید کنید. ویرایش و ثبت سند در «تراکنش» است؛ تأیید فقط اینجا و فقط با دسترسی «تنظیمات مالی».</div>` });
+}
+async function finApprove(ids, approved){
+  try{ await api('fin_txn_approve', {method:'POST', body:{ ids, approved }}); await loadFinData(); showToast(approved ? 'تأیید شد' : 'تأیید لغو شد'); render(); }
+  catch(e){ alert(e.message||'خطا'); }
 }

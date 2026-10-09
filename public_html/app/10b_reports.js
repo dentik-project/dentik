@@ -95,6 +95,9 @@ function rptLedger(){
     const L = e.qty>0 ? [ln(RPT_ACC.stock, null, v, 0), ln(other, null, 0, v)] : [ln(other, null, v, 0), ln(RPT_ACC.stock, null, 0, v)];
     E.push({ key:e.key, doc:`${INV_KINDS[a.kind]||'اصلاح موجودی'}${a.docNo ? ' '+faDigits(a.docNo) : ''}`, desc:name, kind:e.type, lines:L });
   });
+  /* سندهای حسابداری دستی (0012) */
+  (FIN.journals||[]).forEach(j=>E.push({ key:j.key, doc:`سند دستی ${faDigits(j.docNo)}`, desc:j.description, kind:'manual', ref:j,
+    lines: j.lines.map(l=>Object.assign({ code:l.code, name:l.name, debit:l.debit, credit:l.credit }, l.personId ? { pid:l.personId } : {}, l.unitId ? { unitId:l.unitId } : {})) }));
   E.forEach(e=>{ e.lines = e.lines.map(jrNorm).filter(l=>l.debit || l.credit); });
   E.sort((x, y)=>x.key-y.key);
   E.forEach((e, i)=>{ e.no = i+1; e.lines.forEach(l=>{ l.entry = e; }); });
@@ -114,7 +117,8 @@ const rptClassOf = code => (RPT_CLASS.find(c=>c[0]===String(code)[0])||['','سا
 const rptIsTemp = code => /^[4-9]/.test(String(code));   /* حساب‌های موقت (درآمد و هزینه) */
 
 /* ======================= گزارش‌های مالی ======================= */
-function rptJournalHtml(){
+/* inAcct: در «حسابداری › سند حسابداری» با دکمهٔ «سند دستی»؛ ردیف سند دستی فرمش را باز می‌کند */
+function rptJournalHtml(inAcct){
   const P = rptPeriod(), list = rptLedger().lines.filter(l=>l.entry.key>=P.a && l.entry.key<=P.b);
   const cols = [
     { id:'no', label:'ردیف سند', sort:l=>l.entry.no, cell:l=>`<span class="num">${faDigits(l.entry.no)}</span>`, text:l=>l.entry.no },
@@ -125,8 +129,10 @@ function rptJournalHtml(){
     { id:'acc', label:'حساب', align:'right', keepDigits:true, filter:true, sort:l=>l.name, text:l=>l.name, cell:l=>l.name },
     rptMoneyCol('debit', 'بدهکار', l=>l.debit), rptMoneyCol('credit', 'بستانکار', l=>l.credit),
   ];
-  return rptShell('دفتر روزنامه', `${rptNote('همهٔ اسناد این بازه، دوطرفه: فروش، بهای تمام‌شده، خرید، دریافت و پرداخت انجام‌شده، موجودی و اصلاح انبار. جمع بدهکار و بستانکار همیشه برابر است.')}
-    ${dentikTable('rptJournal', { cols, list, totals:true, emptyText:'در این بازه سندی نیست' })}`);
+  const man = inAcct && finCan('settings');
+  return rptShell(inAcct ? 'سند حسابداری' : 'دفتر روزنامه', `${dentikTable('rptJournal', { cols, list, totals:true, emptyText:'در این بازه سندی نیست', rowClick: man ? l=>l.entry.kind==='manual' ? `openFinJournal(${l.entry.ref.id})` : '' : null })}
+    ${rptNote('همهٔ اسناد این بازه، دوطرفه: فروش، بهای تمام‌شده، خرید، دریافت و پرداخت انجام‌شده، موجودی و اصلاح انبار، و سندهای دستی. جمع بدهکار و بستانکار همیشه برابر است.' + (man ? ' سندهای خودکار از روی فاکتورها و تراکنش‌ها ساخته می‌شوند؛ برای اصلاح یا ثبت‌های دیگر (استهلاک، اصلاحی، افتتاحیه) «سند دستی» بزنید.' : ''))}`,
+    man ? `<button class="btn" onclick="openFinJournal('new')">+ سند دستی</button>` : '');
 }
 function rptTrialHtml(){
   const P = rptPeriod(), list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);

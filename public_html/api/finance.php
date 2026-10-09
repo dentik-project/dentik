@@ -14,6 +14,12 @@ switch ($action) {
             $out['categories'] = $pdo->query("SELECT * FROM fin_categories ORDER BY sort_order, id")->fetchAll();
             $out['settings'] = $pdo->query("SELECT k, v FROM fin_settings")->fetchAll(PDO::FETCH_KEY_PAIR);
             try { $out['coa'] = $pdo->query("SELECT * FROM fin_coa ORDER BY code")->fetchAll(); } catch (PDOException $e) { $out['coa'] = []; }   // 0011
+            if ($all) {   // سندهای دستی (0012) — فقط برای کسی که همهٔ واحدها را می‌بیند
+                try {
+                    $out['journals'] = $pdo->query("SELECT * FROM fin_journals ORDER BY date_key, id")->fetchAll();
+                    $out['journalLines'] = $pdo->query("SELECT * FROM fin_journal_lines ORDER BY journal_id, id")->fetchAll();
+                } catch (PDOException $e) { $out['journals'] = []; $out['journalLines'] = []; }
+            }
             if ($all) {
                 $out['accounts'] = $pdo->query("SELECT * FROM fin_accounts ORDER BY sort_order, id")->fetchAll();
                 $out['transactions'] = $pdo->query("SELECT * FROM fin_transactions ORDER BY date_key DESC, id DESC")->fetchAll();
@@ -154,6 +160,70 @@ switch ($action) {
             $pdo->prepare("INSERT INTO fin_categories (name, type, parent_id, code, ctrl, active, sort_order) VALUES (?,?,?,?,?,?,?)")->execute($vals);
             reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
         } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
+    }
+    // ---------- سند حسابداری دستی (0012): سربرگ + ردیف‌های متوازن ----------
+    case 'fin_journal_save': {
+        require_cap($pdo, 'finance__settings');
+        if (!fin_all_units($pdo)) fail('سند دستی فقط با دسترسی همهٔ واحدها');
+        $in = input();
+        if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ سند را انتخاب کنید');
+        $dk = fin_date_key($in['year'], $in['month'], $in['day']);
+        $lock = fin_lock_key($pdo);
+        if ($lock && $dk <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند');
+        $lines = []; $dr = 0; $cr = 0;
+        foreach ((array)($in['lines'] ?? []) as $l) {
+            $code = preg_replace('/\D/', '', fa2en((string)($l['code'] ?? '')));
+            $d = max(0, (int)($l['debit'] ?? 0)); $c = max(0, (int)($l['credit'] ?? 0));
+            if ($code === '' || (!$d && !$c)) continue;
+            if ($d && $c) fail('هر ردیف فقط بدهکار یا بستانکار است');
+            $lines[] = [$code, mb_substr(trim((string)($l['name'] ?? '')), 0, 160) ?: $code, !empty($l['personId']) ? (int)$l['personId'] : null, !empty($l['unitId']) ? (int)$l['unitId'] : null, $d, $c, mb_substr((string)($l['note'] ?? ''), 0, 255) ?: null];
+            $dr += $d; $cr += $c;
+        }
+        if (count($lines) < 2) fail('سند حداقل دو ردیف دارد');
+        if ($dr !== $cr) fail('جمع بدهکار و بستانکار برابر نیست');
+        $id = (int)($in['id'] ?? 0);
+        try {
+            $pdo->beginTransaction();
+            $vals = [fa2en($in['year']), $in['month'], fa2en($in['day']), $dk, mb_substr((string)($in['description'] ?? ''), 0, 255) ?: null];
+            if ($id) {
+                $st = $pdo->prepare("SELECT date_key FROM fin_journals WHERE id=?"); $st->execute([$id]);
+                $old = $st->fetchColumn(); if ($old === false) fail('سند یافت نشد', 404);
+                if ($lock && (int)$old <= $lock) fail('این سند در دورهٔ قفل‌شده است');
+                $vals[] = $id;
+                $pdo->prepare("UPDATE fin_journals SET year=?, month=?, day=?, date_key=?, description=? WHERE id=?")->execute($vals);
+                $pdo->prepare("DELETE FROM fin_journal_lines WHERE journal_id=?")->execute([$id]);
+            } else {
+                $st = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_journals WHERE year=?"); $st->execute([fa2en($in['year'])]);
+                $vals[] = (int)$st->fetchColumn(); $vals[] = $_SESSION['user_id'] ?? null;
+                $pdo->prepare("INSERT INTO fin_journals (year, month, day, date_key, description, doc_no, created_by) VALUES (?,?,?,?,?,?,?)")->execute($vals);
+                $id = (int)$pdo->lastInsertId();
+            }
+            $ins = $pdo->prepare("INSERT INTO fin_journal_lines (journal_id, code, name, person_id, unit_id, debit, credit, note) VALUES (?,?,?,?,?,?,?,?)");
+            foreach ($lines as $l) $ins->execute(array_merge([$id], $l));
+            $pdo->commit();
+        } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('جدول سند دستی ساخته نشده — به‌روزرسانی دیتابیس 0012 را اجرا کنید', 500); }
+        reply(['ok' => true, 'id' => $id]);
+    }
+    case 'fin_journal_delete': {
+        require_cap($pdo, 'finance__settings');
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $st = $pdo->prepare("SELECT date_key FROM fin_journals WHERE id=?"); $st->execute([$id]);
+        $old = $st->fetchColumn(); if ($old === false) fail('سند یافت نشد', 404);
+        $lock = fin_lock_key($pdo);
+        if ($lock && (int)$old <= $lock) fail('این سند در دورهٔ قفل‌شده است');
+        $pdo->prepare("DELETE FROM fin_journal_lines WHERE journal_id=?")->execute([$id]);
+        $pdo->prepare("DELETE FROM fin_journals WHERE id=?")->execute([$id]);
+        reply(['ok' => true]);
+    }
+    // ---------- تأیید اسناد (تطبیق با صورت‌حساب بانک): فقط مدیر مالی ----------
+    case 'fin_txn_approve': {
+        require_cap($pdo, 'finance__settings');
+        $in = input();
+        $ids = array_values(array_filter(array_map('intval', (array)($in['ids'] ?? []))));
+        if (!$ids) fail('سندی انتخاب نشده');
+        $st = $pdo->prepare("UPDATE fin_transactions SET reconciled=? WHERE id=?");
+        foreach ($ids as $id) $st->execute([!empty($in['approved']) ? 1 : 0, $id]);
+        reply(['ok' => true]);
     }
     // ---------- درخت حساب‌ها (0011): گروه (۱ رقم) و کل (۲ رقم)؛ معین‌ها همان سرفصل‌ها هستند ----------
     case 'fin_coa_save': {

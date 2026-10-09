@@ -45,6 +45,9 @@ async function loadFinData(){
       reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'' }));
     FIN.budgets = digitsIn(d.budgets||[]).map(b=>({ year:b.year, month:+b.month, catId:+b.category_id, unitId:+b.unit_id||0, amount:+b.amount||0 }));
     FIN.settings = d.settings || {};
+    const jl = d.journalLines || [];
+    FIN.journals = digitsIn(d.journals||[]).map(j=>({ id:+j.id, docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.description||'',
+      lines: jl.filter(l=>+l.journal_id===+j.id).map(l=>({ code:String(l.code), name:l.name||'', personId: l.person_id ? +l.person_id : 0, unitId: l.unit_id ? +l.unit_id : 0, debit:+l.debit||0, credit:+l.credit||0, note:l.note||'' })) }));
     FIN.coa = (d.coa||[]).map(c=>({ id:+c.id, code:String(c.code), name:c.name||'', level:+c.level||String(c.code).length }));
     if(FIN.settings.vatRate!==undefined) FIN_VAT = +FIN.settings.vatRate||0;
   }catch(e){ FIN.ready = false; }
@@ -366,7 +369,6 @@ function finTxnFormHtml(){
     <div class="field"><label>شرح</label><textarea id="ft-note" ${dis} rows="2">${t ? String(t.note).replace(/</g,'&lt;') : (pre.note||'')}</textarea></div>
     <div class="sf-row">
       <div class="field"><label>پیوست (رسید / فیش)</label>${state.finTxnFile ? `<div class="tf-static fin-file"><a href="${state.finTxnFile.path}" target="_blank" rel="noopener">${state.finTxnFile.name||'فایل'}</a>${ro? '' : `<button type="button" title="حذف پیوست" onclick="finTxnRemoveFile()">×</button>`}</div>` : (ro ? '<div class="tf-static">—</div>' : `<input type="file" onchange="finTxnUpload(this)"/>`)}</div>
-      <div class="field"><label>تطبیق بانکی</label><label class="fin-check"><input type="checkbox" id="ft-rec" ${dis} ${t && t.reconciled ? 'checked' : ''}/> با صورت‌حساب بانک تطبیق داده شد</label></div>
     </div>
     ${t && finDone(t) ? `<div class="field" data-print="سند حسابداری"><label>سند حسابداری</label><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
       ${finJournal(t).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtNum(l.debit) : ''}</td><td class="num">${l.credit? fmtNum(l.credit) : ''}</td></tr>`).join('')}</tbody></table></div>`
@@ -398,7 +400,7 @@ async function saveFinTxn(){
     saleId: kind==='receipt' ? (state.finTxnSale||'') : '', purchaseId: kind==='payment' ? (state.finTxnPurchase||'') : '', method:v('ft-method'), refNo:readLatinNum('ft-ref'), chequeNo:readLatinNum('ft-cheque'),
     dueYear: v('ft-method')==='cheque' ? v('cal-date-year-finduetx') : '', dueMonth: v('ft-method')==='cheque' ? v('cal-date-month-finduetx') : '', dueDay: v('ft-method')==='cheque' ? v('cal-date-day-finduetx') : '',
     status: state.finTxnStatus||'done', note:v('ft-note'), filePath: state.finTxnFile ? state.finTxnFile.path : '', fileName: state.finTxnFile ? state.finTxnFile.name : '',
-    reconciled: !!(document.getElementById('ft-rec')||{}).checked };
+    reconciled: isEdit ? !!(FIN.txns.find(x=>x.id===state.finTxnForm)||{}).reconciled : false };   /* تأیید فقط در «حسابداری › تأیید اسناد» */
   if(isEdit) body.id = state.finTxnForm;
   try{
     await api('fin_txn_save', {method:'POST', body});
@@ -483,15 +485,18 @@ async function deleteFinAccount(id){
 function setFinBudMode(m){ state.finBudMode = m; render(); }
 function finBudgetHtml(){
   const year = state.finBudYear || getCurrentPersianYMD().year;
-  const mode = state.finBudMode || 'control';
+  const mode = state.finBudMode || 'plan';
+  /* بودجهٔ هزینه برای هر واحد است: در «بودجه‌ریزی» اگر واحدی انتخاب نشده، اولین واحد انتخاب می‌شود تا خانه‌ها قابل ورود باشند */
+  if(mode==='plan' && FIN.allUnits && !(+state.finUnit) && BUSINESS_UNITS.length) state.finUnit = String(BUSINESS_UNITS[0].id);
   const unit = finScopeUnit();
-  const showIncome = !unit;
-  const canEditExp = finCan('budget') && !!unit, canEditInc = finCan('budget') && FIN.allUnits && !unit;
+  /* بودجهٔ درآمد در سطح کل شرکت (unitId = 0) است و با هر واحد انتخاب‌شده هم دیده و ویرایش می‌شود */
+  const showIncome = FIN.allUnits || !unit;
+  const canEditExp = finCan('budget') && !!unit, canEditInc = finCan('budget') && FIN.allUnits;
   const nowM = (()=>{ const t = getCurrentPersianYMD(); return t.year===year ? MONTHS.indexOf(t.month)+1 : (parseFa(year) < parseFa(t.year) ? 12 : 0); })();
   const uFilter = unit || null;
   const mUnit = dbUnit(Math.max(1, ...FIN.budgets.map(b=>b.amount)));
   const rowsOf = type => finCatTree([type], false).filter(x=>x.c.active || FIN.budgets.some(b=>b.catId===x.c.id && b.year===year));
-  const budOf = (c, m) => unit ? finBudgetCell(c.id, unit, year, m) : (c.type==='income' ? finBudgetCell(c.id, 0, year, m) : finBudgetSum(c.id, null, year, m, m));
+  const budOf = (c, m) => c.type==='income' ? finBudgetCell(c.id, 0, year, m) : unit ? finBudgetCell(c.id, unit, year, m) : finBudgetSum(c.id, null, year, m, m);
   const head = `<thead><tr><th class="fin-bt-name">سرفصل</th>${MONTHS.map(m=>`<th>${m}</th>`).join('')}<th>جمع سال</th></tr></thead>`;
   const cellIn = (c, m, val, editable) => editable
     ? `<input class="fin-bcell num" inputmode="numeric" placeholder="—" value="${val? fmtNum(val) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="finBudSet(${c.id},${m},this.value,${c.type==='income'?0:unit})"/>`
@@ -545,8 +550,8 @@ function finBudgetHtml(){
     <div class="inv-mode fin-budmode"><button type="button" class="${mode==='control'?'on':''}" onclick="setFinBudMode('control')">کنترل بودجه</button><button type="button" class="${mode==='plan'?'on':''}" onclick="setFinBudMode('plan')">بودجه‌ریزی</button></div>
     ${mode==='plan' && (canEditExp || canEditInc) ? `<button class="btn secondary small" onclick="finBudCopyPrev()">کپی از سال قبل</button>` : ''}`;
   const hint = mode==='plan'
-    ? (unit ? `بودجهٔ هزینهٔ واحد «${finUnitName(unit)}» به تومان. هر خانه یا «جمع سال» را وارد کنید؛ جمع سال به‌طور مساوی بین ماه‌ها پخش می‌شود. با تغییر هر خانه ذخیره می‌شود.`
-      : `بودجهٔ درآمد کل شرکت قابل ویرایش است. بودجهٔ هزینه جمع واحدهاست؛ برای ویرایش، واحد را انتخاب کنید.`)
+    ? (unit ? `بودجهٔ هزینهٔ واحد «${finUnitName(unit)}» (واحد دیگر را از بالا انتخاب کنید) و بودجهٔ درآمد کل شرکت، به تومان. هر خانه یا «جمع سال» را وارد کنید؛ جمع سال به‌طور مساوی بین ماه‌ها پخش می‌شود. با تغییر هر خانه ذخیره می‌شود.${finCan('budget') ? '' : ' (دسترسی ویرایش بودجه ندارید.)'}`
+      : `ابتدا در «واحدها» یک واحد تعریف کنید؛ بودجهٔ هزینه برای هر واحد جداست.`)
     : `هر خانه: هزینهٔ انجام‌شده (${mUnit.word}) و نوار مصرف بودجه (با تعهدشده‌ها). برای جزئیات، نشانگر را روی خانه نگه دارید. درآمد فروش = مبلغ فاکتورها پس از تخفیف و بدون مالیات.`;
   return pageShell({ title:'بودجه', tools, body:`${finNotes()}
     ${mode==='control' ? `<div class="db-kpis" style="grid-template-columns:repeat(${tiles.length},minmax(0,1fr));margin-bottom:14px">${tiles.join('')}</div>` : ''}
