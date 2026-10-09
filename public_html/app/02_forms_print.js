@@ -933,7 +933,7 @@ function pageShell(o){
     tools = tools.replace(/<div class="inv-mode mk-view dt-views">[\s\S]*?<\/div>/g, '');
     if(o.viewTabs) tabs = tabs.replace(o.viewTabs, '');
   }
-  /* خط ۱: عنوان + دکمهٔ «+» — خط ۲: تب‌ها — بقیهٔ ابزارها (تاریخ، فیلتر، جست‌وجو، حالت نمایش) در نوار اولین جدول صفحه؛
+  /* خط ۱: عنوان (راست) و دکمهٔ «+» (منتهی‌الیه چپ) — خط ۲: تب‌ها — بقیهٔ ابزارها (تاریخ، فیلتر، جست‌وجو، حالت نمایش) در نوار اولین جدول صفحه؛
      صفحه‌ای که جدول ندارد همان نوار ابزار جدا را بالای محتوا می‌گیرد */
   const ADD_RE = /<button class="btn-add"[^>]*>[\s\S]*?<\/button>/g;
   const adds = (tools.match(ADD_RE)||[]).join('');

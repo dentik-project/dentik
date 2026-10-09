@@ -96,3 +96,21 @@ html[data-look="glass"] .mobile-menu-backdrop{ background:rgba(30,26,20,.2); }
 html[data-look="glass"] .login-page{ background:transparent !important; }
 html[data-look="glass"] .login-card{ width:min(380px, calc(100vw - 32px)); padding:36px 32px 30px; background:var(--g-bg); border:1px solid var(--g-border); border-radius:28px; box-shadow:var(--g-shadow), var(--g-hi);
   -webkit-backdrop-filter:var(--g-blur); backdrop-filter:var(--g-blur); }
+
+/* فیلدهای فرم روی پنجرهٔ شیشه‌ای: زمینهٔ کمی تیره‌تر با خط نازک داخلی تا از پس‌زمینه جدا شوند؛ برچسب پررنگ‌تر؛
+   در حالت فوکوس سفید با حلقهٔ تیره. پنجره کمی مات‌تر (۹۶٪) تا رنگ پس‌زمینه زیر متن نیاید. */
+html[data-look="glass"] .modal{ background:rgba(255,255,255,.96); }
+html[data-look="glass"] .tf-clean .field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select, [contenteditable], .tf-static),
+html[data-look="glass"] .tf-clean .pg-ctl[id^="datebtn-"], html[data-look="glass"] .tf-clean .pg-ctl[id^="scbtn-"]{
+  background-color:#F2F1ED; box-shadow:inset 0 0 0 1px rgba(20,18,14,.08);
+}
+html[data-look="glass"] .tf-clean .field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select, [contenteditable]):focus{
+  background-color:#fff; box-shadow:inset 0 0 0 1.5px var(--ink);
+}
+html[data-look="glass"] .tf-clean .field label{ color:var(--ink); }
+html[data-look="glass"] .tf-clean .field input::placeholder, html[data-look="glass"] .tf-clean .field textarea::placeholder{ color:#9A9A93; }
+/* جدول اقلام فرم خرید/فروش: سلول‌ها شفاف می‌مانند، فقط قاب جدول */
+html[data-look="glass"] .ip-table .inv-in{ box-shadow:none; background-color:transparent; }
+html[data-look="glass"] .ip-wrap{ background:#fff; }
+html[data-look="glass"] .tf-clean input[id^="cc-"][id$="-search"]{ background:#F2F1ED !important; box-shadow:inset 0 0 0 1px rgba(20,18,14,.08); }
+html[data-look="glass"] .tf-clean input[id^="cc-"][id$="-search"]:focus{ background:#fff !important; box-shadow:inset 0 0 0 1.5px var(--ink); }

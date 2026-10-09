@@ -1478,7 +1478,8 @@ body > .row-menu-panel{ z-index:6000 !important; }
 
 /* ======== نوار استاندارد صفحه و جدول (فاز ۱) ========
    خط ۱: عنوان + «+» مشکی — خط ۲: تب‌ها — بالای هر جدول یک نوار: ابزارهای صفحه (راست)، ستون‌ها، چاپ و خروجی، صفحه‌بندی (چپ) */
-.pg-head{ display:flex; align-items:center; gap:12px; margin:6px 0 14px; }
+/* سطر عنوان: عنوان در راست، دکمهٔ «+» در منتهی‌الیه چپ */
+.pg-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin:6px 0 14px; }
 .pg-head .pg-title{ margin:0; }
 .pg-head .btn-add{ width:34px; height:34px; }
 .pg-tabsbar{ border-bottom:1px solid var(--border); margin-bottom:16px; }
