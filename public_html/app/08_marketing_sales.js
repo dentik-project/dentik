@@ -974,7 +974,8 @@ function saleModalHtml(){
   if(state.saleModalEditId && !editSaleObj){ state.saleModalOpen = false; return ''; }
   return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity: editSaleObj? `فروش ${faDigits(saleNo(editSaleObj))}` : 'فروش', isEdit:!!editSaleObj, name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true,
     onPrint: editSaleObj? `saleFormPrint('print')` : null, onPdf: editSaleObj? `saleFormPrint('pdf')` : null,
-    tools: canEditInvoiceTpl()? `<button type="button" class="sf-ico" title="ویرایش قالب چاپ فاکتور" onclick="openInvoiceTpl()">${ICO.edit}</button>` : '', onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj? `deleteSale(${editSaleObj.id})` : null, body:`
+    tools: (canEditInvoiceTpl()? `<button type="button" class="sf-ico" title="ویرایش قالب چاپ فاکتور" onclick="openInvoiceTpl()">${ICO.edit}</button>` : '')
+      + (editSaleObj && hasPerm('surveys') && surveyProc() ? `<button type="button" class="sf-ico" title="ثبت نظرسنجی" onclick="startSurveyForSale(${editSaleObj.id})">${ICO.checklist}</button>` : ''), onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj? `deleteSale(${editSaleObj.id})` : null, body:`
 
       ${saleInvoiceTableHtml(items, {
         date: `<label>تاریخ</label>${calendarPopupHtml('sale', saleDate.year, saleDate.month, saleDate.day)}`,

@@ -31,6 +31,7 @@ const DOMAINS = {
     ['leads','فرصت‌ها', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>{ if(!MK.loaded) loadMkData().then(render); return mkLeadsHtml() + mkFormsHtml(); }],
     ['sales','فروش‌ها', ()=>hasPerm('sales'), 'sales', ()=>pageSales()],
     ['services','خدمات', ()=>hasPerm('services'), 'services', ()=>pageServicesTab()],
+    ['surveys','نظرسنجی‌ها', ()=>hasPerm('surveys'), 'surveys', ()=>pageSurveysTab()],
   ]},
   finance: { title:'مالی', key:'finTab', setter:'setFinTab', pre:()=>{ finEnsure(); if(FIN.loaded && !SALES.length && !state.finSalesLoaded){ state.finSalesLoaded = true; Promise.all([loadSales(), loadCustomers()]).then(render); } },
     titleSuffix:()=> !FIN.allUnits && finMyUnitId() ? ` — ${finUnitName(finMyUnitId())}` : '', tabs:[
@@ -57,7 +58,7 @@ const LEGACY_PAGES = {
   meetingActionsAdmin:['perf','tasks'], calendar:['perf','calendar'], processes:['perf','processes'], okr:['perf','okr'], meetings:['perf','meetings'], activities:['perf','processes'],
   products:['product','products'], purchasing:['product',null],
   marketingLab:['mkt',null], marketingHub:['mkt','overview'], ads:['mkt','ads'], customers:['mkt','channels'], brandingSegmentation:['mkt','brand'],
-  salesHub:['sale',null], persons:['sale','persons'], sales:['sale','sales'], services:['sale','services'],
+  salesHub:['sale',null], persons:['sale','persons'], sales:['sale','sales'], services:['sale','services'], surveys:['sale','surveys'],
   customerReports:['reports','sale'],
 };
 /* تب‌هایی که در حوزهٔ تازه جای دیگری دارند (همان کلید state با مقدار قدیمی) */

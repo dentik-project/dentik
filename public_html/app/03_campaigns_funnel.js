@@ -179,7 +179,7 @@ function processRunFieldCell(data, col){
 }
 function processRunBadge(data){ return statusBadge3(data && data.status); }
 function processRunListPageHtml(opts){
-  const { title, tableKey, proc, canManage, itemLabel, emptyProcMsg, emptyListMsg, extraTools } = opts;
+  const { title, tableKey, proc, canManage, itemLabel, emptyProcMsg, emptyListMsg, extraTools, headHtml } = opts;
   let items = [];
   const dk = 'run_'+tableKey;
   if(!state[dk+'RangeMode']){
@@ -205,7 +205,7 @@ function processRunListPageHtml(opts){
   ];
   const view = state['runView_'+tableKey]==='board' ? 'board' : 'list';
   return pageShell({ title, tools: (extraTools||'') + dateFilterDropdownHtml(dk) + viewToggleHtml(view, `setRunView('${tableKey}','%V%')`) + (view==='list'? dtSearchBoxHtml(tableKey, cols) : '') + (canManage && proc ? `<button class="btn" onclick="startProcessRunNew('${tableKey}')">+ ${itemLabel} جدید</button>` : ''), body:`
-  ${proc ? '' : `<div class="dt-empty-box" style="margin-bottom:14px">${ICO.inbox}<span>${emptyProcMsg}</span></div>`}
+  ${proc ? (headHtml||'') : `<div class="dt-empty-box" style="margin-bottom:14px">${ICO.inbox}<span>${emptyProcMsg}</span></div>`}
   ${view==='board' ? runBoardHtml(proc, items, nameOf) : dentikTable(tableKey, { cols, list:items, emptyText:emptyListMsg,
     rowClick: it=>`openActivityRunLog(${it.log.id})` })}
   ${activityRunModalHtml()}` });
@@ -278,6 +278,8 @@ function runShortLabel(processId){
   const svc = PROCESS_RUN_PAGES.services.getProc(), cmp = PROCESS_RUN_PAGES.campaigns.getProc();
   if(svc && svc.id===processId) return 'خدمات';
   if(cmp && cmp.id===processId) return 'کمپین';
+  const sv = PROCESS_RUN_PAGES.surveys && PROCESS_RUN_PAGES.surveys.getProc();
+  if(sv && sv.id===processId) return 'نظرسنجی';
   return (ACTIVITIES.find(a=>a.id===processId)||{}).title || 'فرم';
 }
 function processRunLogs(processId){ return ACTIVITY_LOGS.filter(l=>l.activityId===processId && l.result).sort((a,b)=>a.id-b.id); }
@@ -310,6 +312,9 @@ function startProcessRunNew(tableKey){
 }
 async function startDraftActivityRun(){
   harvestActivityRunTitle();
+  /* نظرسنجی یک‌مرحله‌ای است: با «ثبت» انجام‌شده می‌شود، پس همهٔ فیلدهای اجباری از همین حالا لازم‌اند */
+  const sv = PROCESS_RUN_PAGES.surveys && PROCESS_RUN_PAGES.surveys.getProc(), isSurvey = !!(sv && sv.id===state.activityRunModal);
+  if(isSurvey) for(const s of ACTIVITY_RUN_STEPS){ const missing = validateFields(runStepDef(s).fields, s.fieldValues); if(missing){ alert(`فیلد «${missing}» اجباری است.`); return; } }
   const header = ACTIVITY_RUN_STEPS[0];
   if(header){
     const def = runStepDef(header);
@@ -324,6 +329,7 @@ async function startDraftActivityRun(){
     });
     state.activityRunLogId = res.id;
     state.activityRunIsDraft = false;
+    if(isSurvey){ await finishActivityRun(); }
     ACTIVITY_LOGS = await loadActivityLogs();
     render();
   }catch(e){ showToast('خطا در شروع اجرا'); }

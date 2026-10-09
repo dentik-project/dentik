@@ -290,7 +290,8 @@ async function loadChannelStats(){
 async function saveChannelStatApi(body){ return api('channel_stats_save', {method:'POST', body}); }
 async function loadCustomers(){
   try{
-    const [custRows, purRows] = await Promise.all([api('customers_list'), api('purchases_list')]);
+    /* خریدهای هر مشتری = فاکتورهای فروش او (purchasesFromSales)؛ جدول قدیمی customer_purchases فقط رونوشت پشتیبان است و خوانده نمی‌شود */
+    const [custRows] = await Promise.all([api('customers_list'), SALES_LOADED ? null : loadSales()]);
     CUSTOMERS = custRows.map(c=>({
       id:c.id, name:c.name, phone:c.phone||'', city:c.city||'', address:c.address||'',
       birthYear:c.birth_year||'', birthMonth:c.birth_month||'', birthDay:c.birth_day||'',
@@ -300,7 +301,7 @@ async function loadCustomers(){
       occupation:c.occupation||'', nationalId:c.national_id||'', note:c.note||'',
       personType: c.person_type||'', referrerId: c.referrer_id? +c.referrer_id : null,
     }));
-    PURCHASES = purRows.map(p=>({ id:p.id, customerId:p.customer_id, amount:+p.amount||0, product:p.product||'', year:p.year, month:p.month, day:p.day }));
+    PURCHASES = purchasesFromSales();
   }catch(e){ showToast('خطا در دریافت مشتریان'); }
 }
 async function saveCustomerApi(body){ return api('customers_save', {method:'POST', body}); }
@@ -326,11 +327,18 @@ async function saveProductApi(body){ return api('products_save', {method:'POST',
 async function deleteProductApi(id){ return api('products_delete', {method:'POST', body:{id}}); }
 let SALES = [];
 let SALE_ITEMS = [];
+let SALES_LOADED = false;
+/* هر فاکتور فروش یک «خرید» مشتری: مبلغ پس از تخفیف و مالیات (saleTotal)، نام کالاها */
+function purchasesFromSales(){
+  return SALES.map(s=>({ id:s.id, saleId:s.id, customerId:s.customerId, amount:saleTotal(s.id), product:saleItemsFor(s.id).map(i=>i.productName).join('، '), year:s.year, month:s.month, day:s.day }));
+}
 async function loadSales(){
   try{
     const [salesRows, itemRows] = await Promise.all([api('sales_list'), api('sale_items_list')]);
     SALES = salesRows.map(s=>({ id:s.id, customerId:s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0 }));
     SALE_ITEMS = itemRows.map(i=>({ id:i.id, saleId:i.sale_id, productId:i.product_id, productName:i.product_name, serial:i.serial||'', price:+i.price||0, qty:+i.qty||1, discount:+i.discount||0, tax:+i.tax||0 }));
+    SALES_LOADED = true;
+    PURCHASES = purchasesFromSales();
   }catch(e){ showToast('خطا در دریافت فروش‌ها'); }
 }
 async function saveSaleApi(body){ return api('sales_save', {method:'POST', body}); }
@@ -354,6 +362,7 @@ function pageSales(){
     return true;
   });
   const prodStr = s => saleItemsFor(s.id).map(i=>i.productName).join('، ');
+  const svBySale = hasPerm('surveys') ? surveyBySale() : {};
   const cols = [
     { id:'no', label:'شماره', width:70, sort:s=>+saleNo(s), filter:true, text:s=>String(saleNo(s)), cell:s=>`<span class="num">${faDigits(saleNo(s))}</span>` },
     { id:'date', label:'تاریخ', width:110, sort:s=>`${s.year}${s.month}${s.day}`, filter:true, text:s=>fmtDateShort(s.day,s.month,s.year), cell:s=>fmtDateShort(s.day,s.month,s.year) },
@@ -363,6 +372,9 @@ function pageSales(){
     { id:'owner', label:'کارشناس', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
     { id:'productReason', label:'دلیل انتخاب محصول', align:'right', filter:true, ellipsis:true, text:s=>s.productReason||'', cell:s=>s.productReason||'—' },
     { id:'whyUsReason', label:'دلیل انتخاب ما', align:'right', filter:true, ellipsis:true, text:s=>s.whyUsReason||'', cell:s=>s.whyUsReason||'—' },
+    ...(hasPerm('surveys') && surveyProc() ? [{ id:'survey', label:'نظرسنجی', width:110, filter:'select', options:[['all','همه'],['done','انجام‌شده'],['none','نظرسنجی‌نشده']], match:(s,v)=> v==='done' ? !!svBySale[s.id] : !svBySale[s.id],
+      sort:s=>svBySale[s.id] ? (svBySale[s.id].score||0) : -1, text:s=>svBySale[s.id] ? (svBySale[s.id].score===null ? 'انجام‌شده' : svBySale[s.id].score) : 'نظرسنجی‌نشده',
+      cell:s=>{ const r = svBySale[s.id]; return r ? `<a class="cust-link" onclick="event.stopPropagation();openActivityRunLog(${r.log.id})">${r.score===null ? 'انجام‌شده' : faDigits(r.score)+' از ۵'}</a>` : '<span class="fin-dim">نظرسنجی‌نشده</span>'; } }] : []),
   ];
   return pageShell({ title:'فروش‌ها', tools:`
       ${dateFilterDropdownHtml('sales')}

@@ -248,7 +248,7 @@ function pagesInMenuOrder(){
     {group:'برندینگ', items:[['brandingSegmentation','برندینگ']]},
     {group:'بازاریابی', items:[['ads','تبلیغات'],['campaigns','کمپین‌ها'],['customers','کانال‌ها'],['customerReports','گزارش‌ها'],['marketingLab','بازاریابی (آزمایشی)']]},
     {group:'فروش', items:[['persons','مشتریان'],['products','محصولات'],['sales','فروش‌ها']]},
-    {group:'خدمات', items:[['services','خدمات']]},
+    {group:'خدمات', items:[['services','خدمات'],['surveys','نظرسنجی‌ها']]},
     {group:'مالی', items:[['finance','مالی']]},
     {group:'خرید و انبار', items:[['purchasing','خرید و انبار']]},
     {group:'نرم‌افزار', items:[['feedbackAdmin','نرم‌افزار']]},
