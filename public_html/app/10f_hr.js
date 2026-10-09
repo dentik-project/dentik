@@ -261,7 +261,7 @@ function hrAdvancesHtml(){
   const ids = HR.employees.filter(e=>!e.limited).map(e=>e.id);
   const list = hrRequestsOf(ids).filter(x=>x.type==='advance');
   return pageShell({ title:'مساعده', tools:`<button class="btn" onclick="hrOpen('advance','new')">+ مساعده</button>`, body: hrRequestsTable('hrAdvances', list, true) +
-    `<div class="tf-note">مساعدهٔ تأییدشده را از «تراکنش › پرداخت» با سرفصل «مساعدهٔ کارکنان» و نام کارمند پرداخت کنید؛ اقساط از ماه شروع خودکار از حقوق کسر می‌شود.</div>` });
+    `<div class="tf-note">مساعدهٔ تأییدشده را از «مالی › پرداخت» با سرفصل «مساعدهٔ کارکنان» و نام کارمند پرداخت کنید؛ اقساط از ماه شروع خودکار از حقوق کسر می‌شود.</div>` });
 }
 
 /* ---- حقوق ماهانه ---- */
@@ -295,7 +295,7 @@ function hrPayrollHtml(){
   const btns = !HR.pay ? '' : P.approved ? `<div class="dt-right">${stPill('تأیید و در حسابداری ثبت شده','g')}<button class="btn secondary" onclick="hrPayApprove(false)">لغو تأیید</button></div>`
     : `<div class="dt-right">${P.saved ? stPill('پیش‌نویس','a') : ''}<button class="btn secondary" onclick="hrPayRecompute()">محاسبهٔ دوباره</button><button class="btn secondary" onclick="hrPaySave(false)">ذخیره</button><button class="btn" onclick="hrPayApprove(true)">تأیید ماه</button></div>`;
   return pageShell({ title:'حقوق', tools:`${hrYMTools('hrPay')}${btns}`, body: dentikTable('hrPayroll', { cols, list:P.rows, totals:true, paging:false, emptyText:'کارمند فعالی ثبت نشده' }) +
-    `<div class="tf-note">پورسانت = فروش خالص کارشناس در ماه (پس از تخفیف، بدون مالیات، منهای برگشت) × درصد پورسانت پرونده. پاداشِ دوره‌های تأییدشده در ماه پایان دوره و قسط مساعده‌های تأییدشده خودکار می‌آیند و قابل اصلاح‌اند. با «تأیید ماه» سند حقوق (هزینهٔ حقوق، پورسانت و پاداش در برابر حقوق پرداختنی هر نفر) در دفتر کل ثبت می‌شود؛ پرداخت را از «تراکنش › پرداخت» به نام کارمند و بدون سرفصل ثبت کنید تا حقوق پرداختنی‌اش تسویه شود.</div>` });
+    `<div class="tf-note">پورسانت = فروش خالص کارشناس در ماه (پس از تخفیف، بدون مالیات، منهای برگشت) × درصد پورسانت پرونده. پاداشِ دوره‌های تأییدشده در ماه پایان دوره و قسط مساعده‌های تأییدشده خودکار می‌آیند و قابل اصلاح‌اند. با «تأیید ماه» سند حقوق (هزینهٔ حقوق، پورسانت و پاداش در برابر حقوق پرداختنی هر نفر) در دفتر کل ثبت می‌شود؛ پرداخت را از «مالی › پرداخت» به نام کارمند و بدون سرفصل ثبت کنید تا حقوق پرداختنی‌اش تسویه شود.</div>` });
 }
 function hrPayRead(id){ const g = f => document.getElementById(`hrp-${id}-${f}`); return g('salary') ? { employeeId:id, salary:parseFa(g('salary').value), commission:parseFa(g('commission').value), bonus:parseFa(g('bonus').value), advance:parseFa(g('advance').value) } : null; }
 function hrPayRecalc(id){

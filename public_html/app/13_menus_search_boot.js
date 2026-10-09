@@ -3,6 +3,8 @@
    ذخیره در table_settings با کلید menu:main → { items:[{id:'p:page'|'f:form', label, hidden}], tabs:{ setter:[{id, label, hidden}] } }.
    دسترسی‌ها همچنان معتبرند: موردی که کاربر دسترسی‌اش را ندارد در منوی او نمی‌آید. */
 const MENU_KEY = 'menu:main';
+/* با هر تغییر ترتیب پیش‌فرض منو بالا می‌رود: ترتیب ذخیره‌شدهٔ قدیمی کنار گذاشته می‌شود (نام‌ها و پنهان‌بودن می‌مانند) */
+const MENU_ORDER_VER = 2;
 /* فرم‌هایی که می‌شود به منو اضافه کرد (باز کردن فرم ثبتِ رکورد جدید) */
 const MENU_FORMS = {
   sale:     { label:'ثبت فروش', ok:()=>hasPerm('sales'), load:()=>Promise.all([loadCustomers(), loadProducts(), loadSales(), loadUsersAndRoles()]), open:()=>openSaleModal() },
@@ -29,7 +31,7 @@ function menuAllItems(cfg){
   const pages = NAV_MAIN.map(([id,label,icon,check])=>({ key:'p:'+id, page:id, label, base:label, icon, ok:check, hidden:false }));
   const out = [];
   /* منوی ذخیره‌شده از پیش از حوزه‌ها (فاز ۲الف): ترتیب پیش‌فرض تازه، با حفظ نام و پنهان‌بودنِ صفحه‌های مانده و فرم‌های منو */
-  if(!(cfg.items||[]).some(it=>Object.keys(DOMAINS).includes(String(it.id).slice(2)))){
+  if(!(cfg.items||[]).some(it=>Object.keys(DOMAINS).includes(String(it.id).slice(2))) || (cfg.orderVer||0) < MENU_ORDER_VER){
     const saved = id => (cfg.items||[]).find(it=>it.id===id);
     pages.forEach(p=>{ const it = saved(p.key); out.push(it ? { ...p, label: it.label||p.label, hidden:!!it.hidden } : p); });
     (cfg.items||[]).forEach(it=>{ if(String(it.id).startsWith('f:')){ const k = it.id.slice(2), f = MENU_FORMS[k]; if(f && !out.some(x=>x.key===it.id)) out.push({ key:it.id, form:k, label: it.label||f.label, base:f.label, icon:ICO.form, ok:f.ok, hidden:!!it.hidden }); } });
@@ -105,7 +107,7 @@ function menuReset(){ if(!confirm('منو و تب‌ها به حالت پیش‌
 async function menuSave(){
   menuHarvest();
   const d = state.menuDraft;
-  const config = {
+  const config = { orderVer: MENU_ORDER_VER,
     items: d.items.map(x=>({ id:x.id, ...(x.label? {label:x.label} : {}), ...(x.hidden? {hidden:true} : {}) })),
     tabs: Object.fromEntries(Object.entries(d.tabs).map(([s, list])=>[s, list.map(t=>({ id:t.id, ...(t.label? {label:t.label} : {}), ...(t.hidden? {hidden:true} : {}) }))])),
   };
