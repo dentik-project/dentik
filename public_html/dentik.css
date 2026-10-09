@@ -1651,10 +1651,6 @@ html[data-look="glass"] .sf-foot{ border-color:var(--g-edge); }
   .ip-table.ip-sale th:nth-child(4){ width:34px; } .ip-table.ip-sale th:nth-child(5){ width:70px; } .ip-table.ip-sale th:nth-child(6){ width:74px; } .ip-table.ip-sale th:nth-child(7){ width:20px; }
   .ip-foot .inv-add{ align-self:flex-start; }
 }
-/* گزارش‌ها: ردیف دوم زیرتب‌ها (گزارش‌های یک زیرگروه) — سبک‌تر از ردیف زیرگروه‌ها */
-.pg-subtabs.pg-sub2{ margin-top:-8px; }
-.pg-subtabs.pg-sub2 .pg-tabs .chip-filter{ height:26px; padding:0 10px; border-color:transparent; background:transparent; font-weight:500; }
-.pg-subtabs.pg-sub2 .pg-tabs .chip-filter.active{ background:transparent; border-color:transparent; color:var(--ink); font-weight:800; box-shadow:inset 0 -2px 0 var(--ink); border-radius:0; }
 /* ستون تخفیف ردیف‌ها (وقتی تخفیف روشن است) */
 .ip-table.ip-t2.ip-hasdisc th:nth-child(7){ width:110px; } .ip-table.ip-t2.ip-hasdisc th:nth-child(8){ width:120px; } .ip-table.ip-t2.ip-hasdisc th:nth-child(9){ width:28px; }
 .ip-table.ip-sale.ip-hasdisc th:nth-child(6){ width:110px; } .ip-table.ip-sale.ip-hasdisc th:nth-child(7){ width:120px; } .ip-table.ip-sale.ip-hasdisc th:nth-child(8){ width:28px; }
@@ -1670,3 +1666,5 @@ html[data-look="glass"] .sf-foot{ border-color:var(--g-edge); }
 .coa-l1 .coa-name{ font-weight:800; } .coa-l1 .coa-code{ color:var(--ink); font-weight:800; }
 .coa-l2{ padding-right:28px; } .coa-l2 .coa-name{ font-weight:700; }
 .coa-l3{ padding-right:56px; font-size:12.5px; color:var(--ink-soft); } .coa-l3.off{ opacity:.55; }
+.rpt-bar{ display:inline-block; width:120px; height:6px; border-radius:3px; background:var(--gray-bg, #EFEFEC); overflow:hidden; vertical-align:middle; }
+.rpt-bar i{ display:block; height:100%; background:var(--ink); border-radius:3px; }

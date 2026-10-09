@@ -1,5 +1,5 @@
-/* ======================= گزارش‌های تازه و زیرگروه‌های گزارش‌ها =======================
-   هر تب گزارش (محصول، فروش، مالی) زیرگروه دارد (RPT_SUBGROUPS): ردیف اول زیرگروه‌ها، ردیف دوم گزارش‌های همان زیرگروه.
+/* ======================= گزارش‌های تازه و تب‌های گزارش =======================
+   گزارش‌ها دو سطح‌اند: تب‌های اصلی (RPT_TABS، پایین همین فایل) › گزارش‌های هر تب.
    گزارش‌های این فایل همان داده‌های بارگذاری‌شده را می‌خوانند (دفتر کل rptLedger، invCompute، SALES، FIN، MK)؛ چیزی ذخیره نمی‌کنند.
    تب تازهٔ «عملکرد و مدیریت»: تسک‌ها به تفکیک مسئول، اجرای فرایندها و پیشرفت اهداف. */
 const rptTodayKey = () => { const t = getCurrentPersianYMD(); return finKey(t.year, t.month, t.day); };
@@ -478,17 +478,51 @@ function rptOkrHtml(){
     ['okr','پیشرفت اهداف', ()=>hasPerm('okr'), rptOkrHtml],
   ]};
 })();
-const RPT_SUBGROUPS = {
-  product: [['stock','موجودی', ['stockAt','stock','dead','countDiff','outs']], ['profit','سودآوری', ['profit','abc']], ['purchase','خرید', ['purProduct','purInvoice','purSupplier']]],
-  sale: [['sales','فروش', ['byProduct','byInvoice','byExpert','byCustomer','trend','discounts']], ['customers','مشتریان', ['newRepeat','rfm','overall']], ['satisfaction','رضایت', ['surveys']]],
-  finance: [['statements','صورت‌های مالی', ['pl','balance','equity','cashStmt']], ['books','دفاتر', ['journal','accounts','trial']], ['arap','دریافتنی و پرداختنی', ['debtors','persons','aging','chequeDue']],
-    ['treasury','خزانه', ['cash','forecast']], ['budget','بودجه و مرکز هزینه', ['units','budget','unitPl']], ['tax','مالیات', ['vat']]],
-};
-/* ترتیب گزارش‌ها همان ترتیب زیرگروه‌ها؛ گزارشی که در هیچ زیرگروهی نیست در «سایر» */
-function rptSubgroupsOf(g, items){
-  const S = RPT_SUBGROUPS[g]; if(!S) return null;
-  const out = S.map(([id, label, ids])=>({ id, label, items: ids.map(x=>items.find(it=>it[0]===x)).filter(Boolean) }));
-  const rest = items.filter(it=>!S.some(s=>s[2].includes(it[0]))); if(rest.length) out.push({ id:'other', label:'سایر', items:rest });
-  return out.filter(s=>s.items.length);
+/* ======================= هزینه‌ها به تفکیک سرفصل ======================= */
+/* حساب‌های هزینه و بهای تمام‌شده (کد ۵ تا ۹) زیر حساب کلشان؛ هر دو سطح از بزرگ به کوچک */
+function rptExpensesHtml(){
+  const P = rptPeriod(), unit = finScopeUnit(), by = {};
+  rptLedger().lines.forEach(l=>{ if(!/^[5-9]/.test(String(l.code)) || l.entry.key<P.a || l.entry.key>P.b || (unit && (l.unitId||0)!==unit)) return;
+    const k = l.code+'|'+l.name, r = by[k] || (by[k] = { code:String(l.code), name:l.name, v:0 }); r.v += l.debit - l.credit; });
+  const leaves = Object.values(by).filter(r=>Math.round(r.v)), total = rptSum(leaves, r=>r.v);
+  const kolOf = code => (FIN.coa||[]).find(c=>c.level===2 && code.startsWith(c.code)) || { code:code.slice(0, 2), name:'—' };
+  const groups = {}; leaves.forEach(r=>{ const k = kolOf(r.code), g = groups[k.code] || (groups[k.code] = { k, rows:[], v:0 }); g.rows.push(r); g.v += r.v; });
+  const G = Object.values(groups).sort((a,b)=>b.v-a.v); G.forEach(g=>g.rows.sort((a,b)=>b.v-a.v));
+  const bar = v => `<span class="rpt-bar"><i style="width:${total ? Math.max(1, Math.round(v/total*100)) : 0}%"></i></span>`;
+  const body = G.map(g=>`<tr class="fin-bt-group"><td class="fin-bt-name">${faDigits(g.k.code)} ${g.k.name}</td><td>${rptMoney(g.v)}</td><td>${rptPct(g.v, total)}</td><td>${bar(g.v)}</td></tr>
+    ${g.rows.map(r=>`<tr><td class="fin-bt-name fin-child"><span class="fin-dim num">${faDigits(r.code)}</span> ${r.name}</td><td>${rptMoney(r.v)}</td><td>${rptPct(r.v, total)}</td><td>${bar(r.v)}</td></tr>`).join('')}`).join('');
+  return rptShell('هزینه‌ها به تفکیک سرفصل', `${rptKpis([dbKpi('جمع هزینه‌ها', fmtToman(total), `${fmtNum(leaves.length)} سرفصل`), ...G.slice(0, 3).map(g=>dbKpi(g.k.name, fmtToman(g.v), rptPct(g.v, total)))])}
+    <div class="xlsx-wrap fin-bt-wrap"><table class="xlsx fin-bt rpt-exp"><thead><tr><th class="fin-bt-name">سرفصل</th><th>مبلغ</th><th>سهم</th><th></th></tr></thead><tbody>
+      ${body || '<tr><td class="fin-bt-name fin-dim" colspan="4">در این بازه هزینه‌ای نیست</td></tr>'}
+      ${G.length ? `<tr class="fin-bt-net"><td class="fin-bt-name">جمع هزینه‌ها</td><td>${rptMoney(total)}</td><td>${rptPct(total, total)}</td><td></td></tr>` : ''}</tbody></table></div>
+    ${rptNote('هزینه‌ها و بهای تمام‌شده (حساب‌های کد ۵ تا ۹) زیر حساب کل خودشان در درخت حساب‌ها، هر دو سطح از بزرگ‌ترین. شامل پرداخت‌های هزینه‌ای، خریدهای هزینه‌ای، بهای تمام‌شدهٔ فروش و کسری و مصرف انبار.')}`, finUnitPicker());
 }
-function setRptSubgroup(g, sg){ const S = rptSubgroupsOf(g, RPT_GROUPS[g].items.filter(it=>it[2]())), s = S && S.find(x=>x.id===sg); if(s) setRptSub(g, s.items[0][0]); }
+
+/* ======================= تب‌های گزارش (دو سطح: تب › گزارش) ======================= */
+/* گزارش‌های گروه‌های قبلی با شناسه‌شان؛ تب‌ها از همین‌ها ساخته می‌شوند */
+const RPT_ITEM = {};
+['product','sale','finance'].forEach(g=>RPT_GROUPS[g].items.forEach(it=>{ RPT_ITEM[it[0]] = it; }));
+RPT_ITEM.expenses = ['expenses','هزینه‌ها به تفکیک سرفصل', ()=>true, rptExpensesHtml];
+const finRpt = () => hasPerm('finance') && FIN.allUnits;
+const RPT_TABS = [
+  ['sales','فروش', ['byProduct','byInvoice','byExpert','byCustomer','trend','discounts']],
+  ['customers','مشتریان', ['newRepeat','rfm','surveys','overall']],
+  ['stock','کالا و انبار', ['stockAt','stock','dead','countDiff','outs','profit','abc']],
+  ['purchase','خرید', ['purProduct','purInvoice','purSupplier']],
+  ['mkt'],
+  ['statements','صورت‌های مالی', ['pl','balance','equity','cashStmt'], finRpt],
+  ['books','دفاتر', ['journal','accounts','trial'], finRpt],
+  ['arap','اشخاص', ['debtors','persons','aging','chequeDue'], finRpt],
+  ['treasury','تراکنش', ['cash','forecast'], finRpt],
+  ['costs','هزینه و بودجه', ['expenses','units','budget','unitPl','vat'], finRpt],
+  ['perf'],
+];
+(function(){
+  const old = DOMAINS.reports.tabs, keep = id => old.find(t=>t[0]===id);
+  RPT_TABS.filter(t=>t[2]).forEach(([id, , ids])=>{ RPT_GROUPS[id] = { key:'rep'+id[0].toUpperCase()+id.slice(1)+'Tab', items: ids.map(x=>RPT_ITEM[x]).filter(Boolean) }; });
+  DOMAINS.reports.tabs = RPT_TABS.map(([id, label, ids, gate])=>{
+    if(!ids) return keep(id);
+    return [id, label, ()=>(!gate || gate()) && rptGroupVisible(id), gate ? 'finance' : 'purchasing',
+      ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return gate ? finReady(()=>pageRptGroup(id)) : pageRptGroup(id); }];
+  }).filter(Boolean);
+})();

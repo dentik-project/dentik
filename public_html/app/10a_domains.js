@@ -81,14 +81,14 @@ const LEGACY_PAGES = {
   products:['product','products'], purchasing:['product',null],
   marketingLab:['mkt',null], marketingHub:['mkt','overview'], ads:['mkt','ads'], customers:['mkt','channels'], brandingSegmentation:['mkt','brand'],
   salesHub:['sale',null], persons:['person','customer'], sales:['sale','sales'], services:['sale','services'], surveys:['crm','surveys'],
-  customerReports:['reports','sale'],
+  customerReports:['reports','customers'],
 };
 /* تب‌هایی که در حوزهٔ تازه جای دیگری دارند (همان کلید state با مقدار قدیمی) */
 const LEGACY_TABS = {
   mkt:{ leads:['sale','leads'], notes:['sale','leads'], attribution:['mkt','overview'], reports:['reports','mkt'] },
   perf:{ okr:['mgmt','okr'], meetings:['mgmt','meetings'], processes:['mgmt','processes'], runs:['mgmt','runs'], docs:['mgmt','docs'] },
   product:{ profit:['reports','product'], purchases:['purchase','purchases'] },
-  reports:{},
+  reports:{ product:['reports','stock'], sale:['reports','sales'], finance:['reports','statements'] },
   finance:{ reports:['reports','finance'], settings:['acct','settings'], txns:['finance','receipts'], categories:['acct','coa'], budget:['acct','budget'] },
   sale:{ products:['product','products'], persons:['person','customer'], leads:['crm','leads'], surveys:['crm','surveys'] },
   settingsHub:{ finance:['acct','settings'], warehouses:['product','warehouses'] },
