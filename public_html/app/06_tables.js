@@ -827,7 +827,7 @@ function runReadOnly(){
   return false;
 }
 function computeStepDone(s){
-  if(s.delegatedTaskId){ const t = MEETING_ACTIONS.find(x=>x.id===s.delegatedTaskId); return t? t.status==='done' : false; }
+  if(s.delegatedTaskId){ const t = MEETING_ACTIONS.find(x=>x.id===s.delegatedTaskId); return t? t.status==='done' && !t.rejectReason : false; }
   if(s.manualDone) return true;
   return stepAdvanceMode(s)==='auto' && stepContentComplete(s);
 }
@@ -978,7 +978,8 @@ function setRunStepAssigneeUser(idx, userId){
 /* ارجاع فقط همین مرحله به‌صورت یک تسک برای مسئولش؛ از آن به بعد انجام‌شدن مرحله از وضعیت همان تسک خوانده می‌شود */
 async function referRunStep(idx){
   const s = ACTIVITY_RUN_STEPS[idx]; if(!s) return;
-  if(s.delegatedTaskId){ openActionDetail(s.delegatedTaskId); return; }
+  if(s.delegatedTaskId && !s.blocked){ openActionDetail(s.delegatedTaskId); return; }
+  if(s.blocked){ s.delegatedTaskId = null; }
   const u = s.assignedUserId ? APP_USERS.find(x=>String(x.id)===String(s.assignedUserId)) : null;
   if(!u){ alert('ابتدا مسئول این مرحله را انتخاب کنید.'); return; }
   if(!confirm(`مرحلهٔ «${s.title}» به‌صورت تسک به ${u.fullName} ارجاع شود؟`)) return;
@@ -998,7 +999,7 @@ async function referRunStep(idx){
       scheduleType:'on', schYear:due.year, schMonth:due.month, schDay:due.day, weekday:'', monthDay:'', schTime:'', status:'pending',
     });
     s.delegatedTaskId = Number(res.id);
-    s.manualDone = false;
+    s.manualDone = false; s.blocked = false; s.rejected = '';
     await persistActivityRun();
     await loadMeetingActions();
     showToast(`به ${u.fullName} ارجاع شد`);
@@ -1350,10 +1351,14 @@ function unifiedRunStepBlockHtml(idx, s, opts){
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap">
       <div style="display:flex;align-items:center;gap:8px">
         ${tickHtml}
+        ${s.stage ? `<span class="fin-dim num" style="font-size:11px">گام ${fmtNum(s.stage)}</span>` : ''}
         <span style="font-weight:800;font-size:13.5px">${s.title}</span>
+        ${s.blocked ? stPill('رد شد','r') : ''}${task && task.ownerId==='0' ? stPill('در صف','a') : ''}
       </div>
       ${iconsHtml}
     </div>
+    ${s.blocked && s.rejected ? `<div class="tf-note tf-keep" style="margin:0 0 10px">دلیل رد: ${String(s.rejected).replace(/</g,'&lt;')} — مسئول دیگری انتخاب و دوباره ارجاع دهید.</div>` : ''}
+    ${s.returnedNote && !s.manualDone ? `<div class="tf-note tf-keep" style="margin:0 0 10px">برگشت از گام بعد: ${String(s.returnedNote).replace(/</g,'&lt;')}</div>` : ''}
     ${items.length? `<div style="margin-bottom:12px">${checklistHtml}</div>` : ''}
     ${fieldsHtml}
   </div>`;

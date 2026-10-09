@@ -638,7 +638,7 @@ async function loadMeetingActions(){
       ownerId: +a.queued===1 ? '0' : String(a.owner_user_id), observerId: a.observer_user_id? String(a.observer_user_id) : '',
       stepOrder: a.step_order!==null? +a.step_order : null,
       scheduleType:a.schedule_type, schYear:a.sch_year||'', schMonth:a.sch_month||'', schDay:a.sch_day||'',
-      weekday:a.weekday||'', monthDay:a.month_day||'', schTime:a.sch_time||'', status:a.status, queued: +a.queued===1, queuePositionId: a.queue_position_id ? +a.queue_position_id : 0, rejectReason:a.reject_reason||'', caseType:a.case_type||'', caseId: a.case_id ? +a.case_id : 0, formData:a.form_data||'', doneAt:a.done_at||'', createdBy: a.created_by_user_id? String(a.created_by_user_id) : '',
+      weekday:a.weekday||'', monthDay:a.month_day||'', schTime:a.sch_time||'', status:a.status, queued: +a.queued===1, queuePositionId: a.queue_position_id ? +a.queue_position_id : 0, rejectReason:a.reject_reason||'', caseType:a.case_type||'', caseId: a.case_id ? +a.case_id : 0, createdAt:a.created_at||'', formData:a.form_data||'', doneAt:a.done_at||'', createdBy: a.created_by_user_id? String(a.created_by_user_id) : '',
     }));
   }catch(e){ showToast('خطا در دریافت تسک‌ها'); }
 }

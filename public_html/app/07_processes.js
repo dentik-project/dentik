@@ -537,7 +537,7 @@ function activityToSaveBody(a, overrides){
     id:a.id, parentId:a.parentId, type:a.type, runMode:a.runMode||'staged', advanceMode:a.advanceMode||'manual', execMode:a.execMode||'parallel', department:a.department, title:a.title, purpose:a.purpose, protocol:a.protocol, protocolId:a.protocolId||'',
     scheduleType:a.scheduleType, schYear:a.schYear, schMonth:a.schMonth, schDay:a.schDay, weekday:a.weekday, monthDay:a.monthDay,
     timeFrom:a.timeFrom, timeTo:a.timeTo, processStartCondition:a.processStartCondition, stepOrder:a.stepOrder,
-    ownerRoleId:a.ownerRoleId, kpi:a.kpi, active:a.active, checklist:a.checklist, formFields:a.formFields, checklistId:a.checklistId||'', formId:a.formId||'',
+    ownerRoleId:a.ownerRoleId, kpi:a.kpi, active:a.active, checklist:a.checklist, formFields:a.formFields, checklistId:a.checklistId||'', formId:a.formId||'', positionId:a.positionId||'', parallelPrev:!!a.parallelPrev,
   }, overrides||{});
 }
 function saveActStepOrder(a){ return saveActivityApi(activityToSaveBody(a)); }
@@ -902,7 +902,10 @@ function processAddEditModalHtml(a, isEdit){
   return stdFormHtml({ entity:'فعالیت', isEdit:isEdit, name:a? a.title : '', width:480, links:activityLinkToolsHtml(a), onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:`
       <div class="field"><label>عنوان</label><input id="ac-title" value="${a?a.title:''}" placeholder="مثلاً: خدمات"/></div>
       <div class="field"><label>واحد</label><select id="ac-dept">${DEPARTMENTS.map(d=>`<option ${a&&a.department===d?'selected':''}>${d}</option>`).join('')}</select></div>
-      <div class="field"><label>مسئول</label><select id="ac-owner-role">${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${a&&a.ownerRoleId===u.id?'selected':''}>${u.fullName} (${(roleById(u.roleId)||{}).name||''})</option>`).join('')}</select></div>
+      <div class="sf-row"><div class="field"><label>سمت مسئول (چارت سازمانی)</label><select id="ac-position"><option value="">—</option>${(typeof HR!=='undefined' ? HR.positions||[] : []).map(p=>`<option value="${p.id}" ${a && a.positionId===p.id ? 'selected' : ''}>${p.title}</option>`).join('')}</select></div>
+        <div class="field"><label>یا شخص</label><select id="ac-owner-role"><option value="">صاحب پرونده (شروع‌کنندهٔ اجرا)</option>${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${a&&a.ownerRoleId===u.id?'selected':''}>${u.fullName} (${(roleById(u.roleId)||{}).name||''})</option>`).join('')}</select></div></div>
+      <label class="fin-check" style="margin:2px 0 12px"><input type="checkbox" id="ac-parallel" ${a && a.parallelPrev ? 'checked' : ''}/> هم‌زمان با مرحلهٔ قبل (در همان گام، به‌طور موازی ارجاع شود)</label>
+      <div class="tf-note">ارجاع: اگر صاحب پرونده این سمت را دارد به خود او، اگر سمت یک نفر است به همان نفر، اگر چند نفر است به صف مشترکشان؛ بدون سمت، به شخص انتخاب‌شده یا صاحب پرونده.</div>
       <div class="field">
         <label>زمان انجام</label>
         <div style="display:flex;gap:8px;margin-bottom:${mode==='date'?'10px':'0'}">
@@ -962,6 +965,7 @@ async function saveActivityModal(){
       weekday: sched.weekday, monthDay: sched.monthDay, processStartCondition:'',
       timeFrom: sched.schTime||'', timeTo:'',
       ownerRoleId: document.getElementById('ac-owner-role').value,
+      positionId: (document.getElementById('ac-position')||{}).value || '', parallelPrev: !!(document.getElementById('ac-parallel')||{}).checked,
       kpi: existing?existing.kpi:'',
       active: true,
       stepOrder: existing? existing.stepOrder : (ACTIVITIES.filter(x=>x.parentId===Number(parentId)).length+1),

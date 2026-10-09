@@ -276,10 +276,10 @@ function save_product_planning($pdo, $id, $in) {
         ->execute([$num($in['minStock']), ($in['leadDays'] ?? '') === '' ? null : max(0, (int)fa2en((string)$in['leadDays'])), $num($in['minOrder'] ?? ''), !empty($in['supplierId']) ? (int)$in['supplierId'] : null, $id]); }
     catch (PDOException $e) { /* 0015 هنوز اجرا نشده */ }
 }
-// کار دوره‌ای (0017): سمت مسئول — فقط وقتی کلاینت بفرستد
+// کار دوره‌ای و مرحلهٔ فرایند (0017، 0018): سمت مسئول و «هم‌زمان با مرحلهٔ قبل» — فقط وقتی کلاینت بفرستد
 function save_activity_routine($pdo, $id, $in) {
-    if (!array_key_exists('positionId', $in)) return;
-    try { $pdo->prepare("UPDATE activities SET position_id=? WHERE id=?")->execute([!empty($in['positionId']) ? (int)$in['positionId'] : null, $id]); } catch (PDOException $e) {}
+    if (array_key_exists('positionId', $in)) { try { $pdo->prepare("UPDATE activities SET position_id=? WHERE id=?")->execute([!empty($in['positionId']) ? (int)$in['positionId'] : null, $id]); } catch (PDOException $e) {} }
+    if (array_key_exists('parallelPrev', $in)) { try { $pdo->prepare("UPDATE activities SET parallel_prev=? WHERE id=?")->execute([!empty($in['parallelPrev']) ? 1 : 0, $id]); } catch (PDOException $e) {} }
 }
 // products.is_stock (add_purchases_inventory.sql): کالای انباری یا خدمت
 function save_product_stock_flag($pdo, $id, $in, $recode = true) {
@@ -398,4 +398,88 @@ function product_next_code($pdo, $category, $isStock = true) {
         $st->execute([strlen($cc) + 1, $category, $cc . '%', strlen($cc) + 4]);
         return $cc . str_pad((string)((int)$st->fetchColumn() + 1), 4, '0', STR_PAD_LEFT);
     } catch (PDOException $e) { return ''; }
+}
+
+
+// ---------- فرایندهای چندمرحله‌ای (0018): گام‌ها، کارهای هم‌زمان، ارجاع خودکار ----------
+// مسئول یک مرحله: سمت (صاحب پرونده اگر آن سمت را دارد، یک نفر = خودش، چند نفر = صف)، وگرنه شخص یا نقش تعیین‌شده، وگرنه صاحب پرونده
+// خروجی: [owner, queue_position_id|null, queued]
+function step_owner($pdo, $step, $caseOwner) {
+    if (!empty($step['position_id'])) {
+        $u = position_users($pdo, $step['position_id']); $q = (int)$step['position_id'];
+        if ($caseOwner && in_array($caseOwner, $u, true)) return [$caseOwner, $q, 0];
+        if (count($u) === 1) return [$u[0], $q, 0];
+        if (count($u) > 1) return [$u[0], $q, 1];
+    }
+    $o = (string)($step['owner_role_id'] ?? '');
+    if ($o !== '' && ctype_digit($o)) { $st = $pdo->prepare("SELECT id FROM users WHERE id=? AND active=1"); $st->execute([(int)$o]); if ($st->fetchColumn()) return [(int)$o, null, 0]; }
+    if ($o !== '' && !ctype_digit($o)) {
+        $st = $pdo->prepare("SELECT id FROM users WHERE role_id=? AND active=1"); $st->execute([$o]); $u = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+        if ($caseOwner && in_array($caseOwner, $u, true)) return [$caseOwner, null, 0];
+        if (count($u) === 1) return [$u[0], null, 0];
+    }
+    return [$caseOwner, null, 0];
+}
+// شمارهٔ گام هر مرحله (مراحل به ترتیب؛ «هم‌زمان با قبلی» همان گام قبل را می‌گیرد)
+function process_stages($pdo, $procId) {
+    $st = $pdo->prepare("SELECT * FROM activities WHERE parent_id=? ORDER BY step_order IS NULL, step_order, id"); $st->execute([(int)$procId]);
+    $out = []; $g = 0;
+    foreach ($st->fetchAll() as $i => $a) { if ($i === 0 || empty($a['parallel_prev'])) $g++; $a['stage'] = $g; $out[(int)$a['id']] = $a; }
+    return $out;
+}
+// اجراهای باز فرایندهای چندمرحله‌ای را جلو می‌برد: مرحلهٔ انجام‌شده (تسکش انجام شده و رد نشده) ثبت می‌شود،
+// برای مراحل گام جاری که تسک ندارند تسک ساخته می‌شود، و با تمام شدن همهٔ مراحل اجرا «انجام‌شده» می‌شود. تکرارپذیر و بی‌خطر.
+function runs_advance($pdo) {
+    try { $logs = $pdo->query("SELECT * FROM activity_logs WHERE result LIKE '%\"status\":\"in_progress\"%'")->fetchAll(); } catch (PDOException $e) { return; }
+    $now = new DateTime('now', new DateTimeZone('Asia/Tehran')); [$ty, $tm, $td] = jalali_of($now);
+    $getTask = $pdo->prepare("SELECT id, status, reject_reason, form_data, owner_user_id FROM meeting_actions WHERE id=?");
+    $findTask = $pdo->prepare("SELECT id FROM meeting_actions WHERE case_type='run' AND case_id=? AND source_activity_id=? AND status<>'done' ORDER BY id DESC LIMIT 1");
+    try {
+        $ins = $pdo->prepare("INSERT INTO meeting_actions (source_activity_id, origin_type, department, title, description, protocol, kpi, owner_user_id, observer_user_id, created_by_user_id, queue_position_id, queued, case_type, case_id, schedule_type, sch_year, sch_month, sch_day, status, form_data)
+            VALUES (?, 'activity_process', ?, ?, '', '', '', ?, ?, ?, ?, ?, 'run', ?, 'on', ?, ?, ?, 'pending', ?)");
+    } catch (PDOException $e) { return; }
+    foreach ($logs as $log) {
+        $data = json_decode($log['result'] ?? '', true);
+        if (!is_array($data) || ($data['status'] ?? '') !== 'in_progress' || !is_array($data['steps'] ?? null)) continue;
+        $defs = process_stages($pdo, $log['activity_id']); if (!$defs) continue;   // فرایند تک‌مرحله‌ای: دستی
+        $st = $pdo->prepare("SELECT title, department FROM activities WHERE id=?"); $st->execute([(int)$log['activity_id']]); $proc = $st->fetch() ?: ['title' => '', 'department' => null];
+        $starter = (int)$log['user_id']; $caseOwner = (int)($data['caseOwnerId'] ?? 0) ?: $starter;
+        $runTitle = trim((string)($data['title'] ?? '')) ?: $proc['title'];
+        $changed = false; $open = [];
+        foreach ($data['steps'] as $i => &$s) {
+            $sid = (int)($s['id'] ?? 0);
+            if (!isset($defs[$sid])) continue;   // سرفصل اجرا (خود فرایند) = فرم شروع
+            $s['stage'] = $defs[$sid]['stage'];
+            if (!empty($s['manualDone'])) continue;
+            if (!empty($s['delegatedTaskId'])) {
+                $getTask->execute([(int)$s['delegatedTaskId']]); $t = $getTask->fetch();
+                if ($t && $t['status'] === 'done' && !$t['reject_reason']) {
+                    $fd = json_decode($t['form_data'] ?? '', true) ?: [];
+                    if (isset($fd['fieldValues'])) $s['fieldValues'] = $fd['fieldValues']; if (isset($fd['checklistDone'])) $s['checklistDone'] = $fd['checklistDone'];
+                    $s['manualDone'] = true; $s['doneAt'] = "$ty-$tm-$td"; $changed = true; continue;
+                }
+                if ($t && $t['status'] === 'done' && $t['reject_reason'] && empty($s['blocked'])) { $s['blocked'] = true; $s['rejected'] = $t['reject_reason']; $changed = true; }
+            }
+            $open[] = $i;
+        }
+        unset($s);
+        if (!$open) { $data['status'] = 'done'; $data['finishedAt'] = "$ty-$tm-$td"; $changed = true; }
+        else {
+            $cur = min(array_map(fn($i) => $data['steps'][$i]['stage'], $open));
+            foreach ($open as $i) {
+                $s = &$data['steps'][$i];
+                if ($s['stage'] !== $cur || !empty($s['delegatedTaskId']) || !empty($s['blocked'])) { unset($s); continue; }
+                $def = $defs[(int)$s['id']];
+                $findTask->execute([(int)$log['id'], (int)$s['id']]); $exist = $findTask->fetchColumn();
+                if ($exist) { $s['delegatedTaskId'] = (int)$exist; $changed = true; unset($s); continue; }
+                [$owner, $queue, $queued] = step_owner($pdo, $def, $caseOwner);
+                if (!$owner) { unset($s); continue; }
+                $fd = json_encode(['fieldValues' => (object)($s['fieldValues'] ?? []), 'checklistDone' => $s['checklistDone'] ?? [], 'note' => ''], JSON_UNESCAPED_UNICODE);
+                $ins->execute([(int)$s['id'], $proc['department'], $def['title'] . ' — ' . $runTitle, $owner, $starter && $starter !== $owner ? $starter : null, $starter ?: null, $queue, $queued, (int)$log['id'], $ty, $tm, $td, $fd]);
+                $s['delegatedTaskId'] = (int)$pdo->lastInsertId(); $s['assignedUserId'] = $queued ? '' : (string)$owner; $changed = true;
+                unset($s);
+            }
+        }
+        if ($changed) $pdo->prepare("UPDATE activity_logs SET result=? WHERE id=?")->execute([json_encode($data, JSON_UNESCAPED_UNICODE), (int)$log['id']]);
+    }
 }

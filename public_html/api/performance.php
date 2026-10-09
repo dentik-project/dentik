@@ -343,9 +343,34 @@ switch ($action) {
         $pdo->prepare("UPDATE meeting_actions SET status='done', done_at=NOW(), reject_reason=? WHERE id=?")->execute([mb_substr($reason, 0, 1000), $id]);
         reply(['ok' => true]);
     }
+    // برگرداندن کار یک مرحله به گام قبل (با دلیل): مراحل گام قبل دوباره به مسئولانشان می‌رسند (با همان مقدارها)
+    case 'task_return': {
+        require_login();
+        $in = input(); $id = (int)($in['id'] ?? 0); $reason = trim((string)($in['reason'] ?? ''));
+        if (mb_strlen($reason) < 3) fail('دلیل برگرداندن را بنویسید');
+        $st = $pdo->prepare("SELECT * FROM meeting_actions WHERE id=?"); $st->execute([$id]); $t = $st->fetch();
+        if (!$t || $t['case_type'] !== 'run') fail('این کار مرحلهٔ فرایند نیست');
+        if ((int)$t['owner_user_id'] !== (int)$_SESSION['user_id'] && !has_cap($pdo, 'meetingActionsAdmin__viewall')) fail('فقط مسئول کار می‌تواند آن را برگرداند', 403);
+        $st = $pdo->prepare("SELECT * FROM activity_logs WHERE id=?"); $st->execute([(int)$t['case_id']]); $log = $st->fetch();
+        $data = $log ? json_decode($log['result'] ?? '', true) : null; if (!is_array($data)) fail('اجرای فرایند یافت نشد');
+        $defs = process_stages($pdo, $log['activity_id']); $sid = (int)$t['source_activity_id'];
+        $stage = $defs[$sid]['stage'] ?? 1; if ($stage <= 1) fail('این کار در گام اول است و گام قبلی ندارد');
+        foreach ($data['steps'] as &$s) {
+            $g = $defs[(int)($s['id'] ?? 0)]['stage'] ?? null; if ($g === null) continue;
+            if ($g === $stage - 1) { $s['manualDone'] = false; $s['delegatedTaskId'] = null; $s['blocked'] = false; $s['returnedNote'] = $reason; }
+            if ((int)$s['id'] === $sid) { $s['delegatedTaskId'] = null; $s['blocked'] = false; }
+        }
+        unset($s);
+        $data['status'] = 'in_progress';
+        $pdo->prepare("UPDATE activity_logs SET result=? WHERE id=?")->execute([json_encode($data, JSON_UNESCAPED_UNICODE), (int)$log['id']]);
+        $pdo->prepare("UPDATE meeting_actions SET status='done', done_at=NOW(), reject_reason=? WHERE id=?")->execute(['برگشت به گام قبل: ' . mb_substr($reason, 0, 900), $id]);
+        runs_advance($pdo);
+        reply(['ok' => true]);
+    }
     case 'meeting_actions_list': {
         require_login();
         routines_materialize($pdo);   // کارهای دوره‌ای که موعدشان رسیده (0017)
+        runs_advance($pdo);           // گام بعدی فرایندهای در جریان (0018)
         if (has_cap($pdo, 'meetingActionsAdmin__viewall')) reply($pdo->query("SELECT * FROM meeting_actions ORDER BY id DESC")->fetchAll());
         // Without «مشاهدهٔ تسک‌های همه»: own/observed/created tasks, plus tasks that belong to a meeting/process/objective
         // (those pages are gated by their own permissions and show every participant's tasks).

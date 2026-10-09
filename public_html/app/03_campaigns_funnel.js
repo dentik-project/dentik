@@ -303,6 +303,7 @@ async function startDraftActivityRun(){
     state.activityRunLogId = res.id;
     state.activityRunIsDraft = false;
     if(isSurvey){ await finishActivityRun(); }
+    await loadMeetingActions();   /* سرور گام اول را به مسئولانش ارجاع می‌دهد (runs_advance) */
     ACTIVITY_LOGS = await loadActivityLogs();
     render();
   }catch(e){ showToast('خطا در شروع اجرا'); }

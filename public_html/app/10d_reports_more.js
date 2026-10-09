@@ -523,6 +523,7 @@ Object.assign(RPT_ITEM, {
   pl:['pl','سود و زیان', ()=>true, rptPlHtml],
   wcTurn:['wcTurn','سرعت گردش سرمایه', ()=>true, rptWcTurnHtml],
   incomeTax:['incomeTax','مالیات بر عملکرد', ()=>true, rptIncomeTaxHtml],
+  bottleneck:['bottleneck','گلوگاه فرایندها', ()=>hasPerm('activities'), ()=>rptBottleneckHtml()],
 });
 /* نام‌های کوتاه در زیرتب‌ها (عنوان تب اصلی موضوع را می‌گوید) */
 const RPT_LABELS = { byProduct:'به تفکیک کالا', byInvoice:'به تفکیک فاکتور', byExpert:'به تفکیک کارشناس', byCustomer:'به تفکیک مشتری', newRepeat:'مشتریان به تفکیک تعداد خرید',
@@ -537,7 +538,7 @@ const RPT_TABS = [
   ['statements','مالی', ['pl','profit','balance','trial','journal','accounts','wcTurn','cashStmt'], finRpt, 'finance'],
   ['treasury','تراکنش', ['cash','forecast','debtors'], finRpt, 'finance'],
   ['costs','هزینه', ['expenses','units','incomeTax','vat','budget'], finRpt, 'finance'],
-  ['perf','مدیریت', ['okr','runs','tasks'], null, 'meetingActionsAdmin'],
+  ['perf','مدیریت', ['okr','runs','bottleneck','tasks'], null, 'meetingActionsAdmin'],
 ];
 (function(){
   RPT_TABS.forEach(([id, , ids])=>{ RPT_GROUPS[id] = { key:'rep'+id[0].toUpperCase()+id.slice(1)+'Tab', items: ids.map(x=>RPT_ITEM[x]).filter(Boolean).map(it=>{ const c = it.slice(); if(RPT_LABELS[c[0]]) c[1] = RPT_LABELS[c[0]]; return c; }) }; });

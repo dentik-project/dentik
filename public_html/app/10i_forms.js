@@ -90,7 +90,7 @@ const taskIsMine = a => state.authUser && a.ownerId===String(state.authUser.id);
 function taskCanAssign(a){ return taskIsMine(a) || hasPerm('meetingActionsAdmin__viewall') || hasPerm('hr__manage') || (state.authUser && a.createdBy===String(state.authUser.id)); }
 /* نوار کار در جزئیات تسک: برداشتن از صف، ارجاع به همکار (یا برگرداندن به صف)، رد با دلیل */
 function taskWorkBarHtml(a){
-  if(a.rejectReason) return `<div class="tk-rej">${stPill('رد شد','r')} <span>${formEsc(a.rejectReason)}</span></div>`;
+  if(a.rejectReason) return `<div class="tk-rej">${/^برگشت/.test(a.rejectReason) ? stPill('برگشت داده شد','a') : stPill('رد شد','r')} <span>${formEsc(a.rejectReason)}</span></div>`;
   if(a.status==='done') return '';
   const inQueue = a.ownerId==='0' && a.queuePositionId, parts = [];
   if(inQueue && taskMyQueuePositions().includes(a.queuePositionId)) parts.push(`<button type="button" class="btn small" onclick="taskClaim(${a.id})">برمی‌دارم</button>`);
@@ -99,6 +99,7 @@ function taskWorkBarHtml(a){
     const users = APP_USERS.filter(u=>u.active && u.id!==a.ownerId).sort((x, y)=>(holders.includes(y.id) ? 1 : 0) - (holders.includes(x.id) ? 1 : 0));
     parts.push(`<select class="pg-ctl" onchange="if(this.value!=='')taskAssign(${a.id}, this.value)"><option value="">ارجاع به…</option>${a.queuePositionId && !inQueue ? `<option value="0">برگرداندن به صف ${taskQueueName(a)}</option>` : ''}${users.map(u=>`<option value="${u.id}">${formEsc(u.fullName)}${holders.includes(u.id) ? ' ✓' : ''}</option>`).join('')}</select>`);
   }
+  if((taskIsMine(a) || hasPerm('meetingActionsAdmin__viewall')) && a.caseType==='run' && taskRunStage(a) > 1) parts.push(`<button type="button" class="btn secondary small" onclick="taskReturn(${a.id})">برگرداندن به گام قبل</button>`);
   if(taskIsMine(a) || hasPerm('meetingActionsAdmin__viewall')) parts.push(`<button type="button" class="btn secondary small" onclick="taskReject(${a.id})">رد کار</button>`);
   return parts.length ? `<div class="tk-workbar">${parts.join('')}</div>` : '';
 }
@@ -213,4 +214,47 @@ async function deleteRoutine(id){
   if(!confirm('این کار دوره‌ای حذف شود؟ تسک‌هایی که قبلاً ساخته شده‌اند می‌مانند.')) return;
   try{ await deleteActivityApi(id); SF_DIRTY.closeRoutine = false; state.routineForm = null; await loadActivities(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
+}
+/* گام مرحلهٔ یک کار فرایندی (از اجرای ذخیره‌شده) */
+function taskRunStage(a){
+  const log = ACTIVITY_LOGS.find(l=>l.id===a.caseId); if(!log) return 0;
+  let d = {}; try{ d = JSON.parse(log.result||'{}'); }catch(e){}
+  const s = (d.steps||[]).find(x=>x.id===a.sourceActivityId); return s && s.stage ? +s.stage : 0;
+}
+async function taskReturn(id){
+  const reason = (prompt('دلیل برگرداندن به گام قبل را بنویسید:')||'').trim();
+  if(!reason) return;
+  try{ await api('task_return', {method:'POST', body:{ id, reason }}); await loadMeetingActions(); ACTIVITY_LOGS = await loadActivityLogs(); showToast('به گام قبل برگشت'); render(); }
+  catch(e){ alert(e.message||'خطا'); }
+}
+
+/* ======================= گزارش › مدیریت › گلوگاه فرایندها (فاز ۳) =======================
+   برای هر مرحلهٔ هر فرایند، از کارهای ارجاع‌شدهٔ اجراها (case_type = run): تعداد، باز، با تأخیر، رد یا برگشت، و میانگین زمان انجام
+   (از ساخت کار تا انجام). کندترین مرحله‌ها بالای جدول‌اند. */
+function rptBottleneckHtml(){
+  const P = rptPeriod(), by = {};
+  const days = (a, b) => { const x = new Date(String(a).replace(' ','T')), y = new Date(String(b).replace(' ','T')); return isNaN(x) || isNaN(y) ? null : Math.max(0, (y - x) / 864e5); };
+  MEETING_ACTIONS.filter(t=>t.caseType==='run' && t.sourceActivityId).forEach(t=>{
+    const k = finKey(t.schYear, t.schMonth, t.schDay); if(k<P.a || k>P.b) return;
+    const st = ACTIVITIES.find(a=>a.id===t.sourceActivityId), proc = st && st.parentId ? ACTIVITIES.find(a=>a.id===st.parentId) : null;
+    const r = by[t.sourceActivityId] || (by[t.sourceActivityId] = { proc: proc ? proc.title : '—', step: st ? st.title : '—', n:0, open:0, late:0, back:0, dur:[] });
+    r.n++;
+    if(t.rejectReason) r.back++;
+    else if(t.status==='done'){ const d = days(t.createdAt, t.doneAt); if(d!==null) r.dur.push(d); }
+    else { r.open++; if(isActionOverdue(t)) r.late++; }
+  });
+  const list = Object.values(by).map(r=>Object.assign(r, { avg: r.dur.length ? r.dur.reduce((s, x)=>s + x, 0) / r.dur.length : null }));
+  const dfmt = v => v===null ? '—' : `${(Math.round(v*10)/10).toLocaleString('fa-IR')} روز`;
+  const cols = [
+    { id:'proc', label:'فرایند', filter:true, sort:r=>r.proc, text:r=>r.proc, cell:r=>formEsc(r.proc) },
+    { id:'step', label:'مرحله', align:'right', strong:true, filter:true, sort:r=>r.step, text:r=>r.step, cell:r=>formEsc(r.step) },
+    { id:'n', label:'کار', sort:r=>r.n, text:r=>r.n, cell:r=>fmtNum(r.n), total:L=>fmtNum(L.reduce((s,r)=>s+r.n, 0)) },
+    { id:'open', label:'باز', sort:r=>r.open, text:r=>r.open, cell:r=>r.open ? fmtNum(r.open) : '—', total:L=>fmtNum(L.reduce((s,r)=>s+r.open, 0)) },
+    { id:'late', label:'با تأخیر', sort:r=>r.late, text:r=>r.late, cell:r=>r.late ? `<span class="fin-a-payment">${fmtNum(r.late)}</span>` : '—', total:L=>fmtNum(L.reduce((s,r)=>s+r.late, 0)) },
+    { id:'back', label:'رد یا برگشت', sort:r=>r.back, text:r=>r.back, cell:r=>r.back ? fmtNum(r.back) : '—', total:L=>fmtNum(L.reduce((s,r)=>s+r.back, 0)) },
+    { id:'avg', label:'میانگین زمان انجام', sort:r=>r.avg===null ? -1 : r.avg, text:r=>r.avg===null ? '' : Math.round(r.avg*10)/10, cell:r=>dfmt(r.avg) },
+  ];
+  const st = getTableState('rptBottleneck'); if(!st.sortCol){ st.sortCol = 'avg'; st.sortDir = 'desc'; }
+  return rptShell('گلوگاه فرایندها', `${dentikTable('rptBottleneck', { cols, list, totals:true, emptyText:'در این بازه کار ارجاع‌شده‌ای از فرایندها نیست' })}
+    ${rptNote('از کارهایی که فرایندها به مسئولان مراحل ارجاع داده‌اند. میانگین زمان انجام = از ساخته‌شدن کار تا «انجام شد». مرحله‌ای که میانگین بالا، کار باز زیاد یا تأخیر دارد گلوگاه فرایند است.')}`);
 }
