@@ -29,8 +29,8 @@ const DOMAINS = {
     ['stock','موجودی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
     ['adjust','گردش', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
   ]},
-  /* خرید و فروش: همهٔ اسناد تجاری — پیش‌فاکتور، فاکتور فروش، فاکتور خرید، خدمات و برگشت‌ها */
-  sale: { title:'خرید و فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); }, tabs:[
+  /* معامله: همهٔ اسناد تجاری — پیش‌فاکتور، فاکتور فروش، فاکتور خرید، خدمات و برگشت‌ها */
+  sale: { title:'معامله', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); }, tabs:[
     ['proforma','پیش‌فاکتور', ()=>hasPerm('sales'), 'sales', ()=>pageSales('proforma')],
     ['sales','فروش', ()=>hasPerm('sales'), 'sales', ()=>pageSales('invoice')],
     ['purchases','خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPurchasesHtml)],
@@ -56,9 +56,9 @@ const DOMAINS = {
   ]},
   /* حسابداری: درخت حساب‌ها (کدینگ سه‌سطحی)، اسناد حسابداری، بودجه و تنظیمات مالی */
   acct: { title:'حسابداری', key:'acctTab', setter:'setAcctTab', pre:()=>{ finEnsure(); invEnsure(); }, tabs:[
-    ['coa','درخت حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finCoaHtml)],
     ['journal','سند حسابداری', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>finReady(()=>{ RPT_MEMO = null; return rptJournalHtml(true); })],
-    ['approve','تأیید اسناد', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finApproveHtml)],
+    ['coa','درخت حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finCoaHtml)],
+    ['approve','مغایرت‌گیری', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finApproveHtml)],
     ['budget','بودجه', ()=>hasPerm('finance'), 'finance', ()=>finReady(finBudgetHtml)],
     ['settings','تنظیمات', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finSettingsOtherHtml)],
   ]},

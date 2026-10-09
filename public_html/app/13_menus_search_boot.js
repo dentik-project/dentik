@@ -261,6 +261,9 @@ function restoreModalFormValues(snap){
   }
 }
 let SALE_SYNCED = false;
+const RENDER_SCROLL = { page:null };
+/* صفحه و تب فعلی؛ با عوض شدنشان اسکرول از بالا شروع می‌شود */
+function pageScrollKey(){ const d = typeof DOMAINS!=='undefined' && DOMAINS[state.page]; return state.page + '|' + (d ? state[d.key]||'' : '') + '|' + (state.settingsHubTab||''); }
 function render(){
   if(!state.authUser){
     document.getElementById('app').innerHTML = pageLogin();
@@ -285,7 +288,13 @@ function render(){
 
   const __modalSnap = snapshotModalFormValues();
   document.getElementById('app').style.flexDirection = state.rolePreviewName ? 'column' : 'row';
+  /* موقعیت اسکرول صفحه (و جدول‌های اسکرول‌دار) در رندرهای همان صفحه حفظ می‌شود؛ وگرنه رسیدن داده یا هر رندر دیگری صفحه را به بالا می‌پراند */
+  const keepScroll = RENDER_SCROLL.page===pageScrollKey(), mainEl = document.querySelector('#app .main');
+  const sc = keepScroll ? { main: mainEl ? mainEl.scrollTop : 0, win: window.scrollY, cards: [...document.querySelectorAll('#app .dt-card, #app .xlsx-wrap')].map(e=>[e.scrollTop, e.scrollLeft]) } : null;
   document.getElementById('app').innerHTML = `${state.rolePreviewName? rolePreviewBannerHtml() : ''}<div style="display:flex;flex:1;min-height:0;width:100%">${sidebar()}<div class="main" style="${(state.page==='customers') ? 'background:#FBFBFA;' : ''}">${mobileTopbarHtml()}${mobileMenuHtml()}${content}</div></div>${checkinModal()}${content.indexOf('data-sf="closeMkLead"')<0 && state.mkLeadForm ? mkLeadFormHtml() : ''}${content.indexOf('data-sf="closeMkInteraction"')<0 && state.mkIntForm ? mkInteractionFormHtml() : ''}${invPurchaseFormHtml()}${invCardexFormHtml()}${invMoveFormHtml()}${finTxnFormHtml()}${finAccountFormHtml()}${finCatFormHtml()}${coaFormHtml()}${finJournalFormHtml()}${userModalHtml()}${roleModalHtml()}${changePasswordModalHtml()}${profileModalHtml()}${activityModalHtml()}${logModalHtml()}${adModalHtml()}${saleModalHtml()}${invoiceTplFormHtml()}${customerModalHtml()}${channelMgmtModalHtml()}${mktAdModalHtml()}${meetingModalHtml()}${meetingActionModalHtml()}${actionDetailModalHtml()}${processModalHtml()}${processRunModalHtml()}${runStepProtocolModalHtml()}${stepChecklistEditorModalHtml()}${objectiveModalHtml()}${krModalHtml()}${feedbackModalHtml()}${protocolEditorModalHtml()}${productModalHtml()}${personHistoryModalHtml()}${content.indexOf('data-sf="closeActivityRunModal"')<0 ? activityRunModalHtml() : ''}${globalSearchModalHtml()}${simpleFormHtml()}${formGuideModalHtml()}${formChecklistModalHtml()}${printDialogHtml()}`;
+  if(sc){ const m2 = document.querySelector('#app .main'); if(m2) m2.scrollTop = sc.main; if(window.scrollY!==sc.win) window.scrollTo(0, sc.win);
+    document.querySelectorAll('#app .dt-card, #app .xlsx-wrap').forEach((e, i)=>{ const v = sc.cards[i]; if(v){ e.scrollTop = v[0]; e.scrollLeft = v[1]; } }); }
+  RENDER_SCROLL.page = pageScrollKey();
   restoreModalFormValues(__modalSnap);
   syncRouteToUrl();
   stdFormAfterRender();

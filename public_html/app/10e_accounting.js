@@ -83,9 +83,9 @@ function coaPathOf(code){
   return [g, k].filter(Boolean).map(c=>`${faDigits(c.code)} ${c.name}`).join(' › ');
 }
 
-/* ---- درخت: باز و بسته شدن ردیف‌های گروه و کل (state.coaOpen = کدهای باز؛ پیش‌فرض گروه‌ها باز، کل‌ها بسته) ---- */
-function coaIsOpen(code){ const o = state.coaOpen; return o ? o.includes(code) : code.length===1; }
-function coaToggle(code){ const o = state.coaOpen || (FIN.coa||[]).filter(c=>c.level===1).map(c=>c.code); state.coaOpen = o.includes(code) ? o.filter(x=>x!==code) : o.concat([code]); render(); }
+/* ---- درخت: باز و بسته شدن ردیف‌های گروه و کل (state.coaOpen = کدهای باز؛ پیش‌فرض همه بسته) ---- */
+function coaIsOpen(code){ return (state.coaOpen||[]).includes(code); }
+function coaToggle(code){ const o = state.coaOpen || []; state.coaOpen = o.includes(code) ? o.filter(x=>x!==code) : o.concat([code]); render(); }
 function coaToggleAll(open){ state.coaOpen = open ? (FIN.coa||[]).map(c=>c.code) : []; render(); }
 const coaTogBtn = code => `<button type="button" class="coa-tog" title="${coaIsOpen(code) ? 'بستن' : 'باز کردن'}" onclick="event.stopPropagation();coaToggle('${code}')">${coaIsOpen(code) ? '−' : '+'}</button>`;
 
@@ -199,7 +199,7 @@ async function deleteFinJournal(id){
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
 
-/* ======================= تأیید اسناد ======================= */
+/* ======================= مغایرت‌گیری (تأیید اسناد با صورت‌حساب بانک) ======================= */
 /* دریافت، پرداخت و انتقال‌های انجام‌شده‌ای که مدیر مالی هنوز (با صورت‌حساب بانک) تأیید نکرده؛ تأیید = همان «تطبیق بانکی» قبلی */
 function finApproveHtml(){
   const show = state.finApvShow || 'open';
@@ -216,7 +216,7 @@ function finApproveHtml(){
     { id:'state', label:'وضعیت', text:t=>t.reconciled ? 'تأییدشده' : 'تأییدنشده', cell:t=>t.reconciled ? stPill('تأییدشده','g') : stPill('تأییدنشده','a') },
   ];
   const ids = list.filter(t=>!t.reconciled).map(t=>t.id);
-  return pageShell({ title:'تأیید اسناد', tableKey:'finApprove', tools:`${finUnitPicker()}
+  return pageShell({ title:'مغایرت‌گیری', tableKey:'finApprove', tools:`${finUnitPicker()}
       <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finApvShow='open';render()">تأییدنشده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finApvShow='all';render()">همه</button></div>
       ${dtToolsHtml('finApprove', cols)}${ids.length ? `<button class="btn" onclick="finApprove([${ids.join(',')}], true)">تأیید همه (${fmtNum(ids.length)})</button>` : ''}`,
     body:`${dentikTable('finApprove', { cols, list, emptyText: show==='open' ? 'سند تأییدنشده‌ای نیست' : 'سندی نیست', rowClick:t=>`openFinTxn(${t.id})`,

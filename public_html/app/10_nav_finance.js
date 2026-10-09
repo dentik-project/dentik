@@ -7,7 +7,7 @@ const NAV_MAIN = [
   ['mgmt','مدیریت',ICO.briefcase, ()=>domainVisible('mgmt')],
   ['person','شخص',ICO.user, ()=>domainVisible('person')],
   ['product','محصول',ICO.box, ()=>domainVisible('product')],
-  ['sale','خرید و فروش',ICO.cart, ()=>domainVisible('sale')],
+  ['sale','معامله',ICO.cart, ()=>domainVisible('sale')],
   ['finance','تراکنش',ICO.wallet, ()=>domainVisible('finance')],
   ['mkt','مارکتینگ',ICO.funnel, ()=>domainVisible('mkt')],
   ['acct','حسابداری',ICO.doc, ()=>domainVisible('acct')],
@@ -391,7 +391,7 @@ async function saveFinTxn(){
     saleId: kind==='receipt' ? (state.finTxnSale||'') : '', purchaseId: kind==='payment' ? (state.finTxnPurchase||'') : '', method:v('ft-method'), refNo:readLatinNum('ft-ref'), chequeNo:readLatinNum('ft-cheque'),
     dueYear: v('ft-method')==='cheque' ? v('cal-date-year-finduetx') : '', dueMonth: v('ft-method')==='cheque' ? v('cal-date-month-finduetx') : '', dueDay: v('ft-method')==='cheque' ? v('cal-date-day-finduetx') : '',
     status: state.finTxnStatus||'done', note:v('ft-note'), filePath: state.finTxnFile ? state.finTxnFile.path : '', fileName: state.finTxnFile ? state.finTxnFile.name : '',
-    reconciled: isEdit ? !!(FIN.txns.find(x=>x.id===state.finTxnForm)||{}).reconciled : false };   /* تأیید فقط در «حسابداری › تأیید اسناد» */
+    reconciled: isEdit ? !!(FIN.txns.find(x=>x.id===state.finTxnForm)||{}).reconciled : false };   /* تأیید فقط در «حسابداری › مغایرت‌گیری» */
   if(isEdit) body.id = state.finTxnForm;
   try{
     await api('fin_txn_save', {method:'POST', body});

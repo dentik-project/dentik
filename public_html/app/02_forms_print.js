@@ -955,7 +955,7 @@ function pageShell(o){
   let inPivot = false;
   if(inTable) body = dtPlaceTools(body, tools, (body.match(/id="dt-src-([\w-]+)"/)||[])[1]);
   /* صفحه‌ای که فقط جدول چندستونی (xlsx) دارد: همان نوار ابزار در ردیف اول همان جدول */
-  else if(body.includes('class="xlsx-wrap')){ const b2 = pvPlaceBar(body); if(b2!==body){ body = dtPlaceTools(b2, tools, null); inPivot = true; } }
+  else if(body.includes('class="xlsx-wrap')){ const b2 = pvPlaceBar(body); if(b2!==body){ body = dtPlaceTools(b2, tools, 'pivot'); inPivot = true; } }
   /* توضیحات صفحه (tf-note) مثل پیش‌نمایش: ریز و کم‌رنگ، زیر اولین جدول */
   if(/class="(tf-note|de-hint)/.test(body)) body = dtNotesUnder(body);
   return `<div class="pg-head"><div class="pg-title">${title}</div>${adds}</div>

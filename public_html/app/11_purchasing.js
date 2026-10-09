@@ -646,7 +646,7 @@ function settingsWarehousesHtml(){
 /* ---- سود کالاها: فروش خالص − بهای تمام‌شده (میانگین موزون) ---- */
 
 
-/* ---- خرید و فروش › بازگشت: برگشت از فروش و برگشت از خرید در یک فهرست (ساخته‌شده از داخل فاکتور اصلی) ---- */
+/* ---- معامله › بازگشت: برگشت از فروش و برگشت از خرید در یک فهرست (ساخته‌شده از داخل فاکتور اصلی) ---- */
 function pageReturnsTab(){
   const P = invPeriod(), rows = [];
   if(hasPerm('sales')) SALES.filter(s=>s.docType==='return').forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(k<P.a || k>P.b) return;
