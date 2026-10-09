@@ -92,6 +92,10 @@ switch ($action) {
         $in = input();
         require_cap($pdo, !empty($in['id']) ? 'sales__edit' : ['sales__add', 'persons__purchase']);
         if (empty($in['items']) || !is_array($in['items'])) fail('حداقل یک ردیف کالا لازم است', 400);
+        // نوع سند (0011): فاکتور، پیش‌فاکتور (بی‌اثر بر انبار و حساب‌ها، بدون شمارهٔ فاکتور) یا برگشت از فروش (تعدادهای منفی)
+        $docType = in_array($in['docType'] ?? '', ['invoice', 'proforma', 'return'], true) ? $in['docType'] : 'invoice';
+        $refId = !empty($in['refId']) ? (int)$in['refId'] : null;
+        $sign = $docType === 'return' ? -1 : 1;
         $pdo->beginTransaction();
         try {
             if (!empty($in['id'])) {
@@ -103,9 +107,10 @@ switch ($action) {
                 $stmt = $pdo->prepare("INSERT INTO sales (customer_id, owner_user_id, year, month, day, product_reason, why_us_reason) VALUES (?,?,?,?,?,?,?)");
                 $stmt->execute([(int)$in['customerId'], !empty($in['ownerId']) ? (int)$in['ownerId'] : null, $in['year'], $in['month'], $in['day'], $in['productReason'] ?? '', $in['whyUsReason'] ?? '']);
                 $saleId = (int)$pdo->lastInsertId();
-                // شمارهٔ فاکتور پشت‌سرهم
-                $pdo->prepare("UPDATE sales SET invoice_no = (SELECT n FROM (SELECT COALESCE(MAX(invoice_no), 0) + 1 AS n FROM sales) x) WHERE id=?")->execute([$saleId]);
             }
+            try { $pdo->prepare("UPDATE sales SET doc_type=?, ref_id=? WHERE id=?")->execute([$docType, $refId, $saleId]); } catch (PDOException $e) {}
+            // شمارهٔ فاکتور پشت‌سرهم؛ پیش‌فاکتور شماره ندارد و با تبدیل به فاکتور شماره می‌گیرد
+            if ($docType !== 'proforma') $pdo->prepare("UPDATE sales SET invoice_no = (SELECT n FROM (SELECT COALESCE(MAX(invoice_no), 0) + 1 AS n FROM sales) x) WHERE id=? AND invoice_no IS NULL")->execute([$saleId]);
             // تخفیف/مالیات
             $modeOf = function ($v) { return in_array($v, ['amount', 'percent'], true) ? $v : null; };
             $discMode = $modeOf($in['discountMode'] ?? null);
@@ -123,7 +128,7 @@ switch ($action) {
             foreach ($in['items'] as $item) {
                 $productId = !empty($item['productId']) ? (int)$item['productId'] : null;
                 $price = (int)$item['price'];
-                $qty = max(1, (int)$item['qty']);
+                $qty = max(1, abs((int)$item['qty']));
                 $serial = mb_substr((string)($item['serial'] ?? ''), 0, 255);
                 // همان محاسبهٔ saleLineCalc در index.php: تخفیف از مبلغ ردیف، مالیات روی مبلغ پس از تخفیف
                 $base = $price * $qty;
@@ -131,11 +136,13 @@ switch ($action) {
                 $tv = max(0, (float)($item['tax'] ?? 0));
                 $disc = $discMode === null ? 0 : (int)min($base, round($discMode === 'percent' ? $base * min($dv, 100) / 100 : $dv));
                 $tax = $taxMode === null ? 0 : (int)round($taxMode === 'percent' ? ($base - $disc) * $tv / 100 : $tv);
-                $itemStmt->execute([$saleId, $productId, $item['productName'], $serial, $price, $qty, $discMode ? $dv : 0, $taxMode ? $tv : 0]);
-                $total += $base - $disc + $tax;
+                $itemStmt->execute([$saleId, $productId, $item['productName'], $serial, $price, $sign * $qty, $discMode ? $dv : 0, $taxMode ? $tv : 0]);
+                $total += $sign * ($base - $disc + $tax);
                 $names[] = $item['productName'];
             }
-            if (empty($in['id'])) {
+            if ($docType === 'proforma') {
+                $pdo->prepare("DELETE FROM customer_purchases WHERE sale_id=?")->execute([$saleId]);
+            } elseif (empty($in['id'])) {
                 $legacyStmt = $pdo->prepare("INSERT INTO customer_purchases (customer_id, sale_id, amount, product, year, month, day) VALUES (?,?,?,?,?,?,?)");
                 $legacyStmt->execute([(int)$in['customerId'], $saleId, $total, implode('، ', $names), $in['year'], $in['month'], $in['day']]);
             } else {

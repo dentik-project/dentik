@@ -314,7 +314,7 @@ function openPersonHistory(id){ state.personsMenuOpenId = null; state.personHist
 function closePersonHistory(){ state.personHistoryId = null; render(); }
 /* شمارهٔ فاکتور: پشت‌سرهم از ستون invoice_no؛ تا اجرای migration، شناسهٔ فروش */
 function saleNo(s){ return s ? (s.invoiceNo || s.id) : ''; }
-function saleItemsFor(saleId){ return SALE_ITEMS.filter(i=>i.saleId===saleId); }
+function saleItemsFor(saleId){ return SALE_ITEMS_ALL.filter(i=>i.saleId===saleId); }
 /* ===== محاسبهٔ فاکتور فروش =====
    cfg = { discOn, discPct, taxOn, taxPct } — تخفیف/مالیات خاموش = صفر؛ حالت «٪» = درصد، وگرنه مبلغ ردیف.
    هر ردیف: مبلغ = تعداد × مبلغ واحد؛ تخفیف از مبلغ کم می‌شود؛ مالیات روی مبلغِ پس از تخفیف؛ مبلغ کل ردیف = مبلغ − تخفیف + مالیات.
@@ -323,20 +323,22 @@ function saleCfgOf(sale){
   const dm = sale && sale.discountMode, tm = sale && sale.taxMode;
   return { discOn: dm==='amount'||dm==='percent', discPct: dm==='percent', taxOn: tm==='amount'||tm==='percent', taxPct: tm==='percent' };
 }
+/* برگشت از فروش تعداد منفی دارد: محاسبه روی مقدار مثبت و نتیجه با علامت منفی (تخفیف و مالیات به‌صورت مقدار مثبت ذخیره می‌شوند) */
 function saleLineCalc(it, cfg){
-  const base = Math.max(0, Math.round((+it.price||0) * (+it.qty||0)));
-  const dv = Math.max(0, +it.discount||0), tv = Math.max(0, +it.tax||0);
+  const sg = (+it.qty||0) < 0 ? -1 : 1;
+  const base = Math.max(0, Math.round((+it.price||0) * Math.abs(+it.qty||0)));
+  const dv = Math.abs(+it.discount||0), tv = Math.abs(+it.tax||0);
   const disc = !cfg.discOn ? 0 : Math.min(base, Math.round(cfg.discPct ? base*Math.min(dv,100)/100 : dv));
   const after = base - disc;
   const tax = !cfg.taxOn ? 0 : Math.round(cfg.taxPct ? after*tv/100 : tv);
-  return { base, disc, tax, total: after + tax };
+  return { base:sg*base, disc:sg*disc, tax:sg*tax, total:sg*(after + tax) };
 }
 function saleSums(items, cfg){
   const r = { gross:0, disc:0, tax:0, payable:0 };
   items.forEach(it=>{ const c = saleLineCalc(it, cfg); r.gross += c.base; r.disc += c.disc; r.tax += c.tax; r.payable += c.total; });
   return r;
 }
-function saleTotal(saleId){ return saleSums(saleItemsFor(saleId), saleCfgOf(SALES.find(s=>s.id===saleId))).payable; }
+function saleTotal(saleId){ return saleSums(saleItemsFor(saleId), saleCfgOf(saleById(saleId))).payable; }
 /* تراکنش‌های یک مشتری: فروش‌ها، اجرای فرایندها (خدمات، کمپین، …) و تسک‌هایی که مشتری در فیلدهایشان انتخاب شده */
 function valueHasName(v, name){
   if(v===null || v===undefined || !name) return false;
@@ -563,7 +565,24 @@ const saleLineEmpty = l => !l || (!l.productId && !(+l.price) && !String(l.seria
 /* همیشه دقیقاً یک ردیف خالی ته فاکتور هست: با پر شدن آخرین ردیف، ردیف خالی تازه خودکار اضافه می‌شود */
 function padSaleLines(items){ const a = items.slice(); if(!a.length || !saleLineEmpty(a[a.length-1])) a.push(emptySaleLine()); return a; }
 function saleMaybeAddRow(idx){ const rows = saleRowEls(); if(rows.length && +rows[rows.length-1].getAttribute('data-idx')===idx && !saleLineEmpty(readSaleLine(idx))){ syncSaleItemsFromDom(); render(); } }
-function openSaleModal(customerId, editId, viewOnly){
+/* ردیف‌ها و تخفیف/مالیات فرم از روی یک فروش ثبت‌شده (ویرایش، یا شروع برگشت از روی فاکتور اصلی)؛ تعدادها مثبت نمایش داده می‌شوند */
+function saleFormFromSale(sale){
+  const items = saleItemsFor(sale.id), cfg0 = saleCfgOf(sale), calc = items.map(i=>saleLineCalc(i, cfg0));
+  const T = Math.abs(calc.reduce((a,c)=>a+c.tax, 0)), B = Math.abs(calc.reduce((a,c)=>a+c.base-c.disc, 0));
+  state.saleAdj = { disc:cfg0.discOn, tax:cfg0.taxOn, taxPct: cfg0.taxOn ? (B ? Math.round(T/B*10000)/100 : null) : null };
+  state.saleLineItems = padSaleLines(items.map((i, n)=>({productId:i.productId?String(i.productId):'', productName:i.productName||'', serial:i.serial||'', price:i.price, qty:Math.abs(i.qty), discount:Math.abs(calc[n].disc)})));
+}
+/* برگشت از فروش: فرم تازه با همان مشتری، کارشناس و ردیف‌های فاکتور اصلی؛ تعداد هر ردیف قابل کم کردن است */
+function startSaleReturn(id){
+  const s = saleById(id); if(!s) return;
+  closeSaleModal();
+  openSaleModal(s.customerId, null, false, { docType:'return', refId:s.id });
+  saleFormFromSale(s);
+  state.saleModalOwnerOverride = s.ownerId || '';
+  SALE_SYNCED = true;   /* رندر بعدی ردیف‌ها را از فرم خالیِ قبلی نخواند */
+  render();
+}
+function openSaleModal(customerId, editId, viewOnly, opts){
   state.saleModalOpen = true;
   state.saleReasonsOpen = false;
   if(FIN_VAT===null) loadFinVat();
@@ -577,23 +596,20 @@ function openSaleModal(customerId, editId, viewOnly){
   state.saleModalWhyUsOverride = null;
   state.saleModalNoteOverride = null;
   if(editId){
-    const sale = SALES.find(s=>s.id===editId);
-    const items = saleItemsFor(editId);
+    const sale = saleById(editId);
     state.saleModalCustomerId = sale ? sale.customerId : null;
-    const cfg0 = saleCfgOf(sale), calc = items.map(i=>saleLineCalc(i, cfg0));
-    /* تخفیف و مالیات فقط کلی‌اند: از ردیف‌های ذخیره‌شده جمع تخفیف و نرخ مالیات به دست می‌آید */
-    const T = calc.reduce((a,c)=>a+c.tax, 0), B = calc.reduce((a,c)=>a+c.base-c.disc, 0);
-    state.saleAdj = { disc:cfg0.discOn, tax:cfg0.taxOn, discAmt: calc.reduce((a,c)=>a+c.disc, 0), taxPct: cfg0.taxOn ? (B ? Math.round(T/B*10000)/100 : null) : null };
-    state.saleLineItems = padSaleLines(items.map(i=>({productId:i.productId?String(i.productId):'', productName:i.productName||'', serial:i.serial||'', price:i.price, qty:i.qty})));
+    state.saleDocType = sale ? sale.docType : 'invoice'; state.saleRefId = sale ? sale.refId : 0;
+    if(sale) saleFormFromSale(sale);
   } else {
-    state.saleAdj = { disc:false, tax:false, discAmt:0, taxPct:null };
+    state.saleDocType = (opts && opts.docType) || 'invoice'; state.saleRefId = (opts && opts.refId) || 0;
+    state.saleAdj = { disc:false, tax:false, taxPct:null };
     state.saleLineItems = padSaleLines([]);
   }
   render();
   if(!editId && !customerId) setTimeout(()=>{ const el = document.getElementById('cc-sale-search'); if(el) el.focus(); }, 30);
 }
 function closeSaleModal(){
-  state.saleModalOpen = false; state.saleModalCustomerId = null; state.saleModalEditId = null; state.saleLineItems = null; state.saleAdj = null;
+  state.saleModalOpen = false; state.saleModalCustomerId = null; state.saleModalEditId = null; state.saleLineItems = null; state.saleAdj = null; state.saleDocType = 'invoice'; state.saleRefId = 0;
   state.saleModalViewOnly = false;
   state.saleModalOwnerOverride = null; state.saleModalCustomerOverride = null; state.saleModalProductReasonOverride = null; state.saleModalWhyUsOverride = null; state.saleModalNoteOverride = null;
   render();
@@ -623,7 +639,7 @@ const INVOICE_TPL_DEFAULT = `<table style="width:100%;border-collapse:collapse">
 function canEditInvoiceTpl(){ return hasPerm('sales__invoicetpl') || (state.authUser && state.authUser.roleId==='admin'); }
 function invoiceTemplate(){ const c = TABLE_SETTINGS[INVOICE_TPL_KEY]; return c && c.html ? c.html : INVOICE_TPL_DEFAULT; }
 function saleInvoiceHtml(id){
-  const s = SALES.find(x=>x.id===id); if(!s) return '';
+  const s = saleById(id); if(!s) return '';
   const items = saleItemsFor(id), cfg = saleCfgOf(s), sum = saleSums(items, cfg);
   const c = CUSTOMERS.find(x=>x.id===s.customerId) || {};
   const esc = v => String(v===null||v===undefined?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;');
@@ -640,7 +656,8 @@ function saleInvoiceHtml(id){
     'آدرس':esc(c.address||'—'), 'کارشناس':esc(s.ownerName||'—'), 'جدول اقلام':table, 'جمع‌ها':totals, 'مبلغ نهایی':fmtNum(sum.payable),
     'مبلغ به حروف':faNumWords(sum.payable), 'توضیحات':esc(s.note||'—'), 'دلیل انتخاب محصول':esc(s.productReason||'—'), 'دلیل انتخاب ما':esc(s.whyUsReason||'—'),
     'لوگو':'<img src="dentik.png" alt="" style="height:44px"/>' };
-  return invoiceTemplate().replace(/\{\{\s*([^}]+?)\s*\}\}/g, (m, k)=> vals[k]!==undefined ? vals[k] : m);
+  const html = invoiceTemplate().replace(/\{\{\s*([^}]+?)\s*\}\}/g, (m, k)=> vals[k]!==undefined ? vals[k] : m);
+  return s.docType==='invoice' ? html : html.replace('فاکتور فروش', SALE_DOC_LABEL[s.docType]);
 }
 function printSale(id){ const html = saleInvoiceHtml(id); if(html) printHtmlInPage(html); }
 /* از داخل فرم: اگر تغییری ذخیره نشده، اول ذخیره و بعد چاپ/PDF */
@@ -674,7 +691,7 @@ function resetInvoiceTpl(){
   const ed = document.getElementById('inv-tpl-ed'); if(ed) ed.innerHTML = INVOICE_TPL_DEFAULT;
 }
 function downloadSalePdf(id){
-  const s = SALES.find(x=>x.id===id); if(!s) return;
+  const s = saleById(id); if(!s) return;
   const html = saleInvoiceHtml(id); if(!html) return;
   renderPdfFromHtml(html, `dentik-فاکتور-${s.customerName||id}.pdf`, 'portrait');
 }
@@ -693,30 +710,29 @@ function readSaleLine(idx){
     serial: g('serial') ? g('serial').value : '',
     price: parseFa((g('price')||{}).value||'0'),
     qty: parseFa((g('qty')||{}).value||'1')||1,
+    discount: g('disc') ? parseFa(g('disc').value) : undefined,
   };
 }
-/* تخفیف و مالیات فاکتور فروش فقط کلی‌اند: state.saleAdj = {disc, tax, discAmt, taxPct}. ردیف‌ها فقط تعداد و مبلغ واحد دارند؛
-   هنگام ذخیره تخفیف به نسبت مبلغ ردیف‌ها پخش می‌شود (باقی‌ماندهٔ گرد کردن روی آخرین ردیف) و مالیات هر ردیف = درصد × (مبلغ − تخفیف).
-   فاکتور در دیتابیس همان حالت «مبلغ» (amount) را دارد، پس چاپ، گزارش‌ها و سند حسابداری تغییری نمی‌کنند. نرخ پیش‌فرض مالیات از تنظیمات مالی. */
+/* تخفیف و مالیات فاکتور فروش: state.saleAdj = {disc, tax, taxPct}. هر ردیف مبلغ تخفیف خودش را دارد (دستی، یا پخش‌شده از درصد/مبلغ کل)؛
+   مالیات هر ردیف = درصد × (مبلغ − تخفیف). فاکتور در دیتابیس همان حالت «مبلغ» (amount) را دارد، پس چاپ، گزارش‌ها و سند حسابداری تغییری نمی‌کنند.
+   نرخ پیش‌فرض مالیات از تنظیمات مالی. */
 const saleGross = it => Math.max(0, Math.round((+it.price||0) * (+it.qty||0)));
 const saleTaxPct = () => { const a = state.saleAdj || {}; return a.taxPct===null || a.taxPct===undefined ? (FIN_VAT||0) : +a.taxPct; };
 function saleAdjCfg(){ const a = state.saleAdj || {}; return { discOn:!!a.disc, discPct:false, taxOn:!!a.tax, taxPct:false }; }
 function saleSpread(items){
-  const a = state.saleAdj || {}, G = items.reduce((t,it)=>t+saleGross(it), 0);
-  const D = a.disc ? Math.min(Math.max(0, +a.discAmt||0), G) : 0, pct = a.tax ? saleTaxPct() : 0;
-  let left = D; const lastIdx = items.map((it,i)=>saleGross(it)>0 ? i : -1).filter(i=>i>=0).pop();
-  return items.map((it,i)=>{ const g = saleGross(it); let disc = 0;
-    if(D && g>0){ disc = Math.min(g, i===lastIdx ? left : Math.floor(D*g/G)); left -= disc; }
+  const a = state.saleAdj || {}, pct = a.tax ? saleTaxPct() : 0;
+  return items.map(it=>{ const g = saleGross(it), disc = a.disc && g>0 ? Math.min(g, Math.max(0, +it.discount||0)) : 0;
     return { ...it, discount:disc, tax: pct ? Math.round((g - disc)*pct/100) : 0 }; });
 }
 function saleReadAdj(){
   const adj = state.saleAdj || (state.saleAdj = {});
-  const d = document.getElementById('sale-all-disc'); if(d) adj.discAmt = parseFa(d.value);
   const t = document.getElementById('sale-all-tax'); if(t) adj.taxPct = t.value.trim()==='' ? null : parseDec(t.value);
   return adj;
 }
 function syncSaleItemsFromDom(){
-  state.saleLineItems = padSaleLines(saleRowEls().map(row=>readSaleLine(+row.getAttribute('data-idx'))));
+  const prev = state.saleLineItems || [];
+  state.saleLineItems = padSaleLines(saleRowEls().map(row=>{ const idx = +row.getAttribute('data-idx'), it = readSaleLine(idx);
+    if(it.discount===undefined) it.discount = (prev[idx]||{}).discount || 0; return it; }));
   saleReadAdj();
   const ownerEl = document.getElementById('sale-owner');
   if(ownerEl) state.saleModalOwnerOverride = ownerEl.value;
@@ -746,15 +762,21 @@ function toggleSaleAdj(kind){
   SF_DIRTY.closeSaleModal = true;
   render();
 }
-function saleMoneyInput(el){ const v = parseFa(el.value); el.value = v ? fmtNum(v) : ''; updateSaleTotal(); }
+/* تخفیف کل فاکتور فروش: درصد یا مبلغ روی ردیف‌ها پخش می‌شود */
+function saleDiscAll(mode, el){
+  const rows = saleRowEls().map(r=>+r.getAttribute('data-idx')), gross = rows.map(i=>saleGross(readSaleLine(i)));
+  if(mode==='amt'){ const v = parseFa(el.value); el.value = v ? fmtNum(v) : ''; } else faDigitsInput(el);
+  const amounts = mode==='pct' ? docSpreadPct(gross, parseDec(el.value)) : docSpreadAmount(gross, parseFa(el.value));
+  rows.forEach((idx, n)=>{ const inp = document.getElementById(`sale-item-${idx}-disc`); if(inp) inp.value = amounts[n] ? fmtNum(amounts[n]) : ''; });
+  updateSaleTotal();
+}
 function updateSaleTotal(){
   saleReadAdj();
-  const lines = saleRowEls().map(row=>{
-    const idx = +row.getAttribute('data-idx'), it = readSaleLine(idx), g = saleGross(it);
-    const out = document.getElementById(`sale-item-${idx}-total`); if(out) out.textContent = g ? fmtNum(g) : '';
-    return it;
-  });
-  const sum = saleSums(saleSpread(lines), saleAdjCfg());
+  const idxs = saleRowEls().map(row=>+row.getAttribute('data-idx'));
+  const sp = saleSpread(idxs.map(i=>{ const it = readSaleLine(i); if(it.discount===undefined) it.discount = 0; return it; }));
+  sp.forEach((it, n)=>{ const g = saleGross(it), out = document.getElementById(`sale-item-${idxs[n]}-total`); if(out) out.textContent = g ? fmtNum(g - it.discount) : ''; });
+  const sum = saleSums(sp, saleAdjCfg());
+  docDiscShow('sale-all-disc', sum.disc, sum.gross);
   const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = fmtNum(v); };
   set('sale-sum-gross', sum.gross); set('sale-sum-tax', sum.tax); set('sale-sum-payable', sum.payable);
   const w = document.getElementById('sale-sum-words'); if(w) w.textContent = sum.payable ? `${faNumWords(sum.payable)} تومان` : '';
@@ -803,7 +825,7 @@ function selectProductForLine(idx, productId){
 function productComboRowHtml(idx, it){
   const selectedProduct = PRODUCTS.find(p=>String(p.id)===String(it.productId));
   const displayVal = String(selectedProduct ? selectedProduct.name : (it.productName || '')).replace(/"/g,'&quot;');
-  const g = saleGross(it);
+  const g = saleGross(it), discOn = !!(state.saleAdj||{}).disc, d = discOn ? Math.min(g, +it.discount||0) : 0;
   const money = `oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):'';updateSaleTotal()"`;
   return `<tr data-idx="${idx}" onclick="event.stopPropagation()">
       <td class="num ip-n">${faDigits(idx+1)}</td>
@@ -819,11 +841,28 @@ function productComboRowHtml(idx, it){
       <td><input id="sale-item-${idx}-serial" class="inv-in" data-no-value-restore type="text" placeholder="—" value="${it.serial?String(it.serial).replace(/"/g,'&quot;'):''}" onchange="saleMaybeAddRow(${idx})"/></td>
       <td><input id="sale-item-${idx}-qty" class="inv-in num ip-qty" data-no-value-restore type="text" inputmode="numeric" placeholder="۱" value="${fmtNum(it.qty||1)}" ${money}/></td>
       <td><input id="sale-item-${idx}-price" class="inv-in num" data-no-value-restore type="text" inputmode="numeric" placeholder="—" value="${it.price?fmtNum(it.price):''}" ${money} onchange="saleMaybeAddRow(${idx})"/></td>
-      <td class="num ip-total" id="sale-item-${idx}-total">${g? fmtNum(g) : ''}</td>
+      ${discOn ? `<td><input id="sale-item-${idx}-disc" class="inv-in num" data-no-value-restore type="text" inputmode="numeric" placeholder="—" value="${it.discount ? fmtNum(it.discount) : ''}" ${money}/></td>` : ''}
+      <td class="num ip-total" id="sale-item-${idx}-total">${g? fmtNum(g - d) : ''}</td>
       <td><button type="button" class="ip-del" title="حذف ردیف" onclick="removeSaleLine(${idx})">×</button></td>
     </tr>`;
 }
 /* دکمهٔ رادیویی مینیمال جلوی برچسب تخفیف/مالیات (فرم فروش و خرید): خاموش = دایرهٔ خالی، روشن = نقطهٔ پر */
+/* تخفیف فاکتور (خرید و فروش): هر ردیف مبلغ تخفیف خودش را دارد؛ درصد یا مبلغ کل روی ردیف‌ها پخش می‌شود و جمع ردیف‌ها همان تخفیف کل است */
+function docSpreadAmount(gross, total){
+  const G = gross.reduce((a,b)=>a+Math.max(0,b), 0), T = Math.min(Math.max(0, total||0), G); let left = T;
+  const last = gross.map((g,i)=>g>0 ? i : -1).filter(i=>i>=0).pop();
+  return gross.map((g,i)=>{ if(!T || g<=0) return 0; const v = Math.min(g, i===last ? left : Math.floor(T*g/G)); left -= v; return v; });
+}
+function docSpreadPct(gross, pct){ const p = Math.min(100, Math.max(0, +pct||0)); return gross.map(g=>g>0 ? Math.round(g*p/100) : 0); }
+const docPctText = (d, g) => d && g ? faDigits(String(Math.round(d/g*10000)/100)).replace('.', '٫') : '';
+function docDiscPctHtml(prefix, d, g, dis, fn){ return `<input id="${prefix}-pct" class="ip-adj-in ip-adj-pct num" data-no-value-restore inputmode="decimal" ${dis||''} value="${docPctText(d, g)}" placeholder="٪" title="درصد تخفیف — روی همهٔ ردیف‌ها" oninput="${fn}('pct', this)"/>٪`; }
+function docDiscAmtHtml(prefix, d, dis, fn){ return `<input id="${prefix}" class="ip-adj-in num" data-no-value-restore inputmode="numeric" ${dis||''} value="${d ? fmtNum(d) : ''}" placeholder="مبلغ" title="مبلغ تخفیف کل — به نسبت مبلغ ردیف‌ها پخش می‌شود" oninput="${fn}('amt', this)"/>`; }
+/* نمایش جمع تخفیف ردیف‌ها در فیلدهای تخفیف کل (فیلدی که کاربر در آن تایپ می‌کند دست نمی‌خورد) */
+function docDiscShow(prefix, d, g){
+  const a = document.getElementById(prefix), p = document.getElementById(prefix+'-pct');
+  if(a && document.activeElement!==a) a.value = d ? fmtNum(d) : '';
+  if(p && document.activeElement!==p) p.value = docPctText(d, g);
+}
 function invTogHtml(on, onclick){
   return `<button type="button" class="inv-tog ${on?'on':''}" role="switch" aria-checked="${!!on}" title="${on?'خاموش کردن':'روشن کردن'}" onclick="${onclick}"></button>`;
 }
@@ -835,14 +874,14 @@ function saleInvoiceTableHtml(items, head){
   return `<div class="ip-head ${head.warehouse ? '' : 'ip-3'}">
       <div class="field">${head.customer}</div><div class="field">${head.date}</div><div class="field">${head.owner}</div>${head.warehouse ? `<div class="field">${head.warehouse}</div>` : ''}
     </div>
-    <div class="field"><div class="ip-wrap ip-sale-wrap"><table class="ip-table ip-sale">
-      <thead><tr><th>#</th><th>محصول</th><th>شرح</th><th>تعداد</th><th>مبلغ واحد</th><th>جمع</th><th></th></tr></thead>
+    <div class="field"><div class="ip-wrap ip-sale-wrap"><table class="ip-table ip-sale ${adj.disc ? 'ip-hasdisc' : ''}">
+      <thead><tr><th>#</th><th>محصول</th><th>شرح</th><th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
       <tbody id="sale-items-wrap">${items.map((it,idx)=>productComboRowHtml(idx, it)).join('')}</tbody></table></div>
       <div class="ip-foot">
         <button type="button" class="inv-add" onclick="addSaleLine()">+ افزودن ردیف</button>
         <table class="ip-sums"><tr><td>مجموع</td><td class="num" id="sale-sum-gross">${fmtNum(sum.gross)}</td></tr>
-          <tr class="${adj.disc?'':'off'}"><td><span class="ip-adj">${saleSwitchHtml('disc', adj.disc)}تخفیف</span></td><td class="num">${adj.disc
-            ? `<input id="sale-all-disc" class="ip-adj-in num" data-no-value-restore inputmode="numeric" value="${adj.discAmt ? fmtNum(adj.discAmt) : ''}" placeholder="مبلغ" oninput="saleMoneyInput(this)"/>` : '۰'}</td></tr>
+          <tr class="${adj.disc?'':'off'}"><td><span class="ip-adj">${saleSwitchHtml('disc', adj.disc)}تخفیف${adj.disc ? docDiscPctHtml('sale-all-disc', sum.disc, sum.gross, '', 'saleDiscAll') : ''}</span></td><td class="num">${adj.disc
+            ? docDiscAmtHtml('sale-all-disc', sum.disc, '', 'saleDiscAll') : '۰'}</td></tr>
           <tr class="${adj.tax?'':'off'}"><td><span class="ip-adj">${saleSwitchHtml('tax', adj.tax)}مالیات${adj.tax
             ? `<input id="sale-all-tax" class="ip-adj-in ip-adj-pct num" data-no-value-restore inputmode="decimal" value="${faDigits(saleTaxPct())}" oninput="faDigitsInput(this);updateSaleTotal()"/>٪` : ''}</span></td><td class="num" id="sale-sum-tax">${fmtNum(sum.tax)}</td></tr>
           <tr class="ip-grand"><td>مبلغ کل (تومان)</td><td class="num" id="sale-sum-payable">${fmtNum(sum.payable)}</td></tr>
@@ -893,22 +932,29 @@ function customerComboHtml(prefix, selectedCustomerId){
 }
 function saleModalHtml(){
   if(!state.saleModalOpen) return '';
-  const editSaleObj = state.saleModalEditId ? SALES.find(s=>s.id===state.saleModalEditId) : null;
+  const editSaleObj = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
   const preselected = state.saleModalCustomerId ? CUSTOMERS.find(c=>c.id===state.saleModalCustomerId) : null;
   const today = getCurrentPersianYMD();
   const saleDate = editSaleObj ? {year:editSaleObj.year, month:editSaleObj.month, day:editSaleObj.day} : today;
-  if(!state.saleAdj) state.saleAdj = { disc:false, tax:false, discAmt:0, taxPct:null };
+  if(!state.saleAdj) state.saleAdj = { disc:false, tax:false, taxPct:null };
   const items = state.saleLineItems || padSaleLines([]);
   const cfg = saleAdjCfg(), spread = saleSpread(items), sum = saleSums(spread, cfg);
   const defaultOwnerId = state.saleModalOwnerOverride!==null && state.saleModalOwnerOverride!==undefined
     ? state.saleModalOwnerOverride
     : (editSaleObj ? (editSaleObj.ownerId||'') : (state.authUser? String(state.authUser.id) : ''));
   if(state.saleModalEditId && !editSaleObj){ state.saleModalOpen = false; return ''; }
-  return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity: editSaleObj? `فروش ${faDigits(saleNo(editSaleObj))}` : 'فروش', isEdit:!!editSaleObj, name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true,
+  /* نوع سند: فاکتور، پیش‌فاکتور یا برگشت از فروش — فاکتور و پیش‌فاکتور یک فرم‌اند با دو دکمهٔ ذخیره */
+  const dt = state.saleDocType || 'invoice', ref = state.saleRefId ? saleById(state.saleRefId) : null;
+  const entity = editSaleObj ? (dt==='proforma' ? 'پیش‌فاکتور' : dt==='return' ? `برگشت از فروش ${faDigits(saleNo(editSaleObj))}` : `فروش ${faDigits(saleNo(editSaleObj))}`) : (dt==='return' ? 'برگشت از فروش' : 'فروش');
+  const footExtra = dt==='return' ? '' : !editSaleObj ? `<button type="button" class="btn secondary" onclick="saveSaleModal('proforma')">ذخیرهٔ پیش‌فاکتور</button>`
+    : dt==='proforma' ? `<button type="button" class="btn secondary" onclick="saveSaleModal('invoice')">تبدیل به فاکتور</button>` : '';
+  return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity, isEdit:!!editSaleObj, footExtra, saveLabel: editSaleObj ? null : dt==='return' ? 'ثبت برگشت' : 'ذخیرهٔ فاکتور', name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true,
     onPrint: editSaleObj? `saleFormPrint('print')` : null, onPdf: editSaleObj? `saleFormPrint('pdf')` : null,
     tools: (canEditInvoiceTpl()? `<button type="button" class="sf-ico" title="ویرایش قالب چاپ فاکتور" onclick="openInvoiceTpl()">${ICO.edit}</button>` : '')
-      + (editSaleObj && hasPerm('surveys') && surveyProc() ? `<button type="button" class="sf-ico" title="ثبت نظرسنجی" onclick="startSurveyForSale(${editSaleObj.id})">${ICO.checklist}</button>` : ''), onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj? `deleteSale(${editSaleObj.id})` : null, body:`
+      + (editSaleObj && dt==='invoice' && hasPerm('surveys') && surveyProc() ? `<button type="button" class="sf-ico" title="ثبت نظرسنجی" onclick="startSurveyForSale(${editSaleObj.id})">${ICO.checklist}</button>` : '')
+      + (editSaleObj && dt==='invoice' ? `<button type="button" class="sf-ico" title="برگشت از فروش" onclick="startSaleReturn(${editSaleObj.id})">${ICO.refresh||'↺'}</button>` : ''), onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj? `deleteSale(${editSaleObj.id})` : null, body:`
 
+      ${ref ? `<div class="tf-note" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openSaleDetailModal(${ref.id})">فاکتور ${faDigits(saleNo(ref))}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها به انبار برمی‌گردند و مبلغ از حساب مشتری کم می‌شود.</div>` : ''}
       ${saleInvoiceTableHtml(items, {
         date: `<label>تاریخ</label>${calendarPopupHtml('sale', saleDate.year, saleDate.month, saleDate.day)}`,
         customer: `<label>مشتری</label>${preselected ? `<div class="tf-static" style="font-weight:700"><a class="cust-link" title="پروفایل مشتری" onclick="event.stopPropagation();openCustomerProfile(${preselected.id})">${preselected.name}</a>${preselected.phone?' — '+faDigits(preselected.phone):''}</div>` : customerComboHtml('sale', state.saleModalCustomerOverride||'')}`,
@@ -919,10 +965,11 @@ function saleModalHtml(){
         reasons: `<div class="field"><label>دلیل انتخاب محصول</label><textarea id="sale-product-reason" class="inv-in inv-ta">${state.saleModalProductReasonOverride!==null&&state.saleModalProductReasonOverride!==undefined ? state.saleModalProductReasonOverride : (editSaleObj?editSaleObj.productReason||'':'')}</textarea></div>
           <div class="field"><label>دلیل انتخاب ما</label><textarea id="sale-why-us" class="inv-in inv-ta">${state.saleModalWhyUsOverride!==null&&state.saleModalWhyUsOverride!==undefined ? state.saleModalWhyUsOverride : (editSaleObj?editSaleObj.whyUsReason||'':'')}</textarea></div>`,
       })}
-      ${editSaleObj ? finSalePayHtml(editSaleObj) : ''}
+      ${editSaleObj && dt==='invoice' ? finSalePayHtml(editSaleObj) : ''}
       <div data-print="محصولات" style="display:none">${spread.filter(it=>it.productId||it.productName).map((it,n)=>{ const p = PRODUCTS.find(x=>String(x.id)===String(it.productId)); const c = saleLineCalc(it, cfg); return `${faDigits(n+1)}. ${(p&&p.name)||it.productName||'—'}${it.serial? ' — '+it.serial : ''} — ${fmtNum(it.qty||1)} × ${fmtNum(it.price||0)}${c.disc? ' — تخفیف '+fmtNum(c.disc) : ''}${c.tax? ' — مالیات '+fmtNum(c.tax) : ''} = ${fmtNum(c.total)}`; }).join('<br>')}<br>مجموع: ${fmtNum(sum.gross)}${cfg.discOn? '<br>تخفیف: '+fmtNum(sum.disc) : ''}${cfg.taxOn? '<br>مالیات: '+fmtNum(sum.tax) : ''}<br><b>مبلغ نهایی: ${fmtNum(sum.payable)}</b>${(state.saleModalNoteOverride||(editSaleObj&&editSaleObj.note))? '<br>توضیحات: '+String(state.saleModalNoteOverride||editSaleObj.note).replace(/</g,'&lt;') : ''}</div>` });
 }
-async function saveSaleModal(){
+async function saveSaleModal(asType){
+  const docType = asType || state.saleDocType || 'invoice';
   const day = document.getElementById('cal-date-day-sale').value;
   if(!day){ alert('تاریخ فروش را انتخاب کنید.'); return; }
   const customerId = state.saleModalCustomerId || document.getElementById('cc-sale-id').value;
@@ -933,18 +980,18 @@ async function saveSaleModal(){
     const it = readSaleLine(+row.getAttribute('data-idx'));
     const product = PRODUCTS.find(p=>String(p.id)===String(it.productId));
     if(!(it.price>0)){ if(it.productId || it.serial.trim()){ alert(`ردیف ${faDigits(+row.getAttribute('data-idx')+1)}: مبلغ واحد را وارد کنید.`); return; } continue; }
-    items.push({ productId: it.productId||null, productName: product? product.name : (it.productName.trim()||'محصول'), serial:it.serial.trim(), price:it.price, qty:it.qty });
+    items.push({ productId: it.productId||null, productName: product? product.name : (it.productName.trim()||'محصول'), serial:it.serial.trim(), price:it.price, qty:it.qty, discount: it.discount||0 });
   }
-  if(adj.disc && (+adj.discAmt||0) > items.reduce((t,it)=>t+saleGross(it), 0)){ alert('تخفیف نمی‌تواند از مجموع فاکتور بیشتر باشد.'); return; }
   if(!items.length){ alert('حداقل یک ردیف با مبلغ واحد معتبر وارد کنید.'); return; }
   /* فروش بیش از موجودی فقط هشدار می‌دهد */
   const wh = (document.getElementById('sale-wh')||{}).value || '';
   const short = [], need = {};
-  items.forEach(it=>{ const pr = invProduct(it.productId); if(pr && pr.isStock!==false) need[pr.id] = (need[pr.id]||0) + (+it.qty||0); });
+  /* فروش بیش از موجودی فقط هشدار می‌دهد؛ پیش‌فاکتور و برگشت اثر کاهشی بر انبار ندارند */
+  if(docType==='invoice') items.forEach(it=>{ const pr = invProduct(it.productId); if(pr && pr.isStock!==false) need[pr.id] = (need[pr.id]||0) + (+it.qty||0); });
   Object.entries(need).forEach(([pid, q])=>{
     let have = invAvailable(pid, wh); if(have===null) return;
-    const old = state.saleModalEditId ? SALES.find(s=>s.id===state.saleModalEditId) : null;
-    if(old && (!wh || whOf(old.warehouseId)===whOf(wh))) have += saleItemsFor(state.saleModalEditId).filter(i=>+i.productId===+pid).reduce((s,i)=>s+(+i.qty||0), 0);
+    const old = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
+    if(old && old.docType==='invoice' && (!wh || whOf(old.warehouseId)===whOf(wh))) have += saleItemsFor(state.saleModalEditId).filter(i=>+i.productId===+pid).reduce((s,i)=>s+(+i.qty||0), 0);
     if(q>have) short.push(`${invProduct(pid).name}: موجودی ${invQtyFmt(have)}، فروش ${invQtyFmt(q)}`);
   });
   if(short.length && !confirm(`موجودی کافی نیست${whMany() && wh ? ' در '+whName(wh) : ''}:\n${short.join('\n')}\n\nفروش ثبت شود؟`)) return;
@@ -961,13 +1008,15 @@ async function saveSaleModal(){
       discountMode: adj.disc ? 'amount' : '',
       taxMode: adj.tax ? 'amount' : '',
       items: saleSpread(items),
+      docType, refId: state.saleRefId || null,
     };
     if(wh) body.warehouseId = wh;
     if(state.saleModalEditId) body.id = state.saleModalEditId;
     const res = await saveSaleApi(body);
     whRemember(wh);
-    const isEdit = !!state.saleModalEditId;
-    showToast(isEdit? 'فروش به‌روزرسانی شد' : 'فروش ثبت شد');
+    const isEdit = !!state.saleModalEditId, conv = isEdit && state.saleDocType==='proforma' && docType==='invoice';
+    state.saleDocType = docType;
+    showToast(conv ? 'پیش‌فاکتور به فاکتور تبدیل شد' : docType==='proforma' ? 'پیش‌فاکتور ذخیره شد' : docType==='return' ? 'برگشت از فروش ثبت شد' : isEdit? 'فروش به‌روزرسانی شد' : 'فروش ثبت شد');
     await Promise.all([loadCustomers(), loadSales(), INV.loaded ? null : loadStockLevels()]);
     INV_MEMO = null;
     state.saleModalEditId = isEdit ? state.saleModalEditId : res.id;

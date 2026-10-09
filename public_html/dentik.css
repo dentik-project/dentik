@@ -1529,7 +1529,7 @@ table.xlsx.fin-bt.rpt-bs{ width:100%; min-width:0; }
 /* نوار جدول: فیلتر، برچسب فیلترهای فعال */
 .dt-colbtn{ position:relative; }
 .dt-badge{ position:absolute; top:-6px; left:-6px; min-width:16px; height:16px; padding:0 4px; box-sizing:border-box; border-radius:999px; background:var(--ink); color:#fff; font-size:10px; font-weight:800; line-height:16px; text-align:center; }
-.dt-filterpanel{ min-width:250px; max-width:320px; padding:8px 10px 10px; }
+.dt-filterpanel{ position:fixed; z-index:500; background:#fff; border:1px solid rgba(0,0,0,.14); border-radius:12px; box-shadow:0 10px 28px rgba(0,0,0,.16); text-align:right; min-width:250px; max-width:320px; max-height:calc(100vh - 24px); overflow-y:auto; padding:8px 10px 10px; }
 .dt-fp-row{ margin-top:8px; }
 .dt-fp-row > div{ display:block !important; }
 .dt-fp-row .pg-ctl{ width:100%; justify-content:space-between; }
@@ -1655,3 +1655,7 @@ html[data-look="glass"] .sf-foot{ border-color:var(--g-edge); }
 .pg-subtabs.pg-sub2{ margin-top:-8px; }
 .pg-subtabs.pg-sub2 .pg-tabs .chip-filter{ height:26px; padding:0 10px; border-color:transparent; background:transparent; font-weight:500; }
 .pg-subtabs.pg-sub2 .pg-tabs .chip-filter.active{ background:transparent; border-color:transparent; color:var(--ink); font-weight:800; box-shadow:inset 0 -2px 0 var(--ink); border-radius:0; }
+/* ستون تخفیف ردیف‌ها (وقتی تخفیف روشن است) */
+.ip-table.ip-t2.ip-hasdisc th:nth-child(7){ width:110px; } .ip-table.ip-t2.ip-hasdisc th:nth-child(8){ width:120px; } .ip-table.ip-t2.ip-hasdisc th:nth-child(9){ width:28px; }
+.ip-table.ip-sale.ip-hasdisc th:nth-child(6){ width:110px; } .ip-table.ip-sale.ip-hasdisc th:nth-child(7){ width:120px; } .ip-table.ip-sale.ip-hasdisc th:nth-child(8){ width:28px; }
+.ip-adj .ip-adj-pct{ margin-right:6px; }

@@ -13,6 +13,7 @@ switch ($action) {
         try {
             $out['categories'] = $pdo->query("SELECT * FROM fin_categories ORDER BY sort_order, id")->fetchAll();
             $out['settings'] = $pdo->query("SELECT k, v FROM fin_settings")->fetchAll(PDO::FETCH_KEY_PAIR);
+            try { $out['coa'] = $pdo->query("SELECT * FROM fin_coa ORDER BY code")->fetchAll(); } catch (PDOException $e) { $out['coa'] = []; }   // 0011
             if ($all) {
                 $out['accounts'] = $pdo->query("SELECT * FROM fin_accounts ORDER BY sort_order, id")->fetchAll();
                 $out['transactions'] = $pdo->query("SELECT * FROM fin_transactions ORDER BY date_key DESC, id DESC")->fetchAll();
@@ -153,6 +154,41 @@ switch ($action) {
             $pdo->prepare("INSERT INTO fin_categories (name, type, parent_id, code, ctrl, active, sort_order) VALUES (?,?,?,?,?,?,?)")->execute($vals);
             reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
         } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
+    }
+    // ---------- درخت حساب‌ها (0011): گروه (۱ رقم) و کل (۲ رقم)؛ معین‌ها همان سرفصل‌ها هستند ----------
+    case 'fin_coa_save': {
+        require_cap($pdo, 'finance__settings');
+        $in = input();
+        $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 120);
+        $code = preg_replace('/\D/', '', fa2en((string)($in['code'] ?? '')));
+        if ($name === '') fail('نام حساب را وارد کنید');
+        if ($code === '' || strlen($code) > 2) fail('کد گروه یک رقم و کد حساب کل دو رقم است');
+        if (strlen($code) === 2) {
+            $st = $pdo->prepare("SELECT COUNT(*) FROM fin_coa WHERE code=?"); $st->execute([$code[0]]);
+            if (!(int)$st->fetchColumn()) fail('گروه این حساب کل (رقم اول کد) تعریف نشده است');
+        }
+        try {
+            if (!empty($in['id'])) {
+                $st = $pdo->prepare("SELECT code FROM fin_coa WHERE id=?"); $st->execute([(int)$in['id']]);
+                $old = $st->fetchColumn(); if ($old === false) fail('حساب یافت نشد', 404);
+                if ($old !== $code) fail('کد حساب پس از ساخت تغییر نمی‌کند؛ فقط نامش');
+                $pdo->prepare("UPDATE fin_coa SET name=? WHERE id=?")->execute([$name, (int)$in['id']]);
+                reply(['ok' => true, 'id' => (int)$in['id']]);
+            }
+            $pdo->prepare("INSERT INTO fin_coa (code, name, level, sort_order) VALUES (?,?,?,?)")->execute([$code, $name, strlen($code), (int)$code]);
+            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+        } catch (PDOException $e) { fail('این کد قبلاً استفاده شده است (یا به‌روزرسانی دیتابیس 0011 اجرا نشده)'); }
+    }
+    case 'fin_coa_delete': {
+        require_cap($pdo, 'finance__settings');
+        $in = input();
+        $st = $pdo->prepare("SELECT code FROM fin_coa WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]);
+        $code = $st->fetchColumn(); if ($code === false) fail('حساب یافت نشد', 404);
+        $st = $pdo->prepare("SELECT (SELECT COUNT(*) FROM fin_coa WHERE code LIKE ? AND code<>?) + (SELECT COUNT(*) FROM fin_categories WHERE code LIKE ?)");
+        $st->execute([$code.'%', $code, $code.'%']);
+        if ((int)$st->fetchColumn()) fail('این حساب زیرمجموعه دارد و حذف نمی‌شود');
+        $pdo->prepare("DELETE FROM fin_coa WHERE id=?")->execute([(int)$in['id']]);
+        reply(['ok' => true]);
     }
     case 'fin_category_delete': {
         require_cap($pdo, 'finance__settings');

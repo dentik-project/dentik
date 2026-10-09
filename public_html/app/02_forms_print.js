@@ -59,7 +59,7 @@ function stdFormHtml(o){
       <div class="sf-body">${o.body}${extraHtml}</div>
       <div class="sf-foot"><span class="sf-foot-hint">${auto ? 'تغییرات با «ذخیره» یا بستن فرم ثبت می‌شود' : ''}</span>
         ${o.readOnly || !o.onSave ? `<button type="button" class="btn secondary" onclick="${close}">بستن</button>`
-          : `<button type="button" class="btn secondary" onclick="stdFormCancel('${key}')">انصراف</button><button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ذخیره' : (o.saveLabel||'ثبت')}</button>`}
+          : `<button type="button" class="btn secondary" onclick="stdFormCancel('${key}')">انصراف</button>${o.footExtra||''}<button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ذخیره' : (o.saveLabel||'ثبت')}</button>`}
       </div>
     </div>
     ${o.after||''}
@@ -330,6 +330,10 @@ async function saveProductApi(body){ return api('products_save', {method:'POST',
 async function deleteProductApi(id){ return api('products_delete', {method:'POST', body:{id}}); }
 let SALES = [];
 let SALE_ITEMS = [];
+/* پیش‌فاکتورها و همهٔ ردیف‌ها (با ردیف پیش‌فاکتورها) — فقط برای فرم و فهرست فروش؛ محاسبه‌ها SALES و SALE_ITEMS را می‌خوانند */
+let PROFORMAS = [], SALE_ITEMS_ALL = [];
+const SALE_DOC_LABEL = { invoice:'فاکتور', proforma:'پیش‌فاکتور', return:'برگشت از فروش' };
+const saleById = id => SALES.find(s=>s.id===+id) || PROFORMAS.find(s=>s.id===+id) || null;
 let SALES_LOADED = false;
 /* هر فاکتور فروش یک «خرید» مشتری: مبلغ پس از تخفیف و مالیات (saleTotal)، نام کالاها */
 function purchasesFromSales(){
@@ -338,8 +342,12 @@ function purchasesFromSales(){
 async function loadSales(){
   try{
     const [salesRows, itemRows] = await Promise.all([api('sales_list'), api('sale_items_list')]);
-    SALES = salesRows.map(s=>({ id:s.id, customerId:s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0 }));
-    SALE_ITEMS = itemRows.map(i=>({ id:i.id, saleId:i.sale_id, productId:i.product_id, productName:i.product_name, serial:i.serial||'', price:+i.price||0, qty:+i.qty||1, discount:+i.discount||0, tax:+i.tax||0 }));
+    const all = salesRows.map(s=>({ docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, id:s.id, customerId:s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0 }));
+    /* پیش‌فاکتورها جدا نگه داشته می‌شوند تا هیچ محاسبه‌ای (انبار، حساب‌ها، گزارش‌ها) آن‌ها را نبیند؛ برگشت‌ها تعداد منفی دارند و در SALES می‌مانند */
+    SALES = all.filter(s=>s.docType!=='proforma'); PROFORMAS = all.filter(s=>s.docType==='proforma');
+    const pf = new Set(PROFORMAS.map(s=>s.id));
+    SALE_ITEMS_ALL = itemRows.map(i=>({ id:i.id, saleId:i.sale_id, productId:i.product_id, productName:i.product_name, serial:i.serial||'', price:+i.price||0, qty:+i.qty||1, discount:+i.discount||0, tax:+i.tax||0 }));
+    SALE_ITEMS = SALE_ITEMS_ALL.filter(i=>!pf.has(i.saleId));
     SALES_LOADED = true;
     PURCHASES = purchasesFromSales();
   }catch(e){ showToast('خطا در دریافت فروش‌ها'); }
@@ -360,7 +368,7 @@ function pageSales(){
     state.salesDateFrom = {year:today.year, month:MONTHS[0], day:'۱'};
     state.salesDateTo = {year:today.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
   }
-  const list = SALES.filter(s=>{
+  const list = SALES.concat(PROFORMAS).filter(s=>{
     if(state.salesDateFrom && compareYMD(s.year,s.month,s.day, state.salesDateFrom.year,state.salesDateFrom.month,state.salesDateFrom.day) < 0) return false;
     if(state.salesDateTo && compareYMD(s.year,s.month,s.day, state.salesDateTo.year,state.salesDateTo.month,state.salesDateTo.day) > 0) return false;
     return true;
@@ -368,7 +376,8 @@ function pageSales(){
   const prodStr = s => saleItemsFor(s.id).map(i=>i.productName).join('، ');
   const svBySale = hasPerm('surveys') ? surveyBySale() : {};
   const cols = [
-    { id:'no', label:'شماره', width:70, sort:s=>+saleNo(s), filter:true, text:s=>String(saleNo(s)), cell:s=>`<span class="num">${faDigits(saleNo(s))}</span>` },
+    { id:'no', label:'شماره', width:70, sort:s=>+saleNo(s), filter:true, text:s=>String(saleNo(s)), cell:s=>`<span class="num">${s.docType==='proforma' ? '—' : faDigits(saleNo(s))}</span>` },
+    { id:'type', label:'نوع', width:96, filter:'select', options:[['all','همه'],['invoice','فاکتور'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش']], match:(s,v)=>s.docType===v, sort:s=>s.docType, text:s=>SALE_DOC_LABEL[s.docType], cell:s=>stPill(SALE_DOC_LABEL[s.docType], s.docType==='proforma' ? 'b' : s.docType==='return' ? 'r' : 'n') },
     { id:'date', label:'تاریخ', width:110, sort:s=>`${s.year}${s.month}${s.day}`, filter:true, text:s=>fmtDateShort(s.day,s.month,s.year), cell:s=>fmtDateShort(s.day,s.month,s.year) },
     { id:'customer', label:'مشتری', width:150, sort:s=>s.customerName, filter:true, strong:true, text:s=>s.customerName||'', cell:s=>customerLinkHtml(s.customerId, s.customerName) },
     { id:'products', label:'محصول', width:190, filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
@@ -377,7 +386,7 @@ function pageSales(){
     /* وضعیت دریافت (فقط برای کسی که مالی را می‌بیند) */
     ...(hasPerm('finance') && FIN.loaded ? [{ id:'pay', label:'دریافت', width:120, filter:'select', options:[['all','همه'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده']],
       match:(s,v)=>salePayState(s)===v, sort:s=>finSalePaid(s.id)/Math.max(1, saleTotal(s.id)), text:s=>({paid:'تسویه‌شده',part:'بخشی',due:'دریافت‌نشده'})[salePayState(s)],
-      cell:s=>{ const st = salePayState(s); return st==='paid' ? stPill('تسویه‌شده','g') : st==='part' ? stPill('بخشی','a') : stPill('دریافت‌نشده','r'); } }] : []),
+      cell:s=>{ if(s.docType!=='invoice') return '<span class="fin-dim">—</span>'; const st = salePayState(s); return st==='paid' ? stPill('تسویه‌شده','g') : st==='part' ? stPill('بخشی','a') : stPill('دریافت‌نشده','r'); } }] : []),
     { id:'productReason', label:'دلیل انتخاب محصول', align:'right', filter:true, ellipsis:true, text:s=>s.productReason||'', cell:s=>s.productReason||'—' },
     { id:'whyUsReason', label:'دلیل انتخاب ما', align:'right', filter:true, ellipsis:true, text:s=>s.whyUsReason||'', cell:s=>s.whyUsReason||'—' },
     ...(hasPerm('surveys') && surveyProc() ? [{ id:'survey', label:'نظرسنجی', width:110, filter:'select', options:[['all','همه'],['done','انجام‌شده'],['none','نظرسنجی‌نشده']], match:(s,v)=> v==='done' ? !!svBySale[s.id] : !svBySale[s.id],

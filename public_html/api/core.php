@@ -256,8 +256,13 @@ function inv_wh_qty($pdo, $pid, $wh, $dk, $skip = null) {
     $st = $pdo->prepare("SELECT SUM(i.qty) FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE i.kind='stock' AND i.product_id=? AND p.date_key<=? AND COALESCE(p.warehouse_id, ?)=?");
     $st->execute([$pid, $dk, $main, $wh]);
     $q += (float)$st->fetchColumn();
-    $st = $pdo->prepare("SELECT si.qty, s.year, s.month, s.day FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id=? AND COALESCE(s.warehouse_id, ?)=?");
-    $st->execute([$pid, $main, $wh]);
+    try {   // پیش‌فاکتورها اثری بر موجودی ندارند (0011)
+        $st = $pdo->prepare("SELECT si.qty, s.year, s.month, s.day FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id=? AND COALESCE(s.warehouse_id, ?)=? AND s.doc_type<>'proforma'");
+        $st->execute([$pid, $main, $wh]);
+    } catch (PDOException $e) {
+        $st = $pdo->prepare("SELECT si.qty, s.year, s.month, s.day FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id=? AND COALESCE(s.warehouse_id, ?)=?");
+        $st->execute([$pid, $main, $wh]);
+    }
     foreach ($st->fetchAll() as $r) if (fin_date_key($r['year'], $r['month'], $r['day']) <= $dk) $q -= (float)$r['qty'];
     return round($q, 2);
 }

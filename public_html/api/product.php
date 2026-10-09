@@ -221,8 +221,13 @@ switch ($action) {
             $st = $pdo->prepare("SELECT i.product_id, COALESCE(p.warehouse_id, ?) AS wh, SUM(i.qty) AS q FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE i.kind='stock' GROUP BY i.product_id, wh");
             $st->execute([$main]);
             foreach ($st->fetchAll() as $r) $add($r['product_id'], (int)$r['wh'], $r['q']);
-            $st = $pdo->prepare("SELECT si.product_id, COALESCE(s.warehouse_id, ?) AS wh, SUM(si.qty) AS q FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id IS NOT NULL GROUP BY si.product_id, wh");
-            $st->execute([$main]);
+            try {   // پیش‌فاکتورها اثری بر موجودی ندارند (0011)
+                $st = $pdo->prepare("SELECT si.product_id, COALESCE(s.warehouse_id, ?) AS wh, SUM(si.qty) AS q FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id IS NOT NULL AND s.doc_type<>'proforma' GROUP BY si.product_id, wh");
+                $st->execute([$main]);
+            } catch (PDOException $e) {
+                $st = $pdo->prepare("SELECT si.product_id, COALESCE(s.warehouse_id, ?) AS wh, SUM(si.qty) AS q FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id IS NOT NULL GROUP BY si.product_id, wh");
+                $st->execute([$main]);
+            }
             foreach ($st->fetchAll() as $r) $add($r['product_id'], (int)$r['wh'], -$r['q']);
             $stock = $pdo->query("SELECT id FROM products WHERE is_stock=1")->fetchAll(PDO::FETCH_COLUMN);
             $levels = []; $byWh = [];
@@ -289,17 +294,21 @@ switch ($action) {
             if ($oldKey === false) fail('فاکتور یافت نشد', 404);
             if ($lock && (int)$oldKey <= $lock) fail('این فاکتور در دورهٔ قفل‌شده است');
         }
+        // برگشت از خرید (0011): همان فاکتور با تعداد، تخفیف و مالیات منفی؛ ref_id = فاکتور اصلی
+        $docType = ($in['docType'] ?? '') === 'return' ? 'return' : 'invoice';
+        $refId = !empty($in['refId']) ? (int)$in['refId'] : null;
+        $sign = $docType === 'return' ? -1 : 1;
         $items = [];
         foreach ((array)($in['items'] ?? []) as $it) {
             $kind = ($it['kind'] ?? '') === 'expense' ? 'expense' : 'stock';
-            $qty = round((float)fa2en($it['qty'] ?? 0), 2);
+            $qty = abs(round((float)fa2en($it['qty'] ?? 0), 2));
             $cost = (int)($it['unitCost'] ?? 0);
             if ($qty <= 0 || $cost < 0) continue;
             $pid = $kind === 'stock' ? (int)($it['productId'] ?? 0) : null;
             $cid = $kind === 'expense' ? (int)($it['categoryId'] ?? 0) : null;
             if ($kind === 'stock' && !$pid) fail('برای هر ردیف کالا، کالا را انتخاب کنید');
             if ($kind === 'expense' && !$cid) fail('برای هر ردیف هزینه، سرفصل را انتخاب کنید');
-            $items[] = [$kind, $pid, $cid, mb_substr((string)($it['description'] ?? ''), 0, 255), $qty, $cost, max(0, (int)($it['discount'] ?? 0)), max(0, (int)($it['tax'] ?? 0))];
+            $items[] = [$kind, $pid, $cid, mb_substr((string)($it['description'] ?? ''), 0, 255), $sign * $qty, $cost, $sign * abs((int)($it['discount'] ?? 0)), $sign * abs((int)($it['tax'] ?? 0))];
         }
         if (!$items) fail('حداقل یک ردیف با تعداد و مبلغ وارد کنید');
         // کنترل بودجه: کالا ← «خرید کالا»، هزینه ← سرفصل خودش (بدون مالیات)
@@ -322,6 +331,7 @@ switch ($action) {
                 $id = (int)$pdo->lastInsertId();
             }
             if ($wh) { try { $pdo->prepare("UPDATE fin_purchases SET warehouse_id=? WHERE id=?")->execute([$wh, $id]); } catch (PDOException $e) {} }
+            try { $pdo->prepare("UPDATE fin_purchases SET doc_type=?, ref_id=? WHERE id=?")->execute([$docType, $refId, $id]); } catch (PDOException $e) {}
             $ins = $pdo->prepare("INSERT INTO fin_purchase_items (purchase_id, kind, product_id, category_id, description, qty, unit_cost, discount, tax) VALUES (?,?,?,?,?,?,?,?,?)");
             foreach ($items as $it) $ins->execute(array_merge([$id], $it));
             $pdo->commit();

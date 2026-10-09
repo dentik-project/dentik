@@ -73,7 +73,7 @@ function rptLedger(){
     if(m.tax) L.push(ln(RPT_ACC.vatOut, null, 0, m.tax));
     const c = items.reduce((t, si)=>t + (cogs[si.id]||0), 0);
     if(c){ L.push(ln(RPT_ACC.cogs, null, c, 0)); L.push(ln(RPT_ACC.stock, null, 0, c)); }
-    E.push({ key:finKey(s.year, s.month, s.day), doc:`فروش ${faDigits(saleNo(s))}`, desc:pname, kind:'sale', ref:s, lines:L });
+    E.push({ key:finKey(s.year, s.month, s.day), doc:`${s.docType==='return' ? 'برگشت از فروش' : 'فروش'} ${faDigits(saleNo(s))}`, desc:pname, kind:'sale', ref:s, lines:L });
   });
   /* خرید */
   (INV.purchases||[]).forEach(p=>{ const sup = p.supplierId;
@@ -95,6 +95,7 @@ function rptLedger(){
     const L = e.qty>0 ? [ln(RPT_ACC.stock, null, v, 0), ln(other, null, 0, v)] : [ln(other, null, v, 0), ln(RPT_ACC.stock, null, 0, v)];
     E.push({ key:e.key, doc:`${INV_KINDS[a.kind]||'اصلاح موجودی'}${a.docNo ? ' '+faDigits(a.docNo) : ''}`, desc:name, kind:e.type, lines:L });
   });
+  E.forEach(e=>{ e.lines = e.lines.map(jrNorm).filter(l=>l.debit || l.credit); });
   E.sort((x, y)=>x.key-y.key);
   E.forEach((e, i)=>{ e.no = i+1; e.lines.forEach(l=>{ l.entry = e; }); });
   RPT_MEMO = { entries:E, lines:E.flatMap(e=>e.lines) };
