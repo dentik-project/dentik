@@ -1659,3 +1659,14 @@ html[data-look="glass"] .sf-foot{ border-color:var(--g-edge); }
 .ip-table.ip-t2.ip-hasdisc th:nth-child(7){ width:110px; } .ip-table.ip-t2.ip-hasdisc th:nth-child(8){ width:120px; } .ip-table.ip-t2.ip-hasdisc th:nth-child(9){ width:28px; }
 .ip-table.ip-sale.ip-hasdisc th:nth-child(6){ width:110px; } .ip-table.ip-sale.ip-hasdisc th:nth-child(7){ width:120px; } .ip-table.ip-sale.ip-hasdisc th:nth-child(8){ width:28px; }
 .ip-adj .ip-adj-pct{ margin-right:6px; }
+/* درخت حساب‌ها */
+.coa-tree{ padding:6px 10px; }
+.coa-group + .coa-group{ border-top:1px solid var(--border); margin-top:4px; padding-top:4px; }
+.coa-row{ display:flex; align-items:center; gap:10px; min-height:36px; padding:4px 8px; border-radius:8px; cursor:default; }
+.coa-row[onclick]{ cursor:pointer; } .coa-row[onclick]:hover{ background:var(--dt-hover, #F7F7F5); }
+.coa-row .coa-code{ width:46px; flex:none; color:var(--ink-faint); font-size:12px; text-align:left; direction:ltr; }
+.coa-row .coa-name{ flex:1; min-width:0; }
+.coa-row .coa-flag{ display:flex; gap:6px; align-items:center; }
+.coa-l1 .coa-name{ font-weight:800; } .coa-l1 .coa-code{ color:var(--ink); font-weight:800; }
+.coa-l2{ padding-right:28px; } .coa-l2 .coa-name{ font-weight:700; }
+.coa-l3{ padding-right:56px; font-size:12.5px; color:var(--ink-soft); } .coa-l3.off{ opacity:.55; }

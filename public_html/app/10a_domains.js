@@ -26,6 +26,7 @@ const DOMAINS = {
     ['categories','دسته‌بندی', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
     ['stock','موجودی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
     ['adjust','گردش', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
+    ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
   ]},
   purchase: { title:'خرید', key:'purTab', setter:'setPurTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
     ['purchases','خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPurchasesHtml)],
@@ -33,7 +34,10 @@ const DOMAINS = {
   sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); }, tabs:[
     ['sales','فروش', ()=>hasPerm('sales'), 'sales', ()=>pageSales()],
     ['services','خدمات', ()=>hasPerm('services'), 'services', ()=>pageServicesTab()],
-    ['leads','فرصت', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>{ if(!MK.loaded) loadMkData().then(render); return mkLeadsHtml() + mkFormsHtml(); }],
+  ]},
+  /* ارتباط با مشتری (CRM): فرصت‌ها و نظرسنجی‌ها؛ اسناد فروش در «فروش» */
+  crm: { title:'ارتباط با مشتری', key:'crmTab', setter:'setCrmTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
+    ['leads','فرصت', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkLeadsHtml() + mkFormsHtml()],
     ['surveys','نظرسنجی', ()=>hasPerm('surveys'), 'surveys', ()=>pageSurveysTab()],
   ]},
   mkt: { title:'مارکتینگ', key:'mkTab', setter:'setMkTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
@@ -43,15 +47,20 @@ const DOMAINS = {
     ['channels','کانال', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkChannelsHtml() + mkFormsHtml()],
     ['brand','برندینگ', ()=>hasPerm('brandingSegmentation'), 'brandingSegmentation', ()=>pageBrandingSegmentation(), 'sub'],
   ]},
-  finance: { title:'مالی', key:'finTab', setter:'setFinTab', pre:()=>{ finEnsure(); if(FIN.loaded && !SALES.length && !state.finSalesLoaded){ state.finSalesLoaded = true; Promise.all([loadSales(), loadCustomers()]).then(render); } },
+  finance: { title:'تراکنش', key:'finTab', setter:'setFinTab', pre:()=>{ finEnsure(); if(FIN.loaded && !SALES.length && !state.finSalesLoaded){ state.finSalesLoaded = true; Promise.all([loadSales(), loadCustomers()]).then(render); } },
     titleSuffix:()=> !FIN.allUnits && finMyUnitId() ? ` — ${finUnitName(finMyUnitId())}` : '', tabs:[
     ['receipts','دریافت', ()=>hasPerm('finance'), 'finance', ()=>finReady(()=>finTxnsHtml('receipt'))],
     ['payments','پرداخت', ()=>hasPerm('finance'), 'finance', ()=>finReady(()=>finTxnsHtml('payment'))],
     ['transfers','انتقال', ()=>hasPerm('finance'), 'finance', ()=>finReady(()=>finTxnsHtml('transfer'))],
     ['cheques','چک', ()=>hasPerm('finance'), 'finance', ()=>finReady(finChequesHtml)],
     ['accounts','حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finAccountsHtml)],
-    ['categories','سرفصل', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finCategoriesHtml)],
+  ]},
+  /* حسابداری: درخت حساب‌ها (کدینگ سه‌سطحی)، اسناد حسابداری، بودجه و تنظیمات مالی */
+  acct: { title:'حسابداری', key:'acctTab', setter:'setAcctTab', pre:()=>{ finEnsure(); invEnsure(); }, tabs:[
+    ['coa','درخت حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finCoaHtml)],
+    ['journal','سند حسابداری', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>finReady(()=>{ RPT_MEMO = null; return rptJournalHtml(); })],
     ['budget','بودجه', ()=>hasPerm('finance'), 'finance', ()=>finReady(finBudgetHtml)],
+    ['settings','تنظیمات', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finSettingsOtherHtml)],
   ]},
   reports: { title:'گزارش', key:'repTab', setter:'setRepTab', tabs:[
     ['product','محصول', ()=>rptGroupVisible('product'), 'purchasing', ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return pageRptGroup('product'); }],
@@ -64,14 +73,14 @@ const DOMAINS = {
 /* صفحه‌هایی که داده‌شان برای هر حوزه بارگذاری می‌شود (همان شاخه‌های قبلی nav) */
 const DOMAIN_LOADS = {
   perf:['meetingActionsAdmin'], mgmt:['meetingActionsAdmin','activities'], person:['salesHub'], product:['purchasing','products'], purchase:['purchasing'],
-  mkt:['marketingLab','brandingSegmentation'], sale:['salesHub','marketingLab'], finance:['finance'], reports:['purchasing','marketingLab','customerReports','finance','meetingActionsAdmin','activities','okr'],
+  mkt:['marketingLab','brandingSegmentation'], sale:['salesHub','marketingLab'], crm:['salesHub','marketingLab'], finance:['finance'], acct:['finance','purchasing'], reports:['purchasing','marketingLab','customerReports','finance','meetingActionsAdmin','activities','okr'],
 };
 /* آدرس‌ها و فراخوانی‌های قدیمی ← حوزه و تب تازه */
 const LEGACY_PAGES = {
   meetingActionsAdmin:['perf','tasks'], calendar:['perf','calendar'], processes:['mgmt','processes'], okr:['mgmt','okr'], meetings:['mgmt','meetings'], activities:['mgmt','processes'],
   products:['product','products'], purchasing:['product',null],
   marketingLab:['mkt',null], marketingHub:['mkt','overview'], ads:['mkt','ads'], customers:['mkt','channels'], brandingSegmentation:['mkt','brand'],
-  salesHub:['sale',null], persons:['person','customer'], sales:['sale','sales'], services:['sale','services'], surveys:['sale','surveys'],
+  salesHub:['sale',null], persons:['person','customer'], sales:['sale','sales'], services:['sale','services'], surveys:['crm','surveys'],
   customerReports:['reports','sale'],
 };
 /* تب‌هایی که در حوزهٔ تازه جای دیگری دارند (همان کلید state با مقدار قدیمی) */
@@ -80,8 +89,9 @@ const LEGACY_TABS = {
   perf:{ okr:['mgmt','okr'], meetings:['mgmt','meetings'], processes:['mgmt','processes'], runs:['mgmt','runs'], docs:['mgmt','docs'] },
   product:{ profit:['reports','product'], purchases:['purchase','purchases'] },
   reports:{},
-  finance:{ reports:['reports','finance'], settings:['settingsHub','finance'], txns:['finance','receipts'] },
-  sale:{ products:['product','products'], persons:['person','customer'] },
+  finance:{ reports:['reports','finance'], settings:['acct','settings'], txns:['finance','receipts'], categories:['acct','coa'], budget:['acct','budget'] },
+  sale:{ products:['product','products'], persons:['person','customer'], leads:['crm','leads'], surveys:['crm','surveys'] },
+  settingsHub:{ finance:['acct','settings'], warehouses:['product','warehouses'] },
 };
 /* قیف فروش قبلاً تب «بازاریابی» قدیمی بود: همان دو شرط (دیدن بازاریابی قدیمی + دیدن قیف) */
 function funnelReportAllowed(){ return hasAnyPerm(['ads','campaigns','customers','customerReports']) && hasAnyPerm(['ads','customers','sales']); }
@@ -100,6 +110,9 @@ function normalizeLegacyPage(){
     state.page = moved[0];
     if(DOMAINS[moved[0]]) state[DOMAINS[moved[0]].key] = moved[1]; else if(moved[0]==='settingsHub') state.settingsHubTab = moved[1];
   }
+  /* تنظیمات هر ماژول به خود ماژول رفته (مالی ← حسابداری، انبارها ← محصول) */
+  const sm = state.page==='settingsHub' && LEGACY_TABS.settingsHub[state.settingsHubTab];
+  if(sm){ state.page = sm[0]; state[DOMAINS[sm[0]].key] = sm[1]; state.settingsHubTab = null; }
   return state.page!==p;
 }
 function pageDomain(id){
@@ -116,6 +129,8 @@ function pageDomain(id){
   return hubRender(title, tabsHtml, ()=> cur ? cur[4]() : pageShell({ body:'<div class="tf-note">دسترسی به هیچ بخشی از این قسمت ندارید.</div>' }), cur ? cur[5] : null);
 }
 function setPerfTab(t){ state.perfTab = t; render(); }
+function setAcctTab(t){ state.acctTab = t; render(); }
+function setCrmTab(t){ state.crmTab = t; render(); }
 function setMgmtTab(t){ state.mgmtTab = t; render(); }
 function setPersonTab(t){ state.personTab = t; render(); }
 function setPurTab(t){ state.purTab = t; render(); }

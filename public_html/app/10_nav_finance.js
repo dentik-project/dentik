@@ -10,7 +10,9 @@ const NAV_MAIN = [
   ['purchase','خرید',ICO.cart, ()=>domainVisible('purchase')],
   ['sale','فروش',ICO.people, ()=>domainVisible('sale')],
   ['mkt','مارکتینگ',ICO.funnel, ()=>domainVisible('mkt')],
-  ['finance','مالی',ICO.wallet, ()=>domainVisible('finance')],
+  ['crm','ارتباط با مشتری',ICO.inbox, ()=>domainVisible('crm')],
+  ['finance','تراکنش',ICO.wallet, ()=>domainVisible('finance')],
+  ['acct','حسابداری',ICO.doc, ()=>domainVisible('acct')],
   ['feedbackAdmin','تیکت',ICO.support, ()=>hasPerm('feedbackAdmin')],
   ['reports','گزارش',ICO.report, ()=>domainVisible('reports')],
   ['settingsHub','تنظیمات',ICO.settings, ()=>hasAnyPerm(['users','roles','businessUnits','mktChannelsAdmin','adTypesSettings','settingsCalendar','activityAudit','tablesSettings','menuSettings'])],
@@ -45,6 +47,7 @@ async function loadFinData(){
       reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'' }));
     FIN.budgets = digitsIn(d.budgets||[]).map(b=>({ year:b.year, month:+b.month, catId:+b.category_id, unitId:+b.unit_id||0, amount:+b.amount||0 }));
     FIN.settings = d.settings || {};
+    FIN.coa = (d.coa||[]).map(c=>({ id:+c.id, code:String(c.code), name:c.name||'', level:+c.level||String(c.code).length }));
     if(FIN.settings.vatRate!==undefined) FIN_VAT = +FIN.settings.vatRate||0;
   }catch(e){ FIN.ready = false; }
   FIN.loaded = true;
@@ -618,53 +621,9 @@ function finPlReportHtml(chips){
     </tbody></table></div>` });
 }
 
-/* ---- تنظیمات ---- */
-DND_HANDLERS.fcat = (g, from, to)=>{
-  const type = g.split(':')[1];
-  const ids = finCatTree([type], false).filter(x=>!x.depth).map(x=>x.c.id);
-  arrMove(ids, from, to);
-  const order = [];
-  [...FIN_CAT_TYPES.map(x=>x[0]), 'purchase'].forEach(t=>{ (t===type ? ids : finCatTree([t], false).filter(x=>!x.depth).map(x=>x.c.id)).forEach(id=>{ order.push(id); FIN.cats.filter(k=>k.parentId===id).sort((a,b)=>a.sortOrder-b.sortOrder).forEach(k=>order.push(k.id)); }); });
-  order.forEach((id,i)=>{ const c = finCat(id); if(c) c.sortOrder = i+1; });
-  render();
-  api('fin_category_reorder', {method:'POST', body:{order}}).catch(()=>showToast('خطا در ذخیرهٔ ترتیب'));
-};
-function finCategoriesHtml(){
-  const s = FIN.settings;
-  const group = ([type, title]) => {
-    const tops = finCatTree([type], false);
-    let topIdx = -1;
-    return `<div class="fin-cat-group"><div class="fin-cat-gh">${title}</div>${tops.map(({c, depth})=>{ if(!depth) topIdx++;
-      return `<div class="mn-row fin-cat-row ${c.active?'':'off'} ${depth?'fin-child':''}" ${depth? '' : dndRow('fcat:'+type, topIdx)} onclick="openFinCat(${c.id})">
-        ${depth? '<span class="fin-indent"></span>' : dndGrip('fcat:'+type, topIdx)}
-        <span class="fin-cat-name">${c.name}${c.active? '' : ' <span class="fin-sub" style="display:inline">غیرفعال</span>'}</span>
-        <span class="fin-cat-code num">${faDigits(finCatCode(c))}</span>
-        <span class="fin-cat-flag">${c.ctrl? 'کنترلی' : ''}${c.sys==='sales'? 'فاکتورهای فروش' : ''}</span>
-      </div>`; }).join('') || '<div class="de-hint">سرفصلی تعریف نشده</div>'}</div>`;
-  };
-  const lock = s.lockYear ? { year:faDigits(s.lockYear), month:s.lockMonth, day:faDigits(s.lockDay||'') } : null;
-  const t = getCurrentPersianYMD();
-  return pageShell({ title:'سرفصل‌ها', body:`${finNotes()}
-      <div class="card card-pad">
-        <div class="settings-h" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">سرفصل‌ها <button class="btn secondary small" onclick="openFinCat('new')">+ سرفصل جدید</button></div>
-        <div class="tf-note" style="margin:0 0 10px">ترتیب با کشیدن. «کنترلی» یعنی پرداخت بیش از بودجه در آن سرفصل مجاز نیست (مگر با دسترسی «پرداخت بیش از بودجه»)؛ بقیه فقط هشدار می‌دهند.</div>
-        ${FIN_CAT_TYPES.map(x=>group([x[0], mkLabel(FIN_CAT_TYPES, x[0])])).join('')}${FIN.cats.some(c=>c.type==='purchase') ? group(['purchase', 'خرید کالا (بودجهٔ خرید هر واحد)']) : ''}
-      </div>` });
-}
-/* تنظیمات › مالی: مالیات بر ارزش افزوده و قفل دوره */
+/* حسابداری › تنظیمات: مالیات بر ارزش افزوده و قفل دوره */
 function finSettingsOtherHtml(){
   const s = FIN.settings;
-  const group = ([type, title]) => {
-    const tops = finCatTree([type], false);
-    let topIdx = -1;
-    return `<div class="fin-cat-group"><div class="fin-cat-gh">${title}</div>${tops.map(({c, depth})=>{ if(!depth) topIdx++;
-      return `<div class="mn-row fin-cat-row ${c.active?'':'off'} ${depth?'fin-child':''}" ${depth? '' : dndRow('fcat:'+type, topIdx)} onclick="openFinCat(${c.id})">
-        ${depth? '<span class="fin-indent"></span>' : dndGrip('fcat:'+type, topIdx)}
-        <span class="fin-cat-name">${c.name}${c.active? '' : ' <span class="fin-sub" style="display:inline">غیرفعال</span>'}</span>
-        <span class="fin-cat-code num">${faDigits(finCatCode(c))}</span>
-        <span class="fin-cat-flag">${c.ctrl? 'کنترلی' : ''}${c.sys==='sales'? 'فاکتورهای فروش' : ''}</span>
-      </div>`; }).join('') || '<div class="de-hint">سرفصلی تعریف نشده</div>'}</div>`;
-  };
   const lock = s.lockYear ? { year:faDigits(s.lockYear), month:s.lockMonth, day:faDigits(s.lockDay||'') } : null;
   const t = getCurrentPersianYMD();
   return pageShell({ title:'تنظیمات', body:`${finNotes()}
@@ -694,20 +653,23 @@ function finSaveLock(){
   finSaveSettings({ lockYear:toLatinDigits(d('cal-date-year-finlock')), lockMonth:d('cal-date-month-finlock'), lockDay:toLatinDigits(d('cal-date-day-finlock')) });
 }
 function openFinCat(id){ sfForgetInputs('closeFinCat'); state.finCatForm = id==='new' ? 'new' : +id; render(); }
-function closeFinCat(){ state.finCatForm = null; render(); }
+function closeFinCat(){ state.finCatForm = null; state.finCatPrefill = null; render(); }
 function finCatFormHtml(){
   if(!state.finCatForm) return '';
   const isEdit = state.finCatForm!=='new';
   const c = isEdit ? finCat(state.finCatForm) : null;
   if(isEdit && !c){ state.finCatForm = null; return ''; }
-  const type = (document.getElementById('fc-type')||{}).value || (c ? c.type : 'expense');
+  const pre = !isEdit && state.finCatPrefill ? state.finCatPrefill : null;   /* معین تازه از درخت حساب‌ها: نوع و کد پیشنهادی */
+  const type = (document.getElementById('fc-type')||{}).value || (c ? c.type : pre ? pre.type : 'expense');
+  const codeNow = (document.getElementById('fc-code') && readLatinNum('fc-code')) || (c ? c.code : pre ? pre.code : '');
   const parents = FIN.cats.filter(p=>p.type===type && !p.parentId && (!c || p.id!==c.id));
   return stdFormHtml({ entity:'سرفصل', isEdit, name: c ? c.name : '', width:460, noPrint:true, onSave:'saveFinCat()', onClose:'closeFinCat', onDelete: isEdit && !c.sys ? `deleteFinCat(${c.id})` : null, body:`
     <div class="field"><label>نام</label><input id="fc-name" value="${c ? c.name.replace(/"/g,'&quot;') : ''}"/></div>
     <div class="sf-row">
       <div class="field"><label>نوع</label>${type==='purchase' ? `<input type="hidden" id="fc-type" value="purchase"/><div class="tf-static">خرید کالا</div>` : `<select id="fc-type" ${c && c.sys ? 'disabled' : ''} onchange="render()">${FIN_CAT_TYPES.map(([k,l])=>`<option value="${k}" ${type===k?'selected':''}>${l}</option>`).join('')}</select>`}</div>
-      <div class="field"><label>کد حساب</label>${latinNumInputHtml('fc-code', c ? c.code : '', 'numeric', type==='income' ? '۴۹۰۰' : type==='expense' ? '۶۹۰۰' : '۱۹۹۰')}</div>
+      <div class="field"><label>کد حساب معین</label>${latinNumInputHtml('fc-code', codeNow, 'numeric', type==='income' ? '۴۹۰۰' : type==='expense' ? '۶۹۰۰' : '۱۹۹۰')}</div>
     </div>
+    ${typeof coaPathOf==='function' && coaPathOf(codeNow) ? `<div class="tf-note" style="margin:-4px 0 10px">در درخت حساب‌ها: ${coaPathOf(codeNow)}</div>` : ''}
     ${type==='purchase' ? '' : `<div class="field"><label>زیرمجموعهٔ</label>${mkSelectHtml('fc-parent', parents.map(p=>[p.id, p.name]), c ? c.parentId : '', '— سرفصل اصلی —')}</div>`}
     ${type==='expense' || type==='purchase' ? `<div class="field"><label>کنترل بودجه</label><label class="fin-check"><input type="checkbox" id="fc-ctrl" ${c && c.ctrl ? 'checked' : ''}/> کنترلی — پرداخت بیش از بودجه مجاز نباشد</label></div>` : ''}
     ${isEdit ? `<div class="field"><label>وضعیت</label><label class="fin-check"><input type="checkbox" id="fc-active" ${c.active?'checked':''}/> فعال (در فرم‌ها قابل انتخاب)</label></div>` : ''}` });
