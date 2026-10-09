@@ -1704,3 +1704,25 @@ html[data-look="glass"] .pv-card > .xlsx-wrap{ background:transparent !important
 /* فهرست گزینه‌های فیلدهای انتخابی راست‌چین */
 select, select option, select optgroup{ direction:rtl; text-align:right; }
 .inv-combo, .inv-combo button{ text-align:right; }
+
+/* ======== فرم یکپارچه: دکمهٔ راهنما، چک‌لیست داخل فرم، ویرایش فرم، نمای آموزشی ======== */
+.sf-guide{ display:inline-flex; align-items:center; gap:5px; height:28px; padding:0 10px; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--ink); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+.sf-guide svg{ width:14px; height:14px; }
+.sf-guide:hover{ border-color:var(--ink-faint); }
+.sf-chk{ margin-top:14px; padding-top:12px; border-top:1px solid var(--border); }
+.sf-chk-h{ display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:800; margin-bottom:8px; }
+.sf-chk-h svg{ width:14px; height:14px; }
+.sf-chk-h .fin-dim{ margin-inline-start:auto; font-weight:600; }
+.sf-chk-i{ display:flex; align-items:flex-start; gap:8px; padding:6px 2px; font-size:13px; cursor:pointer; border-bottom:1px dashed var(--border); }
+.sf-chk-i:last-of-type{ border-bottom:0; }
+.sf-chk-i input{ margin-top:2px; }
+.sf-chk-i input:checked + span{ color:var(--ink-faint); text-decoration:line-through; }
+.fd-row{ display:flex; align-items:flex-start; gap:12px; padding:12px 0; border-bottom:1px solid var(--border); }
+.fd-main{ flex:1; min-width:0; }
+.fd-t{ font-size:12px; color:var(--ink-faint); margin-bottom:3px; }
+.fd-v{ font-size:13px; }
+.fd-ex{ font-size:12px; color:var(--ink-soft); margin-top:4px; line-height:1.8; }
+.fdoc-meta{ font-size:12px; color:var(--ink-faint); margin-bottom:10px; }
+.fdoc-h{ font-size:13px; font-weight:800; margin:16px 0 8px; }
+.fdoc-body{ max-height:none; }
+.fdoc-list{ font-size:13px; line-height:2; }

@@ -143,10 +143,11 @@ function finReady(fn){ return !FIN.loaded ? pageShell({ body:`<div class="tf-not
 /* ---- عملکرد › اسناد: پروتکل‌ها، فرم‌ها، چک‌لیست‌ها ---- */
 /* مدیریت › فرایند: زیرتب‌های فرایند، پروتکل، فرم، چک‌لیست */
 function pageDocsTab(){
-  const tabs = [['list','فرایند'], ['protocols','پروتکل'], ...(hasPerm('activityForms') ? [['forms','فرم']] : []), ['checklists','چک‌لیست']];
-  let tab = state.docsTab; if(!tabs.find(t=>t[0]===tab)) tab = 'list';
+  /* فاز ۱ فرم یکپارچه: پروتکل و چک‌لیست داخل هر فرم‌اند؛ همه در «بانک فرم‌ها» */
+  const tabs = [['list','فرایند'], ['bank','بانک فرم‌ها']];
+  let tab = ['protocols','forms','checklists'].includes(state.docsTab) ? 'bank' : state.docsTab; if(!tabs.find(t=>t[0]===tab)) tab = 'list';
   if(HUB_CTX) HUB_CTX.subTabs = stdTabsHtml(tabs, tab, 'setDocsTab');
-  return ({ list:pageActivitiesTab, protocols:pageProtocolsBank, forms:pageFormsTab, checklists:pageChecklistsTab })[tab]();
+  return ({ list:pageActivitiesTab, bank:pageFormsBank })[tab]();
 }
 /* ---- عملکرد › اجراها: اجراهای هر فرایند، با انتخاب فرایند (لیست / کانبان) ---- */
 function pageRunsTab(){

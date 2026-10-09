@@ -310,7 +310,7 @@ function invPurchaseFormHtml(){
       ${txns.map(x=>`<a class="cust-link" onclick="openFinTxn(${x.id})">پرداخت ${faDigits(x.docNo)}</a>`).join('')}
       ${left>0 && hasPerm('finance') && finCan('record') ? `<button type="button" class="btn secondary small" onclick="openFinTxn('new','payment',{personId:${p.supplierId}, purchaseId:${p.id}, amount:${left}, unitId:${p.unitId||0}})">ثبت پرداخت</button>` : ''}</div>`; })() : '';
   const label = isRet ? 'برگشت از خرید' : 'خرید';
-  return stdFormHtml({ entity: p ? `${label} ${faDigits(p.docNo)}` : label, isEdit, name: p ? invSupplierName(p) : '', width:1000, readOnly:ro, stayOpen:true, saveLabel: isRet && !isEdit ? 'ثبت برگشت' : null,
+  return stdFormHtml({ entity: p ? `${label} ${faDigits(p.docNo)}` : label, isEdit, name: p ? invSupplierName(p) : '', width:1000, readOnly:ro, stayOpen:true, formKey:'invPurchase', recordId: p ? p.id : null, saveLabel: isRet && !isEdit ? 'ثبت برگشت' : null,
     tools: p && !isRet && !ro ? `<button type="button" class="sf-ico" title="برگشت از خرید" onclick="startPurchaseReturn(${p.id})">${ICO.refresh||'↺'}</button>` : '',
     onSave: ro ? null : 'saveInvPurchase()', onClose:'closeInvPurchase', onDelete: isEdit && !ro ? `deleteInvPurchase(${p.id})` : null, body:`
     ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openInvPurchase(${ref.id})">خرید ${faDigits(ref.docNo)}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها از انبار خارج می‌شوند و مبلغ از بدهی به تأمین‌کننده کم می‌شود.</div>` : ''}
@@ -572,7 +572,7 @@ function invMoveFormHtml(){
   const refNow = imVal('im-ref')!==undefined ? imVal('im-ref') : (m.refDoc!==undefined ? m.refDoc : (d && d.refDoc) || '');
   const refOpts = kind==='in' ? [...(INV.purchases||[]).filter(p=>p.docType!=='return').map(p=>[`p:${p.id}`, `خرید ${faDigits(p.docNo)} — ${invSupplierName(p)}`]), ...SALES.filter(s=>s.docType==='return').map(s=>[`s:${s.id}`, `برگشت از فروش ${faDigits(saleNo(s))} — ${s.customerName||''}`])]
     : kind==='out' ? [...SALES.filter(s=>s.docType==='invoice').map(s=>[`s:${s.id}`, `فروش ${faDigits(saleNo(s))} — ${s.customerName||''}`]), ...(INV.purchases||[]).filter(p=>p.docType==='return').map(p=>[`p:${p.id}`, `برگشت از خرید ${faDigits(p.docNo)} — ${invSupplierName(p)}`])] : [];
-  return stdFormHtml({ entity: d ? `حوالهٔ ${INV_KINDS[d.kind]}${d.docNo ? ' '+faDigits(d.docNo) : ''}` : 'حواله', isEdit, name:'', width:820, readOnly:ro, stayOpen:true, formKey:'invMove',
+  return stdFormHtml({ entity: d ? `حوالهٔ ${INV_KINDS[d.kind]}${d.docNo ? ' '+faDigits(d.docNo) : ''}` : 'حواله', isEdit, name:'', width:820, readOnly:ro, stayOpen:true, formKey:'invMove', recordId: d ? d.id : null,
     onSave: ro ? null : 'saveInvMove()', onClose:'closeInvMove', onDelete: isEdit && !ro ? 'deleteInvMove()' : null, body:`
     <div class="ip-head">
       <div class="field"><label>نوع</label><select id="im-kind" ${dis || (isEdit ? '' : '')} onchange="imRefresh()">${kindOpts.map(k=>`<option value="${k}" ${k===kind?'selected':''}>${INV_KINDS[k]}</option>`).join('')}</select></div>

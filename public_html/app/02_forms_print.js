@@ -4,8 +4,8 @@
          body:'…فیلدها…', onSave:'saveX()', onClose:'closeX' (نام تابع), onDelete:'deleteX(1)' (اختیاری، فقط ویرایش),
          tools:'آیکون‌های اضافهٔ سربرگ', width:480, after:'مودال‌های تو در تو', saveLabel, readOnly, z,
          onPrint / onPdf: جایگزین پنجرهٔ چاپ عمومی برای فرم‌هایی که قالب چاپ اختصاصی دارند (مثل فاکتور فروش) } */
-/* فرم چک‌لیست ندارد؛ چک‌لیست فقط به فعالیت وصل می‌شود */
-function formChecklists(key){ return []; }
+/* چک‌لیست هر فرم (form_links) — داخل خود فرم نمایش داده می‌شود */
+function formChecklists(key){ const l = key && FORM_LINKS[key]; const c = l && l.checklist ? checklistById(l.checklist) : null; return c ? [c] : []; }
 function stdFormTitle(o){ return o.isEdit ? `${o.entity}${o.name? ` — ${String(o.name).replace(/</g,'&lt;')}` : ''}` : `ثبت ${o.entity}`; }
 /* ویرایش = ذخیرهٔ خودکار: در حالت ویرایش دکمهٔ ذخیره نیست؛ اگر چیزی تغییر کرده باشد، هنگام بستن (✕، کلیک بیرون، Esc) ذخیره می‌شود.
    فقط فرم‌هایی که دکمهٔ «اقدام» دارند (saveLabel، مثل «محاسبه» یا «ثبت فروش») دکمه را نگه می‌دارند.
@@ -25,11 +25,13 @@ function stdFormHtml(o){
   SF_REG[key] = { onSave:o.onSave, onClose:o.onClose, auto, stayOpen:!!o.stayOpen, title:title.replace(/<[^>]*>/g,''), printKey: 'form:'+(o.formKey||key) };
   const close = `stdFormClose('${key}')`;
   const hasProto = o.formKey && formProtocols(o.formKey).length;
-  const hasChk = o.formKey && formChecklists(o.formKey).length;
+  const canDesign = o.formKey && typeof formCanDesign==='function' && formCanDesign() && formByKey(o.formKey);
+  /* راهنما بار اول که هر کاربر این فرم را باز می‌کند خودش باز می‌شود */
+  if(hasProto && !o.readOnly){ const gk = 'dentik.guide.'+o.formKey+'.'+(state.authUser ? state.authUser.id : ''); try{ if(!localStorage.getItem(gk)){ localStorage.setItem(gk, '1'); setTimeout(()=>{ if(!state.formGuideKey) openFormGuide(o.formKey); }, 0); } }catch(e){} }
   const width = o.width ? `width:${o.width}px;` : '';
   const row2 = [
-    hasProto? `<button type="button" class="sf-ico" title="پروتکل" onclick="openFormGuide('${o.formKey}')">${ICO.protocol}</button>` : '',
-    hasChk? `<button type="button" class="sf-ico" title="چک‌لیست" onclick="openFormChecklist('${o.formKey}')">${ICO.checklist}</button>` : '',
+    hasProto? `<button type="button" class="sf-guide" title="راهنمای انجام این کار" onclick="openFormGuide('${o.formKey}')">${ICO.protocol}<span>راهنما</span></button>` : '',
+    canDesign? `<button type="button" class="sf-ico" title="ویرایش فرم: راهنما، چک‌لیست و فیلدها" onclick="openFormDesigner('${o.formKey}')">${ICO.settings}</button>` : '',
     o.links||'',
     canPrint? `<button type="button" class="sf-ico" title="دانلود PDF" onclick="${o.onPdf || `openPrintDialog('form','${key}','pdf')`}">${ICO.pdf}</button>` : '',
     canPrint? `<button type="button" class="sf-ico" title="چاپ" onclick="${o.onPrint || `openPrintDialog('form','${key}','print')`}">${ICO.print}</button>` : '',
@@ -46,6 +48,17 @@ function stdFormHtml(o){
       SF_REG[key].xfRef = ref;
       extraHtml = `<div class="sf-extra">${xfFields.map(f=>fieldHtml('xf', ref, f, XF_BUF[ref].values[f.id], false)).join('')}</div>`;
     } else extraHtml = `<div class="de-hint sf-extra">فیلدهای اضافهٔ این فرم پس از ثبت، در حالت ویرایش قابل تکمیل‌اند.</div>`;
+  }
+  /* چک‌لیست فرم: تیک‌ها کنار مقدار فیلدهای اضافهٔ همان رکورد ذخیره می‌شوند (form_values، کلید __chk) */
+  const chk = o.formKey ? formChecklists(o.formKey)[0] : null;
+  if(chk && chk.items.length){
+    const hasRec = o.isEdit && o.recordId!==undefined && o.recordId!==null && o.recordId!=='';
+    let ref = null, done = [];
+    if(hasRec){ ref = SF_REG[key].xfRef!==undefined ? SF_REG[key].xfRef : xfRef(o.formKey, String(o.recordId)); SF_REG[key].xfRef = ref; done = (XF_BUF[ref] && XF_BUF[ref].values.__chk) || []; }
+    const esc = t => String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    extraHtml += `<div class="sf-chk"><div class="sf-chk-h">${ICO.checklist}<span>چک‌لیست</span><span class="fin-dim num" id="sf-chk-n-${key}">${fmtNum(done.length)} از ${fmtNum(chk.items.length)}</span></div>
+      ${chk.items.map((it, i)=>`<label class="sf-chk-i"><input type="checkbox" ${done.includes(i) ? 'checked' : ''} ${hasRec && !o.readOnly ? `onchange="sfChkToggle(${ref},${i},this.checked,'${key}',${chk.items.length})"` : 'disabled'}/><span>${esc(it.text)}</span></label>`).join('')}
+      ${hasRec ? '' : '<div class="de-hint">پس از ثبت، موارد چک‌لیست قابل تیک‌زدن‌اند.</div>'}</div>`;
   }
   const status = o.status ? `<select class="sf-status-pill st-${status3(o.status.value)}" onchange="${o.status.onchange}">${Object.entries(ACTION_STATUS_LABEL).map(([k,l])=>`<option value="${k}" ${status3(o.status.value)===k?'selected':''}>${l}</option>`).join('')}</select>` : '';
   return `<div class="modal-bg" ${o.z?`style="z-index:${o.z}"`:''} onclick="if(event.target===this)${close}">
@@ -182,6 +195,11 @@ async function commitXf(ref){
   try{ await api('form_values_save', {method:'POST', body:{ formKey:b.formKey, recordId:b.rid, data:b.values }}); (FORM_VALUES[b.formKey] = FORM_VALUES[b.formKey]||{})[b.rid] = b.values; }
   catch(e){ showToast('خطا در ذخیرهٔ فیلدهای اضافه'); }
 }
+function sfChkToggle(ref, i, on, key, n){
+  const b = XF_BUF[ref]; if(!b) return;
+  const d = (b.values.__chk || []).filter(x=>x!==i); if(on) d.push(i); b.values.__chk = d.sort((x,y)=>x-y); b.dirty = true;
+  const el = document.getElementById('sf-chk-n-'+key); if(el) el.textContent = `${fmtNum(d.length)} از ${fmtNum(n)}`;
+}
 /* «انصراف»: بستن بدون ذخیرهٔ تغییرات */
 function stdFormCancel(key){ const r = SF_REG[key]; if(!r) return; SF_DIRTY[key] = false; window[r.onClose](); }
 async function stdFormClose(key){
@@ -229,7 +247,8 @@ function formGuideModalHtml(){
   if(!state.formGuideKey) return '';
   const list = formProtocols(state.formGuideKey);
   const f = formByKey(state.formGuideKey);
-  return stdFormHtml({ entity:'پروتکل', isEdit:true, name:f? f.label : '', width:560, z:1200, readOnly:true, onClose:'closeFormGuide', body:`
+  return stdFormHtml({ entity:'راهنما', isEdit:true, name:f? f.label : '', width:640, z:1200, readOnly:true, onClose:'closeFormGuide',
+    tools: typeof formCanDesign==='function' && formCanDesign() ? `<button type="button" class="sf-ico" title="ویرایش راهنما" onclick="closeFormGuide();openProtocolFor({type:'form', key:'${state.formGuideKey}'})">${ICO.edit}</button>` : '', body:`
       
       <div style="max-height:58vh;overflow-y:auto">${list.map((p,i)=>`<div style="${i>0?'border-top:1px solid var(--border);padding-top:14px;':''}margin-bottom:14px">
         ${list.length>1? `<div style="font-weight:800;font-size:13.5px;margin-bottom:8px">${p.title}</div>` : ''}

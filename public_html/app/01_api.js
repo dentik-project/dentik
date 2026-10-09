@@ -94,7 +94,8 @@ async function loadActivities(){
     }));
     PROTOCOLS = protoRows.map(p=>({ id:String(p.id), title:p.title||'', body:p.body||'' }));
     CHECKLISTS = (chkRows||[]).map(c=>{ let items=[]; try{ const v = JSON.parse(c.items||'[]'); if(Array.isArray(v)) items = v; }catch(e){} return { id:String(c.id), title:c.title||'', items }; });
-    FORM_LINKS = {}; (linkRows||[]).forEach(l=>{ FORM_LINKS[l.form_key] = { protocol: l.protocol_id? String(l.protocol_id) : '', checklist: l.checklist_id? String(l.checklist_id) : '' }; });
+    FORM_LINKS = {}; (linkRows||[]).forEach(l=>{ FORM_LINKS[l.form_key] = { protocol: l.protocol_id? String(l.protocol_id) : '', checklist: l.checklist_id? String(l.checklist_id) : '',
+      version: +l.version||1, reviewedAt: l.reviewed_at||'', reviewedBy: l.reviewed_by ? String(l.reviewed_by) : '' }; });
   }catch(e){ showToast('خطا در دریافت فعالیت‌ها'); }
 }
 async function saveActivityApi(body){ return api('activities_save', {method:'POST', body}); }
@@ -120,6 +121,14 @@ const APP_FORMS = [
   { key:'sale', label:'ثبت فروش', section:'فروش' },
   { key:'product', label:'ثبت محصول', section:'فروش' },
   { key:'category', label:'ثبت دسته‌بندی محصول', section:'فروش' },
+  { key:'invPurchase', label:'ثبت خرید', section:'خرید و انبار' },
+  { key:'invMove', label:'ثبت حواله', section:'خرید و انبار' },
+  { key:'finTxn', label:'ثبت دریافت / پرداخت / انتقال', section:'مالی' },
+  { key:'journal', label:'سند حسابداری دستی', section:'مالی' },
+  { key:'hrEmployee', label:'پروندهٔ کارمند', section:'منابع انسانی' },
+  { key:'hrAttendance', label:'ثبت حضور', section:'منابع انسانی' },
+  { key:'hrLeave', label:'درخواست مرخصی', section:'منابع انسانی' },
+  { key:'hrAdvance', label:'درخواست مساعده', section:'منابع انسانی' },
   { key:'protocol', label:'ثبت پروتکل', section:'فرایندها' },
   { key:'feedback', label:'ثبت پیشنهاد بهبود', section:'نرم‌افزار' },
   { key:'role', label:'ثبت نقش', section:'تنظیمات' },
@@ -146,6 +155,10 @@ const APP_FORM_FIXED = {
   sale:['تاریخ فروش','مشتری','کارشناس','محصولات','دلیل انتخاب محصول','دلیل انتخاب ما'], product:['کد محصول','دسته‌بندی','عنوان محصول','قیمت ($)','قیمت (IRR)'],
   category:['عنوان'], protocol:['عنوان پروتکل','متن پروتکل'], feedback:['عنوان','شرح'], role:['نام نقش'], user:['نام کامل','نام کاربری','رمز عبور','نقش','واحد','وضعیت'],
   unit:['عنوان'], channel:['عنوان','کانال جذب'], adType:['عنوان'],
+  invPurchase:['تاریخ','تأمین‌کننده','انبار','اقلام','تخفیف','مالیات'], invMove:['نوع حواله','تاریخ','انبار','اقلام','علت'],
+  finTxn:['نوع','تاریخ','حساب','مبلغ','طرف حساب','سرفصل','روش پرداخت','وضعیت'], journal:['تاریخ','شرح','ردیف‌ها (حساب، شخص، بدهکار، بستانکار)'],
+  hrEmployee:['نام','کاربر','سمت','تاریخ استخدام','قرارداد','حقوق'], hrAttendance:['کارمند','تاریخ','وضعیت','ورود','خروج'],
+  hrLeave:['کارمند','نوع مرخصی','از تاریخ','تا تاریخ','مدت'], hrAdvance:['کارمند','مبلغ','تعداد قسط','شروع کسر'],
 };
 function formByKey(key){ return allForms().find(f=>f.key===key) || null; }
 function formProtocols(key){ if(!key) return []; const p = protocolById(targetLinkId(normTarget({type:'form', key}), 'protocol')); return p? [p] : []; }

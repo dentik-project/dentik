@@ -225,6 +225,17 @@ switch ($action) {
         catch (PDOException $e) { reply([]); }
     }
 
+    // بازبینی یک فرم (کنترل مدرک): نسخه یکی بالا می‌رود، تاریخ و بازبین ثبت می‌شود (0016)
+    case 'form_review': {
+        require_cap($pdo, 'activities__protocol');
+        $key = mb_substr(trim((string)(input()['formKey'] ?? '')), 0, 60);
+        if ($key === '') fail('کلید فرم لازم است');
+        $t = getCurrentPersianYMD_server(); $d = $t[0] . '/' . (array_search($t[1], FIN_MONTHS, true) + 1) . '/' . $t[2];
+        try { $pdo->prepare("INSERT INTO form_links (form_key, version, reviewed_at, reviewed_by) VALUES (?,1,?,?) ON DUPLICATE KEY UPDATE version=version+1, reviewed_at=VALUES(reviewed_at), reviewed_by=VALUES(reviewed_by)")
+            ->execute([$key, $d, $_SESSION['user_id']]); }
+        catch (PDOException $e) { fail('به‌روزرسانی 0016 هنوز اجرا نشده است'); }
+        reply(['ok' => true]);
+    }
     case 'form_links_set': {
         require_login();
         $in = input();

@@ -399,7 +399,7 @@ function hrEmpForm(e){
   const users = [['', '— بدون کاربر —']].concat(APP_USERS.filter(u=>!used.includes(u.id)).map(u=>[u.id, `${u.fullName} (${u.username})`]));
   const pos = [['', '— بدون سمت —']].concat(HR.positions.map(p=>[p.id, p.title + (hrPosHolders(p.id).filter(h=>!e || h.id!==e.id).length ? ' (دارای کارمند)' : '')]));
   const p = e && hrPos(e.positionId);
-  return stdFormHtml({ entity:'کارمند', isEdit:!!e, name: e ? e.name : '', width:640, noPrint:true, onSave:'hrSaveEmp()', onClose:'hrClose', body:`
+  return stdFormHtml({ formKey:'hrEmployee', recordId: e ? e.id : null, entity:'کارمند', isEdit:!!e, name: e ? e.name : '', width:640, noPrint:true, onSave:'hrSaveEmp()', onClose:'hrClose', body:`
     <div class="sf-row"><div class="field"><label>نام و نام‌خانوادگی</label><input id="hre-name" value="${hrQ(e && e.name)}"/></div>
       <div class="field"><label>کاربر نرم‌افزار</label>${hrSel('hre-user', users, e ? e.userId : '')}</div></div>
     <div class="sf-row"><div class="field"><label>سمت در چارت</label>${hrSel('hre-pos', pos, e ? e.positionId||'' : '')}</div>
@@ -457,7 +457,7 @@ function hrAttForm(a){
   if(state.hrForm.id!=='new' && !a){ state.hrForm = null; return ''; }
   const t = getCurrentPersianYMD(), d = a || t;
   const ids = HR.manage || HR.approveAll ? null : hrMySubordinates();
-  return stdFormHtml({ entity:'حضور', isEdit:!!a, name: a ? hrName(a.employeeId) : '', width:520, noPrint:true, onSave:'hrSaveAtt()', onClose:'hrClose', onDelete: a ? `hrDeleteAtt(${a.id})` : null, body:`
+  return stdFormHtml({ formKey:'hrAttendance', recordId: a ? a.id : null, entity:'حضور', isEdit:!!a, name: a ? hrName(a.employeeId) : '', width:520, noPrint:true, onSave:'hrSaveAtt()', onClose:'hrClose', onDelete: a ? `hrDeleteAtt(${a.id})` : null, body:`
     <div class="sf-row"><div class="field"><label>کارمند</label>${hrSel('hra-emp', hrEmpOptions(ids), a ? a.employeeId : '')}</div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('hrf', d.year, d.month, d.day)}</div></div>
     <div class="sf-row"><div class="field"><label>وضعیت</label>${hrSel('hra-kind', HR_ATT_KINDS, a ? a.kind : 'present')}</div>
@@ -494,7 +494,7 @@ function hrLeaveForm(l){
   if(state.hrForm.id!=='new' && !l){ state.hrForm = null; return ''; }
   const t = getCurrentPersianYMD(), ro = hrReqReadOnly(l), emp = l ? l.employeeId : HR.me;
   const e = hrEmp(emp), bal = e && !e.limited ? hrLeaveBalance(e) : null;
-  return stdFormHtml({ entity:'مرخصی', isEdit:!!l, name: l ? hrName(l.employeeId) : '', width:560, noPrint:true, readOnly:ro, onSave: ro ? null : 'hrSaveLeave()', onClose:'hrClose', onDelete: l && !ro ? `hrDeleteReq('leave',${l.id})` : null, body:`
+  return stdFormHtml({ formKey:'hrLeave', recordId: l ? l.id : null, entity:'مرخصی', isEdit:!!l, name: l ? hrName(l.employeeId) : '', width:560, noPrint:true, readOnly:ro, onSave: ro ? null : 'hrSaveLeave()', onClose:'hrClose', onDelete: l && !ro ? `hrDeleteReq('leave',${l.id})` : null, body:`
     <div class="sf-row"><div class="field"><label>کارمند</label>${hrSel('hrl-emp', hrReqEmpOptions(emp), emp, ro ? 'disabled' : '')}</div>
       <div class="field"><label>نوع مرخصی</label>${hrSel('hrl-kind', HR_LEAVE_KINDS, l ? l.kind : 'annual', ro ? 'disabled' : 'onchange="hrLeaveKind()"')}</div></div>
     <div class="sf-row"><div class="field"><label>از تاریخ</label>${calendarPopupHtml('hrff', l ? l.fromYear : t.year, l ? l.fromMonth : t.month, l ? l.fromDay : t.day)}</div>
@@ -522,7 +522,7 @@ function hrAdvanceForm(a){
   const t = getCurrentPersianYMD(), ro = hrReqReadOnly(a), emp = a ? a.employeeId : HR.me;
   const nm = MONTHS[(MONTHS.indexOf(t.month)+1)%12], ny = MONTHS.indexOf(t.month)===11 ? faDigits(parseFa(t.year)+1) : t.year;
   const years = YEARS.slice(-3).concat([faDigits(parseFa(YEARS[YEARS.length-1])+1)]);
-  return stdFormHtml({ entity:'مساعده', isEdit:!!a, name: a ? hrName(a.employeeId) : '', width:520, noPrint:true, readOnly:ro, onSave: ro ? null : 'hrSaveAdvance()', onClose:'hrClose', onDelete: a && !ro ? `hrDeleteReq('advance',${a.id})` : null, body:`
+  return stdFormHtml({ formKey:'hrAdvance', recordId: a ? a.id : null, entity:'مساعده', isEdit:!!a, name: a ? hrName(a.employeeId) : '', width:520, noPrint:true, readOnly:ro, onSave: ro ? null : 'hrSaveAdvance()', onClose:'hrClose', onDelete: a && !ro ? `hrDeleteReq('advance',${a.id})` : null, body:`
     <div class="sf-row"><div class="field"><label>کارمند</label>${hrSel('hrd-emp', hrReqEmpOptions(emp), emp, ro ? 'disabled' : '')}</div>
       <div class="field"><label>مبلغ (تومان)</label><input id="hrd-amount" class="num" inputmode="numeric" value="${a ? fmtNum(a.amount) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" ${ro ? 'disabled' : ''}/></div></div>
     <div class="sf-row"><div class="field"><label>تعداد قسط</label><input id="hrd-inst" class="num" inputmode="numeric" value="${faDigits(a ? a.installments : 1)}" oninput="faDigitsInput(this)" ${ro ? 'disabled' : ''}/></div>
