@@ -1651,3 +1651,7 @@ html[data-look="glass"] .sf-foot{ border-color:var(--g-edge); }
   .ip-table.ip-sale th:nth-child(4){ width:34px; } .ip-table.ip-sale th:nth-child(5){ width:70px; } .ip-table.ip-sale th:nth-child(6){ width:74px; } .ip-table.ip-sale th:nth-child(7){ width:20px; }
   .ip-foot .inv-add{ align-self:flex-start; }
 }
+/* گزارش‌ها: ردیف دوم زیرتب‌ها (گزارش‌های یک زیرگروه) — سبک‌تر از ردیف زیرگروه‌ها */
+.pg-subtabs.pg-sub2{ margin-top:-8px; }
+.pg-subtabs.pg-sub2 .pg-tabs .chip-filter{ height:26px; padding:0 10px; border-color:transparent; background:transparent; font-weight:500; }
+.pg-subtabs.pg-sub2 .pg-tabs .chip-filter.active{ background:transparent; border-color:transparent; color:var(--ink); font-weight:800; box-shadow:inset 0 -2px 0 var(--ink); border-radius:0; }

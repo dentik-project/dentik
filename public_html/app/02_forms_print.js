@@ -945,7 +945,7 @@ function pageShell(o){
   if(body.includes('class="tf-note"') && body.includes('class="dt-wrap"')) body = dtNotesUnder(body);
   return `<div class="pg-head"><div class="pg-title">${title}</div>${adds}</div>
   ${tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : ''}
-  ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div></div>` : ''}
+  ${subTabs ? subTabs.split('<!--SUBROW-->').map((t, i)=>`<div class="pg-subtabs ${i?'pg-sub2':''}"><div class="pg-tabs">${t}</div></div>`).join('') : ''}
   ${tools && !inTable ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;
 }

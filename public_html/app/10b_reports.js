@@ -484,10 +484,17 @@ function rptGroupVisible(g){ return RPT_GROUPS[g].items.some(it=>it[2]()); }
 function setRptSub(g, id){ state[RPT_GROUPS[g].key] = id; state.rptDrill = null; render(); }
 function pageRptGroup(g){
   const G = RPT_GROUPS[g], items = G.items.filter(it=>it[2]());
-  let cur = items.find(it=>it[0]===state[G.key]) || items[0];
+  const S = rptSubgroupsOf(g, items);
+  let cur = items.find(it=>it[0]===state[G.key]) || (S && S.length ? S[0].items[0] : items[0]);
   if(!cur) return pageShell({ body:'<div class="tf-note">به گزارشی در این بخش دسترسی ندارید.</div>' });
   if(state.rptDrillGroup!==g+':'+cur[0]){ state.rptDrill = null; state.rptDrillGroup = g+':'+cur[0]; }
   RPT_MEMO = null;
-  if(HUB_CTX) HUB_CTX.subTabs = items.map(([id, label])=>`<button class="chip-filter ${cur[0]===id?'active':''}" onclick="setRptSub('${g}','${id}')">${label}</button>`).join('');
+  /* ردیف اول: زیرگروه‌ها — ردیف دوم: گزارش‌های همان زیرگروه (RPT_SUBGROUPS در 10d_reports_more.js) */
+  const chip = (it, fn) => `<button class="chip-filter ${cur[0]===it[0]?'active':''}" onclick="setRptSub('${g}','${it[0]}')">${it[1]}</button>`;
+  if(HUB_CTX){
+    if(S && S.length>1){ const sg = S.find(s=>s.items.includes(cur)) || S[0];
+      HUB_CTX.subTabs = S.map(s=>`<button class="chip-filter ${s===sg?'active':''}" onclick="setRptSubgroup('${g}','${s.id}')">${s.label}</button>`).join('') + (sg.items.length>1 ? '<!--SUBROW-->' + sg.items.map(it=>chip(it)).join('') : '');
+    } else HUB_CTX.subTabs = items.map(it=>chip(it)).join('');
+  }
   return cur[3]();
 }

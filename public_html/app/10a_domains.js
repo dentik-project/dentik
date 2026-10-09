@@ -58,12 +58,13 @@ const DOMAINS = {
     ['mkt','مارکتینگ', ()=>hasPerm('marketingLab') || funnelReportAllowed(), 'marketingLab', ()=>pageMktReportsTab()],
     ['sale','فروش', ()=>rptGroupVisible('sale'), 'customerReports', ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return pageRptGroup('sale'); }],
     ['finance','مالی', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>{ finEnsure(); invEnsure(); return finReady(()=>pageRptGroup('finance')); }],
+    ['perf','عملکرد و مدیریت', ()=>rptGroupVisible('perf'), 'meetingActionsAdmin', ()=>pageRptGroup('perf')],
   ]},
 };
 /* صفحه‌هایی که داده‌شان برای هر حوزه بارگذاری می‌شود (همان شاخه‌های قبلی nav) */
 const DOMAIN_LOADS = {
   perf:['meetingActionsAdmin'], mgmt:['meetingActionsAdmin','activities'], person:['salesHub'], product:['purchasing','products'], purchase:['purchasing'],
-  mkt:['marketingLab','brandingSegmentation'], sale:['salesHub','marketingLab'], finance:['finance'], reports:['purchasing','marketingLab','customerReports','finance'],
+  mkt:['marketingLab','brandingSegmentation'], sale:['salesHub','marketingLab'], finance:['finance'], reports:['purchasing','marketingLab','customerReports','finance','meetingActionsAdmin','activities','okr'],
 };
 /* آدرس‌ها و فراخوانی‌های قدیمی ← حوزه و تب تازه */
 const LEGACY_PAGES = {
@@ -144,10 +145,10 @@ function pageRunsTab(){
 }
 /* ---- گزارش‌ها › بازاریابی: گزارش بازاریابی و قیف فروش ---- */
 function pageMktReportsTab(){
-  const tabs = [...(hasPerm('marketingLab') ? [['lab','گزارش بازاریابی']] : []), ...(funnelReportAllowed() ? [['funnel','قیف فروش']] : [])];
+  const tabs = [...(hasPerm('marketingLab') ? [['lab','گزارش بازاریابی'], ['roi','هزینهٔ جذب و بازده']] : []), ...(funnelReportAllowed() ? [['funnel','قیف فروش']] : [])];
   let tab = state.repMktTab; if(!tabs.find(t=>t[0]===tab)) tab = tabs[0] ? tabs[0][0] : 'funnel';
   if(HUB_CTX && tabs.length > 1) HUB_CTX.subTabs = stdTabsHtml(tabs, tab, 'setRepMktTab');
-  if(tab==='lab'){ if(!MK.loaded) loadMkData().then(render); return mkReportsHtml() + mkFormsHtml(); }
+  if(tab==='lab' || tab==='roi'){ if(!MK.loaded) loadMkData().then(render); return (tab==='roi' ? mkRoiReportHtml() : mkReportsHtml()) + mkFormsHtml(); }
   return pageSalesFunnel();
 }
 /* ---- شخص › کارمند: کاربرهای نرم‌افزار (فقط خواندنی؛ افزودن و ویرایش در تنظیمات › کاربرها) ---- */
