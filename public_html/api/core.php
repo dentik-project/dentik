@@ -176,9 +176,20 @@ function fin_my_unit($pdo) {
     return $u;
 }
 // products.is_stock (add_purchases_inventory.sql): کالای انباری یا خدمت
-function save_product_stock_flag($pdo, $id, $in) {
+function save_product_stock_flag($pdo, $id, $in, $recode = true) {
     if (!array_key_exists('isStock', $in)) return;
-    try { $pdo->prepare("UPDATE products SET is_stock=? WHERE id=?")->execute([!empty($in['isStock']) ? 1 : 0, $id]); } catch (PDOException $e) {}
+    try {
+        // تغییر نوع (کالا ↔ خدمات) کد را هم به بازهٔ همان نوع می‌برد
+        $st = $pdo->prepare("SELECT is_stock, category FROM products WHERE id=?"); $st->execute([$id]); $old = $st->fetch();
+        $new = !empty($in['isStock']) ? 1 : 0;
+        $pdo->prepare("UPDATE products SET is_stock=? WHERE id=?")->execute([$new, $id]);
+        if ($recode && $old && (int)$old['is_stock'] !== $new) { $code = product_next_code($pdo, (string)$old['category'], (bool)$new); if ($code !== '') $pdo->prepare("UPDATE products SET code=? WHERE id=?")->execute([$code, $id]); }
+    } catch (PDOException $e) {}
+    // انبارهای کالا (0013): فهرست شناسه‌ها با کاما؛ خالی = همه
+    if (array_key_exists('warehouseIds', $in)) {
+        $ids = implode(',', array_values(array_unique(array_filter(array_map('intval', (array)$in['warehouseIds'])))));
+        try { $pdo->prepare("UPDATE products SET warehouse_ids=? WHERE id=?")->execute([$ids !== '' && !empty($in['isStock']) ? $ids : null, $id]); } catch (PDOException $e) {}
+    }
 }
 function fin_all_units($pdo) { return has_cap($pdo, 'finance__allunits'); }
 function fin_account_ok($pdo, $accountId) {
@@ -267,13 +278,17 @@ function inv_wh_qty($pdo, $pid, $wh, $dk, $skip = null) {
     return round($q, 2);
 }
 
-// کد محصول تازه: کد دسته + شمارهٔ چهاررقمی بعدی در همان دسته (مثلاً ۴۰۰۵۳)؛ دستهٔ بی‌کد = بدون کد
-function product_next_code($pdo, $category) {
+// کد محصول تازه: کالا = کد دسته + شمارهٔ چهاررقمی بعدی در همان دسته (مثلاً ۴۰۰۵۳)؛ خدمات = ۹ + شمارهٔ چهاررقمی (۹۰۰۰۱)
+function product_next_code($pdo, $category, $isStock = true) {
     try {
+        if (!$isStock) {
+            $st = $pdo->query("SELECT MAX(CAST(SUBSTRING(code, 2) AS UNSIGNED)) FROM products WHERE is_stock=0 AND code LIKE '9%' AND LENGTH(code)=5");
+            return '9' . str_pad((string)((int)$st->fetchColumn() + 1), 4, '0', STR_PAD_LEFT);
+        }
         $st = $pdo->prepare("SELECT code FROM product_categories WHERE name=?"); $st->execute([$category]);
         $cc = (string)$st->fetchColumn();
         if ($cc === '') return '';
-        $st = $pdo->prepare("SELECT MAX(CAST(SUBSTRING(code, ?) AS UNSIGNED)) FROM products WHERE category=? AND code LIKE ? AND LENGTH(code)=?");
+        $st = $pdo->prepare("SELECT MAX(CAST(SUBSTRING(code, ?) AS UNSIGNED)) FROM products WHERE category=? AND code LIKE ? AND LENGTH(code)=? AND is_stock=1");
         $st->execute([strlen($cc) + 1, $category, $cc . '%', strlen($cc) + 4]);
         return $cc . str_pad((string)((int)$st->fetchColumn() + 1), 4, '0', STR_PAD_LEFT);
     } catch (PDOException $e) { return ''; }

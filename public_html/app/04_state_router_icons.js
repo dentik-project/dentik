@@ -115,8 +115,10 @@ async function applyRouteFromUrl(){
 }
 window.addEventListener('popstate', ()=>{ if(state.authUser) applyRouteFromUrl(); });
 function goHome(){ nav(HOME_PAGE); }
-function nav(page){
+/* fromMenu: با زدن منو صفحه همیشه روی اولین تب (و اولین زیرتب) باز می‌شود */
+function nav(page, fromMenu){
   if(page==='users' || page==='mktSettings') page = 'settingsHub';
+  if(fromMenu) navResetTabs(page);
   state.page = page; state.objId=null; state.mobileMenuOpen = false; state.mobileUserMenuOpen = false; state.meetingDetailId = null;
   normalizeLegacyPage();
   page = state.page;
@@ -124,6 +126,14 @@ function nav(page){
   (DOMAIN_LOADS[page]||[]).forEach(navLoad);
   if(page==='settingsHub' && hasPerm('finance')) finEnsure();
   render();
+}
+function navResetTabs(page){
+  const d = typeof DOMAINS!=='undefined' && DOMAINS[page];
+  if(d) state[d.key] = null;
+  if(page==='settingsHub') state.settingsHubTab = null;
+  ['docsTab','brandSegTab','repMktTab','actMainTab','tasksViewTab'].forEach(k=>{ state[k] = null; });
+  if(page==='reports' && typeof RPT_GROUPS!=='undefined') Object.values(RPT_GROUPS).forEach(g=>{ state[g.key] = null; });
+  state.rptDrill = null;
 }
 /* بارگذاری دادهٔ هر صفحه (برای حوزه‌ها: صفحه‌های قدیمیِ تب‌هایش — DOMAIN_LOADS) */
 function navLoad(page){

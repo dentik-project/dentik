@@ -1691,3 +1691,6 @@ html[data-look="glass"] .pv-card > .xlsx-wrap{ background:transparent !important
 .rd-row{ display:grid; grid-template-columns:minmax(0,1fr) 110px auto; align-items:center; gap:10px; padding:5px 0; border-bottom:1px solid var(--dt-line, #EEE); font-size:12.5px; }
 .rd-row:last-child{ border-bottom:none; }
 .rd-row .rd-l{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .rd-row .rpt-bar{ width:110px; } .rd-row b{ font-weight:700; text-align:left; white-space:nowrap; }
+.pr-whs{ display:flex; flex-wrap:wrap; gap:6px 18px; }
+/* توضیحات راهنما در فرم‌ها و زیر جدول‌ها نمایش داده نمی‌شوند؛ فقط هشدارهای لازم (tf-keep) — مثل اجرا نشدن به‌روزرسانی دیتابیس یا سند مرجع برگشت */
+.sf .tf-note:not(.tf-keep), .sf .de-hint:not(.tf-keep), .tf-note-under:not(.tf-keep){ display:none !important; }

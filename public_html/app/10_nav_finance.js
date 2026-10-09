@@ -194,8 +194,8 @@ function finPctClass(p){ return p>1 ? 'over' : p>=.9 ? 'warn' : 'ok'; }
 /* ======================= صفحه ======================= */
 function setFinTab(t){ state.finTab = t; render(); }
 function finNotes(){
-  if(!FIN.ready) return `<div class="tf-note" style="margin-bottom:14px">جدول‌های مالی هنوز در دیتابیس ساخته نشده‌اند — فایل <b>add_finance.sql</b> را اجرا کنید.</div>`;
-  if(!FIN.allUnits && !finMyUnitId()) return `<div class="tf-note" style="margin-bottom:14px">واحد شما در پروفایل کاربری مشخص نیست؛ مدیر سیستم باید در «کاربرها» واحد شما را تعیین کند تا حساب‌ها و بودجهٔ واحدتان را ببینید.</div>`;
+  if(!FIN.ready) return `<div class="tf-note tf-keep" style="margin-bottom:14px">جدول‌های مالی هنوز در دیتابیس ساخته نشده‌اند — فایل <b>add_finance.sql</b> را اجرا کنید.</div>`;
+  if(!FIN.allUnits && !finMyUnitId()) return `<div class="tf-note tf-keep" style="margin-bottom:14px">واحد شما در پروفایل کاربری مشخص نیست؛ مدیر سیستم باید در «کاربرها» واحد شما را تعیین کند تا حساب‌ها و بودجهٔ واحدتان را ببینید.</div>`;
   return '';
 }
 function finUnitPicker(allLabel){

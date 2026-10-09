@@ -9,11 +9,10 @@ const DOMAINS = {
     ['calendar','تقویم', ()=>hasPerm('meetingActionsAdmin'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'calendar'; return pageMeetingActionsAdmin(); }, 'hide'],
   ]},
   mgmt: { title:'مدیریت', key:'mgmtTab', setter:'setMgmtTab', tabs:[
-    ['okr','هدف', ()=>hasPerm('okr'), 'okr', ()=>pageOkr()],
     ['meetings','جلسه', ()=>hasPerm('meetings'), 'meetings', ()=>pageMeetings()],
-    ['processes','فرایند', ()=>hasPerm('activities'), 'activities', ()=>pageActivitiesTab() + activitiesModalsHtml()],
-    ['runs','اجرا', ()=>hasPerm('activities'), 'activities', ()=>pageRunsTab()],
-    ['docs','اسناد', ()=>hasPerm('activities'), 'activities', ()=>pageDocsTab() + activitiesModalsHtml()],
+    ['okr','هدف', ()=>hasPerm('okr'), 'okr', ()=>pageOkr()],
+    /* فرایند و اسناد آن (پروتکل، فرم، چک‌لیست) در زیرتب‌ها؛ تب «اجرا» فعلاً از منو برداشته شده (pageRunsTab) */
+    ['processes','فرایند', ()=>hasPerm('activities'), 'activities', ()=>pageDocsTab(true) + activitiesModalsHtml()],
   ]},
   person: { title:'شخص', key:'personTab', setter:'setPersonTab', pre:()=>{ if(hasPerm('finance')){ finEnsure(); invEnsure(); } }, tabs:[
     ['all','همه', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('all')],
@@ -23,12 +22,12 @@ const DOMAINS = {
     ['employee','کارمند', ()=>hasPerm('persons'), 'persons', ()=>pageEmployeesTab()],
   ]},
   product: { title:'محصول', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
-    ['products','محصول', ()=>hasPerm('products'), 'products', ()=>pageProducts()],
-    ['categories','دسته‌بندی', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
-    ['stock','موجودی تعدادی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(()=>invStockHtml('qty'))],
-    ['stockValue','موجودی مبلغی', ()=>hasPerm('purchasing') && invCan('cost'), 'purchasing', ()=>invReady(()=>invStockHtml('value'))],
-    ['adjust','گردش', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
+    ['docs','حواله', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invDocsHtml)],
     ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
+    ['products','کالا', ()=>hasPerm('products'), 'products', ()=>pageProducts()],
+    ['categories','دسته‌بندی', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
+    ['stock','موجودی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
+    ['adjust','گردش', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
   ]},
   /* خرید و فروش: همهٔ اسناد تجاری — پیش‌فاکتور، فاکتور فروش، فاکتور خرید، خدمات و برگشت‌ها */
   sale: { title:'خرید و فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); }, tabs:[
@@ -87,7 +86,8 @@ const LEGACY_PAGES = {
 /* تب‌هایی که در حوزهٔ تازه جای دیگری دارند (همان کلید state با مقدار قدیمی) */
 const LEGACY_TABS = {
   mkt:{ notes:['mkt','leads'], attribution:['reports','mkt'], overview:['reports','mkt'], reports:['reports','mkt'] },
-  perf:{ okr:['mgmt','okr'], meetings:['mgmt','meetings'], processes:['mgmt','processes'], runs:['mgmt','runs'], docs:['mgmt','docs'] },
+  perf:{ okr:['mgmt','okr'], meetings:['mgmt','meetings'], processes:['mgmt','processes'], runs:['mgmt','processes'], docs:['mgmt','processes'] },
+  mgmt:{ runs:['mgmt','processes'], docs:['mgmt','processes'] },
   product:{ profit:['reports','product'], purchases:['sale','purchases'] },
   reports:{ product:['reports','stock'], sale:['reports','sales'], finance:['reports','statements'] },
   finance:{ reports:['reports','finance'], settings:['acct','settings'], txns:['finance','receipts'], categories:['acct','coa'], budget:['acct','budget'] },
@@ -103,7 +103,7 @@ function domainVisible(id){ return domainTabs(id).length > 0; }
 function normalizeLegacyPage(){
   const p = state.page;
   if(p==='meetingActionsAdmin' && state.tasksViewTab==='calendar'){ state.page = 'perf'; state.perfTab = 'calendar'; return true; }
-  if(p==='activities' && ['protocols','forms','checklists'].includes(state.actMainTab)){ state.page = 'mgmt'; state.mgmtTab = 'docs'; state.docsTab = state.actMainTab; return true; }
+  if(p==='activities' && ['protocols','forms','checklists'].includes(state.actMainTab)){ state.page = 'mgmt'; state.mgmtTab = 'processes'; state.docsTab = state.actMainTab; return true; }
   const r = LEGACY_PAGES[p];
   if(r){ state.page = r[0]; if(r[1]) state[DOMAINS[r[0]].key] = r[1]; }
   const d = DOMAINS[state.page], moved = d && LEGACY_TABS[state.page] && LEGACY_TABS[state.page][state[d.key]];
@@ -142,11 +142,12 @@ function invReady(fn){ return !INV.loaded ? pageShell({ body:`<div class="tf-not
 function finReady(fn){ return !FIN.loaded ? pageShell({ body:`<div class="tf-note">در حال دریافت اطلاعات مالی…</div>` }) : fn(); }
 
 /* ---- عملکرد › اسناد: پروتکل‌ها، فرم‌ها، چک‌لیست‌ها ---- */
+/* مدیریت › فرایند: زیرتب‌های فرایند، پروتکل، فرم، چک‌لیست */
 function pageDocsTab(){
-  const tabs = [['protocols','پروتکل‌ها'], ...(hasPerm('activityForms') ? [['forms','فرم‌ها']] : []), ['checklists','چک‌لیست‌ها']];
-  let tab = state.docsTab; if(!tabs.find(t=>t[0]===tab)) tab = 'protocols';
+  const tabs = [['list','فرایند'], ['protocols','پروتکل'], ...(hasPerm('activityForms') ? [['forms','فرم']] : []), ['checklists','چک‌لیست']];
+  let tab = state.docsTab; if(!tabs.find(t=>t[0]===tab)) tab = 'list';
   if(HUB_CTX) HUB_CTX.subTabs = stdTabsHtml(tabs, tab, 'setDocsTab');
-  return ({ protocols:pageProtocolsBank, forms:pageFormsTab, checklists:pageChecklistsTab })[tab]();
+  return ({ list:pageActivitiesTab, protocols:pageProtocolsBank, forms:pageFormsTab, checklists:pageChecklistsTab })[tab]();
 }
 /* ---- عملکرد › اجراها: اجراهای هر فرایند، با انتخاب فرایند (لیست / کانبان) ---- */
 function pageRunsTab(){

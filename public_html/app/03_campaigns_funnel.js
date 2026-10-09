@@ -388,18 +388,14 @@ function settingsUsersRolesHtml(showUsers, showRoles){
     { id:'name', label:'نقش', align:'right', strong:true, sort:ro=>ro.name, filter:true, text:ro=>ro.name, cell:ro=>ro.name },
     { id:'users', label:'کاربران', width:110, sort:ro=>APP_USERS.filter(u=>u.roleId===ro.id).length, cell:ro=>{ const n = APP_USERS.filter(u=>u.roleId===ro.id).length; return n? `${fmtNum(n)} کاربر` : '—'; } },
   ];
-  const usersBlock = showUsers ? `<div>
-    <div class="toolbar-row"><div class="settings-h">کاربرها</div><span style="flex:1"></span>${dtSearchBoxHtml('users', userCols)}<button class="btn-add" title="ثبت کاربر" onclick="openUserModal()">${ICO.plus}</button></div>
-    ${dentikTable('users', { cols:userCols, list:APP_USERS, emptyText:'کاربری نیست', rowClick:u=>`editUser('${u.id}')` })}
-  </div>` : '';
-  const rolesBlock = showRoles ? `<div>
-    <div class="toolbar-row"><div class="settings-h">نقش‌ها</div><span style="flex:1"></span>${dtSearchBoxHtml('roles', roleCols)}<button class="btn-add" title="ثبت نقش" onclick="openRoleModal()">${ICO.plus}</button></div>
-    ${dentikTable('roles', { cols:roleCols, list:ROLES, emptyText:'نقشی نیست', actionsWidth:84, rowClick:ro=>`editRole('${ro.id}')`,
+  /* هر تب یک جدول استاندارد؛ ابزارها در نوار جدول (بدون عنوان بالای جدول) */
+  if(showUsers) return { tools:`${dtToolsHtml('users', userCols)}<button class="btn" onclick="openUserModal()">+ کاربر</button>`,
+    body: dentikTable('users', { cols:userCols, list:APP_USERS, emptyText:'کاربری نیست', rowClick:u=>`editUser('${u.id}')` }) };
+  return { tools:`${dtToolsHtml('roles', roleCols)}<button class="btn" onclick="openRoleModal()">+ نقش</button>`, body:
+    dentikTable('roles', { cols:roleCols, list:ROLES, emptyText:'نقشی نیست', actionsWidth:84, rowClick:ro=>`editRole('${ro.id}')`,
       rowActions:ro=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">
           <button class="icon-only-btn" title="مشاهدهٔ نرم‌افزار با نمای این نقش (تب جدید)" style="width:30px;height:30px" onclick="openRolePreview('${ro.id}')">${ICO.eye}</button>
-          <button class="icon-only-btn" title="تنظیم دسترسی‌ها" style="width:30px;height:30px" onclick="openPermsEditor('${ro.id}')">${ICO.settings}</button></td>` })}
-  </div>` : '';
-  return usersBlock + rolesBlock;
+          <button class="icon-only-btn" title="تنظیم دسترسی‌ها" style="width:30px;height:30px" onclick="openPermsEditor('${ro.id}')">${ICO.settings}</button></td>` }) };
 }
 function settingsDragHandleCol(){
   return { id:'drag', label:'', width:26, align:'right', cell:()=>`<span style="cursor:grab;color:#b5b5b0;display:inline-flex" title="بکشید و رها کنید">${DRAG_GRIP_SVG}</span>` };
@@ -407,16 +403,12 @@ function settingsDragHandleCol(){
 function settingsBusinessHtml(showUnits, showChannels, showAdTypes){
   const nameCol = label => ({ id:'name', label, align:'right', strong:true, sort:x=>x.name, filter:true, text:x=>x.name, cell:x=>x.name });
   const dragAttrs = (varName, dropFn) => x=>`draggable="true" ondragstart="${varName}=${x.id}" ondragover="event.preventDefault()" ondrop="${dropFn}(event,${x.id})"`;
-  const block = (title, key, kind, cols, list, dragVar, dropFn, emptyText, hint) => `<div>
-    <div class="toolbar-row"><div class="settings-h">${title}</div><span style="flex:1"></span>${dtSearchBoxHtml(key, cols)}<button class="btn-add" title="ثبت ${SIMPLE_ENTITIES[kind].entity}" onclick="openSimpleForm('${kind}')">${ICO.plus}</button></div>
-    ${dentikTable(key, { cols:[settingsDragHandleCol(), ...cols], list, emptyText, rowAttrs:dragAttrs(dragVar, dropFn), rowClick:x=>`openSimpleForm('${kind}',${x.id})` })}
-    ${hint? `<div class="de-hint">${hint}</div>` : ''}
-  </div>`;
-  const out = [];
-  if(showUnits) out.push(block('واحدها','businessUnits','unit',[nameCol('نام واحد')],BUSINESS_UNITS,'buDragId','buDrop','هنوز واحدی تعریف نشده','ترتیب واحدها در همهٔ صفحات اپ (فرم‌ها، فیلترها) بر همین اساس چیده می‌شود.'));
-  if(showChannels) out.push(block('کانال‌ها','mktChannels','channel',[nameCol('نام'), { id:'acq', label:'کانال جذب', width:110, sort:c=>c.isAcquisition?0:1, cell:c=>c.isAcquisition? 'بله' : '—' }],MKT_CHANNELS,'chDragId','chDrop','هنوز موردی تعریف نشده','کانال جذب یعنی لیدهای این کانال در گزارش جامع محاسبه شود — و در فرم مشتری، به‌عنوان «شیوه آشنایی» انتخاب می‌شود.'));
-  if(showAdTypes) out.push(block('روش‌های تبلیغات','adTypes','adType',[nameCol('روش تبلیغ')],AD_TYPES_LIST,'atDragId','atDrop','هنوز روشی تعریف نشده',''));
-  return out.join('');
+  const block = (key, kind, cols, list, dragVar, dropFn, emptyText) => ({ tools:`${dtToolsHtml(key, cols)}<button class="btn" onclick="openSimpleForm('${kind}')">+ ${SIMPLE_ENTITIES[kind].entity}</button>`,
+    body: dentikTable(key, { cols:[settingsDragHandleCol(), ...cols], list, emptyText, rowAttrs:dragAttrs(dragVar, dropFn), rowClick:x=>`openSimpleForm('${kind}',${x.id})` }) });
+  if(showUnits) return block('businessUnits','unit',[nameCol('نام واحد')],BUSINESS_UNITS,'buDragId','buDrop','هنوز واحدی تعریف نشده');
+  if(showChannels) return block('mktChannels','channel',[nameCol('نام'), { id:'acq', label:'کانال جذب', width:110, sort:c=>c.isAcquisition?0:1, cell:c=>c.isAcquisition? 'بله' : '—' }],MKT_CHANNELS,'chDragId','chDrop','هنوز موردی تعریف نشده');
+  if(showAdTypes) return block('adTypes','adType',[nameCol('روش تبلیغ')],AD_TYPES_LIST,'atDragId','atDrop','هنوز روشی تعریف نشده');
+  return '';
 }
 /* ---- فرم استانداردِ موجودیت‌های ساده (فقط نام): واحد، کانال، روش تبلیغ ---- */
 const SIMPLE_ENTITIES = {

@@ -39,7 +39,7 @@ function finCoaHtml(){
     <button type="button" class="icon-only-btn" title="دانلود اکسل" onclick="coaExcelDownload()">${ICO.excel}</button>
     ${ed ? `<input type="file" id="coa-upload" accept=".xlsx,.xls" style="display:none" onchange="coaExcelUpload(this)"/><button type="button" class="icon-only-btn" title="بارگذاری از اکسل (افزودن یا تغییر نام؛ چیزی حذف نمی‌شود)" onclick="document.getElementById('coa-upload').click()">${ICO.upload}</button><button class="btn" onclick="openCoa('new','')">+ گروه</button>` : ''}`;
   return pageShell({ title:'درخت حساب‌ها', tools, body:`${finNotes()}
-    ${coa.length ? '' : '<div class="tf-note" style="margin-bottom:12px">درخت حساب‌ها هنوز ساخته نشده — در «تنظیمات › دیتابیس» به‌روزرسانی 0011 را اجرا کنید.</div>'}
+    ${coa.length ? '' : '<div class="tf-note tf-keep" style="margin-bottom:12px">درخت حساب‌ها هنوز ساخته نشده — در «تنظیمات › دیتابیس» به‌روزرسانی 0011 را اجرا کنید.</div>'}
     <div class="card card-pad coa-tree">${body}
       ${orphan.length ? `<div class="coa-group"><div class="mn-row coa-row coa-l1"><span class="coa-code"></span><span class="coa-name">بدون حساب کل</span></div>${orphan.map(leafRow).join('')}</div>` : ''}</div>
     <div class="tf-note">کدینگ سه‌سطحی: گروه (یک رقم) › حساب کل (دو رقم) › حساب معین (چهار رقم، همان سرفصل‌ها). هر معین با دو رقم اول کدش زیر حساب کل می‌آید. حساب‌های «سیستمی» را نرم‌افزار خودش سند می‌زند. روی هر ردیف بزنید تا ویرایش شود.</div>` });

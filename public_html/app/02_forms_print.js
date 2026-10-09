@@ -311,7 +311,8 @@ async function saveCustomerApi(body){ return api('customers_save', {method:'POST
 async function deleteCustomerApi(id){ return api('customers_delete', {method:'POST', body:{id}}); }
 let PRODUCTS = [];
 async function loadProducts(){
-  try{ PRODUCTS = (await api('products_list')).map(p=>({ id:p.id, category:p.category, code:p.code||'', name:p.name, price:+p.price||0, priceUsd: p.price_usd!==null&&p.price_usd!==undefined? +p.price_usd : null, isStock: p.is_stock===undefined || p.is_stock===null ? true : +p.is_stock===1 })); }
+  try{ PRODUCTS = (await api('products_list')).map(p=>({ id:p.id, category:p.category, code:p.code||'', name:p.name, price:+p.price||0, priceUsd: p.price_usd!==null&&p.price_usd!==undefined? +p.price_usd : null, isStock: p.is_stock===undefined || p.is_stock===null ? true : +p.is_stock===1,
+    warehouseIds: String(p.warehouse_ids||'').split(',').map(Number).filter(Boolean) })); }
   catch(e){ showToast('خطا در دریافت محصولات'); }
 }
 let PRICE_SETTINGS = {};
@@ -558,7 +559,7 @@ function handleProductsUpload(input){
         if(r.every(cell=>String(cell||'').trim()==='')) continue;
         try{
           /* کد محصول اگر در فایل خالی باشد، مثل فرم محصول خودکار ساخته می‌شود (برای هر ردیف یکتا) */
-          const category = String(r[0]||'').trim(), code = toLatinDigits(String(r[1]||'').trim()) || generateProductCode(category, seq++);
+          const category = String(r[0]||'').trim(), code = toLatinDigits(String(r[1]||'').trim());   /* کد خالی = کد استاندارد خودکار سرور */
           await saveProductApi({ category, code, name:String(r[2]||'').trim(), price: parseFa(r[3]) || 0 });
           saved++;
         }catch(err){ skipped++; }
@@ -1021,7 +1022,7 @@ function dtNotesUnder(body){
   const kids = [...t.content.children], tbl = kids.find(isTbl);
   if(!tbl) return body;
   let after = tbl;
-  kids.slice(0, kids.indexOf(tbl)).filter(k=>k.matches('.tf-note, .de-hint')).forEach(n=>{ n.removeAttribute('style'); n.classList.add('tf-note', 'tf-note-under'); after.after(n); after = n; });
+  kids.slice(0, kids.indexOf(tbl)).filter(k=>k.matches('.tf-note, .de-hint') && !k.matches('.tf-keep')).forEach(n=>{ n.removeAttribute('style'); n.classList.add('tf-note', 'tf-note-under'); after.after(n); after = n; });
   return t.innerHTML;
 }
 /* نوار جدول برای اولین جدول چندستونی صفحه: همان جای‌نگهدارهای dentikTable، با چاپ و خروجی Excel همان جدول در منوی ⋯ */

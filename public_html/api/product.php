@@ -21,11 +21,11 @@ switch ($action) {
         } else {
             // کد محصول خالی = کد دسته + شمارهٔ چهاررقمی بعدی (0012)
             $code = trim((string)($in['code'] ?? ''));
-            if ($code === '') $code = product_next_code($pdo, (string)$in['category']);
+            if ($code === '') $code = product_next_code($pdo, (string)$in['category'], !array_key_exists('isStock', $in) || !empty($in['isStock']));
             $stmt = $pdo->prepare("INSERT INTO products (category, code, name, price, price_usd) VALUES (?,?,?,?,?)");
             $stmt->execute([$in['category'], $code, $in['name'], (int)$in['price'], $priceUsd]);
             $pid = (int)$pdo->lastInsertId();
-            save_product_stock_flag($pdo, $pid, $in);
+            save_product_stock_flag($pdo, $pid, $in, false);   // کد همین الان با نوع درست ساخته شد
             reply(['ok' => true, 'id' => $pid]);
         }
     }
@@ -455,6 +455,9 @@ switch ($action) {
             if ($oldRows) { $del = $pdo->prepare("DELETE FROM fin_stock_adjust WHERE id=?"); foreach ($oldRows as $r) $del->execute([(int)$r['id']]); }
             $ins = $pdo->prepare("INSERT INTO fin_stock_adjust (kind, product_id, year, month, day, date_key, qty, unit_cost, note, created_by, doc_no, warehouse_id, to_warehouse_id, reason, counted, system_qty) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
             foreach ($rows as [$pid, $qty, $cost, $counted, $sys]) $ins->execute([$kind, $pid, $year, $in['month'], fa2en($in['day']), $dk, $qty, $cost, $note, $createdBy, $docNo, $wh, $toWh, $reason, $counted, $sys]);
+            // فاکتور مرتبط حوالهٔ ورود/خروج (0013): فقط مرجع
+            $ref = preg_match('/^[sp]:\d+$/', (string)($in['refDoc'] ?? '')) && in_array($kind, ['in', 'out'], true) ? $in['refDoc'] : null;
+            try { $pdo->prepare("UPDATE fin_stock_adjust SET ref_doc=? WHERE year=? AND doc_no=?")->execute([$ref, $year, $docNo]); } catch (PDOException $e) {}
             $pdo->commit();
         } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('جدول انبارها ساخته نشده — به‌روزرسانی دیتابیس (0007) را اجرا کنید', 500); }
         reply(['ok' => true, 'year' => $year, 'docNo' => $docNo]);

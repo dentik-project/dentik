@@ -35,7 +35,7 @@ const dtPrefsVer = key => DT_PREFS_VER[key] || DT_PREFS_VER[String(key).split('_
 const dtPrefsKey = key => 'dentik.cols.'+key+(dtPrefsVer(key)? '.v'+dtPrefsVer(key) : '');
 /* ستون‌هایی که در اولین نمایش هر جدول پنهان‌اند (از منوی ستون‌ها قابل نمایش؛ کلید با پیشوند: persons_* همهٔ جدول‌های شخص) */
 const DT_DEFAULT_HIDDEN = {
-  sales:['productReason','whyUsReason','survey','type'], persons:['nationalId','occupation','birth','note','acq','type'],
+  sales:['productReason','whyUsReason','survey','type'], products:['type','whs'], persons:['nationalId','occupation','birth','note','acq','type'],
   mkAds:['imp','clicks','ctr','cpc','cpm'], mkLeads:['phone','kind'], invPurchases:['ref','unit'], finTxns:['unit'],
 };
 const dtDefaultHidden = key => DT_DEFAULT_HIDDEN[key] || DT_DEFAULT_HIDDEN[String(key).split('_')[0]] || [];
@@ -340,10 +340,8 @@ function settingsTablesHtml(){
     ...TABLE_FEATURES.map(([f,l,short])=>({ id:f, label:short, width:90, cell:t=>mark(on(t,f)) })),
     { id:'pageSize', label:'ردیف در صفحه', width:110, cell:t=>`<span class="num">${fmtNum(tableCfg(t.key,'pageSize',20))}</span>` },
   ];
-  return `<div class="toolbar-row"><div class="settings-h">جدول‌ها</div><span style="flex:1"></span>${dtSearchBoxHtml('tablesSettings', cols)}</div>
-    <div class="de-hint" style="margin:0 0 12px">امکانات هر جدول برای همهٔ کاربران از اینجا تنظیم می‌شود. هر تغییری در طراحی جدول استاندارد، خودکار در همهٔ جدول‌ها اعمال می‌شود.</div>
-    ${dentikTable('tablesSettings', { cols, list:tablesRegistryList(), emptyText:'جدولی نیست', rowClick:t=>`openTableSettingsForm('${t.key}')` })}
-    ${tableSettingsFormHtml()}`;
+  return { tools:dtToolsHtml('tablesSettings', cols), body:`${dentikTable('tablesSettings', { cols, list:tablesRegistryList(), emptyText:'جدولی نیست', rowClick:t=>`openTableSettingsForm('${t.key}')` })}
+    ${tableSettingsFormHtml()}` };
 }
 function openTableSettingsForm(key){ state.tableSettingsKey = key; render(); }
 function closeTableSettingsForm(){ state.tableSettingsKey = null; render(); }

@@ -162,7 +162,7 @@ function mkDelta(cur, prev, label, lowerBetter){
 /* ======================= صفحه و تب‌ها ======================= */
 function setMkTab(t){ state.mkTab = t; render(); }
 function mkNotReadyHtml(){
-  return MK.loaded && !MK.ready ? `<div class="tf-note" style="margin-bottom:14px">جدول‌های بازاریابی آزمایشی هنوز در دیتابیس ساخته نشده‌اند — فایل <b>add_marketing_lab.sql</b> را اجرا کنید. تا آن موقع گزارش‌ها از داده‌های فعلی نمایش داده می‌شوند ولی ثبت لید و اطلاعات جانبی ذخیره نمی‌شود.</div>` : '';
+  return MK.loaded && !MK.ready ? `<div class="tf-note tf-keep" style="margin-bottom:14px">جدول‌های بازاریابی آزمایشی هنوز در دیتابیس ساخته نشده‌اند — فایل <b>add_marketing_lab.sql</b> را اجرا کنید. تا آن موقع گزارش‌ها از داده‌های فعلی نمایش داده می‌شوند ولی ثبت لید و اطلاعات جانبی ذخیره نمی‌شود.</div>` : '';
 }
 const mkPeriodTool = () => dateFilterDropdownHtml('mk');
 /* ورود و خروج Excel تبلیغات و آمار ماهانهٔ کانال‌ها — همان قالب صفحه‌های قبلی بازاریابی (همان جدول‌ها: mkt_ads، channel_stats).
