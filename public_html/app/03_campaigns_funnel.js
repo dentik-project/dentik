@@ -257,7 +257,7 @@ function runFieldByLabel(data, re, src){
 }
 function runBoardHtml(proc, items, nameOf){
   if(!proc) return '';
-  const steps = sortedSteps(proc.id);
+  const steps = sortedSteps(proc.id), manual = proc.advanceMode!=='auto';
   const cols = steps.length ? steps.map(s=>({ id:'s'+s.id, label:s.title })) : [{ id:'all', label:proc.title }];
   const last = cols[cols.length-1].id;
   const colOf = it => {
@@ -275,9 +275,11 @@ function runBoardHtml(proc, items, nameOf){
     const reason = runFieldByLabel(it.data, /دلیل|علت|مراجعه|مشکل/), done = runFieldByLabel(it.data, /خدمات انجام|انجام‌شده|انجام شده|شرح خدمات|اقدام/);
     const hint = [reason? `دلیل مراجعه: ${reason}` : '', done? `خدمات انجام‌شده: ${done}` : ''].filter(Boolean).join('\n');
     const sub = [ld? fmtDateShort(ld,lm,ly) : '', cust, prod].filter(Boolean);
+    const canAdvance = manual && steps.length && colOf(it)!==last && hasPerm('activities');
     return `<div class="mk-card run-card" onclick="openActivityRunLog(${it.log.id})" ${hint? `data-hint="${esc(hint).replace(/\n/g,'&#10;')}"` : ''}>
       <div class="mk-card-t">${nameOf(it)}</div>
-      ${sub.length? `<div class="run-sub">${sub.map(x=>`<span>${esc(x)}</span>`).join('<i>·</i>')}</div>` : ''}</div>`;
+      ${sub.length? `<div class="run-sub">${sub.map(x=>`<span>${esc(x)}</span>`).join('<i>·</i>')}</div>` : ''}
+      ${canAdvance ? `<button type="button" class="run-next" onclick="event.stopPropagation();advanceRunLog(${it.log.id})">${ICO.arrow}<span>مرحلهٔ بعد</span></button>` : ''}</div>`;
   };
   return `<div class="mk-board" style="grid-template-columns:repeat(${cols.length},minmax(150px,1fr))">${cols.map(c=>`<div class="mk-col">
     <div class="mk-col-h"><span>${c.label}</span><span class="num mk-col-n">${fmtNum((by[c.id]||[]).length)}</span></div>

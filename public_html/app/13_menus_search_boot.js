@@ -291,7 +291,6 @@ function render(){
   else if(state.page==='customers') content = pageCustomers();
   else if(state.page==='customerReports') content = pageCustomerReports();
   else if(state.page==='meetings') content = pageMeetings();
-  else if(state.page==='processes') content = pageProcesses();
   else if(state.page==='okr') content = pageOkr();
   else if(state.page==='myMeetingActions') content = pageMyMeetingActions();
   else if(state.page==='meetingActionsAdmin') content = pageMeetingActionsAdmin();

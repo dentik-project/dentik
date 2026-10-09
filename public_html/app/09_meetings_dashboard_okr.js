@@ -580,9 +580,7 @@ function pageMyMeetingActions(){
 /* ---- تسک‌ها (کارتابل مدیر) ---- */
 
 /* ======================= PAGE: PROCESSES (فرایندها) ======================= */
-function toggleProcessDetail(id){ state.processDetailId = state.processDetailId===id ? null : id; render(); }
 function stepChecklistItems(s){ try{ return JSON.parse(s.checklist||'[]'); }catch(e){ return []; } }
-function hasStepChecklist(s){ return stepChecklistItems(s).length>0; }
 function openStepChecklistEditor(stepId){ state.stepChecklistEditorId = stepId; render(); }
 function closeStepChecklistEditor(){ state.stepChecklistEditorId = null; render(); }
 function stepChecklistEditorModalHtml(){
@@ -629,26 +627,6 @@ function removeStepChecklistItem(idx){
   items.splice(idx,1);
   persistStepChecklist(s, items);
 }
-async function moveStepUp(stepId){
-  const s = MEETING_ACTIONS.find(x=>x.id===stepId); if(!s) return;
-  const siblings = MEETING_ACTIONS.filter(a=>a.processId===s.processId).sort((a,b)=>(a.stepOrder||0)-(b.stepOrder||0));
-  const idx = siblings.findIndex(x=>x.id===stepId);
-  if(idx<=0) return;
-  const prev = siblings[idx-1];
-  const tmp = s.stepOrder; s.stepOrder = prev.stepOrder; prev.stepOrder = tmp;
-  try{ await Promise.all([saveStepOrder(s), saveStepOrder(prev)]); await loadMeetingActions(); render(); }
-  catch(e){ showToast('خطا در جابه‌جایی'); }
-}
-async function moveStepDown(stepId){
-  const s = MEETING_ACTIONS.find(x=>x.id===stepId); if(!s) return;
-  const siblings = MEETING_ACTIONS.filter(a=>a.processId===s.processId).sort((a,b)=>(a.stepOrder||0)-(b.stepOrder||0));
-  const idx = siblings.findIndex(x=>x.id===stepId);
-  if(idx<0 || idx>=siblings.length-1) return;
-  const next = siblings[idx+1];
-  const tmp = s.stepOrder; s.stepOrder = next.stepOrder; next.stepOrder = tmp;
-  try{ await Promise.all([saveStepOrder(s), saveStepOrder(next)]); await loadMeetingActions(); render(); }
-  catch(e){ showToast('خطا در جابه‌جایی'); }
-}
 function saveStepOrder(a){
   return saveMeetingActionApi({
     id:a.id, originType:'process', meetingId:null, processId:a.processId, krId:null,
@@ -656,85 +634,6 @@ function saveStepOrder(a){
     ownerId:a.ownerId, observerId:a.observerId, stepOrder:a.stepOrder,
     scheduleType:a.scheduleType, schYear:a.schYear, schMonth:a.schMonth, schDay:a.schDay, weekday:a.weekday, monthDay:a.monthDay, status:a.status,
   });
-}
-function pageProcesses(){
-  const rows = PROCESSES.map(p=>{
-    const isOpen = state.processDetailId === p.id;
-    const steps = MEETING_ACTIONS.filter(a=>a.processId===p.id).sort((a,b)=>(a.stepOrder||0)-(b.stepOrder||0));
-    let stepsHtml = '';
-    if(isOpen){
-      const stepRows = steps.map((s,idx)=>{
-        const owner = userById(s.ownerId), observer = s.observerId? userById(s.observerId):null;
-        return `<tr>
-          <td class="num">${fmtNum(idx+1)}</td>
-          <td style="text-align:right;padding-right:10px">${s.title||s.description}</td>
-          <td>${owner?owner.fullName:'—'}</td>
-          <td>${observer?observer.fullName:'—'}</td>
-          <td>${scheduleLabel(s)}</td>
-          <td>${s.kpi||'—'}</td>
-          <td style="text-align:center">${hasStepChecklist(s)
-            ? `<button class="icon-only-btn" style="width:26px;height:26px" title="چک‌لیست" onclick="event.stopPropagation();openStepChecklistEditor(${s.id})">${ICO.checklist}</button>`
-            : `<button class="icon-only-btn" style="width:26px;height:26px;color:var(--ink-faint)" title="افزودن چک‌لیست" onclick="event.stopPropagation();openStepChecklistEditor(${s.id})">${ICO.plus||'+'}</button>`}</td>
-          <td style="text-align:center"><button class="icon-only-btn" style="width:28px;height:28px" ${idx===0?'disabled':''} onclick="event.stopPropagation();moveStepUp(${s.id})">↑</button></td>
-          <td style="text-align:center"><button class="icon-only-btn" style="width:28px;height:28px" ${idx===steps.length-1?'disabled':''} onclick="event.stopPropagation();moveStepDown(${s.id})">↓</button></td>
-          <td style="text-align:center"><button class="icon-only-btn" style="width:28px;height:28px" onclick="event.stopPropagation();editMeetingAction(${s.id})">${ICO.edit}</button></td>
-          <td style="text-align:center"><button class="icon-only-btn" style="width:28px;height:28px" onclick="event.stopPropagation();deleteMeetingAction(${s.id})">${ICO.trash}</button></td>
-        </tr>`;
-      }).join('');
-      const runs = PROCESS_RUNS.filter(r=>r.processId===p.id).sort((a,b)=>b.id-a.id);
-      const runRows = runs.map(r=>`<tr class="rowlink" onclick="event.stopPropagation();openProcessRun(${r.id})">
-          <td style="text-align:right;padding-right:10px">${fmtDate(r.startDay,r.startMonth,r.startYear)}</td>
-          <td>${r.startedByName}</td>
-          <td>${r.status==='done'?`<span class="status green"><span class="dot"></span>پایان‌یافته</span>`:`<span class="status amber"><span class="dot"></span>در حال انجام</span>`}</td>
-          <td class="num">${fmtNum(r.stepsDone)} / ${fmtNum(r.stepsTotal)}</td>
-          <td style="text-align:center" onclick="event.stopPropagation()"><button class="icon-only-btn" style="width:28px;height:28px" onclick="deleteProcessRun(${r.id})">${ICO.trash}</button></td>
-        </tr>`).join('');
-      stepsHtml = `<tr><td colspan="6" style="padding:0;background:#FBFBFA">
-        <div style="padding:14px 18px">
-          <div class="toolbar-row" style="margin-bottom:10px">
-            <div style="font-size:15px;font-weight:800">مراحل فرایند</div>
-            <button class="btn small" onclick="event.stopPropagation();openActionModalWithOrigin('process', ${p.id})">+ افزودن مرحله</button>
-          </div>
-          <div class="xlsx-wrap"><table class="xlsx">
-            <thead><tr><th>#</th><th style="text-align:right">عنوان مرحله</th><th>مسئول</th><th>ناظر</th><th>زمان‌بندی</th><th>KPI</th><th></th><th></th><th></th><th></th><th></th></tr></thead>
-            <tbody>${stepRows || `<tr><td colspan="11" style="color:var(--ink-faint)">هنوز مرحله‌ای تعریف نشده</td></tr>`}</tbody>
-          </table></div>
-          <div class="toolbar-row" style="margin:18px 0 10px">
-            <div style="font-size:15px;font-weight:800">سوابق اجرا</div>
-          </div>
-          <div class="xlsx-wrap"><table class="xlsx">
-            <thead><tr><th style="text-align:right">تاریخ شروع</th><th>اجراکننده</th><th>وضعیت</th><th>پیشرفت</th><th></th></tr></thead>
-            <tbody>${runRows || `<tr><td colspan="5" style="color:var(--ink-faint)">هنوز اجرایی ثبت نشده</td></tr>`}</tbody>
-          </table></div>
-        </div>
-      </td></tr>`;
-    }
-    return `<tr class="rowlink" onclick="toggleProcessDetail(${p.id})">
-      <td style="text-align:right;padding-right:10px;font-weight:700">${p.title}</td>
-      <td>${p.department}</td>
-      <td class="num">${fmtNum(steps.length)}</td>
-      <td style="text-align:center" onclick="event.stopPropagation()"><button class="icon-only-btn" style="width:32px;height:32px" onclick="editProcess(${p.id})">${ICO.edit}</button></td>
-      <td style="text-align:center" onclick="event.stopPropagation()"><button class="icon-only-btn" style="width:32px;height:32px" onclick="deleteProcess(${p.id})">${ICO.trash}</button></td>
-      <td style="text-align:center" onclick="event.stopPropagation()">
-        <button class="icon-only-btn" title="اجرای فرایند" ${steps.length?'':'disabled'} style="width:32px;height:32px;border-radius:50%;background:#111;color:#fff" onclick="startProcessRun(${p.id})">${ICO.play}</button>
-      </td>
-    </tr>${stepsHtml}`;
-  }).join('');
-  return `
-  <div class="page-title-top">فرایندها</div>
-  <div class="toolbar-row">
-    <div style="font-size:19px;font-weight:800">فهرست فرایندها</div>
-    <button class="btn" onclick="openProcessModal()">+ فرایند جدید</button>
-  </div>
-  <div class="card" style="overflow:hidden">
-    <div class="xlsx-wrap">
-      <table class="xlsx">
-        <thead><tr><th style="text-align:right">عنوان فرایند</th><th>واحد</th><th>تعداد مراحل</th><th></th><th></th><th></th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="6" style="color:var(--ink-faint)">هنوز فرایندی تعریف نشده</td></tr>`}</tbody>
-      </table>
-    </div>
-  </div>
-  `;
 }
 function openProcessModal(){ state.processModal='new'; render(); }
 function editProcess(id){ state.processModal=id; render(); }

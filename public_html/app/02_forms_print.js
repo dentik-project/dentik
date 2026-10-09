@@ -616,24 +616,6 @@ function mapProcessRunDetail(r){
     steps:(r.steps||[]).map(s=>({ id:s.id, stepId:s.step_id||null, title:s.title, done:!!Number(s.done), note:s.note||'', doneByName:s.done_by_name||'', protocol:s.step_protocol||'', checklist:s.step_checklist||'' })),
   };
 }
-async function startProcessRun(processId){
-  const today = getCurrentPersianYMD();
-  try{
-    const run = await api('process_run_start', {method:'POST', body:{processId, year:today.year, month:today.month, day:today.day}});
-    PROCESS_RUN_DETAIL = mapProcessRunDetail(run);
-    state.processRunModal = run.id;
-    await loadProcessRuns();
-    render();
-  }catch(e){ showToast(e.message||'خطا در شروع اجرا'); }
-}
-async function openProcessRun(runId){
-  try{
-    const run = await api('process_run_get&id='+runId);
-    PROCESS_RUN_DETAIL = mapProcessRunDetail(run);
-    state.processRunModal = runId;
-    render();
-  }catch(e){ showToast(e.message||'خطا در دریافت اجرا'); }
-}
 function closeProcessRunModal(){ state.processRunModal = null; PROCESS_RUN_DETAIL = null; render(); }
 async function toggleRunStep(stepRowId, done){
   if(PROCESS_RUN_DETAIL){

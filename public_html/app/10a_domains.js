@@ -54,7 +54,7 @@ const DOMAIN_LOADS = {
 };
 /* آدرس‌ها و فراخوانی‌های قدیمی ← حوزه و تب تازه */
 const LEGACY_PAGES = {
-  meetingActionsAdmin:['perf','tasks'], calendar:['perf','calendar'], okr:['perf','okr'], meetings:['perf','meetings'], activities:['perf','processes'],
+  meetingActionsAdmin:['perf','tasks'], calendar:['perf','calendar'], processes:['perf','processes'], okr:['perf','okr'], meetings:['perf','meetings'], activities:['perf','processes'],
   products:['product','products'], purchasing:['product',null],
   marketingLab:['mkt',null], marketingHub:['mkt','overview'], ads:['mkt','ads'], customers:['mkt','channels'], brandingSegmentation:['mkt','brand'],
   salesHub:['sale',null], persons:['sale','persons'], sales:['sale','sales'], services:['sale','services'],

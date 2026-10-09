@@ -84,7 +84,7 @@ async function loadActivities(){
     APP_FORM_EXTRA = {}; (xfRows||[]).forEach(r=>{ try{ const v = JSON.parse(r.fields||'[]'); if(Array.isArray(v)) APP_FORM_EXTRA[r.form_key] = v; }catch(e){} });
     CUSTOM_FORMS = (cfRows||[]).map(f=>{ let fields=[]; try{ const v = JSON.parse(f.fields||'[]'); if(Array.isArray(v)) fields = v; }catch(e){} return { id:String(f.id), title:f.title||'', fields }; });
     ACTIVITIES = rows.map(a=>({
-      id:a.id, parentId:a.parent_id||null, type:a.type||'activity', runMode:a.run_mode||'staged', execMode:a.exec_mode||'parallel', department:a.department, title:a.title, purpose:a.purpose||'',
+      id:a.id, parentId:a.parent_id||null, type:a.type||'activity', runMode:a.run_mode||'staged', advanceMode:a.advance_mode==='auto' ? 'auto' : 'manual', execMode:a.exec_mode||'parallel', department:a.department, title:a.title, purpose:a.purpose||'',
       scheduleType:a.schedule_type||'', schYear:a.sch_year||'', schMonth:a.sch_month||'', schDay:a.sch_day||'',
       weekday:a.weekday||'', monthDay:a.month_day||'', timeFrom:a.time_from||'', timeTo:a.time_to||'',
       processStartCondition:a.process_start_condition||'',

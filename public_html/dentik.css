@@ -1497,3 +1497,7 @@ body > .row-menu-panel{ z-index:6000 !important; }
 table.xlsx.fin-bt.rpt-bs{ width:100%; min-width:0; }
 .rpt-bs .fin-bt-name{ position:static; min-width:0; white-space:normal; }
 .rpt-bs td:last-child{ width:1%; white-space:nowrap; }
+/* دکمهٔ «مرحلهٔ بعد» روی کارت کانبان اجراها (فرایندهای دستی) */
+.run-next{ margin-top:8px; display:inline-flex; align-items:center; gap:5px; border:1px solid var(--border-strong); background:var(--surface); border-radius:8px; padding:4px 9px; font-family:inherit; font-size:11.5px; font-weight:700; color:var(--ink-soft); cursor:pointer; }
+.run-next:hover{ background:var(--ink); color:#fff; border-color:var(--ink); }
+.run-next svg{ width:12px; height:12px; }

@@ -801,7 +801,41 @@ function runReadOnly(){
 }
 function computeStepDone(s){
   if(s.delegatedTaskId){ const t = MEETING_ACTIONS.find(x=>x.id===s.delegatedTaskId); return t? t.status==='done' : false; }
-  return !!s.manualDone;
+  if(s.manualDone) return true;
+  return stepAdvanceMode(s)==='auto' && stepContentComplete(s);
+}
+/* «رفتن به مرحلهٔ بعد» از تنظیم فرایندِ این مرحله (activities.advance_mode): manual = تیک کاربر، auto = تکمیل فرم و چک‌لیست */
+function stepAdvanceMode(s){
+  const step = ACTIVITIES.find(x=>x.id===s.id), proc = step && step.parentId ? ACTIVITIES.find(x=>x.id===step.parentId) : null;
+  return proc && proc.advanceMode==='auto' ? 'auto' : 'manual';
+}
+/* همهٔ فیلدهای مرحله مقدار دارند و همهٔ موارد چک‌لیستش تیک خورده؛ مرحلهٔ بدون فیلد و چک‌لیست خودکار تمام نمی‌شود */
+function stepContentComplete(s){
+  const live = ACTIVITIES.find(x=>x.id===s.id);
+  const fields = (s.fields && s.fields.length ? s.fields : (live ? activityFormFields(live) : [])).filter(f=>f.type!=='checklist');
+  const items = defChecklist({ checklist: s.checklist || (live ? live.checklist||'' : '') });
+  if(!fields.length && !items.length) return false;
+  const v = s.fieldValues || {}, checks = Array.isArray(s.checklistDone) ? s.checklistDone : [];
+  const filled = f => { const x = v[f.id]; if(f.type==='boolean') return x===true || x===false; if(f.type==='file') return !!(x && x.path);
+    if(Array.isArray(x)) return x.filter(Boolean).length>0; return x!==undefined && x!==null && String(x).trim()!==''; };
+  return fields.every(filled) && items.every((_, i)=>!!checks[i]);
+}
+/* «مرحلهٔ بعد» از روی کانبان اجراها (فرایندهای دستی): اولین مرحلهٔ انجام‌نشده تیک می‌خورد */
+async function advanceRunLog(logId){
+  const log = ACTIVITY_LOGS.find(l=>l.id===logId); if(!log) return;
+  const data = runDataOf(log), steps = Array.isArray(data.steps) ? data.steps : [];
+  const order = sortedSteps(log.activityId);
+  const cur = order.map(st=>steps.find(x=>x.id===st.id)).find(rs=>rs && !computeStepDone(rs));
+  if(!cur){ showToast('همهٔ مراحل این اجرا انجام شده'); return; }
+  const today = getCurrentPersianYMD();
+  cur.manualDone = true; cur.dueYear = today.year; cur.dueMonth = today.month; cur.dueDay = today.day;
+  try{
+    await logActivityApi({ id:log.id, activityId:log.activityId, date:log.date,
+      note:`اجرای فرایند — ${fmtNum(computeRunDoneCount(steps))} از ${fmtNum(steps.length)} مرحله انجام شد`, result:JSON.stringify(Object.assign({}, data, { steps })) });
+    ACTIVITY_LOGS = await loadActivityLogs();
+    showToast(`«${cur.title}» انجام شد`);
+  }catch(e){ showToast('خطا در ذخیرهٔ اجرا'); }
+  render();
 }
 function computeRunDoneCount(steps){ return steps.filter(computeStepDone).length; }
 function activityToRunStep(s){

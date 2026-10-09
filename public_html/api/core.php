@@ -125,6 +125,11 @@ function save_activity_checklist($pdo, $id, $in) {
         try { $pdo->prepare("UPDATE activities SET checklist_id=? WHERE id=?")->execute([!empty($in['checklistId']) ? (int)$in['checklistId'] : null, $id]); }
         catch (PDOException $e) {}
     }
+    // activities.advance_mode (migration 0005): 'manual' = tick each step, 'auto' = step done when its form and checklist are complete
+    if (array_key_exists('advanceMode', $in)) {
+        try { $pdo->prepare("UPDATE activities SET advance_mode=? WHERE id=?")->execute([$in['advanceMode'] === 'auto' ? 'auto' : 'manual', $id]); }
+        catch (PDOException $e) {}
+    }
     // activities.form_id is optional (forms_everywhere_and_feedback.sql)
     if (array_key_exists('formId', $in)) {
         try { $pdo->prepare("UPDATE activities SET form_id=? WHERE id=?")->execute([!empty($in['formId']) ? (int)$in['formId'] : null, $id]); }

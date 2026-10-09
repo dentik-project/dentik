@@ -542,7 +542,7 @@ function sortedSteps(parentId){
 }
 function activityToSaveBody(a, overrides){
   return Object.assign({
-    id:a.id, parentId:a.parentId, type:a.type, runMode:a.runMode||'staged', execMode:a.execMode||'parallel', department:a.department, title:a.title, purpose:a.purpose, protocol:a.protocol, protocolId:a.protocolId||'',
+    id:a.id, parentId:a.parentId, type:a.type, runMode:a.runMode||'staged', advanceMode:a.advanceMode||'manual', execMode:a.execMode||'parallel', department:a.department, title:a.title, purpose:a.purpose, protocol:a.protocol, protocolId:a.protocolId||'',
     scheduleType:a.scheduleType, schYear:a.schYear, schMonth:a.schMonth, schDay:a.schDay, weekday:a.weekday, monthDay:a.monthDay,
     timeFrom:a.timeFrom, timeTo:a.timeTo, processStartCondition:a.processStartCondition, stepOrder:a.stepOrder,
     ownerRoleId:a.ownerRoleId, kpi:a.kpi, active:a.active, checklist:a.checklist, formFields:a.formFields, checklistId:a.checklistId||'', formId:a.formId||'',
@@ -922,7 +922,11 @@ function processAddEditModalHtml(a, isEdit){
       <div class="field"><label>نوع</label><select id="ac-run-mode" onchange="setAcStageMode(this.value)">
         <option value="unified" ${(!a||a.runMode!=='staged')?'selected':''}>تک‌مرحله‌ای</option>
         <option value="staged" ${a&&a.runMode==='staged'?'selected':''}>چند‌مرحله‌ای</option>
-      </select></div>` });
+      </select></div>
+      ${((state.acStageMode || (a && a.runMode) || 'unified')==='staged' || (a && sortedSteps(a.id).length>0)) ? `<div class="field"><label>رفتن به مرحلهٔ بعد</label><select id="ac-advance">
+        <option value="manual" ${(!a||a.advanceMode!=='auto')?'selected':''}>دستی — کاربر هر مرحله را تیک می‌زند یا «مرحلهٔ بعد» را می‌زند</option>
+        <option value="auto" ${a&&a.advanceMode==='auto'?'selected':''}>خودکار — وقتی فیلدها و چک‌لیست مرحله کامل شد</option>
+      </select></div>` : ''}` });
 }
 function activityModalHtml(){
   if(!state.activityModal) return '';
@@ -993,6 +997,7 @@ async function saveActivityModal(){
     body = {
       parentId: null, type:'process',
       runMode: newRunMode, execMode: newExecMode,
+      advanceMode: (document.getElementById('ac-advance')||{}).value || (existing ? existing.advanceMode||'manual' : 'manual'),
       department: document.getElementById('ac-dept').value,
       title, purpose: existing?existing.purpose:'',
       protocol: migrateStepBody ? '' : (existing ? existing.protocol : ''),
