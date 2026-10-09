@@ -156,13 +156,28 @@ function calNavHeaderHtml(key, year, month, yearsList, prevOnclick, nextOnclick,
   </div>`;
 }
 const WEEKDAY_LABELS_FA = ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
+/* سال مالی (کنار جست‌وجوی منو): پیش‌فرض همهٔ بازه‌های «سال» و انتخاب‌گرهای سال؛ برای هر کاربر در همین مرورگر */
+function fiscalYear(){
+  if(!state.fiscalYear){ try{ state.fiscalYear = localStorage.getItem('dentik.fiscalYear') || ''; }catch(e){} }
+  return YEARS.includes(state.fiscalYear) ? state.fiscalYear : getCurrentPersianYMD().year;
+}
+const FY_YEAR_KEYS = ['finBudYear','finRepYear','mkReportYear','customerReportYear','rptWcYear','rptItYear','rptTrendYear','rptNrYear','rptBudYear','rptVatYear','hrRepYear','hrAttYear','hrPayYear','mkChannelYear'];
+function setFiscalYear(y){
+  state.fiscalYear = y; try{ localStorage.setItem('dentik.fiscalYear', y); }catch(e){}
+  FY_YEAR_KEYS.forEach(k=>{ state[k] = y; });
+  /* بازه‌های «سال» (گزارش‌ها، فروش، مارکتینگ، …) به سال تازه می‌روند */
+  Object.keys(state).filter(k=>/RangeMode$/.test(k) && state[k]==='year').forEach(k=>{ const p = k.slice(0, -9);
+    state[p+'DateFrom'] = {year:y, month:MONTHS[0], day:'۱'}; state[p+'DateTo'] = {year:y, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))}; });
+  if(typeof RPT_MEMO!=='undefined') RPT_MEMO = null;
+  state.fyMenuOpen = false; render();
+}
 function setRangeMode(prefix, mode){
   state[prefix+'RangeMode'] = mode;
   state[prefix+'RangePickStart'] = null;
   const today = getCurrentPersianYMD();
-  if(mode==='year'){
-    state[prefix+'DateFrom'] = {year:today.year, month:MONTHS[0], day:'۱'};
-    state[prefix+'DateTo'] = {year:today.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
+  if(mode==='year'){ const fy = fiscalYear();
+    state[prefix+'DateFrom'] = {year:fy, month:MONTHS[0], day:'۱'};
+    state[prefix+'DateTo'] = {year:fy, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
   } else if(mode==='month'){
     state[prefix+'DateFrom'] = {year:today.year, month:today.month, day:'۱'};
     state[prefix+'DateTo'] = {year:today.year, month:today.month, day:fmtNum(calendarMonthLength(today.month))};
@@ -562,7 +577,7 @@ function dateFilterDropdownHtml(prefix, opts){
   const mode = state[prefix+'RangeMode'] || 'year';
   const from = state[prefix+'DateFrom'], to = state[prefix+'DateTo'];
   const t = state[prefix+'Time'];
-  let label = 'سال جاری';
+  let label = fiscalYear()===getCurrentPersianYMD().year ? 'سال جاری' : `سال ${fiscalYear()}`;
   if(opts.single) label = 'انتخاب تاریخ';
   else if(mode==='month') label = 'ماه جاری';
   if(mode==='custom' && from && to){
@@ -584,7 +599,7 @@ function dateFilterDropdownHtml(prefix, opts){
     ${state[prefix+'DateMenuOpen'] ? `
     <div class="row-menu-panel dt-datepop" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
       ${opts.single ? '' : `<div class="cal-quick">
-        <button type="button" class="cal-quick-btn ${mode==='year'?'active':''}" onclick="setRangeMode('${prefix}','year')">سال جاری</button>
+        <button type="button" class="cal-quick-btn ${mode==='year'?'active':''}" onclick="setRangeMode('${prefix}','year')">${fiscalYear()===getCurrentPersianYMD().year ? 'سال جاری' : `سال ${fiscalYear()}`}</button>
         <button type="button" class="cal-quick-btn ${mode==='month'?'active':''}" onclick="setRangeMode('${prefix}','month')">ماه جاری</button>
       </div>`}
       ${rangeCalendarHtml(prefix)}

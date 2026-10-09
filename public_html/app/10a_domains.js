@@ -21,8 +21,8 @@ const DOMAINS = {
     ['supplier','تأمین‌کننده', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('supplier')],
     ['employee','کارمند', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('employee')],
   ]},
-  /* خرید: فاکتورهای خرید + کالا و انبار (حواله، انبار، کالا، دسته‌بندی، موجودی، گردش، برنامهٔ خرید) */
-  product: { title:'خرید', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
+  /* تأمین: فاکتورهای خرید + کالا و انبار (حواله، انبار، کالا، دسته‌بندی، موجودی، گردش، برنامهٔ خرید) */
+  product: { title:'تأمین', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
     ['purchases','خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPurchasesHtml)],
     ['docs','حواله', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invDocsHtml)],
     ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
@@ -58,7 +58,7 @@ const DOMAINS = {
   acct: { title:'حسابداری', key:'acctTab', setter:'setAcctTab', pre:()=>{ finEnsure(); invEnsure(); }, tabs:[
     ['journal','سند حسابداری', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>finReady(()=>{ RPT_MEMO = null; return rptJournalHtml(true); })],
     ['coa','درخت حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finCoaHtml)],
-    ['approve','مغایرت‌گیری', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finApproveHtml)],
+    ['approve','تطبیق اسناد', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finApproveHtml)],
     ['budget','بودجه', ()=>hasPerm('finance'), 'finance', ()=>finReady(finBudgetHtml)],
     ['settings','تنظیمات', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finSettingsOtherHtml)],
   ]},

@@ -54,8 +54,8 @@ function mkPeriod(){
   if(!state.mkRangeMode){
     const t = getCurrentPersianYMD();
     state.mkRangeMode = 'year';
-    state.mkDateFrom = {year:t.year, month:MONTHS[0], day:'۱'};
-    state.mkDateTo = {year:t.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
+    state.mkDateFrom = {year:fiscalYear(), month:MONTHS[0], day:'۱'};
+    state.mkDateTo = {year:fiscalYear(), month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
   }
   const f = state.mkDateFrom, t = state.mkDateTo;
   const a = f ? mkDayNum(f.year, f.month, f.day) : -1e9, b = t ? mkDayNum(t.year, t.month, t.day) : 1e9;
@@ -755,7 +755,7 @@ async function saveMkAttr(){
 
 /* ---- گزارش‌ها: روند ماهانه + گروه‌های کانال ---- */
 function mkReportsHtml(){
-  const y = state.mkReportYear || getCurrentPersianYMD().year;
+  const y = state.mkReportYear || fiscalYear();
   const ctx = mkCtx();
   const months = MONTHS.map(mo=>{ const sp = mkMonthSpan(y, mo); return { mo, m: sp ? mkMetrics(sp[0], sp[1], null, ctx) : mkMetrics(1, 0, null, ctx) }; });
   const ys = mkMonthSpan(y, MONTHS[0]), ye = mkMonthSpan(y, MONTHS[11]);

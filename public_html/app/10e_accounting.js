@@ -199,7 +199,7 @@ async function deleteFinJournal(id){
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
 
-/* ======================= مغایرت‌گیری (تأیید اسناد با صورت‌حساب بانک) ======================= */
+/* ======================= تطبیق اسناد (تأیید اسناد با صورت‌حساب بانک) ======================= */
 /* دریافت، پرداخت و انتقال‌های انجام‌شده‌ای که مدیر مالی هنوز (با صورت‌حساب بانک) تأیید نکرده؛ تأیید = همان «تطبیق بانکی» قبلی */
 function finApproveHtml(){
   const show = state.finApvShow || 'open';
@@ -216,7 +216,7 @@ function finApproveHtml(){
     { id:'state', label:'وضعیت', text:t=>t.reconciled ? 'تأییدشده' : 'تأییدنشده', cell:t=>t.reconciled ? stPill('تأییدشده','g') : stPill('تأییدنشده','a') },
   ];
   const ids = list.filter(t=>!t.reconciled).map(t=>t.id);
-  return pageShell({ title:'مغایرت‌گیری', tableKey:'finApprove', tools:`${finUnitPicker()}
+  return pageShell({ title:'تطبیق اسناد', tableKey:'finApprove', tools:`${finUnitPicker()}
       <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finApvShow='open';render()">تأییدنشده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finApvShow='all';render()">همه</button></div>
       ${dtToolsHtml('finApprove', cols)}${ids.length ? `<button class="btn" onclick="finApprove([${ids.join(',')}], true)">تأیید همه (${fmtNum(ids.length)})</button>` : ''}`,
     body:`${dentikTable('finApprove', { cols, list, emptyText: show==='open' ? 'سند تأییدنشده‌ای نیست' : 'سندی نیست', rowClick:t=>`openFinTxn(${t.id})`,

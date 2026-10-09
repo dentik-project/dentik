@@ -20,7 +20,7 @@ const RPT_CLASS = [['1','دارایی‌ها'],['2','بدهی‌ها'],['3','ح�
 
 /* ---- بازهٔ مشترک گزارش‌ها ---- */
 function rptPeriod(){
-  if(!state.rptRangeMode){ const t = getCurrentPersianYMD(); state.rptRangeMode = 'year'; state.rptDateFrom = {year:t.year, month:MONTHS[0], day:'۱'}; state.rptDateTo = {year:t.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))}; }
+  if(!state.rptRangeMode){ const t = getCurrentPersianYMD(); state.rptRangeMode = 'year'; state.rptDateFrom = {year:fiscalYear(), month:MONTHS[0], day:'۱'}; state.rptDateTo = {year:fiscalYear(), month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))}; }
   const f = state.rptDateFrom, t = state.rptDateTo;
   return { a: f ? finKey(f.year, f.month, f.day) : 0, b: t ? finKey(t.year, t.month, t.day) : 1e9 };
 }

@@ -6,8 +6,8 @@ const NAV_MAIN = [
   ['perf','تسک',ICO.target, ()=>domainVisible('perf')],
   ['mgmt','مدیریت',ICO.briefcase, ()=>domainVisible('mgmt')],
   ['person','شخص',ICO.user, ()=>domainVisible('person')],
+  ['product','تأمین',ICO.box, ()=>domainVisible('product')],
   ['mkt','بازاریابی',ICO.funnel, ()=>domainVisible('mkt')],
-  ['product','خرید',ICO.box, ()=>domainVisible('product')],
   ['sale','فروش',ICO.cart, ()=>domainVisible('sale')],
   ['finance','مالی',ICO.wallet, ()=>domainVisible('finance')],
   ['acct','حسابداری',ICO.doc, ()=>domainVisible('acct')],
@@ -482,7 +482,7 @@ async function deleteFinAccount(id){
 /* ---- بودجه ---- */
 function setFinBudMode(m){ state.finBudMode = m; render(); }
 function finBudgetHtml(){
-  const year = state.finBudYear || getCurrentPersianYMD().year;
+  const year = state.finBudYear || fiscalYear();
   const mode = state.finBudMode || 'plan';
   /* بودجهٔ هزینه برای هر واحد است: در «بودجه‌ریزی» اگر واحدی انتخاب نشده، اولین واحد انتخاب می‌شود تا خانه‌ها قابل ورود باشند */
   if(mode==='plan' && FIN.allUnits && !(+state.finUnit) && BUSINESS_UNITS.length) state.finUnit = String(BUSINESS_UNITS[0].id);
@@ -551,13 +551,13 @@ async function finBudSave(year, unitId, cells){
   try{ await api('fin_budget_save', {method:'POST', body:{ year, unitId, cells }}); showToast('ذخیره شد'); }
   catch(e){ showToast(e.message||'خطا در ذخیرهٔ بودجه'); await loadFinData(); render(); }
 }
-function finBudSet(catId, m, val, unitId){ const year = state.finBudYear || getCurrentPersianYMD().year; finBudSave(year, +unitId||0, [{ catId, month:m, amount:parseFa(val) }]); }
+function finBudSet(catId, m, val, unitId){ const year = state.finBudYear || fiscalYear(); finBudSave(year, +unitId||0, [{ catId, month:m, amount:parseFa(val) }]); }
 function finBudSpread(catId, val, unitId){
-  const year = state.finBudYear || getCurrentPersianYMD().year, total = parseFa(val), base = Math.floor(total/12);
+  const year = state.finBudYear || fiscalYear(), total = parseFa(val), base = Math.floor(total/12);
   finBudSave(year, +unitId||0, MONTHS.map((_,i)=>({ catId, month:i+1, amount: i===11 ? total - base*11 : base })));
 }
 function finBudCopyPrev(){
-  const year = state.finBudYear || getCurrentPersianYMD().year, prev = faDigits(parseFa(year)-1), unit = finScopeUnit();
+  const year = state.finBudYear || fiscalYear(), prev = faDigits(parseFa(year)-1), unit = finScopeUnit();
   const units = unit ? [unit] : [0];
   const cells = {};
   FIN.budgets.filter(b=>b.year===prev && units.includes(b.unitId)).forEach(b=>{ (cells[b.unitId] = cells[b.unitId]||[]).push({ catId:b.catId, month:b.month, amount:b.amount }); });
@@ -569,7 +569,7 @@ function finBudCopyPrev(){
 
 /* ---- گزارش‌ها (فقط با دسترسی همهٔ واحدها) ---- */
 function finPlReportHtml(chips){
-  const year = state.finRepYear || getCurrentPersianYMD().year;
+  const year = state.finRepYear || fiscalYear();
   const unit = finScopeUnit() || null;
   const line = (c, m) => finActual(c, unit, year, m, m).done;
   const block = (type, title) => {

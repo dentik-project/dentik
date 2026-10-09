@@ -389,8 +389,8 @@ function pageSales(docType){
   if(!state.salesRangeMode){
     state.salesRangeMode = 'year';
     const today = getCurrentPersianYMD();
-    state.salesDateFrom = {year:today.year, month:MONTHS[0], day:'۱'};
-    state.salesDateTo = {year:today.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
+    state.salesDateFrom = {year:fiscalYear(), month:MONTHS[0], day:'۱'};
+    state.salesDateTo = {year:fiscalYear(), month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
   }
   /* پیش‌فاکتورها هم در همین فهرست‌اند با وضعیت «پیش‌فاکتور» (در جمع مبلغ حساب نمی‌شوند) */
   const list = (docType==='proforma' ? PROFORMAS : SALES.filter(s=>s.docType==='invoice').concat(PROFORMAS)).filter(s=>{

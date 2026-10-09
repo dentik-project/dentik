@@ -4,7 +4,7 @@
    دسترسی‌ها همچنان معتبرند: موردی که کاربر دسترسی‌اش را ندارد در منوی او نمی‌آید. */
 const MENU_KEY = 'menu:main';
 /* با هر تغییر ترتیب پیش‌فرض منو بالا می‌رود: ترتیب ذخیره‌شدهٔ قدیمی کنار گذاشته می‌شود (نام‌ها و پنهان‌بودن می‌مانند) */
-const MENU_ORDER_VER = 2;
+const MENU_ORDER_VER = 3;
 /* فرم‌هایی که می‌شود به منو اضافه کرد (باز کردن فرم ثبتِ رکورد جدید) */
 const MENU_FORMS = {
   sale:     { label:'ثبت فروش', ok:()=>hasPerm('sales'), load:()=>Promise.all([loadCustomers(), loadProducts(), loadSales(), loadUsersAndRoles()]), open:()=>openSaleModal() },
@@ -207,10 +207,10 @@ function sidebar(){
   return `<div class="sidebar">
     <a href="#/${HOME_PAGE}" onclick="event.preventDefault();goHome()" style="display:block;cursor:pointer"><img src="dentik.png" alt="dentik" class="logo-img"/></a>
     <div class="logo-divider"></div>
-    <button type="button" onclick="openGlobalSearch()" style="display:flex;align-items:center;gap:9px;width:100%;border:1px solid var(--border);background:#fff;border-radius:10px;padding:9px 11px;margin-bottom:14px;font-family:inherit;font-size:12px;color:var(--ink-faint);cursor:pointer">
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <span>جست‌وجو…</span>
-    </button>
+    <div class="sb-tools">
+      <button type="button" class="sb-ico" title="جست‌وجو (Ctrl+K)" onclick="openGlobalSearch()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+      <label class="sb-fy" title="سال مالی — پیش‌فرض گزارش‌ها و بازه‌های تاریخ"><span>سال مالی</span><select onchange="setFiscalYear(this.value)">${YEARS.slice(-6).reverse().map(y=>`<option ${y===fiscalYear()?'selected':''}>${y}</option>`).join('')}</select></label>
+    </div>
     ${mainItems.filter(x=>!NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}
     ${mainItems.some(x=>NAV_BOTTOM.includes(x.page)) ? `<div class="nav-bottom">${mainItems.filter(x=>NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}</div>` : ''}
 
@@ -326,3 +326,5 @@ installCapGuards();
   render();
   if(state.authUser){ if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
 })();
+/* میان‌بر جست‌وجو: Ctrl+K یا ⌘K */
+document.addEventListener('keydown', e=>{ if((e.ctrlKey || e.metaKey) && (e.key==='k' || e.key==='K' || e.key==='ن') && state.authUser){ e.preventDefault(); openGlobalSearch(); } });

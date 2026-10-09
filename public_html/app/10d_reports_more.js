@@ -8,7 +8,7 @@ const rptEndKey = P => Math.min(P.b, rptTodayKey());
 /* شمارهٔ روز (برای فاصلهٔ روزها) از date_key؛ کلید ۰ (مانده اول دوره) = null */
 const rptKeyDay = k => { if(!k) return null; const m = Math.floor(k%10000/100); return MONTHS[m-1] ? mkDayNum(String(Math.floor(k/10000)), MONTHS[m-1], String(k%100||1)) : null; };
 const rptPct = (a, b) => b ? `${(Math.round(a/b*1000)/10).toLocaleString('fa-IR')}٪` : '—';
-const rptYear = key => state[key] || getCurrentPersianYMD().year;
+const rptYear = key => state[key] || fiscalYear();
 const rptYearPick = key => pgSelectHtml(key, YEARS.slice(-5).map(y=>[y,y]), rptYear(key), `state.${key}='%V%';render()`);
 const rptMode = (key, opts) => opts.some(o=>o[0]===state[key]) ? state[key] : opts[0][0];
 const rptModeHtml = (key, opts) => { const cur = rptMode(key, opts);
