@@ -90,7 +90,7 @@ async function loadActivities(){
       processStartCondition:a.process_start_condition||'',
       ownerRoleId:a.owner_role_id||'', protocol:a.protocol||'', protocolId: a.protocol_id? String(a.protocol_id) : '', kpi:a.kpi||'', active: !!Number(a.active),
       stepOrder: a.step_order!==null && a.step_order!==undefined? +a.step_order : null, checklist:a.checklist||'', formFields:a.form_fields||'',
-      checklistId: a.checklist_id? String(a.checklist_id) : '', systemKey: a.system_key||'', formId: a.form_id? String(a.form_id) : '',
+      checklistId: a.checklist_id? String(a.checklist_id) : '', systemKey: a.system_key||'', formId: a.form_id? String(a.form_id) : '', positionId: a.position_id ? +a.position_id : 0,
     }));
     PROTOCOLS = protoRows.map(p=>({ id:String(p.id), title:p.title||'', body:p.body||'' }));
     CHECKLISTS = (chkRows||[]).map(c=>{ let items=[]; try{ const v = JSON.parse(c.items||'[]'); if(Array.isArray(v)) items = v; }catch(e){} return { id:String(c.id), title:c.title||'', items }; });

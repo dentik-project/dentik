@@ -215,7 +215,9 @@ function closeActionDetail(){ state.actionDetailId = null; state.taskProtocolOpe
 function taskSourceStep(a){ return a.originType==='activity_process' && a.sourceActivityId ? (ACTIVITIES.find(x=>x.id===a.sourceActivityId)||null) : null; }
 function taskDefinition(a){
   const step = taskSourceStep(a);
-  if(step) return { protocol:activityProtocol(step), checklist:checklistItems(step), fields:activityFormFields(step) };
+  /* راهنما و چک‌لیست از فرم کار (فرم یکپارچه)؛ اگر فرم ندارد از خود فعالیت */
+  if(step){ const fk = step.formId ? 'cf:'+step.formId : '', fp = fk ? formProtocols(fk)[0] : null, fc = fk ? formChecklists(fk)[0] : null;
+    return { protocol: fp ? fp.body : activityProtocol(step), checklist: fc ? fc.items : checklistItems(step), fields:activityFormFields(step), formKey: fp ? fk : '' }; }
   let cl = []; try{ const v = JSON.parse(a.checklist||'[]'); if(Array.isArray(v)) cl = v; }catch(e){}
   return { protocol:a.description||'', checklist:cl, fields:[] };
 }
@@ -226,6 +228,8 @@ async function setTaskStatus(id, status){
     const def = taskDefinition(a);
     const missing = validateFields(def.fields, taskFormData(a).fieldValues);
     if(missing){ alert(`فیلد «${missing}» اجباری است و باید پر شود.`); return; }
+    const fd = taskFormData(a), left = def.checklist.filter((_, i)=>!fd.checklistDone[i]).length;
+    if(left && !confirm(`${fmtNum(left)} مورد از چک‌لیست تیک نخورده است. کار تمام شود؟`)) return;
   }
   await quickSetActionStatus(id, status);
 }
@@ -240,12 +244,13 @@ function actionDetailModalHtml(){
   const fd = taskFormData(a);
   const readOnly = a.status==='done' || !taskCap('report');
   const doneChecks = def.checklist.filter((_,i)=>fd.checklistDone[i]).length;
-  const links = def.protocol? `<button type="button" class="sf-ico" title="پروتکل" onclick="openTaskProtocol()">${ICO.protocol}</button>` : '';
+  const links = def.protocol? `<button type="button" class="sf-guide" title="راهنمای انجام این کار" onclick="${def.formKey ? `openFormGuide('${def.formKey}')` : 'openTaskProtocol()'}">${ICO.protocol}<span>راهنما</span></button>` : '';
   return stdFormHtml({ entity:'تسک', isEdit:true, name:a.title||a.description, width:600, links, stayOpen:true,
     status:{ value:a.status, onchange:`setTaskStatus(${a.id}, this.value)` }, onEdit:`closeActionDetail();editMeetingAction(${a.id})`, onClose:'closeActionDetail',
     onSave:`saveActionDetailForm(${a.id})`, onDelete:`deleteMeetingAction(${a.id})`,
     after:`${state.taskProtocolOpen? stdFormHtml({ entity:'پروتکل', isEdit:true, name:a.title, width:520, z:1200, readOnly:true, onClose:'closeTaskProtocol', body:`<div class="tk-proto">${protocolHtml(def.protocol)}</div>` }) : ''}`, body:`<div class="tk-body-clean" style="padding:0">
-      <div class="tf-note" style="margin-top:0">${owner?owner.fullName:'—'} · ${scheduleLabel(a)}</div>
+      <div class="tf-note" style="margin-top:0">${a.ownerId==='0' && a.queuePositionId ? `در صف «${taskQueueName(a)}»` : owner?owner.fullName:'—'} · ${scheduleLabel(a)}</div>
+      ${taskWorkBarHtml(a)}
       ${def.checklist.length? `<div class="field"><label>چک‌لیست <span class="num" style="font-weight:600">(${fmtNum(doneChecks)}/${fmtNum(def.checklist.length)})</span></label><div class="tf-static" style="padding:4px 14px">${checklistBlockHtml('task', a.id, def.checklist, fd.checklistDone, readOnly)}</div></div>` : ''}
       ${def.fields.length ? `<div class="tk-formfull">${formGridHtml('task', a.id, def.fields, fd.fieldValues, readOnly)}</div>` : `
       <div class="field">
@@ -261,6 +266,10 @@ async function saveActionDetailForm(id){
   return true;
 }
 function dashTaskRowHtml(a, doneMode){
+  if(a._queue) return `<div class="desk-row" onclick="openActionDetail(${a.id})">
+    <div style="flex:1;min-width:0"><div class="desk-title">${a.title||a.description}</div></div>
+    <div class="desk-meta">صف ${taskQueueName(a)} · ${scheduleLabel(a)}</div>${isActionOverdue(a) ? `<span class="desk-late">تأخیر</span>` : ''}
+    <button type="button" class="btn small" onclick="event.stopPropagation();taskClaim(${a.id})">برمی‌دارم</button></div>`;
   const overdue = !doneMode && isActionOverdue(a);
   const ownerNm = a._follow ? ((userById(a.ownerId)||{}).fullName||'') : '';
   const hasDesc = a.title && a.description && a.description!==a.title;
@@ -584,8 +593,10 @@ function myTasksBoxHtml(){
   mine.push(...follow);
   const sameDay = (iso)=>{ if(!iso) return false; const d = new Date(String(iso).replace(' ','T')); return !isNaN(d) && d.toDateString()===new Date().toDateString(); };
   const doneToday = MEETING_ACTIONS.filter(a=>a.ownerId===myId && a.status==='done' && sameDay(a.doneAt) && okOrigin(a));
-  const groups = { today: mine.filter(isActionDueToday), all: mine };
-  const labels = {today:'امروز', all:'همه'};
+  /* صف مشترک سمت‌های من: هر کس زودتر «برمی‌دارم» بزند، کار به نام او می‌شود */
+  const qp = taskMyQueuePositions(), queue = MEETING_ACTIONS.filter(a=>a.ownerId==='0' && a.queuePositionId && qp.includes(a.queuePositionId) && a.status!=='done').map(a=>Object.assign({}, a, {_queue:true}));
+  const groups = { today: mine.filter(isActionDueToday), all: mine, ...(queue.length ? { queue } : {}) };
+  const labels = {today:'امروز', all:'همه', ...(queue.length ? { queue:'صف' } : {})};
   const filter = groups[state.myTasksFilter] ? state.myTasksFilter : 'today';
   const items = groups[filter];
   const doneRows = filter==='today' ? doneToday : [];
@@ -1011,7 +1022,7 @@ function pageMeetingActionsAdmin(){
   });
   /* جدول تمیز تسک‌ها (مثل پیش‌نمایش): تیک · تسک · منشأ · مرجع · مسئول · موعد · وضعیت؛ انجام‌شده‌ها خط‌خورده و ته جدول */
   const origin = taskOriginOf;
-  const ownerNm = a => (userById(a.ownerId)||{}).fullName || '';
+  const ownerNm = a => a.ownerId==='0' && a.queuePositionId ? `صف ${taskQueueName(a)}` : (userById(a.ownerId)||{}).fullName || '';
   const cols = [
     { id:'tick', label:'', width:44, clip:false, cell:a=>`<span class="desk-check ${a.status==='done'?'done':''}" title="${a.status==='done'?'بازگشایی':'انجام شد'}" onclick="event.stopPropagation();setTaskStatus(${a.id}, '${a.status==='done'?'in_progress':'done'}')">${a.status==='done'?ICO.checkmark:''}</span>` },
     { id:'title', label:'تسک', strong:true, sort:a=>a.title||a.description||'', text:a=>a.title||a.description||'', cell:a=>`<span class="${a.status==='done'?'tk-done-t':''}">${a.title||a.description||''}</span>` },

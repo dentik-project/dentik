@@ -166,8 +166,8 @@ function fin_date_key($y, $m, $d) {
     return (int)fa2en($y) * 10000 + ($i === false ? 0 : $i + 1) * 100 + (int)fa2en($d);
 }
 // امروز به تقویم شمسی (ساعت سرور، منطقهٔ تهران): [سال, نام ماه, روز]
-function getCurrentPersianYMD_server() {
-    $dt = new DateTime('now', new DateTimeZone('Asia/Tehran'));
+// تاریخ شمسی یک DateTime: [سال, نام ماه, روز] (ارقام انگلیسی)
+function jalali_of(DateTime $dt) {
     $gy = (int)$dt->format('Y'); $gm = (int)$dt->format('n'); $gd = (int)$dt->format('j');
     $g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
     $gy2 = $gm > 2 ? $gy + 1 : $gy;
@@ -178,6 +178,85 @@ function getCurrentPersianYMD_server() {
     $jm = $days < 186 ? 1 + intdiv($days, 31) : 7 + intdiv($days - 186, 30);
     $jd = 1 + ($days < 186 ? $days % 31 : ($days - 186) % 30);
     return [(string)$jy, FIN_MONTHS[$jm - 1], (string)$jd];
+}
+// امروز به تقویم شمسی (ساعت تهران)
+function getCurrentPersianYMD_server() { return jalali_of(new DateTime('now', new DateTimeZone('Asia/Tehran'))); }
+
+// ---------- کارهای دوره‌ای (0017): آخرین موعد هر کار تا امروز و ساختن تسک همان موعد ----------
+function routine_month_len($mi) { return $mi <= 6 ? 31 : ($mi <= 11 ? 30 : 29); }
+// [سال, نام ماه, روز, کلید تاریخ] آخرین موعد ≤ امروز، یا null
+function routine_last_due($a, DateTime $now) {
+    [$ty, $tm, $td] = jalali_of($now); $y = (int)$ty; $mi = array_search($tm, FIN_MONTHS, true) + 1; $d = (int)$td;
+    $mk = fn($y, $mi, $d) => [(string)$y, FIN_MONTHS[$mi - 1], (string)$d, $y * 10000 + $mi * 100 + $d];
+    switch ($a['schedule_type']) {
+        case 'daily': return $mk($y, $mi, $d);
+        case 'weekly': {
+            $w = ['یکشنبه' => 0, 'دوشنبه' => 1, 'سه‌شنبه' => 2, 'سه شنبه' => 2, 'سهشنبه' => 2, 'چهارشنبه' => 3, 'پنجشنبه' => 4, 'پنج‌شنبه' => 4, 'جمعه' => 5, 'شنبه' => 6];
+            $target = $w[trim((string)$a['weekday'])] ?? null; if ($target === null) return null;
+            $back = ((int)$now->format('w') - $target + 7) % 7;
+            $dt = (clone $now)->modify("-$back day"); [$a1, $b1, $c1] = jalali_of($dt);
+            return $mk((int)$a1, array_search($b1, FIN_MONTHS, true) + 1, (int)$c1);
+        }
+        case 'monthly': {
+            $md = max(1, (int)fa2en((string)$a['month_day']));
+            if ($d >= min($md, routine_month_len($mi))) return $mk($y, $mi, min($md, routine_month_len($mi)));
+            $pm = $mi === 1 ? 12 : $mi - 1; $py = $mi === 1 ? $y - 1 : $y;
+            return $mk($py, $pm, min($md, routine_month_len($pm)));
+        }
+        case 'yearly': {
+            $ym = array_search((string)$a['sch_month'], FIN_MONTHS, true); if ($ym === false) return null; $ym++;
+            $yd = max(1, (int)fa2en((string)($a['month_day'] ?: $a['sch_day'])));
+            return ($mi > $ym || ($mi === $ym && $d >= $yd)) ? $mk($y, $ym, $yd) : $mk($y - 1, $ym, $yd);
+        }
+        case 'once': {
+            $oy = (int)fa2en((string)$a['sch_year']); $om = array_search((string)$a['sch_month'], FIN_MONTHS, true); $od = (int)fa2en((string)$a['sch_day']);
+            if (!$oy || $om === false || !$od) return null;
+            $k = $oy * 10000 + ($om + 1) * 100 + $od; $tk = $y * 10000 + $mi * 100 + $d;
+            return $k <= $tk ? $mk($oy, $om + 1, $od) : null;
+        }
+    }
+    return null;
+}
+// کاربرهای کارمندان فعالِ یک سمت
+function position_users($pdo, $posId) {
+    if (!$posId) return [];
+    try { $st = $pdo->prepare("SELECT user_id FROM hr_employees WHERE position_id=? AND active=1 AND user_id IS NOT NULL"); $st->execute([(int)$posId]); return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); }
+    catch (PDOException $e) { return []; }
+}
+// سمت‌های کاربر فعلی
+function my_position_ids($pdo) {
+    try { $st = $pdo->prepare("SELECT position_id FROM hr_employees WHERE user_id=? AND active=1 AND position_id IS NOT NULL"); $st->execute([(int)($_SESSION['user_id'] ?? 0)]); return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); }
+    catch (PDOException $e) { return []; }
+}
+// برای هر کار دوره‌ای که موعدش رسیده و تسکش ساخته نشده، یک تسک بساز (فقط آخرین موعد؛ موعدهای پیش از فعال‌شدن ساخته نمی‌شوند)
+function routines_materialize($pdo) {
+    try {
+        $rows = $pdo->query("SELECT a.* FROM activities a WHERE a.parent_id IS NULL AND a.active=1 AND a.schedule_type IN ('daily','weekly','monthly','yearly','once')
+            AND NOT EXISTS (SELECT 1 FROM activities c WHERE c.parent_id = a.id)")->fetchAll();
+    } catch (PDOException $e) { return; }
+    $now = new DateTime('now', new DateTimeZone('Asia/Tehran'));
+    [$ty, $tm, $td] = jalali_of($now); $tk = fin_date_key($ty, $tm, $td);
+    $ex = $pdo->prepare("SELECT 1 FROM meeting_actions WHERE source_activity_id=? AND origin_type='activity_process' AND sch_year=? AND sch_month=? AND sch_day=? LIMIT 1");
+    $ins = $pdo->prepare("INSERT INTO meeting_actions (source_activity_id, origin_type, department, title, description, protocol, kpi, owner_user_id, queue_position_id, queued, schedule_type, sch_year, sch_month, sch_day, sch_time, status)
+        VALUES (?, 'activity_process', ?, ?, ?, '', ?, ?, ?, ?, 'on', ?, ?, ?, ?, 'pending')");
+    foreach ($rows as $a) {
+        try {
+            $from = (int)($a['routine_from_key'] ?? 0);
+            if (!$from) { $pdo->prepare("UPDATE activities SET routine_from_key=? WHERE id=?")->execute([$tk, $a['id']]); $from = $tk; }
+            $due = routine_last_due($a, $now); if (!$due || $due[3] < $from) continue;
+            $ex->execute([$a['id'], $due[0], $due[1], $due[2]]); if ($ex->fetchColumn()) continue;
+            // مسئول: سمت (یک نفر = خودش، چند نفر = صف مشترک)؛ وگرنه شخص تعیین‌شده
+            $owner = 0; $queue = null; $queued = 0;
+            $fallback = (int)($a['owner_user_id'] ?: (ctype_digit((string)$a['owner_role_id']) ? $a['owner_role_id'] : 0));
+            if (!empty($a['position_id'])) {
+                $u = position_users($pdo, $a['position_id']); $queue = (int)$a['position_id'];
+                if (count($u) === 1) $owner = $u[0];
+                else { $queued = 1; $owner = $u[0] ?? ($fallback ?: (int)($_SESSION['user_id'] ?? 0)); }   // صف: owner فقط به‌خاطر قید ستون
+            } else $owner = $fallback;
+            if (!$owner) continue;
+            $ins->execute([$a['id'], $a['department'], $a['title'], $a['title'], $a['kpi'] ?? '', $owner, $queue, $queued, $due[0], $due[1], $due[2], $a['time_from'] ?: null]);
+        } catch (PDOException $e) { /* ستون‌های 0017 هنوز نیستند */ return; }
+    }
 }
 // واحد کاربر = واحدی که نامش با «واحد/دپارتمان» کاربر یکی است
 function fin_my_unit($pdo) {
@@ -196,6 +275,11 @@ function save_product_planning($pdo, $id, $in) {
     try { $pdo->prepare("UPDATE products SET min_stock=?, lead_days=?, min_order=?, supplier_id=? WHERE id=?")
         ->execute([$num($in['minStock']), ($in['leadDays'] ?? '') === '' ? null : max(0, (int)fa2en((string)$in['leadDays'])), $num($in['minOrder'] ?? ''), !empty($in['supplierId']) ? (int)$in['supplierId'] : null, $id]); }
     catch (PDOException $e) { /* 0015 هنوز اجرا نشده */ }
+}
+// کار دوره‌ای (0017): سمت مسئول — فقط وقتی کلاینت بفرستد
+function save_activity_routine($pdo, $id, $in) {
+    if (!array_key_exists('positionId', $in)) return;
+    try { $pdo->prepare("UPDATE activities SET position_id=? WHERE id=?")->execute([!empty($in['positionId']) ? (int)$in['positionId'] : null, $id]); } catch (PDOException $e) {}
 }
 // products.is_stock (add_purchases_inventory.sql): کالای انباری یا خدمت
 function save_product_stock_flag($pdo, $id, $in, $recode = true) {

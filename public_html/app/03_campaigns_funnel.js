@@ -9,34 +9,7 @@ function occursToday(a, today){
   if(t==='on') return !!a.schDay && a.schYear===today.year && a.schMonth===today.month && parseFa(a.schDay)===parseFa(today.day);
   return false;
 }
-async function materializeScheduledTasks(){
-  try{
-    await Promise.all([loadActivities(), loadUsersAndRoles(), loadMeetingActions()]);
-    const today = getCurrentPersianYMD();
-    let created = 0;
-    for(const a of ACTIVITIES){
-      if(a.parentId || a.type!=='process' || !a.active) continue;
-      if(sortedSteps(a.id).length) continue;
-      if(!occursToday(a, today)) continue;
-      const users = APP_USERS.filter(u=>u.active && u.roleId===a.ownerRoleId);
-      if(users.length!==1) continue;
-      const exists = MEETING_ACTIONS.some(t=>t.originType==='activity_process' && t.sourceActivityId===a.id
-        && t.schYear===today.year && t.schMonth===today.month && parseFa(t.schDay)===parseFa(today.day));
-      if(exists) continue;
-      await saveMeetingActionApi({
-        originType:'activity_process', sourceActivityId:a.id, meetingId:null, processId:null, krId:null,
-        department:a.department, title:a.title, description:a.title, protocol:a.protocol||'',
-        kpi:a.kpi||'', ownerId:users[0].id, observerId:null, stepOrder:null,
-        scheduleType:'on', schYear:today.year, schMonth:today.month, schDay:today.day,
-        weekday:'', monthDay:'', schTime:'', status:'pending',
-      });
-      created++;
-      await loadMeetingActions();
-    }
-    return created;
-  }catch(e){ return 0; }
-}
-
+/* کارهای دوره‌ای را سرور در موعدشان می‌سازد (routines_materialize در api/core.php) */
 /* ======================= قیف فروش (Funnel) ======================= */
 function monthOverlapsRange(year, month, from, to){
   if(!from || !to) return true;
@@ -627,7 +600,6 @@ async function doLogin(){
     await Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits(), loadWarehouses()]);
     render();
     if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render);
-    materializeScheduledTasks().then(n=>{ if(n) render(); });
     loadTableSettings().then(render);
   }catch(e){ state.loginError = e.message || 'ورود ناموفق بود'; render(); }
 }

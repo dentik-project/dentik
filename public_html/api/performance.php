@@ -28,6 +28,7 @@ switch ($action) {
                 $in['ownerRoleId'] ?? null, $in['kpi'] ?? '', !empty($in['active']) ? 1 : 0, $in['checklist'] ?? null, $in['formFields'] ?? null, $in['id'],
             ]);
             save_activity_checklist($pdo, (int)$in['id'], $in);
+            save_activity_routine($pdo, (int)$in['id'], $in);
             reply(['ok' => true, 'id' => (int)$in['id']]);
         } else {
             $stmt = $pdo->prepare("
@@ -42,6 +43,7 @@ switch ($action) {
             ]);
             $newId = (int)$pdo->lastInsertId();
             save_activity_checklist($pdo, $newId, $in);
+            save_activity_routine($pdo, $newId, $in);
             reply(['ok' => true, 'id' => $newId]);
         }
     }
@@ -305,8 +307,45 @@ switch ($action) {
         reply(['ok' => true]);
     }
 
+    // ---------- کارهای من (0017): برداشتن از صف، ارجاع، رد با دلیل ----------
+    case 'task_claim': {
+        require_login();
+        $id = (int)(input()['id'] ?? 0); $uid = (int)$_SESSION['user_id'];
+        $st = $pdo->prepare("SELECT owner_user_id, queue_position_id, queued FROM meeting_actions WHERE id=?"); $st->execute([$id]); $t = $st->fetch();
+        if (!$t) fail('کار یافت نشد', 404);
+        if (!(int)$t['queued']) fail('این کار را همکار دیگری برداشته است');
+        if (!in_array((int)$t['queue_position_id'], my_position_ids($pdo), true) && !has_cap($pdo, 'meetingActionsAdmin__viewall')) fail('این کار در صف سمت شما نیست', 403);
+        $up = $pdo->prepare("UPDATE meeting_actions SET owner_user_id=?, queued=0 WHERE id=? AND queued=1"); $up->execute([$uid, $id]);
+        if (!$up->rowCount()) fail('این کار را همکار دیگری برداشته است');
+        reply(['ok' => true]);
+    }
+    case 'task_assign': {
+        require_login();
+        $in = input(); $id = (int)($in['id'] ?? 0); $to = (int)($in['userId'] ?? 0); $uid = (int)$_SESSION['user_id'];
+        $st = $pdo->prepare("SELECT owner_user_id, queue_position_id, created_by_user_id FROM meeting_actions WHERE id=?"); $st->execute([$id]); $t = $st->fetch();
+        if (!$t) fail('کار یافت نشد', 404);
+        // صاحب کار، سازنده، مدیر سمتِ صف (دارندهٔ سمت بالادست) یا کسی که همهٔ تسک‌ها را می‌بیند
+        $ok = (int)$t['owner_user_id'] === $uid || (int)$t['created_by_user_id'] === $uid || has_cap($pdo, 'meetingActionsAdmin__viewall') || has_cap($pdo, 'hr__manage');
+        if (!$ok && $t['queue_position_id']) { try { $p = $pdo->prepare("SELECT parent_id FROM hr_positions WHERE id=?"); $p->execute([(int)$t['queue_position_id']]); $ok = in_array((int)$p->fetchColumn(), my_position_ids($pdo), true); } catch (PDOException $e) {} }
+        if (!$ok) fail('ارجاع این کار با صاحب کار یا مدیر است', 403);
+        if ($to) $pdo->prepare("UPDATE meeting_actions SET owner_user_id=?, queued=0 WHERE id=?")->execute([$to, $id]);
+        elseif ($t['queue_position_id']) $pdo->prepare("UPDATE meeting_actions SET queued=1 WHERE id=?")->execute([$id]);   // برگرداندن به صف
+        else fail('این کار صف ندارد');
+        reply(['ok' => true]);
+    }
+    case 'task_reject': {
+        require_login();
+        $in = input(); $id = (int)($in['id'] ?? 0); $reason = trim((string)($in['reason'] ?? ''));
+        if (mb_strlen($reason) < 3) fail('دلیل رد کار را بنویسید');
+        $st = $pdo->prepare("SELECT owner_user_id FROM meeting_actions WHERE id=?"); $st->execute([$id]); $o = $st->fetchColumn();
+        if ($o === false) fail('کار یافت نشد', 404);
+        if ((int)$o !== (int)$_SESSION['user_id'] && !has_cap($pdo, 'meetingActionsAdmin__viewall')) fail('فقط مسئول کار می‌تواند آن را رد کند', 403);
+        $pdo->prepare("UPDATE meeting_actions SET status='done', done_at=NOW(), reject_reason=? WHERE id=?")->execute([mb_substr($reason, 0, 1000), $id]);
+        reply(['ok' => true]);
+    }
     case 'meeting_actions_list': {
         require_login();
+        routines_materialize($pdo);   // کارهای دوره‌ای که موعدشان رسیده (0017)
         if (has_cap($pdo, 'meetingActionsAdmin__viewall')) reply($pdo->query("SELECT * FROM meeting_actions ORDER BY id DESC")->fetchAll());
         // Without «مشاهدهٔ تسک‌های همه»: own/observed/created tasks, plus tasks that belong to a meeting/process/objective
         // (those pages are gated by their own permissions and show every participant's tasks).
@@ -325,6 +364,8 @@ switch ($action) {
     case 'meeting_actions_save': {
         require_login();
         $in = input();
+        // کار در صف (0017) مسئول ندارد: ستون owner همان مقدار قبلی می‌ماند
+        if (!empty($in['id']) && !(int)($in['ownerId'] ?? 0)) { $st = $pdo->prepare("SELECT owner_user_id FROM meeting_actions WHERE id=?"); $st->execute([(int)$in['id']]); $in['ownerId'] = (int)$st->fetchColumn(); }
         if (!empty($in['id'])) require_cap($pdo, ['meetingActionsAdmin__edit', 'meetingActionsAdmin__status', 'meetings__addaction', 'meetings__status', 'myMeetingActions__status']);
         elseif (($in['originType'] ?? null) !== 'activity_process' || !empty($in['observerId'])) require_cap($pdo, ['meetingActionsAdmin__add', 'myMeetingActions__add', 'meetings__addaction', 'okr__addaction', 'activities__refer']);
         $meetingId = !empty($in['meetingId']) ? (int)$in['meetingId'] : null;
