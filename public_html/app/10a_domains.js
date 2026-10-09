@@ -19,7 +19,7 @@ const DOMAINS = {
     ['lead','لید', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('lead')],
     ['customer','مشتری', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('customer')],
     ['supplier','تأمین‌کننده', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('supplier')],
-    ['employee','کارمند', ()=>hasPerm('persons'), 'persons', ()=>pageEmployeesTab()],
+    ['employee','کارمند', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('employee')],
   ]},
   product: { title:'محصول', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
     ['docs','حواله', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invDocsHtml)],
@@ -165,20 +165,6 @@ function pageMktReportsTab(){
   if(HUB_CTX && tabs.length > 1) HUB_CTX.subTabs = stdTabsHtml(tabs, tab, 'setRepMktTab');
   if(['overview','lab','roi'].includes(tab)){ if(!MK.loaded) loadMkData().then(render); return (tab==='overview' ? mkOverviewHtml() : tab==='roi' ? mkRoiReportHtml() : mkReportsHtml()) + mkFormsHtml(); }
   return pageSalesFunnel();
-}
-/* ---- شخص › کارمند: کاربرهای نرم‌افزار (فقط خواندنی؛ افزودن و ویرایش در تنظیمات › کاربرها) ---- */
-function pageEmployeesTab(){
-  const roleName = u => (ROLES.find(r=>r.id===u.roleId)||{}).name || '';
-  const cols = [
-    { id:'name', label:'نام و نام‌خانوادگی', strong:true, sort:u=>u.fullName, filter:true, text:u=>u.fullName||'', cell:u=>u.fullName||'—' },
-    { id:'role', label:'نقش', sort:roleName, filter:true, text:roleName, cell:u=>roleName(u)||'—' },
-    { id:'unit', label:'واحد', sort:u=>u.department, filter:true, text:u=>u.department||'', cell:u=>u.department||'—' },
-    { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['on','فعال'],['off','غیرفعال']], match:(u,v)=> v==='on' ? u.active : !u.active, text:u=>u.active ? 'فعال' : 'غیرفعال', cell:u=>u.active ? stPill('فعال','g') : stPill('غیرفعال','n') },
-  ];
-  const canEdit = hasPerm('users');
-  return pageShell({ title:'کارمند', tableKey:'employees', tools:dtSearchBoxHtml('employees', cols), body:`
-    ${dentikTable('employees', { cols, list:APP_USERS, emptyText:'کاربری تعریف نشده', rowClick: canEdit ? u=>`nav('settingsHub');setSettingsHubTab('users')` : null })}
-    <div class="de-hint">کارمندان همان کاربرهای نرم‌افزارند${canEdit ? '؛ افزودن و ویرایش از تنظیمات › کاربرها' : ''}.</div>` });
 }
 /* ---- محصول › دسته‌بندی ---- */
 function pageProductCategoriesTab(){

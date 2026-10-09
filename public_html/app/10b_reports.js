@@ -11,9 +11,10 @@
    مبلغ‌ها به تومان (همان واحد بخش مالی). */
 const RPT_ACC = {
   cash:['1110','موجودی نقد و بانک'], ar:['1130','حساب‌های دریافتنی'], stock:['1150','موجودی کالا'], vatIn:['1160','اعتبار مالیات بر ارزش افزودهٔ خرید'],
-  ap:['2110','حساب‌های پرداختنی'], vatOut:['2310','مالیات بر ارزش افزودهٔ فروش'], equity:['3100','سرمایه و مانده‌های اول دوره'],
+  ap:['2110','حساب‌های پرداختنی'], payroll:['2130','حقوق پرداختنی'], advance:['1170','مساعدهٔ کارکنان'], vatOut:['2310','مالیات بر ارزش افزودهٔ فروش'], equity:['3100','سرمایه و مانده‌های اول دوره'],
   sales:['4110','فروش'], otherIncome:['4900','سایر درآمدها'], cogs:['5110','بهای تمام‌شدهٔ کالای فروش‌رفته'], shrink:['5120','کسری و اضافات انبار'],
   internalUse:['5130','مصرف داخلی کالا'], samples:['5140','نمونه و هدیهٔ کالا'],
+  salary:['6110','حقوق و دستمزد'], commission:['6111','پورسانت فروش'], bonus:['6112','پاداش خلق ارزش'],
 };
 const RPT_CLASS = [['1','دارایی‌ها'],['2','بدهی‌ها'],['3','حقوق صاحبان سرمایه'],['4','درآمدها'],['5','بهای تمام‌شده'],['6','هزینه‌ها'],['7','سایر'],['8','سایر'],['9','سایر']];
 
@@ -83,7 +84,7 @@ function rptLedger(){
   (FIN.txns||[]).filter(finDone).forEach(t=>{
     E.push({ key:t.key, doc:`سند ${faDigits(t.docNo)}`, desc:finSubject(t), kind:t.kind, ref:t,
       lines: finJournal(t).map((l, i)=>Object.assign({}, l, { unitId:t.unitId },
-        (l.code===RPT_ACC.ar[0] || l.code===RPT_ACC.ap[0]) ? { pid:t.personId } : {},
+        [RPT_ACC.ar[0], RPT_ACC.ap[0], RPT_ACC.payroll[0], RPT_ACC.advance[0]].includes(l.code) ? { pid:t.personId } : {},
         l.code===RPT_ACC.cash[0] ? { accId: t.kind==='transfer' ? (i===0 ? t.toAccountId : t.accountId) : t.accountId } : {})) });
   });
   /* اسناد انبار (به بهای میانگین همان invCompute)؛ انتقال سند ندارد */
@@ -98,6 +99,17 @@ function rptLedger(){
   /* سندهای حسابداری دستی (0012) */
   (FIN.journals||[]).forEach(j=>E.push({ key:j.key, doc:`سند دستی ${faDigits(j.docNo)}`, desc:j.description, kind:'manual', ref:j,
     lines: j.lines.map(l=>Object.assign({ code:l.code, name:l.name, debit:l.debit, credit:l.credit }, l.personId ? { pid:l.personId } : {}, l.unitId ? { unitId:l.unitId } : {})) }));
+  /* حقوق ماهانهٔ تأییدشده (منابع انسانی): هزینهٔ حقوق، پورسانت و پاداش در برابر حقوق پرداختنی و کسر قسط مساعده */
+  const hrM = {};
+  (FIN.payroll||[]).forEach(p=>{ (hrM[p.key] = hrM[p.key] || []).push(p); });
+  Object.keys(hrM).forEach(k=>{ const R = hrM[k], L = [];
+    R.forEach(p=>{ const u = { unitId:p.unitId }, who = ` — ${p.name}`;
+      if(p.salary) L.push(ln(RPT_ACC.salary, null, p.salary, 0, u));
+      if(p.commission) L.push(ln(RPT_ACC.commission, null, p.commission, 0, u));
+      if(p.bonus) L.push(ln(RPT_ACC.bonus, null, p.bonus, 0, u));
+      if(p.advance) L.push(ln(RPT_ACC.advance, RPT_ACC.advance[1] + who, 0, p.advance, { pid:p.personId }));
+      L.push(ln(RPT_ACC.payroll, RPT_ACC.payroll[1] + who, 0, p.net, { pid:p.personId })); });
+    E.push({ key:+k, doc:`حقوق ${R[0].month} ${faDigits(R[0].year)}`, desc:`${fmtNum(R.length)} نفر`, kind:'payroll', lines:L }); });
   E.forEach(e=>{ e.lines = e.lines.map(jrNorm).filter(l=>l.debit || l.credit); });
   E.sort((x, y)=>x.key-y.key);
   E.forEach((e, i)=>{ e.no = i+1; e.lines.forEach(l=>{ l.entry = e; }); });

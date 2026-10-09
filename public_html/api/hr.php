@@ -1,0 +1,261 @@
+<?php
+// Dentik API — منابع انسانی (migration 0014): کارکنان، چارت سازمانی، حضور و غیاب، مرخصی، مساعده، حقوق، پاداش خلق ارزش.
+// دید هر کاربر: با «مدیریت کارکنان»، «حقوق» یا «تأیید همه» همهٔ کارکنان؛ وگرنه خودش و زیرمجموعه‌اش در چارت (سمت‌های زیر سمت‌های خودش).
+// Included by api.php; reply() and fail() end the request.
+
+function hr_me($pdo) {
+    $uid = (int)($_SESSION['user_id'] ?? 0);
+    if (!$uid) return null;
+    try { $st = $pdo->prepare("SELECT * FROM hr_employees WHERE user_id=? AND active=1 ORDER BY id LIMIT 1"); $st->execute([$uid]); return $st->fetch() ?: null; }
+    catch (PDOException $e) { return null; }
+}
+function hr_all_scope($pdo) { return has_cap($pdo, 'hr__manage') || has_cap($pdo, 'hr__payroll') || has_cap($pdo, 'hr__approve'); }
+// شناسهٔ کارکنان زیرمجموعهٔ یک کارمند (همهٔ سمت‌های زیر سمت او، تا هر عمق)
+function hr_subordinates($pdo, $me) {
+    if (!$me || !$me['position_id']) return [];
+    $pos = $pdo->query("SELECT id, parent_id FROM hr_positions")->fetchAll();
+    $under = []; $queue = [(int)$me['position_id']];
+    while ($queue) { $p = array_shift($queue); foreach ($pos as $r) if ((int)$r['parent_id'] === $p && !isset($under[(int)$r['id']])) { $under[(int)$r['id']] = 1; $queue[] = (int)$r['id']; } }
+    if (!$under) return [];
+    $ids = implode(',', array_map('intval', array_keys($under)));
+    return array_map('intval', $pdo->query("SELECT id FROM hr_employees WHERE position_id IN ($ids)")->fetchAll(PDO::FETCH_COLUMN));
+}
+// کارمندانی که کاربر فعلی می‌بیند؛ null = همه
+function hr_scope($pdo) {
+    if (hr_all_scope($pdo)) return null;
+    $me = hr_me($pdo);
+    return array_values(array_unique(array_merge($me ? [(int)$me['id']] : [], hr_subordinates($pdo, $me))));
+}
+// مدیر کارمند (یا کسی که تأیید همه دارد) می‌تواند حضور و درخواست‌هایش را مدیریت کند
+function hr_can_manage($pdo, $empId) {
+    if (has_cap($pdo, 'hr__manage') || has_cap($pdo, 'hr__approve')) return true;
+    return in_array((int)$empId, hr_subordinates($pdo, hr_me($pdo)), true);
+}
+function hr_is_me($pdo, $empId) { $me = hr_me($pdo); return $me && (int)$me['id'] === (int)$empId; }
+// نقش کاربر از سمتش می‌آید
+function hr_sync_role($pdo, $empId) {
+    $st = $pdo->prepare("SELECT e.user_id, p.role_id FROM hr_employees e JOIN hr_positions p ON p.id=e.position_id WHERE e.id=? AND e.active=1");
+    $st->execute([(int)$empId]); $r = $st->fetch();
+    if ($r && $r['user_id'] && $r['role_id']) $pdo->prepare("UPDATE users SET role_id=? WHERE id=?")->execute([$r['role_id'], (int)$r['user_id']]);
+}
+function hr_in_list($ids) { return $ids === null ? '' : ($ids ? ' WHERE employee_id IN (' . implode(',', array_map('intval', $ids)) . ')' : ' WHERE 0'); }
+function hr_date3($in, $p) { return [fa2en((string)($in[$p.'Year'] ?? '')), (string)($in[$p.'Month'] ?? ''), fa2en((string)($in[$p.'Day'] ?? ''))]; }
+
+switch ($action) {
+    case 'hr_data': {
+        require_login();
+        $scope = hr_scope($pdo); $pay = has_cap($pdo, 'hr__payroll'); $manage = has_cap($pdo, 'hr__manage');
+        $me = hr_me($pdo);
+        $out = ['ready' => true, 'me' => $me ? (int)$me['id'] : 0, 'all' => $scope === null, 'pay' => $pay, 'manage' => $manage, 'approveAll' => has_cap($pdo, 'hr__approve')];
+        try {
+            $out['settings'] = $pdo->query("SELECT k, v FROM hr_settings")->fetchAll(PDO::FETCH_KEY_PAIR);
+            $out['positions'] = $pdo->query("SELECT * FROM hr_positions ORDER BY sort_order, id")->fetchAll();
+            $emps = $pdo->query("SELECT * FROM hr_employees ORDER BY full_name")->fetchAll();
+            // پرونده: همه نام و سمت همکاران را برای چارت می‌بینند؛ جزئیات (حقوق، حساب، …) فقط در محدودهٔ خودش و حقوق فقط با دسترسی حقوق
+            foreach ($emps as &$e) {
+                $mine = $scope === null || in_array((int)$e['id'], $scope, true);
+                if (!$mine) $e = ['id' => $e['id'], 'full_name' => $e['full_name'], 'position_id' => $e['position_id'], 'user_id' => $e['user_id'], 'active' => $e['active'], 'limited' => 1];
+                elseif (!$pay && !($me && (int)$me['id'] === (int)$e['id']) && !$manage) { unset($e['salary'], $e['commission_pct'], $e['bank_account']); }
+            } unset($e);
+            $out['employees'] = $emps;
+            $w = hr_in_list($scope);
+            $out['attendance'] = $pdo->query("SELECT * FROM hr_attendance$w ORDER BY date_key DESC, id DESC")->fetchAll();
+            $out['leaves'] = $pdo->query("SELECT * FROM hr_leaves$w ORDER BY from_key DESC, id DESC")->fetchAll();
+            $out['advances'] = $pdo->query("SELECT * FROM hr_advances$w ORDER BY id DESC")->fetchAll();
+            $own = $me ? ' WHERE employee_id=' . (int)$me['id'] . ' AND approved=1' : ' WHERE 0';
+            $out['payroll'] = $pdo->query("SELECT * FROM hr_payroll" . ($pay ? '' : $own) . " ORDER BY date_key DESC, employee_id")->fetchAll();
+            $out['bonusPeriods'] = $pdo->query("SELECT * FROM hr_bonus_periods" . ($pay ? '' : ' WHERE approved=1') . " ORDER BY year DESC, id DESC")->fetchAll();
+            $out['bonus'] = $pdo->query("SELECT * FROM hr_bonus" . ($pay ? '' : ($me ? ' WHERE employee_id=' . (int)$me['id'] : ' WHERE 0')) )->fetchAll();
+        } catch (PDOException $e) { $out = ['ready' => false]; }
+        reply($out);
+    }
+
+    // ---------- چارت سازمانی ----------
+    case 'hr_position_save': {
+        require_cap($pdo, 'hr__manage');
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 120); if ($title === '') fail('عنوان سمت را وارد کنید');
+        $parent = !empty($in['parentId']) ? (int)$in['parentId'] : null;
+        if ($id && $parent) {   // جلوگیری از حلقه در چارت
+            $p = $parent; $guard = 0;
+            while ($p && $guard++ < 100) { if ($p === $id) fail('سمت نمی‌تواند زیرمجموعهٔ خودش باشد'); $st = $pdo->prepare("SELECT parent_id FROM hr_positions WHERE id=?"); $st->execute([$p]); $p = (int)$st->fetchColumn(); }
+        }
+        $vals = [$title, $parent, !empty($in['unitId']) ? (int)$in['unitId'] : null, ($in['roleId'] ?? '') !== '' ? mb_substr((string)$in['roleId'], 0, 30) : null];
+        if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_positions SET title=?, parent_id=?, unit_id=?, role_id=? WHERE id=?")->execute($vals); }
+        else { $vals[] = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM hr_positions")->fetchColumn(); $pdo->prepare("INSERT INTO hr_positions (title, parent_id, unit_id, role_id, sort_order) VALUES (?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        // نقش همهٔ کسانی که روی این سمت‌اند
+        $st = $pdo->prepare("SELECT id FROM hr_employees WHERE position_id=?"); $st->execute([$id]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $eid) hr_sync_role($pdo, $eid);
+        reply(['ok' => true, 'id' => $id]);
+    }
+    case 'hr_position_delete': {
+        require_cap($pdo, 'hr__manage');
+        $id = (int)(input()['id'] ?? 0);
+        $st = $pdo->prepare("SELECT (SELECT COUNT(*) FROM hr_positions WHERE parent_id=?) + (SELECT COUNT(*) FROM hr_employees WHERE position_id=?)"); $st->execute([$id, $id]);
+        if ((int)$st->fetchColumn()) fail('این سمت زیرمجموعه یا کارمند دارد و حذف نمی‌شود');
+        $pdo->prepare("DELETE FROM hr_positions WHERE id=?")->execute([$id]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- کارکنان ----------
+    case 'hr_employee_save': {
+        require_cap($pdo, 'hr__manage');
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $name = mb_substr(trim((string)($in['fullName'] ?? '')), 0, 150); if ($name === '') fail('نام کارمند را وارد کنید');
+        $userId = !empty($in['userId']) ? (int)$in['userId'] : null;
+        if ($userId) { $st = $pdo->prepare("SELECT COUNT(*) FROM hr_employees WHERE user_id=? AND id<>? AND active=1"); $st->execute([$userId, $id]); if ((int)$st->fetchColumn()) fail('این کاربر به کارمند دیگری وصل است'); }
+        [$hy, $hm, $hd] = hr_date3($in, 'hire'); [$cy, $cm, $cd] = hr_date3($in, 'contractEnd');
+        $vals = [$name, $userId, !empty($in['positionId']) ? (int)$in['positionId'] : null, mb_substr(fa2en((string)($in['nationalId'] ?? '')), 0, 20) ?: null, mb_substr(fa2en((string)($in['phone'] ?? '')), 0, 30) ?: null,
+            $hy ?: null, $hm ?: null, $hd ?: null, in_array($in['contractType'] ?? '', ['full', 'part', 'project'], true) ? $in['contractType'] : 'full', $cy ?: null, $cm ?: null, $cd ?: null,
+            max(0, (int)($in['salary'] ?? 0)), max(0, min(100, (float)fa2en((string)($in['commissionPct'] ?? 0)))), mb_substr(fa2en((string)($in['bankAccount'] ?? '')), 0, 60) ?: null,
+            mb_substr(fa2en((string)($in['insuranceNo'] ?? '')), 0, 40) ?: null, isset($in['active']) && !$in['active'] ? 0 : 1, (string)($in['note'] ?? ''),
+            mb_substr((string)($in['filePath'] ?? ''), 0, 255) ?: null, mb_substr((string)($in['fileName'] ?? ''), 0, 255) ?: null];
+        if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_employees SET full_name=?, user_id=?, position_id=?, national_id=?, phone=?, hire_year=?, hire_month=?, hire_day=?, contract_type=?, contract_end_year=?, contract_end_month=?, contract_end_day=?, salary=?, commission_pct=?, bank_account=?, insurance_no=?, active=?, note=?, file_path=?, file_name=? WHERE id=?")->execute($vals); }
+        else { $pdo->prepare("INSERT INTO hr_employees (full_name, user_id, position_id, national_id, phone, hire_year, hire_month, hire_day, contract_type, contract_end_year, contract_end_month, contract_end_day, salary, commission_pct, bank_account, insurance_no, active, note, file_path, file_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        // کارمند یک «شخص» از نوع کارمند هم هست (حساب حقوق و مساعده در گزارش‌های اشخاص)
+        $st = $pdo->prepare("SELECT person_id FROM hr_employees WHERE id=?"); $st->execute([$id]); $pid = (int)$st->fetchColumn();
+        if ($pid) $pdo->prepare("UPDATE customers SET name=?, phone=COALESCE(NULLIF(?, ''), phone) WHERE id=?")->execute([$name, (string)($vals[4] ?? ''), $pid]);
+        else {
+            $t = getCurrentPersianYMD_server();
+            $pdo->prepare("INSERT INTO customers (name, phone, city, address, acq_year, acq_month, acq_day, person_type) VALUES (?,?,?,?,?,?,?,?)")->execute([$name, $vals[4] ?? '', '', '', $t[0], $t[1], $t[2], 'employee']);
+            $pdo->prepare("UPDATE hr_employees SET person_id=? WHERE id=?")->execute([(int)$pdo->lastInsertId(), $id]);
+        }
+        hr_sync_role($pdo, $id);
+        reply(['ok' => true, 'id' => $id]);
+    }
+
+    // ---------- حضور و غیاب ----------
+    case 'hr_punch': {   // ورود / خروج خود کارمند با ساعت سرور
+        require_login();
+        $me = hr_me($pdo); if (!$me) fail('پروندهٔ کارمندی شما ثبت نشده است');
+        $t = getCurrentPersianYMD_server(); $dk = fin_date_key($t[0], $t[1], $t[2]); $now = (new DateTime('now', new DateTimeZone('Asia/Tehran')))->format('H:i');
+        $st = $pdo->prepare("SELECT * FROM hr_attendance WHERE employee_id=? AND date_key=?"); $st->execute([(int)$me['id'], $dk]); $row = $st->fetch();
+        if (!$row) $pdo->prepare("INSERT INTO hr_attendance (employee_id, year, month, day, date_key, time_in, kind, created_by) VALUES (?,?,?,?,?,?,?,?)")->execute([(int)$me['id'], $t[0], $t[1], $t[2], $dk, $now, 'present', $_SESSION['user_id']]);
+        elseif (!$row['time_out']) $pdo->prepare("UPDATE hr_attendance SET time_out=? WHERE id=?")->execute([$now, (int)$row['id']]);
+        else fail('ورود و خروج امروز ثبت شده است؛ برای اصلاح به مدیرتان بگویید');
+        reply(['ok' => true, 'time' => $now]);
+    }
+    case 'hr_attendance_save': {
+        require_login();
+        $in = input(); $emp = (int)($in['employeeId'] ?? 0);
+        if (!hr_can_manage($pdo, $emp)) fail('دسترسی ثبت حضور این کارمند را ندارید', 403);
+        [$y, $m, $d] = hr_date3($in, ''); if (!$y || !$m || !$d) fail('تاریخ را انتخاب کنید');
+        $dk = fin_date_key($y, $m, $d);
+        $kind = in_array($in['kind'] ?? '', ['present', 'absent', 'mission', 'remote', 'leave'], true) ? $in['kind'] : 'present';
+        $tm = fn($v) => preg_match('/^\d{1,2}:\d{2}$/', fa2en((string)$v)) ? str_pad(fa2en((string)$v), 5, '0', STR_PAD_LEFT) : null;
+        $id = (int)($in['id'] ?? 0);
+        $vals = [$emp, $y, $m, $d, $dk, $tm($in['timeIn'] ?? ''), $tm($in['timeOut'] ?? ''), $kind, mb_substr((string)($in['note'] ?? ''), 0, 255) ?: null];
+        try {
+            if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_attendance SET employee_id=?, year=?, month=?, day=?, date_key=?, time_in=?, time_out=?, kind=?, note=? WHERE id=?")->execute($vals); }
+            else { $vals[] = $_SESSION['user_id']; $pdo->prepare("INSERT INTO hr_attendance (employee_id, year, month, day, date_key, time_in, time_out, kind, note, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        } catch (PDOException $e) { fail('برای این کارمند در این روز حضور ثبت شده است'); }
+        reply(['ok' => true, 'id' => $id]);
+    }
+    case 'hr_attendance_delete': {
+        require_login();
+        $id = (int)(input()['id'] ?? 0);
+        $st = $pdo->prepare("SELECT employee_id FROM hr_attendance WHERE id=?"); $st->execute([$id]); $emp = $st->fetchColumn();
+        if ($emp === false || !hr_can_manage($pdo, $emp)) fail('دسترسی ندارید', 403);
+        $pdo->prepare("DELETE FROM hr_attendance WHERE id=?")->execute([$id]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- مرخصی و مساعده: درخواست (خود کارمند یا مدیر) و تصمیم (مدیر بالادست یا تأیید همه) ----------
+    case 'hr_leave_save': {
+        require_login();
+        $in = input(); $emp = (int)($in['employeeId'] ?? 0); $id = (int)($in['id'] ?? 0);
+        if (!hr_is_me($pdo, $emp) && !hr_can_manage($pdo, $emp)) fail('دسترسی ندارید', 403);
+        if ($id) { $st = $pdo->prepare("SELECT status FROM hr_leaves WHERE id=?"); $st->execute([$id]); if ($st->fetchColumn() !== 'pending' && !hr_can_manage($pdo, $emp)) fail('درخواست بررسی‌شده قابل ویرایش نیست'); }
+        [$fy, $fm, $fd] = hr_date3($in, 'from'); [$ty, $tm, $td] = hr_date3($in, 'to');
+        if (!$fy || !$fm || !$fd) fail('تاریخ شروع را انتخاب کنید');
+        if (!$ty) { $ty = $fy; $tm = $fm; $td = $fd; }
+        $fk = fin_date_key($fy, $fm, $fd); $tk = fin_date_key($ty, $tm, $td); if ($tk < $fk) fail('تاریخ پایان پیش از شروع است');
+        $kind = in_array($in['kind'] ?? '', ['annual', 'sick', 'unpaid', 'hourly'], true) ? $in['kind'] : 'annual';
+        $days = max(0, round((float)fa2en((string)($in['days'] ?? 0)), 2)); $hours = $kind === 'hourly' ? max(0, round((float)fa2en((string)($in['hours'] ?? 0)), 2)) : 0;
+        $vals = [$emp, $kind, $fy, $fm, $fd, $fk, $ty, $tm, $td, $tk, $days, $hours, mb_substr((string)($in['note'] ?? ''), 0, 255) ?: null];
+        if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_leaves SET employee_id=?, kind=?, from_year=?, from_month=?, from_day=?, from_key=?, to_year=?, to_month=?, to_day=?, to_key=?, days=?, hours=?, note=? WHERE id=?")->execute($vals); }
+        else { $vals[] = $_SESSION['user_id']; $pdo->prepare("INSERT INTO hr_leaves (employee_id, kind, from_year, from_month, from_day, from_key, to_year, to_month, to_day, to_key, days, hours, note, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        reply(['ok' => true, 'id' => $id]);
+    }
+    case 'hr_advance_save': {
+        require_login();
+        $in = input(); $emp = (int)($in['employeeId'] ?? 0); $id = (int)($in['id'] ?? 0);
+        if (!hr_is_me($pdo, $emp) && !hr_can_manage($pdo, $emp)) fail('دسترسی ندارید', 403);
+        if ($id) { $st = $pdo->prepare("SELECT status FROM hr_advances WHERE id=?"); $st->execute([$id]); if ($st->fetchColumn() !== 'pending' && !has_cap($pdo, 'hr__payroll')) fail('درخواست بررسی‌شده قابل ویرایش نیست'); }
+        $amount = max(0, (int)($in['amount'] ?? 0)); if (!$amount) fail('مبلغ مساعده را وارد کنید');
+        $inst = max(1, min(36, (int)($in['installments'] ?? 1)));
+        if (empty($in['year']) || empty($in['month'])) fail('ماه شروع کسر اقساط را انتخاب کنید');
+        $vals = [$emp, $amount, $inst, fa2en((string)$in['year']), (string)$in['month'], mb_substr((string)($in['note'] ?? ''), 0, 255) ?: null];
+        if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_advances SET employee_id=?, amount=?, installments=?, year=?, month=?, note=? WHERE id=?")->execute($vals); }
+        else { $vals[] = $_SESSION['user_id']; $pdo->prepare("INSERT INTO hr_advances (employee_id, amount, installments, year, month, note, created_by) VALUES (?,?,?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        reply(['ok' => true, 'id' => $id]);
+    }
+    case 'hr_request_decide': {   // تأیید یا رد مرخصی / مساعده
+        require_login();
+        $in = input(); $table = ($in['type'] ?? '') === 'advance' ? 'hr_advances' : 'hr_leaves';
+        $id = (int)($in['id'] ?? 0); $status = in_array($in['status'] ?? '', ['approved', 'rejected', 'pending'], true) ? $in['status'] : fail('وضعیت نامعتبر است');
+        $st = $pdo->prepare("SELECT employee_id FROM $table WHERE id=?"); $st->execute([$id]); $emp = $st->fetchColumn();
+        if ($emp === false) fail('درخواست یافت نشد', 404);
+        if (hr_is_me($pdo, $emp) && !has_cap($pdo, 'hr__approve')) fail('درخواست خودتان را نمی‌توانید تأیید کنید', 403);
+        if (!hr_can_manage($pdo, $emp)) fail('تأیید این درخواست با مدیر بالادست است', 403);
+        $pdo->prepare("UPDATE $table SET status=?, approver_id=? WHERE id=?")->execute([$status, $_SESSION['user_id'], $id]);
+        reply(['ok' => true]);
+    }
+    case 'hr_request_delete': {
+        require_login();
+        $in = input(); $table = ($in['type'] ?? '') === 'advance' ? 'hr_advances' : 'hr_leaves'; $id = (int)($in['id'] ?? 0);
+        $st = $pdo->prepare("SELECT employee_id, status FROM $table WHERE id=?"); $st->execute([$id]); $r = $st->fetch();
+        if (!$r) fail('درخواست یافت نشد', 404);
+        if (!(hr_is_me($pdo, $r['employee_id']) && $r['status'] === 'pending') && !hr_can_manage($pdo, $r['employee_id'])) fail('دسترسی ندارید', 403);
+        $pdo->prepare("DELETE FROM $table WHERE id=?")->execute([$id]);
+        reply(['ok' => true]);
+    }
+
+    // ---------- حقوق ماهانه ----------
+    case 'hr_payroll_save': {   // ردیف‌های یک ماه (همه یکجا)
+        require_cap($pdo, 'hr__payroll');
+        $in = input(); $y = fa2en((string)($in['year'] ?? '')); $m = (string)($in['month'] ?? '');
+        if (!$y || !$m) fail('ماه را انتخاب کنید');
+        $dk = fin_date_key($y, $m, '1');
+        $lock = fin_lock_key($pdo); if ($lock && $dk <= $lock) fail('این ماه در دورهٔ قفل‌شده است');
+        $st = $pdo->prepare("SELECT COUNT(*) FROM hr_payroll WHERE year=? AND month=? AND approved=1"); $st->execute([$y, $m]);
+        if ((int)$st->fetchColumn() && empty($in['approved'])) { /* لغو تأیید با approved=false */ }
+        $ins = $pdo->prepare("INSERT INTO hr_payroll (year, month, date_key, employee_id, salary, commission, bonus, advance, net, approved, note) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE salary=VALUES(salary), commission=VALUES(commission), bonus=VALUES(bonus), advance=VALUES(advance), net=VALUES(net), approved=VALUES(approved), note=VALUES(note), date_key=VALUES(date_key)");
+        $pdo->beginTransaction();
+        foreach ((array)($in['rows'] ?? []) as $r) {
+            $s = (int)($r['salary'] ?? 0); $c = (int)($r['commission'] ?? 0); $b = (int)($r['bonus'] ?? 0); $a = max(0, (int)($r['advance'] ?? 0));
+            $ins->execute([$y, $m, $dk, (int)$r['employeeId'], $s, $c, $b, $a, $s + $c + $b - $a, !empty($in['approved']) ? 1 : 0, mb_substr((string)($r['note'] ?? ''), 0, 255) ?: null]);
+        }
+        $pdo->commit();
+        reply(['ok' => true]);
+    }
+
+    // ---------- پاداش خلق ارزش ----------
+    case 'hr_bonus_save': {
+        require_cap($pdo, 'hr__payroll');
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 120); if ($title === '') fail('عنوان دوره را وارد کنید');
+        $vals = [$title, fa2en((string)($in['year'] ?? '')), (string)($in['fromMonth'] ?? ''), (string)($in['toMonth'] ?? ''), max(0, (int)($in['pool'] ?? 0)), json_encode($in['weights'] ?? new stdClass(), JSON_UNESCAPED_UNICODE), !empty($in['approved']) ? 1 : 0];
+        $pdo->beginTransaction();
+        if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_bonus_periods SET title=?, year=?, from_month=?, to_month=?, pool=?, weights=?, approved=? WHERE id=?")->execute($vals); }
+        else { $pdo->prepare("INSERT INTO hr_bonus_periods (title, year, from_month, to_month, pool, weights, approved) VALUES (?,?,?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        $ins = $pdo->prepare("INSERT INTO hr_bonus (period_id, employee_id, metrics, manager_score, score, amount) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE metrics=VALUES(metrics), manager_score=VALUES(manager_score), score=VALUES(score), amount=VALUES(amount)");
+        foreach ((array)($in['rows'] ?? []) as $r) $ins->execute([$id, (int)$r['employeeId'], json_encode($r['metrics'] ?? new stdClass()), isset($r['managerScore']) && $r['managerScore'] !== '' ? max(0, min(100, (int)$r['managerScore'])) : null, round((float)($r['score'] ?? 0), 2), max(0, (int)($r['amount'] ?? 0))]);
+        $pdo->commit();
+        reply(['ok' => true, 'id' => $id]);
+    }
+    case 'hr_bonus_delete': {
+        require_cap($pdo, 'hr__payroll');
+        $id = (int)(input()['id'] ?? 0);
+        $pdo->prepare("DELETE FROM hr_bonus WHERE period_id=?")->execute([$id]);
+        $pdo->prepare("DELETE FROM hr_bonus_periods WHERE id=? AND approved=0")->execute([$id]);
+        reply(['ok' => true]);
+    }
+    case 'hr_settings_save': {
+        require_cap($pdo, 'hr__manage');
+        $in = input(); $st = $pdo->prepare("INSERT INTO hr_settings (k, v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)");
+        foreach (['leavePerMonth', 'workStart', 'workEnd', 'bonusWeights'] as $k) if (array_key_exists($k, $in)) $st->execute([$k, is_array($in[$k]) ? json_encode($in[$k]) : mb_substr(fa2en((string)$in[$k]), 0, 500)]);
+        reply(['ok' => true]);
+    }
+}

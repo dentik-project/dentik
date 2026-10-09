@@ -115,7 +115,7 @@ function require_cap($pdo, $keys) {
 // customers.person_type / referrer_id — only touched when the client sends them.
 function save_person_extras($pdo, $id, $in) {
     if (array_key_exists('personType', $in))
-        $pdo->prepare("UPDATE customers SET person_type=? WHERE id=?")->execute([in_array($in['personType'] ?? '', ['lead', 'customer', 'supplier'], true) ? $in['personType'] : null, $id]);
+        $pdo->prepare("UPDATE customers SET person_type=? WHERE id=?")->execute([in_array($in['personType'] ?? '', ['lead', 'customer', 'supplier', 'employee'], true) ? $in['personType'] : null, $id]);
     if (array_key_exists('referrerId', $in))
         $pdo->prepare("UPDATE customers SET referrer_id=? WHERE id=?")->execute([!empty($in['referrerId']) && (int)$in['referrerId'] !== (int)$id ? (int)$in['referrerId'] : null, $id]);
 }
@@ -164,6 +164,20 @@ const FIN_MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','�
 function fin_date_key($y, $m, $d) {
     $i = array_search($m, FIN_MONTHS, true);
     return (int)fa2en($y) * 10000 + ($i === false ? 0 : $i + 1) * 100 + (int)fa2en($d);
+}
+// امروز به تقویم شمسی (ساعت سرور، منطقهٔ تهران): [سال, نام ماه, روز]
+function getCurrentPersianYMD_server() {
+    $dt = new DateTime('now', new DateTimeZone('Asia/Tehran'));
+    $gy = (int)$dt->format('Y'); $gm = (int)$dt->format('n'); $gd = (int)$dt->format('j');
+    $g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    $gy2 = $gm > 2 ? $gy + 1 : $gy;
+    $days = 355666 + 365 * $gy + intdiv($gy2 + 3, 4) - intdiv($gy2 + 99, 100) + intdiv($gy2 + 399, 400) + $gd + $g_d_m[$gm - 1];
+    $jy = -1595 + 33 * intdiv($days, 12053); $days %= 12053;
+    $jy += 4 * intdiv($days, 1461); $days %= 1461;
+    if ($days > 365) { $jy += intdiv($days - 1, 365); $days = ($days - 1) % 365; }
+    $jm = $days < 186 ? 1 + intdiv($days, 31) : 7 + intdiv($days - 186, 30);
+    $jd = 1 + ($days < 186 ? $days % 31 : ($days - 186) % 30);
+    return [(string)$jy, FIN_MONTHS[$jm - 1], (string)$jd];
 }
 // واحد کاربر = واحدی که نامش با «واحد/دپارتمان» کاربر یکی است
 function fin_my_unit($pdo) {

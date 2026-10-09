@@ -48,6 +48,8 @@ async function loadFinData(){
     const jl = d.journalLines || [];
     FIN.journals = digitsIn(d.journals||[]).map(j=>({ id:+j.id, docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.description||'',
       lines: jl.filter(l=>+l.journal_id===+j.id).map(l=>({ code:String(l.code), name:l.name||'', personId: l.person_id ? +l.person_id : 0, unitId: l.unit_id ? +l.unit_id : 0, debit:+l.debit||0, credit:+l.credit||0, note:l.note||'' })) }));
+    FIN.payroll = digitsIn(d.payroll||[]).map(p=>({ year:p.year, month:p.month, key:+p.date_key||0, employeeId:+p.employee_id, personId:+p.person_id||0, name:p.full_name||'', unitId:+p.unit_id||0,
+      salary:+p.salary||0, commission:+p.commission||0, bonus:+p.bonus||0, advance:+p.advance||0, net:+p.net||0 }));
     FIN.coa = (d.coa||[]).map(c=>({ id:+c.id, code:String(c.code), name:c.name||'', level:+c.level||String(c.code).length }));
     if(FIN.settings.vatRate!==undefined) FIN_VAT = +FIN.settings.vatRate||0;
   }catch(e){ FIN.ready = false; }
@@ -101,13 +103,17 @@ function finPersonBalance(pid){
     if(!finDone(t) || t.personId!==+pid) return;
     if(t.kind==='receipt' && !t.catId) b -= t.amount;
     if(t.kind==='payment' && !t.catId) b += t.amount;
+    if(t.kind==='payment' && t.catId && finCatCode(finCat(t.catId))==='1170') b += t.amount;   /* مساعدهٔ پرداختی به کارمند */
   });
+  /* حقوق تأییدشده: خالص پرداختنی به کارمند و قسط مساعدهٔ کسرشده */
+  (FIN.payroll||[]).forEach(p=>{ if(p.personId===+pid) b -= p.net + p.advance; });
   return b;
 }
 /* درآمد فروش یک فاکتور = مبلغ پس از تخفیف، بدون مالیات (مالیات بدهی است، نه درآمد) */
 function finSaleRevenue(s){ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s)); return m.gross - m.disc; }
 function finCatCode(c){ return c ? (c.code || (c.type==='income' ? '4900' : c.type==='expense' ? '6900' : c.type==='purchase' ? '1150' : '1990')) : ''; }
 /* سند حسابداری دوطرفهٔ یک تراکنش */
+const finIsEmployee = pid => { const c = pid && CUSTOMERS.find(x=>x.id===+pid); return !!(c && c.personType==='employee'); };
 function finJournal(t){
   const acc = id => ({ code:'1110', name:`موجودی نقد و بانک — ${(finAcc(id)||{}).name||'؟'}` });
   const pname = (CUSTOMERS.find(c=>c.id===t.personId)||{}).name || '';
@@ -115,7 +121,8 @@ function finJournal(t){
   const L = [], dr = x => L.push({ ...x, debit:t.amount, credit:0 }), cr = x => L.push({ ...x, debit:0, credit:t.amount });
   if(t.kind==='transfer'){ dr(acc(t.toAccountId)); cr(acc(t.accountId)); }
   else if(t.kind==='receipt'){ dr(acc(t.accountId)); cr(t.catId ? cat() : { code:'1130', name:`حساب‌های دریافتنی — ${pname}` }); }
-  else { dr(t.catId ? cat() : { code:'2110', name:`حساب‌های پرداختنی — ${pname}` }); cr(acc(t.accountId)); }
+  /* پرداخت بی‌سرفصل به کارمند = تسویهٔ حقوق پرداختنی */
+  else { const emp = finIsEmployee(t.personId); dr(t.catId ? cat() : emp ? { code:'2130', name:`حقوق پرداختنی — ${pname}` } : { code:'2110', name:`حساب‌های پرداختنی — ${pname}` }); cr(acc(t.accountId)); }
   return L;
 }
 /* سرفصل‌ها به ترتیب درختی: [{c, depth}] */

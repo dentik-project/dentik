@@ -270,9 +270,9 @@ async function deleteMktChannel(id){
 
 /* ---- Tab: مشتریان ---- */
 /* اشخاص: یک جدول، سه تب بر اساس نوع — لید (بدون خرید)، مشتری (با خرید)، تأمین‌کننده (دستی) */
-const PERSON_TYPES = [['lead','لید'],['customer','مشتری'],['supplier','تأمین‌کننده']];
+const PERSON_TYPES = [['lead','لید'],['customer','مشتری'],['supplier','تأمین‌کننده'],['employee','کارمند']];
 /* نوع شخص دستی است (فیلد «نوع» در فرم شخص)؛ برای کسی که هنوز نوعش ثبت نشده: با فاکتور فروش «مشتری»، وگرنه «لید» */
-function personTypeOf(c){ return ['lead','customer','supplier'].includes(c.personType) ? c.personType : (personHasSale(c.id) ? 'customer' : 'lead'); }
+function personTypeOf(c){ return ['lead','customer','supplier','employee'].includes(c.personType) ? c.personType : (personHasSale(c.id) ? 'customer' : 'lead'); }
 function setPersonsType(t){ state.personsType = t; render(); }
 function pagePersons(type){
   const ptype = type==='all' || PERSON_TYPES.some(t=>t[0]===type) ? type : 'customer';
@@ -441,7 +441,7 @@ function customerModalHtml(){
   const defaultOwnerId = c ? c.ownerId : (state.authUser? String(state.authUser.id) : '');
   if(isEdit && !c){ state.customerModal = null; return ''; }
   const ptLabel = t => t==='supplier' ? 'تأمین‌کننده' : t==='lead' ? 'لید' : 'مشتری';
-  const curType = c ? personTypeOf(c) : (['lead','customer','supplier'].includes(state.customerModalType) ? state.customerModalType : (state.customerModalFromSale ? 'customer' : 'lead'));
+  const curType = c ? personTypeOf(c) : (['lead','customer','supplier','employee'].includes(state.customerModalType) ? state.customerModalType : (state.customerModalFromSale ? 'customer' : 'lead'));
   return stdFormHtml({ recordId: c? c.id : null, entity: ptLabel(curType), isEdit:isEdit, name:c? c.name : '', formKey:'customer', width:480,
     links: c? `<button type="button" class="sf-ico" title="سوابق (تراکنش‌ها)" onclick="stdFormClose('closeCustomerModal').then(()=>openPersonHistory(${c.id}))">${ICO.clock}</button>` : '', onSave:`saveCustomerModal()`, onClose:'closeCustomerModal', onDelete:c? `deleteCustomer(${c.id})` : null, tools:`${isEdit?'':`<input type="file" id="cu-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleCustomersUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadCustomersTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('cu-upload-input').click()">${ICO.upload}</button>`}`, body:`
 
