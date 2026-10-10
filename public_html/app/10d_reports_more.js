@@ -121,18 +121,18 @@ function rptStockAtHtml(){
   const P = rptPeriod(), endK = rptEndKey(P), { st } = invCompute(), whs = WAREHOUSES.length ? WAREHOUSES : [{ id:whMain(), name:'انبار اصلی' }];
   const list = invStockProducts().map(p=>{ const s = st[p.id]; if(!s) return null; const rows = s.rows.filter(e=>e.key<=endK); if(!rows.length) return null;
     const last = rows[rows.length-1], w = {}; rows.forEach(e=>{ w[e.wh] = (w[e.wh]||0) + e.qty; });
-    return { p, w, qty:last.balance, avg:last.avg, value:Math.max(0, last.balance)*last.avg }; }).filter(r=>r && (Math.round(r.qty*100) || Object.values(r.w).some(v=>Math.round(v*100))));
+    return { p, w, qty:last.balance, avg:last.avg, last:last.last, value:Math.max(0, last.balance)*last.unit }; }).filter(r=>r && (Math.round(r.qty*100) || Object.values(r.w).some(v=>Math.round(v*100))));
   const cost = invCan('cost');
   const cols = [
-    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     { id:'cat', label:'دسته', filter:true, sort:r=>r.p.category||'', text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
+    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     ...(whMany() ? whs.map(w=>rptQtyCol('w'+w.id, w.name, r=>r.w[w.id]||0)) : []),
     rptQtyCol('qty', whMany() ? 'جمع موجودی' : 'موجودی', r=>r.qty),
-    ...(cost ? [rptMoneyCol('avg', 'بهای میانگین', r=>r.avg, { total:null }), rptMoneyCol('value', 'ارزش موجودی', r=>r.value)] : []),
+    ...(cost ? [rptMoneyCol('avg', 'بهای میانگین', r=>r.avg, { total:null }), rptMoneyCol('last', 'آخرین قیمت خرید', r=>r.last||0, { total:null }), rptMoneyCol('value', 'ارزش موجودی', r=>r.value)] : []),
   ];
   return rptShell('موجودی در تاریخ', `${cost ? rptKpis([dbKpi('ارزش موجودی', fmtToman(rptSum(list, r=>r.value)), `در ${rptDate(endK)}`), dbKpi('کالای دارای موجودی', fmtNum(list.filter(r=>r.qty>0).length), '')]) : ''}
     ${dentikTable('rptStockAt', { cols, list, totals:true, emptyText:'کالای انباری موجودی ندارد' })}
-    ${rptNote(`موجودی هر کالا در پایان بازه (${rptDate(endK)}) به بهای میانگین موزون همان تاریخ. برای تاریخ دیگر، پایان بازه را عوض کنید.`)}`);
+    ${rptNote(`موجودی هر کالا در پایان بازه (${rptDate(endK)}) ؛ ارزش موجودی به ${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'بهای میانگین موزون'} همان تاریخ (روش در حسابداری › تنظیمات). برای تاریخ دیگر، پایان بازه را عوض کنید.`)}`);
 }
 /* اختلاف انبارگردانی: هر ردیف شمارش با موجودی سیستم، شمارش‌شده، اختلاف و ارزش اختلاف */
 function rptCountDiffHtml(){
@@ -142,6 +142,7 @@ function rptCountDiffHtml(){
     { id:'date', label:'تاریخ', sort:r=>r.e.key, text:r=>rptDate(r.e.key), cell:r=>`<span class="num">${rptDate(r.e.key)}</span>` },
     { id:'doc', label:'سند', keepDigits:true, text:r=>invEventLabel(r.e), cell:r=>invEventLabel(r.e) },
     ...(whMany() ? [{ id:'wh', label:'انبار', filter:true, text:r=>whName(r.e.wh), cell:r=>whName(r.e.wh) }] : []),
+    rptCatCol(r=>r.name),
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
     { id:'sys', label:'موجودی سیستم', sort:r=>r.e.ref.systemQty||0, text:r=>r.e.ref.systemQty, cell:r=>r.e.ref.systemQty===null ? '—' : invQtyFmt(r.e.ref.systemQty) },
     { id:'cnt', label:'شمارش‌شده', sort:r=>r.e.ref.counted||0, text:r=>r.e.ref.counted, cell:r=>r.e.ref.counted===null ? '—' : invQtyFmt(r.e.ref.counted) },
@@ -168,6 +169,7 @@ function rptAbcHtml(){
   const CL = { A:['الف','g'], B:['ب','a'], C:['ج','n'] };
   const cols = [
     { id:'rank', label:'رتبه', sort:r=>r.rank, text:r=>r.rank, cell:r=>`<span class="num">${faDigits(r.rank)}</span>` },
+    rptCatCol(r=>r.name),
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
     { id:'cls', label:'گروه', filter:'select', options:[['all','همه'],['A','الف'],['B','ب'],['C','ج']], match:(r, v)=>r.cls===v, sort:r=>r.cls, text:r=>CL[r.cls][0], cell:r=>stPill(CL[r.cls][0], CL[r.cls][1]) },
     rptQtyCol('qty', 'تعداد فروش', r=>r.qty), rptMoneyCol('net', 'فروش خالص', r=>r.net), ...(cost ? [rptMoneyCol('gp', 'سود ناخالص', r=>r.gp)] : []),
@@ -426,7 +428,7 @@ const RPT_DASH = {
   },
   stock(){
     const P = rptPeriod(), endK = rptEndKey(P), cost = invCan('cost'), { st } = invCompute();
-    const rows = invStockProducts().map(p=>{ const s = st[p.id]; const R = s ? s.rows.filter(e=>e.key<=endK) : []; const last = R[R.length-1]; return { p, q: last ? last.balance : 0, v: last ? Math.max(0, last.balance)*last.avg : 0 }; });
+    const rows = invStockProducts().map(p=>{ const s = st[p.id]; const R = s ? s.rows.filter(e=>e.key<=endK) : []; const last = R[R.length-1]; return { p, q: last ? last.balance : 0, v: last ? Math.max(0, last.balance)*last.unit : 0 }; });
     const byV = {}, byCat = {}; rows.forEach(r=>{ if(r.v) byV[r.p.name] = r.v; byCat[r.p.category||'—'] = (byCat[r.p.category||'—']||0) + (cost ? r.v : Math.max(0, r.q)); });
     const outs = rows.filter(r=>r.q<=0).map(r=>[r.p.name, invQtyFmt(r.q), 1]);
     return rptDash('داشبورد کالا و انبار', [...(cost ? [dbKpi('ارزش موجودی', fmtToman(rptSum(rows, r=>r.v)), `در ${rptDate(endK)}`)] : []), dbKpi('کالای موجود', fmtNum(rows.filter(r=>r.q>0).length), `از ${fmtNum(rows.length)} کالای انباری`),

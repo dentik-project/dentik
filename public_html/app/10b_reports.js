@@ -18,6 +18,14 @@ const RPT_ACC = {
 };
 const RPT_CLASS = [['1','دارایی‌ها'],['2','بدهی‌ها'],['3','حقوق صاحبان سرمایه'],['4','درآمدها'],['5','بهای تمام‌شده'],['6','هزینه‌ها'],['7','سایر'],['8','سایر'],['9','سایر']];
 
+/* دستهٔ کالا در گزارش‌ها: از خود کالا، یا با نام (ردیف‌هایی که فقط نام دارند) */
+let RPT_CAT_MAP = null, RPT_CAT_N = -1;
+function rptCatOf(x){
+  if(x && typeof x==='object') return x.category || '';
+  if(RPT_CAT_N!==PRODUCTS.length){ RPT_CAT_MAP = {}; PRODUCTS.forEach(p=>{ RPT_CAT_MAP[p.name] = p.category||''; }); RPT_CAT_N = PRODUCTS.length; }
+  return RPT_CAT_MAP[x] || '';
+}
+const rptCatCol = f => ({ id:'cat', label:'دسته', filter:true, sort:r=>rptCatOf(f(r)), text:r=>rptCatOf(f(r)), cell:r=>rptCatOf(f(r))||'—' });
 /* ---- بازهٔ مشترک گزارش‌ها ---- */
 function rptPeriod(){
   if(!state.rptRangeMode){ const t = getCurrentPersianYMD(); state.rptRangeMode = 'year'; state.rptDateFrom = {year:fiscalYear(), month:MONTHS[0], day:'۱'}; state.rptDateTo = {year:fiscalYear(), month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))}; }
@@ -283,6 +291,7 @@ function rptProductProfitHtml(){
   const P = rptPeriod(), list = rptByProduct(P.a, P.b);
   const tot = { rev:rptSum(list, r=>r.net), cost:rptSum(list, r=>r.cost) };
   const cols = [
+    rptCatCol(r=>r.name),
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.name, filter:true, text:r=>r.name, cell:r=>r.name },
     rptQtyCol('qty', 'تعداد فروش', r=>r.qty), rptMoneyCol('net', 'فروش خالص', r=>r.net),
     rptMoneyCol('cost', 'بهای تمام‌شده', r=>r.cost, { cell:r=>r.stock ? rptMoney(r.cost) : '<span class="fin-dim">خدمت</span>' }),
@@ -300,7 +309,7 @@ function rptStockFlowHtml(){
   const flow = pid => { const s = st[pid] || { rows:[] }, rows = s.rows.filter(e=>wh ? e.wh===wh : e.type!=='transfer');
     const before = rows.filter(e=>e.key<P.a), inP = rows.filter(e=>e.key>=P.a && e.key<=P.b);
     const open = before.length ? bal(before[before.length-1]) : 0, last = inP.length ? inP[inP.length-1] : (before[before.length-1] || null);
-    return { inP, open, inQ:rptSum(inP.filter(e=>e.qty>0), e=>e.qty), outQ:-rptSum(inP.filter(e=>e.qty<0), e=>e.qty), close: last ? bal(last) : 0, avg: last ? last.avg : 0 }; };
+    return { inP, open, inQ:rptSum(inP.filter(e=>e.qty>0), e=>e.qty), outQ:-rptSum(inP.filter(e=>e.qty<0), e=>e.qty), close: last ? bal(last) : 0, avg: last ? last.avg : 0, unit: last ? last.unit : 0 }; };
   const typeLabel = e => e.type==='purchase' ? 'خرید' : e.type==='sale' ? 'فروش' : (INV_KINDS[e.type] || e.type);
   const whPick = whMany() ? pgSelectHtml('rptWh', [['','همهٔ انبارها'], ...WAREHOUSES.map(w=>[String(w.id), w.name])], wh ? String(wh) : '', "state.rptWh='%V%';render()") : '';
   if(d && d.rep==='stock'){
@@ -318,9 +327,10 @@ function rptStockFlowHtml(){
   }
   const list = invStockProducts().map(p=>Object.assign({ p }, flow(p.id))).filter(r=>r.open || r.inQ || r.outQ || r.close);
   const cols = [
+    rptCatCol(r=>r.p),
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     rptQtyCol('open', 'موجودی ابتدای بازه', r=>r.open), rptQtyCol('in', 'ورود', r=>r.inQ), rptQtyCol('out', 'خروج', r=>r.outQ), rptQtyCol('close', 'موجودی پایان بازه', r=>r.close),
-    ...(invCan('cost') ? [rptMoneyCol('value', 'ارزش موجودی', r=>Math.max(0, r.close) * r.avg)] : []),
+    ...(invCan('cost') ? [rptMoneyCol('value', 'ارزش موجودی', r=>Math.max(0, r.close) * r.unit)] : []),
   ];
   return rptShell('گردش کالا', `${rptNote(`ورود = خرید، موجودی اول دوره، ورود بدون خرید و اضافهٔ انبارگردانی؛ خروج = فروش، خروج بدون فروش و کسری انبارگردانی${wh ? '؛ انتقال‌ها هم ورود یا خروج همین انبار هستند' : ''}. روی هر کالا بزنید تا کاردکس آن باز شود.`)}
     ${dentikTable('rptStockFlow', { cols, list, totals:true, emptyText:'کالای انباری گردشی ندارد', rowClick:r=>`rptDrill('stock',${r.p.id})` })}`, whPick);
@@ -361,8 +371,9 @@ function rptDeadStockHtml(){
     const upto = s.rows.filter(e=>e.key<=P.b), last = upto[upto.length-1]; if(!last || last.balance<=0) return null;
     const sold = s.rows.some(e=>e.type==='sale' && e.key>=P.a && e.key<=P.b); if(sold) return null;
     const lastSale = s.rows.filter(e=>e.type==='sale' && e.key<=P.b).pop();
-    return { p, qty:last.balance, value:last.balance*last.avg, lastSale: lastSale ? lastSale.key : 0 }; }).filter(Boolean);
+    return { p, qty:last.balance, value:last.balance*last.unit, lastSale: lastSale ? lastSale.key : 0 }; }).filter(Boolean);
   const cols = [
+    rptCatCol(r=>r.p),
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     rptQtyCol('qty', 'موجودی', r=>r.qty), ...(invCan('cost') ? [rptMoneyCol('value', 'ارزش موجودی', r=>r.value)] : []),
     { id:'last', label:'آخرین فروش', sort:r=>r.lastSale, text:r=>r.lastSale ? rptDate(r.lastSale) : 'هرگز', cell:r=>r.lastSale ? `<span class="num">${rptDate(r.lastSale)}</span>` : '<span class="fin-dim">هرگز</span>' },
@@ -374,6 +385,7 @@ function rptDeadStockHtml(){
 function rptSalesByProductHtml(){
   const P = rptPeriod(), list = rptByProduct(P.a, P.b);
   const cols = [
+    rptCatCol(r=>r.name),
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
     rptQtyCol('qty', 'تعداد', r=>r.qty), { id:'inv', label:'تعداد فاکتور', sort:r=>r.invoiceCount, text:r=>r.invoiceCount, cell:r=>fmtNum(r.invoiceCount) },
     rptMoneyCol('gross', 'مبلغ', r=>r.gross), rptMoneyCol('disc', 'تخفیف', r=>r.disc), rptMoneyCol('net', 'فروش خالص', r=>r.net), rptMoneyCol('tax', 'مالیات', r=>r.tax), rptMoneyCol('total', 'جمع', r=>r.total),
@@ -487,7 +499,7 @@ function rptSellerFullHtml(){
     { id:'won', label:'موفق', sort:r=>r.won||0, text:r=>r.won||0, cell:r=>fmtNum(r.won||0), total:L=>fmtNum(rptSum(L, r=>r.won||0)) },
   ];
   const byP = {}; inv.forEach(l=>{ const r = byP[l.pkey] || (byP[l.pkey] = { name:l.pname, qty:0, net:0 }); r.qty += l.qty; r.net += l.net; });
-  const pCols = [{ id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.name, text:r=>r.name, cell:r=>mkEsc(r.name) }, rptQtyCol('qty', 'تعداد', r=>r.qty), rptMoneyCol('net', 'فروش خالص', r=>r.net)];
+  const pCols = [rptCatCol(r=>r.name), { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.name, text:r=>r.name, cell:r=>mkEsc(r.name) }, rptQtyCol('qty', 'تعداد', r=>r.qty), rptMoneyCol('net', 'فروش خالص', r=>r.net)];
   const byC = {}; inv.forEach(l=>{ const r = byC[l.s.customerId] || (byC[l.s.customerId] = { id:l.s.customerId, name:l.s.customerName||'', inv:new Set(), net:0 }); r.inv.add(l.s.id); r.net += l.net; });
   const cCols = [{ id:'name', label:'مشتری', align:'right', strong:true, keepDigits:true, sort:r=>r.name, text:r=>r.name, cell:r=>customerLinkHtml(r.id, r.name) },
     { id:'inv', label:'فاکتور', sort:r=>r.inv.size, text:r=>r.inv.size, cell:r=>fmtNum(r.inv.size) }, rptMoneyCol('net', 'فروش خالص', r=>r.net)];

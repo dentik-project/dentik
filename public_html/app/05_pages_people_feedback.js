@@ -554,6 +554,7 @@ function pageProducts(){
       <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadProductsSheet()">${ICO.excel}</button>
       <button class="icon-only-btn" title="دانلود PDF" onclick="exportTablePdf('products','گزارش محصولات')">${ICO.pdf}</button>
       <button class="icon-only-btn" title="به‌روزرسانی لیست قیمت" style="font-weight:800" onclick="openPriceUpdateModal()">$</button>
+      ${can('products','edit') ? `<button class="icon-only-btn" title="یکدست کردن نام کالاها" style="font-weight:800" onclick="openProductNames()">Aa</button>` : ''}
       ${dtSearchBoxHtml('products', cols)}
       <button class="btn" onclick="openProductModal()">+افزودن</button>
     `, body:`
@@ -561,7 +562,7 @@ function pageProducts(){
     cols, list:PRODUCTS, emptyText:'هنوز محصولی تعریف نشده',
     rowClick: p=>`editProduct(${p.id})`,
   })}
-  ${priceUpdateModalHtml()}
+  ${priceUpdateModalHtml()}${productNamesHtml()}
   ` });
 }
 function openPriceUpdateModal(){ state.priceUpdateModal = 'rate'; state.priceUpdateDraft = null; render(); }

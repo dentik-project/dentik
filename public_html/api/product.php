@@ -8,6 +8,13 @@ switch ($action) {
         require_login();
         reply($pdo->query("SELECT * FROM products ORDER BY category, name")->fetchAll());
     }
+    // یکدست کردن نام کالاها: فقط نام کالا؛ ردیف فاکتورها نام زمان ثبت خودشان را نگه می‌دارند
+    case 'products_rename': {
+        require_cap($pdo, 'products__edit');
+        $st = $pdo->prepare("UPDATE products SET name=? WHERE id=?"); $n = 0;
+        foreach ((array)(input()['items'] ?? []) as $it) { $name = mb_substr(trim((string)($it['name'] ?? '')), 0, 150); if ($name === '') continue; $st->execute([$name, (int)($it['id'] ?? 0)]); $n += $st->rowCount(); }
+        reply(['ok' => true, 'n' => $n]);
+    }
     case 'products_save': {
         require_login();
         $in = input();
@@ -247,6 +254,8 @@ switch ($action) {
             $out['categories'] = $pdo->query("SELECT * FROM fin_categories ORDER BY sort_order, id")->fetchAll();
             $v = $pdo->query("SELECT v FROM fin_settings WHERE k='vatRate'")->fetchColumn();
             $out['vatRate'] = $v === false ? null : (float)$v;
+            $cm = $pdo->query("SELECT v FROM fin_settings WHERE k='costMethod'")->fetchColumn();
+            $out['costMethod'] = $cm === 'avg' ? 'avg' : 'last';
         } catch (PDOException $e) { $out['categories'] = []; }
         reply($out);
     }

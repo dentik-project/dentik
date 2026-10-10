@@ -47,8 +47,8 @@ function invPlanHtml(){
   const ed = hasPerm('purchasing'), E = planEdits();
   const all = planRows().map(r=>{ r.suggest = r.qty; if(E[r.p.id]!==undefined){ r.qty = +E[r.p.id]; r.edited = true; r.amount = r.qty * r.cost; } return r; }), q = v => invQtyFmt(Math.round(v*10)/10);
   const cols = [
-    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     { id:'cat', label:'دسته', filter:true, sort:r=>r.p.category, text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
+    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     { id:'level', label:'وضعیت', filter:'select', options:[['buy','نیاز به خرید'],['all','همه'],['urgent','فوری'],['rop','زیر نقطهٔ سفارش'],['month','خرید این ماه'],['ok','کافی'],['unset','بدون تنظیم']],
       match:(r, v)=> v==='buy' ? r.qty>0 : v==='unset' ? !r.set : r.level===v, sort:r=>['urgent','rop','month','ok'].indexOf(r.level), text:r=>PLAN_LEVEL[r.level][0], cell:r=>stPill(PLAN_LEVEL[r.level][0], PLAN_LEVEL[r.level][1]) },
     { id:'onHand', label:'موجودی', sort:r=>r.onHand, text:r=>r.onHand, cell:r=>`<span class="${r.onHand<=0?'fin-a-payment':''}">${q(r.onHand)}</span>` },

@@ -44,6 +44,7 @@ async function loadInvData(){
     INV.allUnits = !!d.allUnits; INV.myUnit = +d.myUnit||0;
     if(Array.isArray(d.categories) && !FIN.loaded){ FIN.cats = finMapCats(d.categories); }
     if(d.vatRate!==undefined && d.vatRate!==null) FIN_VAT = +d.vatRate||0;
+    INV.costMethod = d.costMethod==='avg' ? 'avg' : 'last';
   }catch(e){ INV.ready = false; }
   INV.loaded = true; INV_MEMO = null;
 }
@@ -81,21 +82,26 @@ function invCompute(){
   SALE_ITEMS.forEach(si=>{ const pr = invProduct(si.productId); if(!pr || pr.isStock===false) return; const s = SALES.find(x=>+x.id===+si.saleId); if(!s) return;
     ev.push({ pid:+si.productId, key:finKey(s.year, s.month, s.day), ord:3, qty:-(+si.qty||0), wh:whOf(s.warehouseId), type:'sale', ref:s, item:si }); });
   ev.sort((a,b)=>a.key-b.key || a.ord-b.ord || (a.ref.id||0)-(b.ref.id||0) || (a.toSide?1:0)-(b.toSide?1:0));
+  /* روش بهای تمام‌شده (حسابداری › تنظیمات): «last» = آخرین قیمت خرید (پیش‌فرض، به خاطر تورم)، «avg» = میانگین موزون.
+     s.avg همیشه میانگین موزون است (برای نمایش)؛ s.unit بهایی است که خروج‌ها و ارزش موجودی با آن حساب می‌شوند. */
+  const lastMode = (INV.costMethod || 'last')==='last';
   const st = {}, cogs = {};
   ev.forEach(e=>{
-    const s = st[e.pid] || (st[e.pid] = { qty:0, avg:0, rows:[], lastIn:null, wh:{} });
-    if(e.type==='transfer') e.unitCost = s.avg;
+    const s = st[e.pid] || (st[e.pid] = { qty:0, avg:0, last:0, unit:0, rows:[], lastIn:null, wh:{} });
+    if(e.type==='transfer') e.unitCost = s.unit;
     else if(e.qty>0){
-      const cost = (!e.cost && e.type!=='purchase') ? s.avg : e.cost, base = Math.max(s.qty, 0);
+      const cost = (!e.cost && e.type!=='purchase') ? s.unit : e.cost, base = Math.max(s.qty, 0);
       s.avg = (base*s.avg + e.qty*cost) / (base + e.qty);
+      if(e.type!=='sale' && e.cost) s.last = e.cost;   /* آخرین قیمت خرید / ورود با بها */
+      s.unit = lastMode ? (s.last || s.avg) : s.avg;
       e.unitCost = cost; s.lastIn = e;
-      if(e.type==='sale') cogs[e.item.id] = -Math.round(e.qty*cost);   /* برگشت از فروش: بهای تمام‌شده برمی‌گردد (به بهای میانگین) */
+      if(e.type==='sale') cogs[e.item.id] = -Math.round(e.qty*cost);   /* برگشت از فروش: بهای تمام‌شده برمی‌گردد */
     } else {
-      e.unitCost = s.avg;
-      if(e.type==='sale') cogs[e.item.id] = Math.round(-e.qty*s.avg);
+      e.unitCost = s.unit;
+      if(e.type==='sale') cogs[e.item.id] = Math.round(-e.qty*s.unit);
     }
     s.qty += e.qty; s.wh[e.wh] = (s.wh[e.wh]||0) + e.qty;
-    e.balance = s.qty; e.whBalance = s.wh[e.wh]; e.avg = s.avg; s.rows.push(e);
+    e.balance = s.qty; e.whBalance = s.wh[e.wh]; e.avg = s.avg; e.unit = s.unit; e.last = s.last; s.rows.push(e);
   });
   INV_MEMO = { st, cogs, ev };
   return INV_MEMO;
@@ -394,9 +400,9 @@ async function deleteInvPurchase(id){
 function invStockFlow(pid, wh, a, b){
   const s = invStockOf(pid), rows = s.rows.filter(e=>wh ? e.wh===wh : e.type!=='transfer'), bal = e => wh ? e.whBalance : e.balance;
   const before = rows.filter(e=>e.key<a), inP = rows.filter(e=>e.key>=a && e.key<=b), last0 = before[before.length-1], last = inP[inP.length-1] || last0;
-  const r = { open: last0 ? bal(last0) : 0, openAvg: last0 ? last0.avg : 0, inQ:0, outQ:0, inV:0, outV:0, close: last ? bal(last) : 0, avg: last ? last.avg : 0 };
+  const r = { open: last0 ? bal(last0) : 0, openAvg: last0 ? last0.avg : 0, openUnit: last0 ? last0.unit : 0, inQ:0, outQ:0, inV:0, outV:0, close: last ? bal(last) : 0, avg: last ? last.avg : 0, unit: last ? last.unit : 0 };
   inP.forEach(e=>{ const v = Math.abs(e.qty)*(e.unitCost||0); if(e.qty>0){ r.inQ += e.qty; r.inV += v; } else { r.outQ -= e.qty; r.outV += v; } });
-  r.openV = Math.max(0, r.open)*r.openAvg; r.closeV = Math.max(0, r.close)*r.avg;
+  r.openV = Math.max(0, r.open)*r.openUnit; r.closeV = Math.max(0, r.close)*r.unit;
   return r;
 }
 function invStockHtml(){
@@ -451,7 +457,8 @@ function invCardexFormHtml(){
    پنج نوع سند چندردیفی: موجودی اول دوره، ورود (بدون خرید)، خروج (بدون فروش، با علت)، انتقال بین انبارها، انبارگردانی (شمارش).
    ردیف‌های یک سند یک شمارهٔ سند (doc_no در هر سال) دارند؛ اصلاحیه‌های قدیمیِ بی‌شماره هر کدام یک سند جدا هستند.
    خرید و فروش هم در جدول گردش‌ها دیده می‌شوند (با کلیک، فاکتور خودشان باز می‌شود). */
-const invDocKey = a => a.docNo ? `${parseFa(a.year)}-${a.docNo}` : `id${a.id}`;
+/* سند انبار: سال-شماره؛ ردیف‌های بی‌شمارهٔ نرم‌افزار قبلی (موجودی اول دوره) یک سند در هر روز؛ بقیهٔ ردیف‌های بی‌شماره جدا */
+const invDocKey = a => a.docNo ? `${parseFa(a.year)}-${a.docNo}` : a.legacy ? `lg${a.kind}${a.key}` : `id${a.id}`;
 function invDocs(){
   const by = {};
   INV.adjust.forEach(a=>{ const k = invDocKey(a); (by[k] = by[k] || { key:k, rows:[] }).rows.push(a); });
@@ -556,7 +563,7 @@ function invMoveFormHtml(){
   if(isEdit && !invDocs().some(x=>x.key===d.key)){ state.invMove = null; return ''; }
   const kinds = invMoveKinds(), kind = m.kind;
   const locked = isEdit && finLockKey() && d.rows.some(r=>r.key<=finLockKey());
-  const ro = !invMoveCanKind(kind) || (isEdit && !invMoveCanKind(d.kind)) || locked, dis = ro ? 'disabled' : '';
+  const ro = !invMoveCanKind(kind) || (isEdit && !invMoveCanKind(d.kind)) || locked || (isEdit && !d.docNo && d.rows.length>1), dis = ro ? 'disabled' : '';
   const date = d || getCurrentPersianYMD();
   const wh = imVal('im-wh') || (d ? whOf(d.whId) : whLast());
   const toWh = imVal('im-towh') || (d && d.toWhId ? d.toWhId : (WAREHOUSES.find(w=>w.active && w.id!==+wh)||{}).id || '');
@@ -687,20 +694,29 @@ function pageReturnsTab(){
 /* ---- محصول › حواله: هر سند انبار یک ردیف (ورود، خروج، انتقال، انبارگردانی، موجودی اول دوره) ---- */
 function invDocsHtml(){
   const P = invPeriod(), refLabel = r => { const [t, id] = String(r||'').split(':'); if(t==='s'){ const s = saleById(id); return s ? `${s.docType==='return' ? 'برگشت از فروش' : 'فروش'} ${faDigits(saleNo(s))}` : ''; } if(t==='p'){ const p = invPurchase(id); return p ? `${p.docType==='return' ? 'برگشت از خرید' : 'خرید'} ${faDigits(p.docNo)}` : ''; } return ''; };
-  const list = invDocs().map(d=>Object.assign(d, { k:finKey(d.year, d.month, d.day) })).filter(d=>d.k>=P.a && d.k<=P.b).sort((a,b)=>b.k-a.k || (b.docNo||0)-(a.docNo||0));
-  const items = d => d.rows.map(r=>(invProduct(r.productId)||{}).name||'').filter(Boolean).join('، ');
+  /* حواله‌های خودکار: هر خرید / فروش (و برگشتشان) که کالای انباری دارد، خودش ورود یا خروج انبار است */
+  const auto = [];
+  invPurchasesInScope().filter(p=>p.key>=P.a && p.key<=P.b).forEach(p=>{ const rows = invItemsOf(p.id).filter(i=>i.kind==='stock'); if(!rows.length) return;
+    auto.push({ auto:'p', kind: p.docType==='return' ? 'out' : 'in', k:p.key, year:p.year, month:p.month, day:p.day, whId:p.whId, rows, refText:`${p.docType==='return' ? 'برگشت از خرید' : 'خرید'} ${faDigits(p.docNo)} — ${invSupplierName(p)}`, open:`openInvPurchase(${p.id})`, no:p.docNo }); });
+  SALES.forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(k<P.a || k>P.b) return; const rows = saleItemsFor(s.id).filter(i=>{ const pr = invProduct(i.productId); return pr && pr.isStock!==false; }); if(!rows.length) return;
+    auto.push({ auto:'s', kind: s.docType==='return' ? 'in' : 'out', k, year:s.year, month:s.month, day:s.day, whId:s.warehouseId, rows, refText:`${s.docType==='return' ? 'برگشت از فروش' : 'فروش'} ${faDigits(saleNo(s))} — ${s.customerName||''}`, open:`openSaleDetailModal(${s.id})`, no:+saleNo(s)||0 }); });
+  const list = invDocs().map(d=>Object.assign(d, { k:finKey(d.year, d.month, d.day) })).filter(d=>d.k>=P.a && d.k<=P.b).concat(auto).sort((a,b)=>b.k-a.k || (b.docNo||b.no||0)-(a.docNo||a.no||0));
+  const items = d => d.rows.map(r=>(invProduct(r.productId)||{}).name || r.productName || '').filter(Boolean).join('، ');
+  const src = d => d.auto==='p' ? 'خرید' : d.auto==='s' ? 'فروش' : 'سند انبار';
   const cols = [
-    { id:'no', label:'شماره', width:64, sort:d=>d.docNo||0, text:d=>d.docNo||'', cell:d=>d.docNo ? `<span class="num">${faDigits(d.docNo)}</span>` : '—' },
+    { id:'no', label:'شماره', width:64, sort:d=>d.docNo||0, text:d=>d.docNo||'', cell:d=>d.docNo ? `<span class="num">${faDigits(d.docNo)}</span>` : d.auto ? '<span class="fin-dim">خودکار</span>' : '—' },
+    { id:'src', label:'منشأ', filter:'select', options:[['all','همه'],['doc','سند انبار'],['p','خرید و برگشت از خرید'],['s','فروش و برگشت از فروش']], match:(d,v)=>(d.auto||'doc')===v, text:src, cell:d=>src(d) },
     { id:'date', label:'تاریخ', width:96, sort:d=>d.k, text:d=>fmtDateShort(d.day, d.month, d.year), cell:d=>`<span class="num">${fmtDateShort(d.day, d.month, d.year)}</span>` },
     { id:'kind', label:'نوع', filter:'select', options:[['all','همه'], ...Object.entries(INV_KINDS).filter(([k])=>k!=='adjust' || INV.adjust.some(a=>a.kind==='adjust'))], match:(d,v)=>d.kind===v, sort:d=>d.kind, text:d=>INV_KINDS[d.kind], cell:d=>stPill(INV_KINDS[d.kind], INV_MOVE_TONE[d.kind]) },
     { id:'wh', label:'انبار', filter:true, text:d=>whName(d.whId), cell:d=>d.kind==='transfer' ? `${whName(d.whId)} ← ${whName(d.toWhId)}` : whName(d.whId) },
     { id:'reason', label:'علت', text:d=>d.kind==='out' ? (INV_REASONS[d.reason]||'') : '', cell:d=>d.kind==='out' ? (INV_REASONS[d.reason]||'—') : '' },
-    { id:'ref', label:'فاکتور مرتبط', keepDigits:true, text:d=>refLabel(d.refDoc), cell:d=>refLabel(d.refDoc)||'—' },
+    { id:'ref', label:'فاکتور مرتبط', keepDigits:true, text:d=>d.auto ? d.refText : refLabel(d.refDoc), cell:d=>d.auto ? d.refText : (refLabel(d.refDoc)||'—') },
     { id:'items', label:'اقلام', align:'right', keepDigits:true, filter:true, text:items, cell:d=>items(d)||'—' },
     { id:'n', label:'تعداد ردیف', sort:d=>d.rows.length, text:d=>d.rows.length, cell:d=>fmtNum(d.rows.length) },
   ];
   return pageShell({ title:'حواله', tableKey:'invDocs', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('invDocs', cols)}${invMoveKinds().length ? `<button class="btn" onclick="openInvMove('new')">+ حواله</button>` : ''}`,
-    body:`${invNotes()}${dentikTable('invDocs', { cols, list, emptyText:'در این دوره حواله‌ای ثبت نشده', rowClick:d=>`openInvMove('${d.key}')` })}` });
+    body:`${invNotes()}${dentikTable('invDocs', { cols, list, emptyText:'در این دوره حواله‌ای ثبت نشده', rowClick:d=>d.auto ? d.open : `openInvMove('${d.key}')` })}
+    <div class="tf-note">هر فاکتور خرید و فروش (و برگشتشان) که کالای انباری دارد، خودش حوالهٔ ورود یا خروج است و اینجا با «خودکار» می‌آید؛ با زدن رویش فاکتور باز می‌شود. ورود و خروج بدون فاکتور، انتقال و انبارگردانی با «+ حواله».</div>` });
 }
 
 /* ---- «+» فروش و خرید: منوی کوچک (فاکتور / برگشت) و انتخاب فاکتور اصلیِ برگشت ---- */

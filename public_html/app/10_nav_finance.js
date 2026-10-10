@@ -637,6 +637,11 @@ function finSettingsOtherHtml(){
           <div class="tf-note" style="margin:0 0 10px">در فاکتور فروش، مالیات اختیاری است؛ با روشن کردنش همین نرخ روی ردیف‌ها پیشنهاد می‌شود و قابل تغییر است.</div>
           <div class="field" style="max-width:180px"><label>نرخ پیش‌فرض (٪)</label><input id="fs-vat" class="num" inputmode="decimal" value="${s.vatRate!==undefined && s.vatRate!=='' ? faDigits(s.vatRate) : ''}" placeholder="مثلاً ۱۰" onchange="finSaveSettings({vatRate: toLatinDigits(this.value).replace(/[^0-9.]/g,'')})"/></div>
         </div>
+        <div class="card card-pad" style="margin-bottom:14px">
+          <div class="settings-h" style="margin-bottom:6px">بهای تمام‌شدهٔ کالای فروش‌رفته</div>
+          <div class="tf-note" style="margin:0 0 10px">با تورم بالا «آخرین قیمت خرید» بهای واقعی‌تری می‌دهد؛ ارزش موجودی انبار هم با همین روش حساب می‌شود. سندهای نرم‌افزار قبلی تغییری نمی‌کنند.</div>
+          <div class="inv-mode tl-mode">${[['last','آخرین قیمت خرید'],['avg','میانگین موزون']].map(([k, l])=>`<button type="button" class="${(s.costMethod==='avg' ? 'avg' : 'last')===k?'on':''}" onclick="finSaveSettings({costMethod:'${k}'}).then(()=>{ INV.costMethod='${k}'; INV_MEMO=null; render(); })">${l}</button>`).join('')}</div>
+        </div>
         <div class="card card-pad">
           <div class="settings-h" style="margin-bottom:6px">قفل دوره</div>
           <div class="tf-note" style="margin:0 0 10px">اسناد تا این تاریخ (مثلاً پس از بستن ماه یا اظهارنامه) قابل ثبت، ویرایش یا حذف نیستند.</div>
