@@ -34,14 +34,17 @@ async function loadHrData(){
     const d = await api('hr_data');
     HR.ready = !!d.ready; HR.me = +d.me||0; HR.all = !!d.all; HR.pay = !!d.pay; HR.manage = !!d.manage; HR.approveAll = !!d.approveAll;
     HR.settings = d.settings || {};
-    HR.positions = (d.positions||[]).map(p=>({ id:+p.id, title:p.title||'', parentId:+p.parent_id||0, unitId:+p.unit_id||0, roleId:p.role_id||'', sort:+p.sort_order||0 }));
+    HR.positions = (d.positions||[]).map(p=>({ id:+p.id, title:p.title||'', parentId:+p.parent_id||0, unitId:+p.unit_id||0, roleId:p.role_id||'', sort:+p.sort_order||0, shiftId:+p.shift_id||0 }));
+    HR.shifts = (d.shifts||[]).map(x=>({ id:+x.id, title:x.title||'', start:x.start_time||'', end:x.end_time||'', grace:+x.grace_min||0, off:+x.is_off===1, color:x.color||'' }));
+    HR.shiftDays = {}; (d.shiftDays||[]).forEach(x=>{ HR.shiftDays[`${+x.unit_id}:${+x.date_key}`] = +x.shift_id; });
+    HR.myIp = d.myIp || '';
     HR.employees = digitsIn(d.employees||[]).map(e=>({ id:+e.id, personId:+e.person_id||0, userId: e.user_id ? String(e.user_id) : '', name:e.full_name||'', positionId:+e.position_id||0,
       nationalId:e.national_id||'', phone:e.phone||'', hireYear:e.hire_year||'', hireMonth:e.hire_month||'', hireDay:e.hire_day||'', contractType:e.contract_type||'full',
       endYear:e.contract_end_year||'', endMonth:e.contract_end_month||'', endDay:e.contract_end_day||'', salary:+e.salary||0, commissionPct:+e.commission_pct||0,
       bankAccount:e.bank_account||'', insuranceNo:e.insurance_no||'', active:+e.active!==0, note:e.note||'', limited:!!e.limited,
       empCode:e.emp_code||'', email:e.email||'', birthYear:e.birth_year||'', birthMonth:e.birth_month||'', birthDay:e.birth_day||'', address:e.address||'', emergency:e.emergency_contact||'',
       workMode:e.work_mode||'onsite', status: e.status || (+e.active!==0 ? 'active' : 'terminated'), leftYear:e.left_year||'', leftMonth:e.left_month||'', leftDay:e.left_day||'', leftReason:e.left_reason||'' }));
-    HR.attendance = digitsIn(d.attendance||[]).map(a=>({ id:+a.id, employeeId:+a.employee_id, year:a.year, month:a.month, day:a.day, key:+a.date_key||0, timeIn:a.time_in||'', timeOut:a.time_out||'', kind:a.kind||'present', note:a.note||'' }));
+    HR.attendance = digitsIn(d.attendance||[]).map(a=>({ id:+a.id, employeeId:+a.employee_id, year:a.year, month:a.month, day:a.day, key:+a.date_key||0, timeIn:a.time_in||'', timeOut:a.time_out||'', kind:a.kind||'present', note:a.note||'', ipIn:a.ip_in||'', ipOut:a.ip_out||'' }));
     HR.leaves = digitsIn(d.leaves||[]).map(l=>({ id:+l.id, employeeId:+l.employee_id, kind:l.kind||'annual', fromYear:l.from_year, fromMonth:l.from_month, fromDay:l.from_day, fromKey:+l.from_key||0,
       toYear:l.to_year, toMonth:l.to_month, toDay:l.to_day, toKey:+l.to_key||0, days:+l.days||0, hours:+l.hours||0, status:l.status||'pending', note:l.note||'' }));
     HR.advances = digitsIn(d.advances||[]).map(a=>({ id:+a.id, employeeId:+a.employee_id, amount:+a.amount||0, installments:+a.installments||1, year:a.year, month:a.month, status:a.status||'pending', note:a.note||'' }));
@@ -242,7 +245,8 @@ function hrChartHtml(){
 function hrYM(prefix){ const t = getCurrentPersianYMD(); return { year: state[prefix+'Year'] || t.year, month: state[prefix+'Month'] || t.month }; }
 const hrYMTools = prefix => { const ym = hrYM(prefix); return `${pgSelectHtml(prefix+'Year', YEARS.slice(-5).reverse().map(y=>[y,y]), ym.year, `state.${prefix}Year='%V%';render()`)}${pgSelectHtml(prefix+'Month', MONTHS.map(m=>[m,m]), ym.month, `state.${prefix}Month='%V%';render()`)}`; };
 DT_RIGHT_SELECTS.push('hrAttYear', 'hrAttMonth', 'hrPayYear', 'hrPayMonth', 'hrRepYear');
-function hrLate(a){ if(a.kind!=='present' || !a.timeIn) return 0; const s = hrMin(HR.settings.workStart||'08:00'), i = hrMin(a.timeIn); return s!==null && i!==null && i>s ? i - s : 0; }
+/* تأخیر: ورود بعد از شروع شیفت همان روز (بعد از دقیقه‌های ارفاق) — شیفت از تقویم واحد، شیفت سمت، یا ساعت کاری کلی */
+function hrLate(a){ if(a.kind!=='present' || !a.timeIn) return 0; const sh = hrShiftFor(a.employeeId, a.key); if(sh.off) return 0; const s = hrMin(sh.start), i = hrMin(a.timeIn); return s!==null && i!==null && i > s + (sh.grace||0) ? i - s : 0; }
 function hrAttendanceTable(key, list, withEmp){
   const cols = [
     { id:'date', label:'تاریخ', sort:a=>a.key, text:a=>fmtDateShort(a.day, a.month, a.year), cell:a=>fmtDateShort(a.day, a.month, a.year) },
@@ -379,6 +383,10 @@ function hrSettingsHtml(){
       <div class="sf-row"><div class="field"><label>مرخصی استحقاقی هر ماه (روز)</label><input id="hrs-leave" class="num" value="${hrQ(faDigits(s.leavePerMonth||'2.5'))}" oninput="faDigitsInput(this)"/></div>
         <div class="field"><label>شروع ساعت کاری</label><input id="hrs-start" class="num" value="${hrQ(faDigits(s.workStart||'08:00'))}" placeholder="۰۸:۰۰" oninput="faDigitsInput(this)"/></div>
         <div class="field"><label>پایان ساعت کاری</label><input id="hrs-end" class="num" value="${hrQ(faDigits(s.workEnd||'17:00'))}" placeholder="۱۷:۰۰" oninput="faDigitsInput(this)"/></div></div>
+      <div class="field"><label>آی‌پی اینترنت شرکت (برای ورود و خروج)</label>
+        <div style="display:flex;gap:8px;align-items:flex-start"><textarea id="hrs-ips" class="num" style="min-height:44px;direction:ltr;text-align:left" placeholder="مثلاً 5.120.33.10">${hrQ(String(s.officeIps||'').split(/[\s,،]+/).filter(Boolean).join('\n'))}</textarea>
+          <button type="button" class="btn secondary small" style="white-space:nowrap" onclick="hrAddMyIp()">+ آی‌پی همین الان</button></div>
+        <label class="ts-row" style="margin-top:6px"><input type="checkbox" id="hrs-iprestrict" ${s.ipRestrict==='1' ? 'checked' : ''}/> کارمندان «حضوری» فقط از همین اینترنت ورود و خروج بزنند (دورکار و ترکیبی از هر جا؛ بیرون از شرکت «دورکاری» ثبت می‌شود)</label></div>
       <div class="field"><label>وزن شاخص‌های پاداش خلق ارزش</label><div class="sf-row">${HR_METRICS.map(([k,l])=>`<div class="field"><label>${l}</label><input id="hrs-w-${k}" class="num" inputmode="numeric" value="${faDigits(w[k]||0)}" oninput="faDigitsInput(this)"/></div>`).join('')}</div></div>
     </div>
     <div class="tf-note">ورود بعد از «شروع ساعت کاری» تأخیر حساب می‌شود. وزن‌ها پیش‌فرض دوره‌های تازهٔ پاداش‌اند و جمعشان لازم نیست ۱۰۰ باشد.</div>` });
@@ -386,7 +394,9 @@ function hrSettingsHtml(){
 async function hrSettingsSave(){
   const v = id => toLatinDigits((document.getElementById(id)||{}).value||'').trim();
   const bonusWeights = {}; HR_METRICS.forEach(([k])=>{ bonusWeights[k] = +v('hrs-w-'+k)||0; });
-  try{ await api('hr_settings_save', {method:'POST', body:{ leavePerMonth:v('hrs-leave'), workStart:v('hrs-start'), workEnd:v('hrs-end'), bonusWeights }}); await loadHrData(); showToast('ذخیره شد'); render(); }
+  const officeIps = v('hrs-ips').split(/[\s,،]+/).filter(Boolean).join(','), ipRestrict = (document.getElementById('hrs-iprestrict')||{}).checked ? '1' : '';
+  if(ipRestrict && !officeIps){ alert('برای محدود کردن ورود و خروج، اول آی‌پی اینترنت شرکت را وارد کنید.'); return; }
+  try{ await api('hr_settings_save', {method:'POST', body:{ leavePerMonth:v('hrs-leave'), workStart:v('hrs-start'), workEnd:v('hrs-end'), bonusWeights, officeIps, ipRestrict }}); await loadHrData(); showToast('ذخیره شد'); render(); }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 
@@ -475,13 +485,15 @@ function hrPosForm(p, parentId){
     <div class="field"><label>عنوان سمت</label><input id="hrp-title" value="${hrQ(p && p.title)}" placeholder="مثلاً مدیر فروش، کارشناس فروش"/></div>
     <div class="sf-row"><div class="field"><label>سمت بالادست (مدیر)</label>${hrSel('hrp-parent', parents, p ? p.parentId||'' : parentId||'')}</div>
       <div class="field"><label>واحد</label>${hrSel('hrp-unit', units, p ? p.unitId||'' : (parentId && hrPos(parentId) ? hrPos(parentId).unitId||'' : ''))}</div></div>
-    <div class="field"><label>نقش (دسترسی‌ها)</label>${hrSel('hrp-role', roles, p ? p.roleId : '')}</div>
+    <div class="sf-row"><div class="field"><label>نقش (دسترسی‌ها)</label>${hrSel('hrp-role', roles, p ? p.roleId : '')}</div>
+      <div class="field"><label>شیفت ثابت</label>${hrSel('hrp-shift', [['', '— ساعت کاری کلی —']].concat((HR.shifts||[]).map(x=>[x.id, hrShiftLabel(x)])), p ? p.shiftId||'' : '')}</div></div>
     ${p ? `<div class="field"><label>کارمند این سمت</label><div class="tf-static">${holders.length ? holders.map(h=>h.name).join('، ') : '—'}</div></div>` : ''}
     <div class="tf-note">نقش کاربرِ کارمندانی که روی این سمت‌اند خودکار همین نقش می‌شود.</div>` });
 }
 async function hrSavePos(){
   const f = state.hrForm, title = hrV('hrp-title').trim(); if(!title){ alert('عنوان سمت را وارد کنید.'); return; }
-  try{ await api('hr_position_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, title, parentId:hrV('hrp-parent'), unitId:hrV('hrp-unit'), roleId:hrV('hrp-role') }});
+  try{ const r = await api('hr_position_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, title, parentId:hrV('hrp-parent'), unitId:hrV('hrp-unit'), roleId:hrV('hrp-role') }});
+    if(document.getElementById('hrp-shift')) await api('hr_position_shift', {method:'POST', body:{ id: f.id==='new' ? (r && r.id) : f.id, shiftId:hrV('hrp-shift') }}).catch(()=>{});
     SF_DIRTY.hrClose = false; state.hrForm = null; await hrReload(); loadUsersAndRoles().then(render); showToast('ذخیره شد'); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
@@ -734,6 +746,8 @@ RPT_GROUPS.hr = { key:'repHrTab', items:[
 DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', pre:hrPre, tabs:[
   ['employees','کارکنان', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrEmployeesHtml)],
   ['chart','چارت سازمانی', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrChartHtml)],
+  ['positions','سمت‌ها', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrPositionsHtml)],
+  ['shifts','شیفت‌ها', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrShiftsHtml)],
   ['attendance','حضور و غیاب', ()=>hasPerm('hr') || (HR.loaded && hrMySubordinates().length>0), 'hr', ()=>hrReady(hrAttendanceHtml)],
   ['leaves','مرخصی', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrLeavesHtml)],
   ['advances','مساعده', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrAdvancesHtml)],

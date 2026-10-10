@@ -39,3 +39,26 @@ ALTER TABLE sales ADD COLUMN IF NOT EXISTS print_meta TEXT NULL;
 INSERT IGNORE INTO app_permissions (perm_key, label, grp, grp_order, sort_order, parent_key, default_mode) VALUES
 ('sales__warranty', 'تعریف گارانتی‌ها', 'فروش', 5, 205, 'sales', 'deny'),
 ('settingsCompany', 'اطلاعات شرکت و پنل پیامک', 'تنظیمات', 9, 720, NULL, 'deny');
+
+-- 5) Shifts: kinds of shift (hours, minutes of grace, or a day off); a default shift per position; and a calendar that sets the shift of
+--    a business unit on a given day (unit 0 = every unit). An employee's shift on a day: that unit's day → every unit's day →
+--    the position's shift → the general working hours of HR settings. ip_in / ip_out: where the employee clocked in / out from.
+CREATE TABLE IF NOT EXISTS hr_shifts (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  title      VARCHAR(80) NOT NULL,
+  start_time VARCHAR(5)  NULL,
+  end_time   VARCHAR(5)  NULL,
+  grace_min  INT         NOT NULL DEFAULT 0,
+  is_off     TINYINT(1)  NOT NULL DEFAULT 0,
+  color      VARCHAR(10) NULL,
+  sort_order INT         NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE IF NOT EXISTS hr_shift_days (
+  unit_id  INT NOT NULL DEFAULT 0,
+  date_key INT NOT NULL,
+  shift_id INT NOT NULL,
+  PRIMARY KEY (unit_id, date_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+ALTER TABLE hr_positions ADD COLUMN IF NOT EXISTS shift_id INT NULL;
+ALTER TABLE hr_attendance ADD COLUMN IF NOT EXISTS ip_in VARCHAR(45) NULL;
+ALTER TABLE hr_attendance ADD COLUMN IF NOT EXISTS ip_out VARCHAR(45) NULL;

@@ -594,9 +594,9 @@ function mobileHomeHtml(){
 function dashboardHtml(){
   const hidden = new Set(state.dashboardHidden||[]);
   const ws = dashboardWidgetDefs().filter(w=>w.ok && !hidden.has(w.id));
-  if(!ws.length) return `<div class="dt-empty-box">${ICO.inbox}<span>همهٔ ویجت‌ها خاموش‌اند — از آیکون کنار «داشبورد» روشنشان کنید</span></div>`;
+  if(!ws.length) return hrPunchSliderHtml() + `<div class="dt-empty-box">${ICO.inbox}<span>همهٔ ویجت‌ها خاموش‌اند — از آیکون کنار «داشبورد» روشنشان کنید</span></div>`;
   /* هر بخش: عنوان + شبکهٔ ویجت‌هایش */
-  return mobileHomeHtml() + DB_SECTIONS.map(([id, title])=>{ const W = ws.filter(w=>w.sec===id); if(!W.length) return '';
+  return hrPunchSliderHtml() + mobileHomeHtml() + DB_SECTIONS.map(([id, title])=>{ const W = ws.filter(w=>w.sec===id); if(!W.length) return '';
     return `<section class="db-sec"><div class="db-sec-h">${title}</div><div class="db-grid">${W.map(w=>`<div class="db-cell db-w-${w.id}" style="grid-column:span ${w.span}">${w.html()}</div>`).join('')}</div></section>`; }).join('');
 }
 let DASHBOARD_LOADED_AT = 0;

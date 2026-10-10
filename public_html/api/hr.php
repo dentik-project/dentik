@@ -50,6 +50,10 @@ switch ($action) {
         try {
             $out['settings'] = $pdo->query("SELECT k, v FROM hr_settings")->fetchAll(PDO::FETCH_KEY_PAIR);
             $out['positions'] = $pdo->query("SELECT * FROM hr_positions ORDER BY sort_order, id")->fetchAll();
+            // شیفت‌ها (0026)؛ اگر هنوز ساخته نشده‌اند خالی
+            try { $out['shifts'] = $pdo->query("SELECT * FROM hr_shifts ORDER BY sort_order, id")->fetchAll(); $out['shiftDays'] = $pdo->query("SELECT * FROM hr_shift_days")->fetchAll(); }
+            catch (PDOException $e) { $out['shifts'] = []; $out['shiftDays'] = []; }
+            $out['myIp'] = $_SERVER['REMOTE_ADDR'] ?? '';
             $emps = $pdo->query("SELECT * FROM hr_employees ORDER BY full_name")->fetchAll();
             // پرونده: همه نام و سمت همکاران را برای چارت می‌بینند؛ جزئیات (حقوق، حساب، …) فقط در محدودهٔ خودش و حقوق فقط با دسترسی حقوق
             foreach ($emps as &$e) {
@@ -157,11 +161,22 @@ switch ($action) {
     case 'hr_punch': {   // ورود / خروج خود کارمند با ساعت سرور
         require_login();
         $me = hr_me($pdo); if (!$me) fail('پروندهٔ کارمندی شما ثبت نشده است');
+        // فقط از اینترنت شرکت (0026): کارمند حضوری فقط از آی‌پی‌های ثبت‌شده؛ دورکار و ترکیبی از هر جا (بیرون از شرکت = دورکاری)
+        $set = $pdo->query("SELECT k, v FROM hr_settings WHERE k IN ('officeIps','ipRestrict')")->fetchAll(PDO::FETCH_KEY_PAIR);
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        $ips = array_values(array_filter(array_map('trim', preg_split('/[\s,،]+/u', (string)($set['officeIps'] ?? '')))));
+        $inOffice = !$ips || in_array($ip, $ips, true);
+        $mode = $me['work_mode'] ?? 'onsite';
+        if (!empty($set['ipRestrict']) && $ips && !$inOffice && !in_array($mode, ['remote', 'hybrid'], true)) fail('ورود و خروج فقط از اینترنت شرکت ثبت می‌شود (آی‌پی شما: ' . $ip . ')');
         $t = getCurrentPersianYMD_server(); $dk = fin_date_key($t[0], $t[1], $t[2]); $now = (new DateTime('now', new DateTimeZone('Asia/Tehran')))->format('H:i');
         $st = $pdo->prepare("SELECT * FROM hr_attendance WHERE employee_id=? AND date_key=?"); $st->execute([(int)$me['id'], $dk]); $row = $st->fetch();
-        if (!$row) $pdo->prepare("INSERT INTO hr_attendance (employee_id, year, month, day, date_key, time_in, kind, created_by) VALUES (?,?,?,?,?,?,?,?)")->execute([(int)$me['id'], $t[0], $t[1], $t[2], $dk, $now, 'present', $_SESSION['user_id']]);
-        elseif (!$row['time_out']) $pdo->prepare("UPDATE hr_attendance SET time_out=? WHERE id=?")->execute([$now, (int)$row['id']]);
-        else fail('ورود و خروج امروز ثبت شده است؛ برای اصلاح به مدیرتان بگویید');
+        if (!$row) {
+            $pdo->prepare("INSERT INTO hr_attendance (employee_id, year, month, day, date_key, time_in, kind, created_by) VALUES (?,?,?,?,?,?,?,?)")->execute([(int)$me['id'], $t[0], $t[1], $t[2], $dk, $now, $ips && !$inOffice ? 'remote' : 'present', $_SESSION['user_id']]);
+            try { $pdo->prepare("UPDATE hr_attendance SET ip_in=? WHERE id=?")->execute([$ip, (int)$pdo->lastInsertId()]); } catch (PDOException $e) {}
+        } elseif (!$row['time_out']) {
+            $pdo->prepare("UPDATE hr_attendance SET time_out=? WHERE id=?")->execute([$now, (int)$row['id']]);
+            try { $pdo->prepare("UPDATE hr_attendance SET ip_out=? WHERE id=?")->execute([$ip, (int)$row['id']]); } catch (PDOException $e) {}
+        } else fail('ورود و خروج امروز ثبت شده است؛ برای اصلاح به مدیرتان بگویید');
         reply(['ok' => true, 'time' => $now]);
     }
     case 'hr_attendance_save': {
@@ -281,10 +296,49 @@ switch ($action) {
         $pdo->prepare("DELETE FROM hr_bonus_periods WHERE id=? AND approved=0")->execute([$id]);
         reply(['ok' => true]);
     }
+    // ---------- شیفت‌ها (0026) ----------
+    case 'hr_shift_save': {
+        require_cap($pdo, 'hr__manage');
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 80); if ($title === '') fail('عنوان شیفت را وارد کنید');
+        $tm = fn($v) => preg_match('/^\d{1,2}:\d{2}$/', fa2en((string)$v)) ? str_pad(fa2en((string)$v), 5, '0', STR_PAD_LEFT) : null;
+        $off = !empty($in['off']) ? 1 : 0;
+        if (!$off && (!$tm($in['start'] ?? '') || !$tm($in['end'] ?? ''))) fail('ساعت شروع و پایان را مثل ۰۸:۰۰ بنویسید');
+        $vals = [$title, $off ? null : $tm($in['start']), $off ? null : $tm($in['end']), max(0, (int)fa2en((string)($in['grace'] ?? 0))), $off, mb_substr((string)($in['color'] ?? ''), 0, 10) ?: null];
+        if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_shifts SET title=?, start_time=?, end_time=?, grace_min=?, is_off=?, color=? WHERE id=?")->execute($vals); }
+        else { $pdo->prepare("INSERT INTO hr_shifts (title, start_time, end_time, grace_min, is_off, color) VALUES (?,?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        reply(['ok' => true, 'id' => $id]);
+    }
+    case 'hr_shift_delete': {
+        require_cap($pdo, 'hr__manage');
+        $id = (int)(input()['id'] ?? 0);
+        $pdo->prepare("DELETE FROM hr_shift_days WHERE shift_id=?")->execute([$id]);
+        $pdo->prepare("UPDATE hr_positions SET shift_id=NULL WHERE shift_id=?")->execute([$id]);
+        $pdo->prepare("DELETE FROM hr_shifts WHERE id=?")->execute([$id]);
+        reply(['ok' => true]);
+    }
+    // تقویم شیفت: چند روز یک واحد را یک‌جا (shiftId خالی = برگشت به شیفت سمت)
+    case 'hr_shift_days_save': {
+        require_cap($pdo, 'hr__manage');
+        $in = input(); $unit = max(0, (int)($in['unitId'] ?? 0)); $sid = (int)($in['shiftId'] ?? 0);
+        $keys = array_values(array_filter(array_map('intval', (array)($in['keys'] ?? []))));
+        if (count($keys) > 400) fail('روزهای انتخاب‌شده خیلی زیاد است');
+        $del = $pdo->prepare("DELETE FROM hr_shift_days WHERE unit_id=? AND date_key=?");
+        $ins = $pdo->prepare("INSERT INTO hr_shift_days (unit_id, date_key, shift_id) VALUES (?,?,?) ON DUPLICATE KEY UPDATE shift_id=VALUES(shift_id)");
+        foreach ($keys as $k) { if ($sid) $ins->execute([$unit, $k, $sid]); else $del->execute([$unit, $k]); }
+        reply(['ok' => true]);
+    }
+    case 'hr_position_shift': {
+        require_cap($pdo, 'hr__manage');
+        $in = input();
+        $pdo->prepare("UPDATE hr_positions SET shift_id=? WHERE id=?")->execute([!empty($in['shiftId']) ? (int)$in['shiftId'] : null, (int)($in['id'] ?? 0)]);
+        reply(['ok' => true]);
+    }
+    case 'hr_my_ip': { require_login(); reply(['ip' => $_SERVER['REMOTE_ADDR'] ?? '']); }
     case 'hr_settings_save': {
         require_cap($pdo, 'hr__manage');
         $in = input(); $st = $pdo->prepare("INSERT INTO hr_settings (k, v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)");
-        foreach (['leavePerMonth', 'workStart', 'workEnd', 'bonusWeights'] as $k) if (array_key_exists($k, $in)) $st->execute([$k, is_array($in[$k]) ? json_encode($in[$k]) : mb_substr(fa2en((string)$in[$k]), 0, 500)]);
+        foreach (['leavePerMonth', 'workStart', 'workEnd', 'bonusWeights', 'officeIps', 'ipRestrict'] as $k) if (array_key_exists($k, $in)) $st->execute([$k, is_array($in[$k]) ? json_encode($in[$k]) : mb_substr(fa2en((string)$in[$k]), 0, 500)]);
         reply(['ok' => true]);
     }
 }
