@@ -259,16 +259,23 @@ function mkLeadsHtml(){
   const chName = id => id ? mktChannelName(id) : '—';
   let list = MK.leads.filter(inPeriod);
   if(view==='list' && status!=='all') list = list.filter(o=> status==='open' ? oppIsOpen(o) : o.stage===status);
+  /* فیلترهای مهم (آیکون فیلتر، در لیست و کانبان): مسئول، شیوهٔ آشنایی، محصول، مرحله، نوع، اقدام */
+  const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b)=>String(a).localeCompare(String(b), 'fa'));
+  const prodOpts = uniq(MK.leads.flatMap(oppProducts)).map(n=>[n, n]);
+  const ownerOpts = uniq(MK.leads.map(o=>o.ownerId)).map(id=>[id, (userById(id)||{}).fullName||'—']);
+  const chOpts = uniq(MK.leads.map(o=>oppChannel(o))).map(id=>[String(id), chName(id)]);
+  const nextState = o => { const x = oppNextInteraction(o); return !x ? 'none' : intOverdue(x) ? 'late' : 'has'; };
   const cols = [
-    { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, sort:oppName, filter:true, text:oppName, cell:o=> o.customerId ? customerLinkHtml(o.customerId, oppName(o)) : oppName(o) },
+    { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, sort:oppName, text:oppName, cell:o=> o.customerId ? customerLinkHtml(o.customerId, oppName(o)) : oppName(o) },
     { id:'phone', label:'تلفن', text:o=>(oppPerson(o)||{}).phone||'', cell:o=>{ const ph = (oppPerson(o)||{}).phone; return ph? faDigits(ph) : '—'; } },
     { id:'date', label:'تاریخ', sort:o=>mkDayNum(o.year,o.month,o.day)||0, cell:o=>o.year? fmtDateShort(o.day,o.month,o.year) : '—' },
-    { id:'channel', label:'شیوهٔ آشنایی', filter:true, text:o=>chName(oppChannel(o)), cell:o=>chName(oppChannel(o)) },
-    { id:'products', label:'محصول مورد علاقه', keepDigits:true, filter:true, text:o=>oppProducts(o).join('، '), cell:o=>oppProducts(o).join('، ')||'—' },
-    { id:'owner', label:'مسئول', filter:true, text:o=>(userById(o.ownerId)||{}).fullName||'', cell:o=>(userById(o.ownerId)||{}).fullName||'—' },
-    { id:'kind', label:'نوع', text:o=>o.kind==='repeat'?'خرید مجدد':'جدید', cell:o=>o.kind==='repeat'? 'خرید مجدد' : 'جدید' },
-    { id:'next', label:'اقدام بعدی', cell:o=>{ const x = oppNextInteraction(o); return x ? `<span class="${intOverdue(x)?'opp-late':''}">${x.kind} · ${intDueLabel(x)}</span>` : '—'; } },
-    { id:'stage', label:'مرحله', sort:o=>MK_STAGES.findIndex(s=>s[0]===o.stage), filter:true, text:o=>mkLabel(MK_STAGES, o.stage), cell:o=>mkStageBadge(o.stage) },
+    { id:'channel', label:'شیوهٔ آشنایی', filter:'select', options:[['all','همه'], ...chOpts], match:(o,v)=>String(oppChannel(o)||'')===v, text:o=>chName(oppChannel(o)), cell:o=>chName(oppChannel(o)) },
+    { id:'products', label:'محصول مورد علاقه', keepDigits:true, filter:'select', options:[['all','همه'], ...prodOpts], match:(o,v)=>oppProducts(o).includes(v), text:o=>oppProducts(o).join('، '), cell:o=>oppProducts(o).join('، ')||'—' },
+    { id:'owner', label:'مسئول', filter:'select', options:[['all','همه'], ...ownerOpts], match:(o,v)=>String(o.ownerId)===String(v), text:o=>(userById(o.ownerId)||{}).fullName||'', cell:o=>(userById(o.ownerId)||{}).fullName||'—' },
+    { id:'kind', label:'نوع', filter:'select', options:[['all','همه'],['new','جدید'],['repeat','خرید مجدد']], match:(o,v)=>(o.kind==='repeat'?'repeat':'new')===v, text:o=>o.kind==='repeat'?'خرید مجدد':'جدید', cell:o=>o.kind==='repeat'? 'خرید مجدد' : 'جدید' },
+    { id:'next', label:'اقدام بعدی', filter:'select', options:[['all','همه'],['late','اقدام عقب‌افتاده'],['has','دارای اقدام پیش رو'],['none','بدون اقدام']], match:(o,v)=>nextState(o)===v,
+      cell:o=>{ const x = oppNextInteraction(o); return x ? `<span class="${intOverdue(x)?'opp-late':''}">${x.kind} · ${intDueLabel(x)}</span>` : '—'; } },
+    { id:'stage', label:'مرحله', sort:o=>MK_STAGES.findIndex(s=>s[0]===o.stage), filter:'select', options:[['all','همه'], ...MK_STAGES.map(s=>[s[0], s[1]])], match:(o,v)=>o.stage===v, text:o=>mkLabel(MK_STAGES, o.stage), cell:o=>mkStageBadge(o.stage) },
   ];
   const statusTabs = view==='list' ? viewToggleHtml(status, `setMkOppStatus('%V%')`, [['open','باز'],['won','موفق'],['lost','ازدست‌رفته'],['all','همه']]).replace('dt-views','') : '';
   /* کانبان هم همان جست‌وجو و فیلترهای جدول را دارد (بالای کانبان) */
@@ -306,7 +313,12 @@ function mkColOver(e){ if(MK_DRAG_LEAD===null) return; e.preventDefault(); e.cur
 async function mkColDrop(e, stage){
   e.preventDefault(); e.currentTarget.classList.remove('dnd-over'); document.body.classList.remove('kb-dragging');
   const id = MK_DRAG_LEAD; MK_DRAG_LEAD = null; if(id===null) return;
-  const l = MK.leads.find(x=>x.id===id); if(!l || l.stage===stage) return;
+  await mkSetStage(id, stage);
+}
+/* تغییر وضعیت فرصت (از کانبان یا از خود فرم): هر وضعیتی، حتی برگرداندن «ازدست‌رفته» یا «موفق» به مرحلهٔ باز */
+async function mkSetStage(id, stage){
+  const l = MK.leads.find(x=>x.id===+id); if(!l || l.stage===stage) return;
+  if(state.mkLeadForm) mkHarvestOpp();
   let lostReason = l.lostReason;
   if(stage==='lost'){
     const reasons = mkLostReasons();
@@ -364,7 +376,7 @@ function mkLeadFormHtml(){
     ? `<div class="opp-line">
         ${person? `<a class="cust-link opp-person" title="پروفایل و ویرایش شخص" onclick="event.stopPropagation();openCustomerProfile(${person.id})">${person.name}</a>` : `<b class="opp-person">${oppName(o)}</b>`}
         ${[person && person.phone ? `<span class="num">${faDigits(person.phone)}</span>` : '', oppChannel(o) ? `<span>${mktChannelName(oppChannel(o))}</span>` : '', o.kind==='repeat' ? '<span>خرید مجدد</span>' : ''].filter(Boolean).map(x=>`<i>·</i>${x}`).join('')}
-        <span class="opp-stage">${mkStageBadge(o.stage)}</span>
+        <span class="opp-stage">${ro ? mkStageBadge(o.stage) : `<select class="opp-stage-sel st-${o.stage}" title="وضعیت فرصت" onchange="mkSetStage(${o.id}, this.value)">${MK_STAGES.map(([k, l])=>`<option value="${k}" ${o.stage===k?'selected':''}>${l}</option>`).join('')}</select>`}</span>
       </div>`
     : `<div class="field"><label>شخص موجود</label>${customerComboHtml('opp', keep['cc-opp-id']||'')}<div class="de-hint" style="margin-top:4px">اگر شخص جدید است، خالی بگذارید و مشخصاتش را پایین وارد کنید.</div></div>
       <div id="mko-newperson">
@@ -407,7 +419,7 @@ function mkOppTimelineHtml(o, keep, ro){
   return `<div class="field" data-print="سوابق"><label>سوابق</label>
     ${ro? '' : `<div class="tl-composer">
       <div class="tl-bar">
-        <div class="inv-mode tl-mode"><button type="button" class="${mode==='note'?'on':''}" onclick="setMkComposer('note')">یادداشت</button><button type="button" class="${mode==='int'?'on':''}" onclick="setMkComposer('int')">اقدام</button></div>
+        <div class="inv-mode tl-mode"><button type="button" class="${mode==='note'?'on':''}" onclick="setMkComposer('note')">+ یادداشت</button><button type="button" class="${mode==='int'?'on':''}" onclick="setMkComposer('int')">+ اقدام</button></div>
         ${mode==='int'? (()=>{ const k = state.mkIntKind || 'تماس'; return `<input type="hidden" id="mko-kind" value="${k}"/>
           <div class="tl-kind"><button type="button" class="tl-kind-btn" onclick="toggleMkKindMenu()">${MK_INT_ICON[k]}<span>${k}</span><b>▾</b></button>
             ${state.mkKindOpen? `<div class="tl-kind-menu">${MK_INT_KINDS.map(x=>`<button type="button" class="${x===k?'on':''}" onclick="pickMkKind('${x}')">${MK_INT_ICON[x]}<span>${x}</span></button>`).join('')}</div>` : ''}</div>

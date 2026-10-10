@@ -1787,3 +1787,7 @@ select, select option, select optgroup{ direction:rtl; text-align:right; }
 /* پروندهٔ کارمند: عنوان بخش‌ها */
 .hr-sec{ font-size:12px; font-weight:700; color:var(--ink-soft); margin:14px 0 6px; padding-bottom:4px; border-bottom:1px solid var(--border); }
 .hr-sec:first-child{ margin-top:0; }
+/* وضعیت فرصت در فرم: قابل تغییر */
+.opp-stage-sel{ font:inherit; font-size:12px; font-weight:600; padding:3px 8px; border-radius:999px; border:1px solid var(--border); background:var(--surface, #fff); color:var(--ink); cursor:pointer; }
+.opp-stage-sel.st-won{ color:var(--green); border-color:currentColor; }
+.opp-stage-sel.st-lost{ color:var(--red); border-color:currentColor; }

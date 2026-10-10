@@ -1045,7 +1045,7 @@ function pageMeetingActionsAdmin(){
     { id:'title', label:'تسک', strong:true, sort:a=>a.title||a.description||'', text:a=>a.title||a.description||'', cell:a=>`<span class="${a.status==='done'?'tk-done-t':''}">${a.title||a.description||''}</span>` },
     { id:'origin', label:'منشأ', filter:'select', options:[['all','همهٔ منشأها'], ...TASK_ORIGINS.map(o=>[o[0], o[1]])], match:(a,v)=>origin(a).k===v, text:a=>origin(a).l, cell:a=>stPill(origin(a).l, origin(a).t) },
     { id:'ref', label:'مرجع', text:a=>origin(a).ref, cell:a=>origin(a).ref ? `<span class="fin-dim">${origin(a).ref}</span>` : '<span class="fin-dim">—</span>' },
-    { id:'owner', label:'مسئول', sort:ownerNm, text:ownerNm, cell:a=>ownerNm(a)||'—' },
+    { id:'owner', label:'مسئول', filter:true, sort:ownerNm, text:ownerNm, cell:a=>ownerNm(a)||'—' },
     { id:'due', label:'موعد', text:a=>scheduleLabel(a), cell:a=>`<span class="num">${scheduleLabel(a)}</span>` },
     { id:'status', label:'وضعیت',
       sort:a=>a.status==='done' ? 2 : a.status==='in_progress' ? 1 : 0, text:a=>ACTION_STATUS_LABEL[a.status]||'',

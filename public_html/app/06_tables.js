@@ -817,8 +817,9 @@ function runReadOnly(){
   return false;
 }
 function computeStepDone(s){
-  if(s.delegatedTaskId){ const t = MEETING_ACTIONS.find(x=>x.id===s.delegatedTaskId); return t? t.status==='done' && !t.rejectReason : false; }
+  /* تیک خود فرم اجرا مقدم است (تسکِ همان مرحله هم با آن بسته می‌شود) */
   if(s.manualDone) return true;
+  if(s.delegatedTaskId){ const t = MEETING_ACTIONS.find(x=>x.id===s.delegatedTaskId); return t? t.status==='done' && !t.rejectReason : false; }
   return stepAdvanceMode(s)==='auto' && stepContentComplete(s);
 }
 /* «رفتن به مرحلهٔ بعد» از تنظیم فرایندِ این مرحله (activities.advance_mode): manual = تیک کاربر، auto = تکمیل فرم و چک‌لیست */
@@ -846,6 +847,7 @@ async function advanceRunLog(logId){
   if(!cur){ showToast('همهٔ مراحل این اجرا انجام شده'); return; }
   const today = getCurrentPersianYMD();
   cur.manualDone = true; cur.dueYear = today.year; cur.dueMonth = today.month; cur.dueDay = today.day;
+  await runStepTaskSync(cur);
   try{
     await logActivityApi({ id:log.id, activityId:log.activityId, date:log.date,
       note:`اجرای فرایند — ${fmtNum(computeRunDoneCount(steps))} از ${fmtNum(steps.length)} مرحله انجام شد`, result:JSON.stringify(Object.assign({}, data, { steps })) });
@@ -941,7 +943,17 @@ async function persistActivityRun(statusOverride){
     ACTIVITY_LOGS = await loadActivityLogs();
   }catch(e){ showToast('خطا در ذخیرهٔ اجرا'); }
 }
-function toggleUnifiedRunStep(idx){
+/* تسکی که برای این مرحله ساخته شده (ارجاع یا خودکار) هم‌زمان با تیک مرحله بسته / باز می‌شود تا در تسک‌ها نماند */
+async function runStepTaskSync(s){
+  const t = s.delegatedTaskId ? MEETING_ACTIONS.find(x=>x.id===+s.delegatedTaskId) : null;
+  if(!t) return;
+  if(s.manualDone && t.status!=='done') await quickSetActionStatus(t.id, 'done');
+  else if(!s.manualDone && t.status==='done') await quickSetActionStatus(t.id, 'in_progress');
+}
+/* ذخیره‌های پشت‌سرهم اجرا به ترتیب انجام می‌شوند (تیکِ سریع چند مرحله یکدیگر را پاک نمی‌کنند) */
+let RUN_SAVE_CHAIN = Promise.resolve();
+function queueRunSave(){ RUN_SAVE_CHAIN = RUN_SAVE_CHAIN.then(()=>persistActivityRun()).catch(()=>{}); return RUN_SAVE_CHAIN; }
+async function toggleUnifiedRunStep(idx){
   const s = ACTIVITY_RUN_STEPS[idx];
   if(!s) return;
   s.manualDone = !s.manualDone;
@@ -949,8 +961,8 @@ function toggleUnifiedRunStep(idx){
     const today = getCurrentPersianYMD();
     s.dueYear = today.year; s.dueMonth = today.month; s.dueDay = today.day;
   }
-  if(!state.activityRunIsDraft) persistActivityRun();
   render();
+  if(!state.activityRunIsDraft){ await runStepTaskSync(s); await queueRunSave(); render(); }
 }
 function setActivityRunStepNote(idx, value){
   if(runReadOnly()) return;
