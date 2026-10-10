@@ -42,6 +42,34 @@ switch ($action) {
         reply(['ok' => true]);
     }
 
+    // ---------- تنظیمات کلید/مقدار (0026): اطلاعات شرکت، پنل پیامک، پیام تولد ----------
+    case 'app_settings_get': {
+        require_login();
+        $out = [];
+        try { foreach ($pdo->query("SELECT k, v FROM app_settings")->fetchAll() as $r) $out[$r['k']] = json_decode((string)$r['v'], true); }
+        catch (PDOException $e) { reply(['ready' => false]); }
+        // کلید پنل پیامک هیچ‌وقت به مرورگر برنمی‌گردد
+        if (isset($out['sms']) && is_array($out['sms'])) { $out['sms']['hasKey'] = !empty($out['sms']['apiKey']); unset($out['sms']['apiKey']); }
+        $out['ready'] = true;
+        reply($out);
+    }
+    case 'app_settings_save': {
+        $in = input(); $k = (string)($in['key'] ?? '');
+        $caps = ['company' => ['settingsCompany'], 'sms' => ['settingsCompany'], 'birthday' => ['marketingLab__manage', 'settingsCompany']];
+        if (!isset($caps[$k])) fail('تنظیم نامعتبر');
+        require_cap($pdo, $caps[$k]);
+        $v = is_array($in['value'] ?? null) ? $in['value'] : [];
+        if ($k === 'sms') {   // کلید خالی = همان کلید قبلی
+            $st = $pdo->prepare("SELECT v FROM app_settings WHERE k='sms'"); $st->execute(); $old = json_decode((string)$st->fetchColumn(), true) ?: [];
+            if (trim((string)($v['apiKey'] ?? '')) === '') $v['apiKey'] = $old['apiKey'] ?? '';
+            unset($v['hasKey']);
+        }
+        $json = json_encode($v, JSON_UNESCAPED_UNICODE);
+        if (strlen($json) > 500000) fail('اطلاعات خیلی بزرگ است');
+        try { $pdo->prepare("INSERT INTO app_settings (k, v, updated_by) VALUES (?,?,?) ON DUPLICATE KEY UPDATE v=VALUES(v), updated_by=VALUES(updated_by)")->execute([$k, $json, $_SESSION['user_id'] ?? null]); }
+        catch (PDOException $e) { fail('اول به‌روزرسانی دیتابیس 0026 را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
     case 'invoice_template_save': {
         require_cap($pdo, 'sales__invoicetpl');
         $in = input();
@@ -50,7 +78,7 @@ switch ($action) {
         // اسکریپت و رویدادهای on* از قالب حذف می‌شوند
         $html = preg_replace('#<script\b[^>]*>.*?</script>#is', '', $html);
         $html = preg_replace('#\son[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)#i', '', $html);
-        try { $pdo->prepare("INSERT INTO table_settings (table_key, config) VALUES (?,?) ON DUPLICATE KEY UPDATE config=VALUES(config)")->execute(['tpl:saleInvoice', json_encode(['html' => $html], JSON_UNESCAPED_UNICODE)]); }
+        try { $pdo->prepare("INSERT INTO table_settings (table_key, config) VALUES (?,?) ON DUPLICATE KEY UPDATE config=VALUES(config)")->execute([($in['version'] ?? '') === '2' ? 'tpl:saleInvoice2' : 'tpl:saleInvoice', json_encode(['html' => $html], JSON_UNESCAPED_UNICODE)]); }
         catch (PDOException $e) { fail('جدول table_settings ساخته نشده — add_table_settings.sql را اجرا کنید', 500); }
         reply(['ok' => true]);
     }

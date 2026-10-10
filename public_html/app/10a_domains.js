@@ -40,6 +40,7 @@ const DOMAINS = {
     ['sales','فروش', ()=>hasPerm('sales'), 'sales', ()=>pageSales('invoice')],
     ['services','خدمات', ()=>hasPerm('services'), 'services', ()=>pageServicesTab()],
     ['returns','برگشتی', ()=>hasPerm('sales') || hasPerm('purchasing'), 'sales', ()=>pageReturnsTab()],
+    ['warranties','گارانتی', ()=>hasPerm('sales'), 'sales', ()=>pageWarrantiesTab()],
   ]},
   /* مارکتینگ: فرصت‌ها اول، نظرسنجی آخر؛ داشبورد «یک‌نگاه» در گزارش › مارکتینگ */
   mkt: { title:'بازاریابی', key:'mkTab', setter:'setMkTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[

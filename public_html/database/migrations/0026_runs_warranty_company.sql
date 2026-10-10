@@ -11,3 +11,31 @@ ALTER TABLE protocols ADD COLUMN IF NOT EXISTS updated_by INT NULL;
 UPDATE protocols p JOIN (SELECT record_id, MIN(created_at) c, MAX(created_at) u, SUBSTRING_INDEX(GROUP_CONCAT(user_id ORDER BY created_at DESC), ',', 1) b
     FROM activity_audit_log WHERE action='protocols_save' AND record_id IS NOT NULL GROUP BY record_id) a ON a.record_id = CAST(p.id AS CHAR)
   SET p.created_at = IFNULL(p.created_at, a.c), p.updated_at = IFNULL(p.updated_at, a.u), p.updated_by = IFNULL(p.updated_by, a.b);
+
+-- 3) Settings stored as key → JSON (company info for invoices: «حقیقی» and «حقوقی»; SMS panel; birthday message). Only admins / the
+--    permission below change them; the SMS key is never sent back to the browser.
+CREATE TABLE IF NOT EXISTS app_settings (
+  k          VARCHAR(60) NOT NULL PRIMARY KEY,
+  v          MEDIUMTEXT  NULL,
+  updated_at TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  updated_by INT         NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- 4) Warranties: the kinds of warranty (title, months, terms printed for the customer, categories it is suggested for); each sold line
+--    can carry one (sale_items.warranty_id); it runs from the invoice date for «months». print_meta: the seller / buyer details of
+--    the last print of an invoice (edited in the print dialog), so a reprint looks the same.
+CREATE TABLE IF NOT EXISTS warranties (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  title      VARCHAR(150) NOT NULL,
+  months     INT          NOT NULL DEFAULT 12,
+  terms      MEDIUMTEXT   NULL,
+  categories VARCHAR(500) NULL,
+  active     TINYINT(1)   NOT NULL DEFAULT 1,
+  sort_order INT          NOT NULL DEFAULT 0,
+  created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS warranty_id INT NULL;
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS print_meta TEXT NULL;
+INSERT IGNORE INTO app_permissions (perm_key, label, grp, grp_order, sort_order, parent_key, default_mode) VALUES
+('sales__warranty', 'تعریف گارانتی‌ها', 'فروش', 5, 205, 'sales', 'deny'),
+('settingsCompany', 'اطلاعات شرکت و پنل پیامک', 'تنظیمات', 9, 720, NULL, 'deny');

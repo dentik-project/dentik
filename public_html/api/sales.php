@@ -9,6 +9,35 @@ switch ($action) {
         reply($pdo->query("SELECT * FROM customers ORDER BY id DESC")->fetchAll());
     }
 
+    // ---------- گارانتی (0026): انواع گارانتی، و جزئیات چاپ فاکتور ----------
+    case 'warranties_list': {
+        require_login();
+        try { reply($pdo->query("SELECT * FROM warranties ORDER BY sort_order, id")->fetchAll()); } catch (PDOException $e) { reply([]); }
+    }
+    case 'warranties_save': {
+        require_cap($pdo, 'sales__warranty');
+        $in = input(); $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 150);
+        if ($title === '') fail('عنوان گارانتی را بنویسید');
+        $vals = [$title, max(0, min(240, (int)($in['months'] ?? 12))), (string)($in['terms'] ?? ''), mb_substr(implode(',', array_filter(array_map('trim', (array)($in['categories'] ?? [])))), 0, 500) ?: null, !empty($in['active']) || !array_key_exists('active', $in) ? 1 : 0];
+        if (!empty($in['id'])) { $vals[] = (int)$in['id']; $pdo->prepare("UPDATE warranties SET title=?, months=?, terms=?, categories=?, active=? WHERE id=?")->execute($vals); reply(['ok' => true, 'id' => (int)$in['id']]); }
+        $pdo->prepare("INSERT INTO warranties (title, months, terms, categories, active) VALUES (?,?,?,?,?)")->execute($vals);
+        reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+    }
+    case 'warranties_delete': {   // گارانتی‌ای که روی فاکتوری ثبت شده فقط غیرفعال می‌شود
+        require_cap($pdo, 'sales__warranty');
+        $id = (int)(input()['id'] ?? 0);
+        $st = $pdo->prepare("SELECT COUNT(*) FROM sale_items WHERE warranty_id=?"); $st->execute([$id]);
+        if ((int)$st->fetchColumn()) { $pdo->prepare("UPDATE warranties SET active=0 WHERE id=?")->execute([$id]); reply(['ok' => true, 'deactivated' => true]); }
+        $pdo->prepare("DELETE FROM warranties WHERE id=?")->execute([$id]);
+        reply(['ok' => true]);
+    }
+    case 'sale_print_meta_save': {
+        require_cap($pdo, ['sales', 'sales__add', 'sales__edit']);
+        $in = input();
+        try { $pdo->prepare("UPDATE sales SET print_meta=? WHERE id=?")->execute([mb_substr(json_encode($in['meta'] ?? [], JSON_UNESCAPED_UNICODE), 0, 20000), (int)($in['id'] ?? 0)]); } catch (PDOException $e) {}
+        reply(['ok' => true]);
+    }
+
     case 'customers_save': {
         require_login();
         $in = input();
@@ -123,6 +152,7 @@ switch ($action) {
                 try { $pdo->prepare("UPDATE sales SET warehouse_id=? WHERE id=?")->execute([!empty($in['warehouseId']) ? (int)$in['warehouseId'] : null, $saleId]); } catch (PDOException $e) {}
             }
             $itemStmt = $pdo->prepare("INSERT INTO sale_items (sale_id, product_id, product_name, serial, price, qty, discount, tax) VALUES (?,?,?,?,?,?,?,?)");
+            $warStmt = null; try { $warStmt = $pdo->prepare("UPDATE sale_items SET warranty_id=? WHERE id=?"); } catch (PDOException $e) {}
             $total = 0;
             $names = [];
             foreach ($in['items'] as $item) {
@@ -137,6 +167,8 @@ switch ($action) {
                 $disc = $discMode === null ? 0 : (int)min($base, round($discMode === 'percent' ? $base * min($dv, 100) / 100 : $dv));
                 $tax = $taxMode === null ? 0 : (int)round($taxMode === 'percent' ? ($base - $disc) * $tv / 100 : $tv);
                 $itemStmt->execute([$saleId, $productId, $item['productName'], $serial, $price, $sign * $qty, $discMode ? $dv : 0, $taxMode ? $tv : 0]);
+                // گارانتی ردیف (0026)
+                if (!empty($item['warrantyId']) && $warStmt) { $iid = (int)$pdo->lastInsertId(); try { $warStmt->execute([(int)$item['warrantyId'], $iid]); } catch (PDOException $e) {} }
                 $total += $sign * ($base - $disc + $tax);
                 $names[] = $item['productName'];
             }
