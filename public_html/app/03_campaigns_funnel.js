@@ -379,6 +379,7 @@ function pageSettingsHub(){
     ['menus','منوها', hasPerm('menuSettings'), settingsMenusHtml],
     ['calendar','تقویم‌ها', hasPerm('settingsCalendar'), settingsCalendarHtml],
     ['company','اطلاعات شرکت', canCompany(), settingsCompanyHtml],
+    ['sms','پنل پیامک', canCompany(), settingsSmsHtml],
     ['database','دیتابیس', !!state.authUser && state.authUser.roleId==='admin', settingsDatabaseHtml],
   ].filter(t=>t[2]);
   let tab = state.settingsHubTab;
@@ -724,7 +725,7 @@ async function doLogin(){
     render();
     if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render);
     loadTableSettings().then(render);
-    setTimeout(dbDailyBackupCheck, 4000);
+    setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000);
   }catch(e){ state.loginError = e.message || 'ورود ناموفق بود'; render(); }
 }
 async function doLogout(){

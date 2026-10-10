@@ -22,7 +22,7 @@ const MENU_FORMS = {
 /* تب‌های هر بخش (برای تنظیم ترتیب/نام/پنهان‌بودن): حوزه‌ها از DOMAINS، به‌علاوهٔ تنظیمات */
 const MENU_HUB_TABS = [
   ...Object.entries(DOMAINS).map(([page, d])=>({ page, setter:d.setter, tabs:d.tabs.map(t=>[t[0], t[1]]) })),
-  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['audit','تاریخچه'],['roles','نقش‌ها'],['users','کاربرها'],['units','واحدها'],['channels','کانال‌ها'],['adTypes','روش‌های تبلیغات'],['tables','جدول‌ها'],['menus','منوها'],['calendar','تقویم‌ها'],['finance','مالی'],['company','اطلاعات شرکت'],['database','دیتابیس']] },
+  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['audit','تاریخچه'],['roles','نقش‌ها'],['users','کاربرها'],['units','واحدها'],['channels','کانال‌ها'],['adTypes','روش‌های تبلیغات'],['tables','جدول‌ها'],['menus','منوها'],['calendar','تقویم‌ها'],['finance','مالی'],['company','اطلاعات شرکت'],['sms','پنل پیامک'],['database','دیتابیس']] },
 ];
 function menuCfg(){ const c = TABLE_SETTINGS[MENU_KEY]; return c && typeof c==='object' ? c : {}; }
 /* فهرست کامل منو به ترتیب تنظیم‌شده؛ صفحه‌های تازه‌ای که در تنظیمات نیستند ته فهرست می‌آیند */
@@ -357,7 +357,7 @@ installCapGuards();
   if(state.authUser) applyRolePreviewFromUrl();
   if(state.authUser){ const r = parseRouteHash(location.hash); if(r && routeAllowed(r.page)){ const k = HUB_TAB_KEY[r.page]; if(k && r.tab) state[k] = r.tab; if(r.page!==state.page) nav(r.page); } }
   render();
-  if(state.authUser){ setTimeout(dbDailyBackupCheck, 4000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
+  if(state.authUser){ setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
 })();
 /* میان‌بر جست‌وجو: Ctrl+K یا ⌘K */
 document.addEventListener('keydown', e=>{ if((e.ctrlKey || e.metaKey) && (e.key==='k' || e.key==='K' || e.key==='ن') && state.authUser){ e.preventDefault(); openGlobalSearch(); } });

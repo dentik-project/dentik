@@ -89,3 +89,21 @@ CREATE TABLE IF NOT EXISTS product_serial_moves (
   KEY idx_serial_move (serial_id),
   KEY idx_serial_ref (ref)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- 7) SMS log (sms.ir): every message sent by DENTIK (birthday greetings, tests) with its result.
+CREATE TABLE IF NOT EXISTS sms_log (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  kind         VARCHAR(20)  NOT NULL,
+  customer_id  INT          NULL,
+  mobile       VARCHAR(20)  NOT NULL,
+  text         TEXT         NULL,
+  status       VARCHAR(10)  NOT NULL,
+  provider_ref VARCHAR(60)  NULL,
+  error        VARCHAR(255) NULL,
+  jyear        INT          NOT NULL DEFAULT 0,
+  date_key     INT          NOT NULL DEFAULT 0,
+  created_by   INT          NULL,
+  created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_sms_kind (kind, jyear),
+  KEY idx_sms_customer (customer_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

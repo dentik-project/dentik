@@ -1,0 +1,97 @@
+/* ======================= پنل پیامک (sms.ir) و تبریک تولد (0026) =======================
+   تنظیمات › پنل پیامک: کلید API و شمارهٔ خط. بازاریابی › تبریک تولد: متن پیش‌فرض با {نام}، ساعت ارسال، تولدهای پیش رو و گزارش ارسال‌ها.
+   ارسال خودکار: سرور روزی یک بار، با اولین ورود هر کاربر بعد از ساعت ارسال (یا cron سرور: database/cron_birthday.php). */
+function settingsSmsHtml(){
+  const S = appSettings(); if(!S.loaded) return '<div class="card card-pad" style="color:var(--ink-faint)">در حال خواندن…</div>';
+  const c = S.sms || {}, ro = !canCompany();
+  return `<div class="card card-pad" style="max-width:640px">
+    <div class="settings-h" style="margin-bottom:4px">پنل پیامک — sms.ir</div>
+    <div class="de-hint" style="margin-bottom:12px">کلید API را از پنل sms.ir (بخش «برنامه‌نویسان» › «کلید API») بسازید. کلید پس از ذخیره دیگر نمایش داده نمی‌شود.</div>
+    <div class="sf-row"><div class="field"><label>کلید API</label><input id="sms-key" type="password" autocomplete="new-password" ${ro?'disabled':''} placeholder="${c.hasKey ? '•••••••• (ذخیره شده — برای تغییر، کلید تازه را بنویسید)' : 'کلید API'}" style="direction:ltr;text-align:left"/></div>
+      <div class="field"><label>شمارهٔ خط ارسال</label><input id="sms-line" class="num" ${ro?'disabled':''} value="${coEsc(c.lineNumber||'')}" placeholder="مثلاً 30007732000000" style="direction:ltr;text-align:left"/></div></div>
+    ${ro ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" onclick="saveSmsSettings()">ذخیره</button>
+      <button class="btn secondary" onclick="smsCredit()">اعتبار باقی‌مانده</button>
+      <input id="sms-test-mobile" class="num" placeholder="موبایل برای پیام آزمایشی" style="max-width:200px;direction:ltr"/><button class="btn secondary" onclick="smsTest()">ارسال آزمایشی</button></div>`}
+    <div id="sms-result" class="de-hint" style="margin-top:10px"></div></div>`;
+}
+async function saveSmsSettings(){
+  const v = id => (document.getElementById(id)||{}).value || '';
+  try{ await api('app_settings_save', {method:'POST', body:{ key:'sms', value:{ provider:'smsir', apiKey:v('sms-key').trim(), lineNumber:toLatinDigits(v('sms-line')).trim() } }});
+    APP_SET.loaded = false; appSettings(); showToast('تنظیمات پیامک ذخیره شد'); }
+  catch(e){ alert(e.message||'خطا در ذخیره'); }
+}
+const smsOut = (t, ok) => { const el = document.getElementById('sms-result'); if(el){ el.textContent = t; el.style.color = ok ? 'var(--green)' : 'var(--red)'; } };
+async function smsCredit(){ try{ const r = await api('sms_credit'); smsOut(`اعتبار: ${fmtNum(Math.round(+r.credit||0))}`, true); }catch(e){ smsOut(e.message, false); } }
+async function smsTest(text){
+  const m = toLatinDigits((document.getElementById('sms-test-mobile')||{}).value||'').trim(); if(!m){ alert('شمارهٔ موبایل را بنویسید.'); return; }
+  try{ await api('sms_test', {method:'POST', body:{ mobile:m, text: text || '' }}); smsOut('پیام آزمایشی ارسال شد', true); BDAY.log = null; }catch(e){ smsOut(e.message, false); }
+}
+
+/* ---- بازاریابی › تبریک تولد ---- */
+let BDAY = { log:null, loading:false };
+function bdayLog(){ if(!BDAY.log && !BDAY.loading){ BDAY.loading = true; api('sms_log_list').then(r=>{ BDAY.log = (r||[]).map(x=>({ ...x, id:+x.id, customerId:+x.customer_id||0, key:+x.date_key||0 })); BDAY.loading = false; render(); }).catch(()=>{ BDAY.log = []; BDAY.loading = false; }); } return BDAY.log || []; }
+/* تولدهای n روز آینده از پروندهٔ اشخاص */
+function bdayUpcoming(days){
+  const t = getCurrentPersianYMD(), ty = parseFa(t.year), today = mkDayNum(t.year, t.month, t.day), out = [];
+  CUSTOMERS.forEach(c=>{
+    if(c.mergedInto || !c.birthMonth || !c.birthDay || ['supplier','employee'].includes(c.personType)) return;
+    let dn = mkDayNum(String(ty), c.birthMonth, c.birthDay); if(dn===null) return;
+    if(dn < today) dn = mkDayNum(String(ty+1), c.birthMonth, c.birthDay);
+    const left = dn - today; if(left <= days) out.push({ c, left, y: dn===mkDayNum(String(ty), c.birthMonth, c.birthDay) ? ty : ty+1 });
+  });
+  return out.sort((a, b)=>a.left-b.left);
+}
+function mkBirthdayHtml(){
+  const S = appSettings(); if(!S.loaded) return pageShell({ title:'تبریک تولد', body:'<div class="tf-note">در حال خواندن…</div>' });
+  const b = S.birthday || {}, sms = S.sms || {}, ed = mkCanManage(), log = bdayLog();
+  const t = getCurrentPersianYMD(), sentThisYear = new Set(log.filter(x=>x.kind==='birthday' && x.status==='sent' && Math.floor(x.key/10000)===parseFa(t.year)).map(x=>x.customerId));
+  const up = bdayUpcoming(30);
+  const upCols = [
+    { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.c.name, text:r=>r.c.name, cell:r=>customerLinkHtml(r.c.id, r.c.name) },
+    { id:'phone', label:'موبایل', text:r=>r.c.phone||'', cell:r=>r.c.phone ? faDigits(r.c.phone) : '<span class="fin-a-payment">ندارد</span>' },
+    { id:'date', label:'تولد', sort:r=>r.left, text:r=>`${r.c.birthDay} ${r.c.birthMonth}`, cell:r=>`${faDigits(parseFa(r.c.birthDay))} ${r.c.birthMonth}` },
+    { id:'left', label:'مانده', sort:r=>r.left, text:r=>r.left, cell:r=>r.left===0 ? stPill('امروز','g') : `${fmtNum(r.left)} روز` },
+    { id:'sent', label:'پیام امسال', filter:'select', options:[['all','همه'],['yes','ارسال شده'],['no','ارسال نشده']], match:(r,v)=>sentThisYear.has(r.c.id)===(v==='yes'), text:r=>sentThisYear.has(r.c.id)?'ارسال شده':'', cell:r=>sentThisYear.has(r.c.id) ? stPill('ارسال شده','g') : '—' },
+  ];
+  const logCols = [
+    { id:'date', label:'زمان', sort:x=>x.id, text:x=>x.created_at, cell:x=>{ const f = isoToFaDateTime(x.created_at); return `<span class="num">${f.date} ${f.time||''}</span>`; } },
+    { id:'kind', label:'نوع', filter:'select', options:[['all','همه'],['birthday','تبریک تولد'],['test','آزمایشی']], match:(x,v)=>x.kind===v, text:x=>x.kind==='birthday'?'تبریک تولد':'آزمایشی', cell:x=>x.kind==='birthday'?'تبریک تولد':'آزمایشی' },
+    { id:'name', label:'شخص', align:'right', keepDigits:true, filter:true, text:x=>(custById(x.customerId)||{}).name||'', cell:x=>x.customerId ? customerLinkHtml(x.customerId, (custById(x.customerId)||{}).name||'') : '—' },
+    { id:'mobile', label:'موبایل', text:x=>x.mobile, cell:x=>faDigits(x.mobile) },
+    { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['sent','ارسال شد'],['failed','ناموفق']], match:(x,v)=>x.status===v, text:x=>x.status, cell:x=>x.status==='sent' ? stPill('ارسال شد','g') : stPill('ناموفق','r') },
+    { id:'error', label:'توضیح', align:'right', ellipsis:true, text:x=>x.error||x.text||'', cell:x=>mkEsc(x.error || x.text || '') },
+  ];
+  const tab = viewPref('bdayTab') || 'up';
+  const tabs = viewToggleHtml(tab, `setViewPref('bdayTab','%V%');render()`, [['up','تولدهای ۳۰ روز آینده'],['log','گزارش ارسال‌ها']]);
+  const settings = `<div class="card card-pad bday-set">
+    <div class="bday-row">
+      <label class="ts-row" style="margin:0"><input type="checkbox" id="bd-on" ${b.enabled?'checked':''} ${ed?'':'disabled'}/> ارسال خودکار تبریک تولد</label>
+      <span class="de-hint" style="margin:0">ساعت ارسال</span><select id="bd-hour" ${ed?'':'disabled'}>${Array.from({length:14}, (_, i)=>i+8).map(h=>`<option value="${h}" ${(+b.hour||10)===h?'selected':''}>${faDigits(h)}:۰۰</option>`).join('')}</select>
+      ${sms.hasKey ? '<span class="de-hint" style="margin:0;color:var(--green)">پنل پیامک وصل است</span>' : `<span class="de-hint" style="margin:0;color:var(--red)">کلید پنل پیامک ثبت نشده — تنظیمات › پنل پیامک</span>`}
+    </div>
+    <div class="field" style="margin-top:10px"><label>متن پیام (به‌جای {نام} نام شخص می‌آید)</label><textarea id="bd-text" ${ed?'':'disabled'} placeholder="{نام} عزیز، تولدتان مبارک! …">${mkEsc(b.text||'')}</textarea></div>
+    ${ed ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="saveBirthdaySettings()">ذخیره</button>
+      <input id="sms-test-mobile" class="num" placeholder="موبایل برای آزمایش" style="max-width:180px;direction:ltr"/><button class="btn secondary" onclick="smsTest(document.getElementById('bd-text').value)">ارسال آزمایشی همین متن</button>
+      <button class="btn secondary" onclick="birthdaySendNow()">ارسال تبریک امروز همین الان</button></div><div id="sms-result" class="de-hint" style="margin-top:8px"></div>` : ''}
+  </div>`;
+  const body = tab==='log'
+    ? dentikTable('bdayLog', { cols:logCols, list:log, emptyText: BDAY.loading ? 'در حال دریافت…' : 'هنوز پیامی ارسال نشده' })
+    : dentikTable('bdayUp', { cols:upCols, list:up, emptyText:'در ۳۰ روز آینده تولدی ثبت نشده (تاریخ تولد در پروندهٔ شخص)' });
+  return pageShell({ title:'تبریک تولد', tools:`${tabs}${dtSearchBoxHtml(tab==='log' ? 'bdayLog' : 'bdayUp', tab==='log' ? logCols : upCols)}`, body:`${settings}<div style="height:12px"></div>${body}
+    <div class="tf-note">هر روز ساعت انتخاب‌شده (با اولین ورود یک کاربر به نرم‌افزار بعد از آن ساعت) به کسانی که امروز تولدشان است و امسال پیام نگرفته‌اند، پیام فرستاده می‌شود. برای ارسال دقیق سر ساعت، در cPanel یک Cron ساعتی برای database/cron_birthday.php بگذارید.</div>` });
+}
+async function saveBirthdaySettings(){
+  const v = id => (document.getElementById(id)||{}).value || '';
+  const val = { enabled: !!(document.getElementById('bd-on')||{}).checked, hour: +v('bd-hour') || 10, text: v('bd-text').trim() };
+  if(val.enabled && !val.text){ alert('متن پیام تبریک را بنویسید.'); return; }
+  try{ await api('app_settings_save', {method:'POST', body:{ key:'birthday', value:val }}); APP_SET.birthday = val; showToast('ذخیره شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ذخیره'); }
+}
+async function birthdaySendNow(){
+  if(!confirm('تبریک تولد امروز (به کسانی که امسال پیام نگرفته‌اند) همین الان ارسال شود؟')) return;
+  try{ const r = await api('birthday_run', {method:'POST', body:{ force:true }}); BDAY.log = null;
+    smsOut(r.skipped ? 'متن پیام خالی است' : `${fmtNum(r.sent||0)} پیام ارسال شد${r.failed ? `، ${fmtNum(r.failed)} ناموفق: ${r.error||''}` : ''}`, !r.failed); render(); }
+  catch(e){ smsOut(e.message, false); }
+}
+/* بعد از ورود: سرور خودش تصمیم می‌گیرد امروز وقت ارسال هست یا نه */
+function birthdayAutoRun(){ if(state.authUser) api('birthday_run', {method:'POST', body:{}}).catch(()=>{}); }

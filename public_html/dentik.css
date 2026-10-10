@@ -1894,3 +1894,5 @@ select, select option, select optgroup{ direction:rtl; text-align:right; }
 .ser-ok{ color:var(--green); } .ser-bad{ color:var(--red); }
 .ser-ta{ width:100%; min-height:54px; direction:ltr; text-align:left; font-size:12px; }
 .ser-pick{ cursor:pointer; border:1px solid var(--border); border-radius:6px; padding:0 5px; margin:0 2px; font-size:11px; direction:ltr; display:inline-block; }
+.bday-set .bday-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.bday-set select{ max-width:110px; }
