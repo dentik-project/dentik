@@ -32,7 +32,7 @@ async function loadMkData(){
       channelId: l.channel_id? String(l.channel_id) : '', campaignId: l.campaign_id? String(l.campaign_id) : '', adId: l.ad_id? String(l.ad_id) : '',
       productId: l.product_id? String(l.product_id) : '', ownerId: l.owner_user_id? String(l.owner_user_id) : '', stage: MK_OLD_STAGE[l.stage] || l.stage || 'consult',
       status: ['won','lost'].includes(l.status) ? l.status : (l.stage==='won' ? 'won' : l.stage==='lost' ? 'lost' : 'open'), followN:+l.follow_n||0, followLong:+l.follow_long===1,
-      closeYear:l.close_year||'', closeMonth:l.close_month||'', closeDay:l.close_day||'', interest:l.interest||'', legacyOwner:l.legacy_owner||'', legacyRef:l.legacy_ref||'',
+      closeYear:l.close_year||'', closeMonth:l.close_month||'', closeDay:l.close_day||'', interest:l.interest||'', sourceDetail:l.source_detail||'', legacyOwner:l.legacy_owner||'', legacyRef:l.legacy_ref||'',
       lostReason:l.lost_reason||'', customerId: l.customer_id? +l.customer_id : null, note:l.note||'',
       productIds: String(l.product_ids || l.product_id || '').split(',').filter(Boolean), kind: l.opp_kind==='repeat' ? 'repeat' : 'new' }));
     MK.interactions = (d.interactions||[]).map(mkIntRow);
@@ -321,7 +321,7 @@ function mkLeadsHtml(){
     { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, sort:oppName, text:oppName, cell:o=> o.customerId ? customerLinkHtml(o.customerId, oppName(o)) : oppName(o) },
     { id:'phone', label:'تلفن', text:o=>(oppPerson(o)||{}).phone||'', cell:o=>{ const ph = (oppPerson(o)||{}).phone; return ph? faDigits(ph) : '—'; } },
     { id:'date', label:'تاریخ', sort:o=>mkDayNum(o.year,o.month,o.day)||0, cell:o=>o.year? fmtDateShort(o.day,o.month,o.year) : '—' },
-    { id:'channel', label:'شیوهٔ آشنایی', filter:'select', options:[['all','همه'], ...chOpts], match:(o,v)=>String(oppChannel(o)||'')===v, text:o=>chName(oppChannel(o)), cell:o=>chName(oppChannel(o)) },
+    { id:'channel', label:'شیوهٔ آشنایی', filter:'select', options:[['all','همه'], ...chOpts], match:(o,v)=>String(oppChannel(o)||'')===v, text:o=>o.sourceDetail || chName(oppChannel(o)), cell:o=>o.sourceDetail || chName(oppChannel(o)) },
     { id:'products', label:'محصول مورد علاقه', keepDigits:true, filter:'select', options:[['all','همه'], ...prodOpts], match:(o,v)=>oppProducts(o).includes(v), text:o=>oppProducts(o).join('، '), cell:o=>oppProducts(o).join('، ')||'—' },
     { id:'owner', label:'مسئول', filter:'select', options:[['all','همه'], ...ownerOpts], match:(o,v)=>oppOwnerKey(o)===String(v), text:oppOwnerName, cell:o=>oppOwnerName(o)||'—' },
     { id:'kind', label:'نوع', filter:'select', options:[['all','همه'],['new','جدید'],['repeat','خرید مجدد']], match:(o,v)=>(o.kind==='repeat'?'repeat':'new')===v, text:o=>o.kind==='repeat'?'خرید مجدد':'جدید', cell:o=>o.kind==='repeat'? 'خرید مجدد' : 'جدید' },

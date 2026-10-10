@@ -357,7 +357,7 @@ installCapGuards();
   if(state.authUser) applyRolePreviewFromUrl();
   if(state.authUser){ const r = parseRouteHash(location.hash); if(r && routeAllowed(r.page)){ const k = HUB_TAB_KEY[r.page]; if(k && r.tab) state[k] = r.tab; if(r.page!==state.page) nav(r.page); } }
   render();
-  if(state.authUser){ setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
+  if(state.authUser){ setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); setTimeout(siteBadgeLoop, 5000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
 })();
 /* میان‌بر جست‌وجو: Ctrl+K یا ⌘K */
 document.addEventListener('keydown', e=>{ if((e.ctrlKey || e.metaKey) && (e.key==='k' || e.key==='K' || e.key==='ن') && state.authUser){ e.preventDefault(); openGlobalSearch(); } });

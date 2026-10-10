@@ -1,0 +1,189 @@
+/* ======================= سایت (0027): گفتگوی آنلاین، فرم‌ها، گزارش سایت و نصب =======================
+   سایت وردپرس با اسکریپت site.js (یا افزونهٔ dentik-connect) به site.php وصل است: پیام‌های گفتگو اینجا جواب داده می‌شوند،
+   فرم مشاوره و فرم اطلاعات تماس گفتگو خودشان لید و فرصت می‌سازند (منشأ «سایت - فرم مشاوره» / «سایت - چت آنلاین»)،
+   و بازدید صفحه‌ها روزانه جمع می‌شود. */
+let SITE = { chats:[], chatsAt:0, forms:null, msgs:{}, cfg:null, report:null, reportKey:'', unread:0 };
+const siteEsc = x => String(x===null||x===undefined ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const siteCan = k => hasPerm(k) || (state.authUser && state.authUser.roleId==='admin');
+function siteTime(t){ if(!t) return ''; const f = isoToFaDateTime(t); return f.time || ''; }
+function siteWhen(t){ if(!t) return ''; const f = isoToFaDateTime(t), today = isoToFaDateTime(new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0, 19).replace('T', ' ')).date; return f.date===today ? f.time : f.date; }
+const siteChatName = c => c.name || (c.mobile ? faDigits(c.mobile) : `بازدیدکنندهٔ ${faDigits(c.id)}`);
+
+async function siteLoadChats(){ try{ SITE.chats = (await api('site_chats_list')||[]).map(c=>({ ...c, id:+c.id, unread:+c.unread_agent||0, n:+c.n||0, leadId:+c.lead_id||0, customerId:+c.customer_id||0 })); SITE.chatsAt = Date.now(); }catch(e){} }
+async function siteLoadMsgs(id){
+  const cur = SITE.msgs[id] || [], after = cur.length ? cur[cur.length-1].id : 0;
+  try{ const r = await api(`site_chat_get&id=${id}&after=${after}`); const add = (r.messages||[]).map(m=>({ ...m, id:+m.id }));
+    SITE.msgs[id] = cur.concat(add); const c = SITE.chats.find(x=>x.id===id); if(c) c.unread = 0; return add.length; }catch(e){ return 0; }
+}
+/* نشان پیام‌های خوانده‌نشده روی منو + اعلان، هر ۲۰ ثانیه */
+let SITE_TIMER = null;
+function siteBadgeLoop(){
+  if(SITE_TIMER || !state.authUser || !siteCan('site__chat')) return;
+  const tick = async ()=>{
+    if(!state.authUser){ clearInterval(SITE_TIMER); SITE_TIMER = null; return; }
+    try{ const r = await api('site_unread'); const n = +r.n||0;
+      if(n > SITE.unread && n) showToast(`${fmtNum(n)} پیام تازه از گفتگوی سایت`);
+      const changed = n!==SITE.unread; SITE.unread = n;
+      const it = NAV_MAIN.find(x=>x[0]==='site'); if(it) it[1] = n ? `سایت · ${fmtNum(n)}` : 'سایت';
+      if(pageIs('site')){ await siteLoadChats(); if(state.siteChat) await siteLoadMsgs(state.siteChat); render(); }
+      else if(changed) render();
+    }catch(e){}
+  };
+  SITE_TIMER = setInterval(tick, 20000); setTimeout(tick, 3000);
+}
+/* وقتی صفحهٔ گفتگوها باز است: پیام‌های گفتگوی انتخاب‌شده هر ۴ ثانیه */
+let SITE_FAST = null;
+function siteFastLoop(on){
+  if(!on){ if(SITE_FAST){ clearInterval(SITE_FAST); SITE_FAST = null; } return; }
+  if(SITE_FAST) return;
+  SITE_FAST = setInterval(async ()=>{
+    if(!(state.page==='site' && (state.siteTab||'chats')==='chats')){ siteFastLoop(false); return; }
+    let ch = 0; if(state.siteChat) ch = await siteLoadMsgs(state.siteChat);
+    if(Date.now() - SITE.chatsAt > 10000){ await siteLoadChats(); ch = 1; }
+    if(ch){ const ta = document.getElementById('site-reply'), v = ta ? ta.value : null, focus = document.activeElement===ta; render(); const t2 = document.getElementById('site-reply'); if(t2 && v!==null){ t2.value = v; if(focus) t2.focus(); } }
+  }, 4000);
+}
+
+/* ---- گفتگوها ---- */
+function siteOpenChat(id){ state.siteChat = id; siteLoadMsgs(id).then(render); render(); }
+function pageSiteChats(){
+  if(!SITE.chatsAt){ siteLoadChats().then(render); return pageShell({ title:'گفتگوها', body:'<div class="tf-note">در حال دریافت…</div>' }); }
+  siteFastLoop(true);
+  const filt = viewPref('siteChatFilter') || 'open';
+  const list = SITE.chats.filter(c=>filt==='all' || c.status===filt);
+  const sel = SITE.chats.find(c=>c.id===state.siteChat) || null;
+  const items = list.map(c=>`<button type="button" class="sc-item ${sel && sel.id===c.id ? 'on' : ''}" onclick="siteOpenChat(${c.id})">
+      <div class="sc-top"><b>${siteEsc(siteChatName(c))}</b><span class="num">${siteWhen(c.last_at)}</span></div>
+      <div class="sc-sub"><span>${siteEsc(String(c.last_text||'').slice(0, 60))}</span>${c.unread ? `<i class="num">${fmtNum(c.unread)}</i>` : ''}</div></button>`).join('') || '<div class="tf-note" style="padding:14px">گفتگویی نیست</div>';
+  let thread = '<div class="sc-empty">یک گفتگو را انتخاب کنید</div>';
+  if(sel){
+    const ms = SITE.msgs[sel.id] || [], can = siteCan('site__chat');
+    const who = id => (userById(String(id))||{}).fullName || 'کارشناس';
+    const bubbles = ms.map(m=> m.kind==='form' ? `<div class="sc-sys">✓ اطلاعات تماس ثبت شد: ${siteEsc(m.text)}</div>`
+      : `<div class="sc-b ${m.sender==='visitor' ? 'v' : 'a'}">${m.kind==='form_request' ? '<span class="sc-tag">درخواست اطلاعات تماس</span>' : ''}${siteEsc(m.text)}<span class="sc-t">${m.sender==='agent' ? who(m.user_id)+' · ' : ''}<span class="num">${siteTime(m.created_at)}</span></span></div>`).join('');
+    const info = [sel.mobile ? `<span class="num">${faDigits(sel.mobile)}</span>` : '', sel.device==='mobile' ? 'موبایل' : sel.device ? 'رایانه' : '', sel.page ? `<a href="${siteEsc(sel.page)}" target="_blank" rel="noopener" class="sc-page">${siteEsc(sel.page.replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : ''].filter(Boolean).join(' · ');
+    thread = `<div class="sc-head"><div><b>${siteEsc(siteChatName(sel))}</b><div class="fin-dim" style="font-size:12px">${info}</div></div>
+        <div class="sc-acts">${sel.leadId ? `<button class="btn secondary small" onclick="openMkLead(${sel.leadId})">فرصت</button>` : can ? `<button class="btn secondary small" onclick="siteChatLead(${sel.id})">ثبت فرصت</button>` : ''}
+          ${sel.customerId ? `<button class="btn secondary small" onclick="openCustomerProfile(${sel.customerId})">شخص</button>` : ''}
+          ${can ? `<button class="btn secondary small" onclick="siteChatStatus(${sel.id}, '${sel.status==='open' ? 'closed' : 'open'}')">${sel.status==='open' ? 'بستن گفتگو' : 'باز کردن'}</button>` : ''}</div></div>
+      <div class="sc-msgs" id="sc-msgs">${bubbles || '<div class="sc-sys">پیامی نیست</div>'}</div>
+      ${can ? `<div class="sc-comp"><textarea id="site-reply" placeholder="پاسخ… (Enter ارسال، Shift+Enter خط تازه)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();siteReply(${sel.id})}"></textarea>
+        <div class="sc-comp-b"><button class="btn" onclick="siteReply(${sel.id})">ارسال</button>${sel.mobile ? '' : `<button class="btn secondary small" title="فرم نام و شماره در گفتگوی مشتری باز می‌شود" onclick="siteReply(${sel.id}, 'form_request')">درخواست اطلاعات تماس</button>`}</div></div>` : ''}`;
+    setTimeout(()=>{ const b = document.getElementById('sc-msgs'); if(b) b.scrollTop = b.scrollHeight; }, 0);
+  }
+  return pageShell({ title:'گفتگوها', tools: viewToggleHtml(filt, `setViewPref('siteChatFilter','%V%');render()`, [['open','باز'],['closed','بسته'],['all','همه']]), body:`
+    <div class="sc-wrap"><div class="sc-list">${items}</div><div class="sc-thread">${thread}</div></div>` });
+}
+async function siteReply(id, kind){
+  const ta = document.getElementById('site-reply'), text = ta ? ta.value.trim() : '';
+  if(kind!=='form_request' && !text) return;
+  try{ await api('site_chat_reply', {method:'POST', body:{ id, text: kind==='form_request' ? '' : text, kind: kind||'text' }}); if(ta && kind!=='form_request') ta.value = ''; await siteLoadMsgs(id); render(); setTimeout(()=>{ const t = document.getElementById('site-reply'); if(t) t.focus(); }, 0); }
+  catch(e){ alert(e.message||'خطا در ارسال'); }
+}
+async function siteChatStatus(id, status){ try{ await api('site_chat_status', {method:'POST', body:{ id, status }}); await siteLoadChats(); render(); }catch(e){ alert(e.message||'خطا'); } }
+async function siteChatLead(id){
+  const c = SITE.chats.find(x=>x.id===id) || {};
+  const mobile = prompt('شمارهٔ موبایل مشتری:', c.mobile||''); if(!mobile) return;
+  const name = prompt('نام و نام خانوادگی:', c.name||'') || '';
+  const product = prompt('کالای مورد نظر (اختیاری):', '') || '';
+  try{ await api('site_chat_lead', {method:'POST', body:{ id, mobile, name, product }}); await Promise.all([siteLoadChats(), loadCustomers(), MK.loaded ? loadMkData() : null]); showToast('فرصت با منشأ «سایت - چت آنلاین» ثبت شد'); render(); }
+  catch(e){ alert(e.message||'خطا'); }
+}
+
+/* ---- فرم‌ها ---- */
+function pageSiteForms(){
+  if(!SITE.forms){ api('site_forms_list').then(r=>{ SITE.forms = (r||[]).map(f=>({ ...f, id:+f.id, leadId:+f.lead_id||0, customerId:+f.customer_id||0, key:+f.day_key||0 })); render(); }).catch(()=>{ SITE.forms = []; render(); });
+    return pageShell({ title:'فرم‌های سایت', body:'<div class="tf-note">در حال دریافت…</div>' }); }
+  const kindL = k => k==='chat' ? 'سایت - چت آنلاین' : 'سایت - فرم مشاوره';
+  const cols = [
+    { id:'date', label:'زمان', sort:f=>f.id, text:f=>f.created_at, cell:f=>{ const t = isoToFaDateTime(f.created_at); return `<span class="num">${t.date} ${t.time||''}</span>`; } },
+    { id:'kind', label:'منشأ', filter:'select', options:[['all','همه'],['consult','سایت - فرم مشاوره'],['chat','سایت - چت آنلاین']], match:(f,v)=>f.kind===v, text:f=>kindL(f.kind), cell:f=>f.kind==='chat' ? stPill(kindL(f.kind),'b') : stPill(kindL(f.kind),'g') },
+    { id:'name', label:'نام', align:'right', strong:true, keepDigits:true, filter:true, sort:f=>f.name, text:f=>f.name||'', cell:f=>f.customerId ? customerLinkHtml(f.customerId, f.name||'—') : siteEsc(f.name||'—') },
+    { id:'mobile', label:'موبایل', text:f=>f.mobile, cell:f=>`<span class="num">${faDigits(f.mobile)}</span>` },
+    { id:'product', label:'کالای مورد نظر', filter:true, text:f=>f.product||'', cell:f=>siteEsc(f.product||'—') },
+    { id:'page', label:'صفحه', text:f=>f.page||'', cell:f=>f.page ? `<a href="${siteEsc(f.page)}" target="_blank" rel="noopener" class="sc-page" onclick="event.stopPropagation()">${siteEsc(f.page.replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : '—' },
+    { id:'opp', label:'فرصت', text:f=>f.leadId||'', cell:f=>f.leadId ? `<a class="cust-link" onclick="event.stopPropagation();openMkLead(${f.leadId})">باز کردن</a>` : '—' },
+  ];
+  return pageShell({ title:'فرم‌های سایت', tableKey:'siteForms', tools:`<button class="icon-only-btn" title="تازه کردن" onclick="SITE.forms=null;render()">${ICO.refresh||'↺'}</button>${dtSearchBoxHtml('siteForms', cols)}`, body:`
+    ${dentikTable('siteForms', { cols, list:SITE.forms, emptyText:'هنوز فرمی از سایت نرسیده', rowClick:f=>f.leadId ? `openMkLead(${f.leadId})` : null })}
+    <div class="tf-note">هر فرم یک لید (شخص) و یک فرصت در «فروش › فرصت» با مرحلهٔ «مشاوره» و یک اقدام «تماس» برای امروز می‌سازد؛ اگر همان شماره در ۳۰ روز اخیر فرصت باز از سایت داشته باشد، فقط یادداشت به همان فرصت اضافه می‌شود.</div>` });
+}
+
+/* ---- گزارش سایت ---- */
+function pageSiteReport(){
+  const P = rptPeriod(), key = `${P.a}-${P.b}`;
+  if(SITE.reportKey!==key){ SITE.reportKey = key; SITE.report = null; api(`site_report&a=${P.a}&b=${Math.min(P.b, 99999999)}`).then(r=>{ SITE.report = r; render(); }).catch(()=>{ SITE.report = { ready:false }; render(); }); }
+  const R = SITE.report;
+  if(!R) return rptShell('گزارش سایت', '<div class="tf-note">در حال دریافت…</div>');
+  if(R.ready===false) return rptShell('گزارش سایت', '<div class="tf-note">اول به‌روزرسانی دیتابیس (۰۰۲۷) را اجرا و سایت را از «نصب» وصل کنید.</div>');
+  const views = rptSum(R.days, d=>+d.views), vis = rptSum(R.visitors, d=>+d.n);
+  const fc = k => rptSum(R.forms.filter(f=>f.kind===k), f=>+f.n), consult = fc('consult'), chatL = fc('chat');
+  const byDay = {}; R.days.forEach(d=>{ byDay[d.day_key] = { k:+d.day_key, views:+d.views, vis:0, consult:0, chat:0 }; });
+  R.visitors.forEach(d=>{ (byDay[d.day_key] = byDay[d.day_key] || { k:+d.day_key, views:0, vis:0, consult:0, chat:0 }).vis = +d.n; });
+  R.forms.forEach(f=>{ const r = byDay[f.day_key] = byDay[f.day_key] || { k:+f.day_key, views:0, vis:0, consult:0, chat:0 }; r[f.kind==='chat' ? 'chat' : 'consult'] += +f.n; });
+  const svis = {}; (R.sourceVisitors||[]).forEach(s=>{ svis[s.source] = +s.n; });
+  const num = (id, label, f) => ({ id, label, sort:f, text:f, cell:r=>fmtNum(f(r)||0), total:L=>fmtNum(rptSum(L, f)) });
+  const dayCols = [{ id:'d', label:'روز', sort:r=>r.k, text:r=>r.k, cell:r=>`<span class="num">${rptDate(r.k)}</span>` }, num('views','بازدید', r=>r.views), num('vis','بازدیدکنندهٔ یکتا', r=>r.vis), num('consult','فرم مشاوره', r=>r.consult), num('chat','لید چت', r=>r.chat),
+    { id:'cr', label:'نرخ تبدیل', sort:r=>r.vis ? (r.consult+r.chat)/r.vis : 0, text:r=>'', cell:r=>r.vis ? rptPct(r.consult+r.chat, r.vis) : '—' }];
+  const pageCols = [{ id:'p', label:'صفحه', align:'right', keepDigits:true, filter:true, text:r=>r.path, cell:r=>`<span dir="ltr">${siteEsc(decodeURIComponentSafe(r.path))}</span>` }, num('v','بازدید', r=>+r.views)];
+  const srcCols = [{ id:'s', label:'منبع', align:'right', filter:true, text:r=>r.source, cell:r=>siteEsc(r.source) }, num('v','بازدید', r=>+r.views), num('u','بازدیدکنندهٔ یکتا', r=>svis[r.source]||0)];
+  const dev = k => rptSum(R.devices.filter(d=>d.device===k), d=>+d.views);
+  return rptShell('گزارش سایت', `${rptKpis([dbKpi('بازدید صفحه', fmtNum(views), ''), dbKpi('بازدیدکنندهٔ یکتا', fmtNum(vis), 'بر اساس روز'), dbKpi('فرم مشاوره', fmtNum(consult), ''), dbKpi('لید از چت', fmtNum(chatL), ''),
+      dbKpi('نرخ تبدیل', vis ? rptPct(consult+chatL, vis) : '—', 'فرم ÷ بازدیدکننده'), dbKpi('موبایل', views ? rptPct(dev('mobile'), views) : '—', `رایانه ${views ? rptPct(dev('desktop'), views) : '—'}`)])}
+    <div class="db-grid" style="margin-top:14px">
+      <div class="db-cell" style="grid-column:span 12">${dbCard('روزانه', dentikTable('siteRptDays', { cols:dayCols, list:Object.values(byDay).sort((a, b)=>b.k-a.k), totals:true, emptyText:'در این بازه بازدیدی ثبت نشده' }))}</div>
+      <div class="db-cell" style="grid-column:span 7">${dbCard('صفحه‌های پربازدید', dentikTable('siteRptPages', { cols:pageCols, list:R.pages, totals:true, emptyText:'—' }))}</div>
+      <div class="db-cell" style="grid-column:span 5">${dbCard('منبع ورود', dentikTable('siteRptSources', { cols:srcCols, list:R.sources, totals:true, paging:false, emptyText:'—' }))}</div>
+    </div>
+    ${rptNote('بازدیدها از اسکریپت DENTIK روی صفحه‌های سایت شمرده می‌شوند (از زمان نصب). منبع = utm_source یا سایت ارجاع‌دهنده (گوگل، اینستاگرام، …)؛ «مستقیم» یعنی بدون ارجاع. بازدیدکنندهٔ یکتا در هر روز یک بار شمرده می‌شود.')}`);
+}
+const decodeURIComponentSafe = s => { try{ return decodeURIComponent(s); }catch(e){ return s; } };
+
+/* ---- نصب و تنظیمات ---- */
+function pageSiteInstall(){
+  if(!SITE.cfg){ api('site_settings_get').then(c=>{ SITE.cfg = c; render(); }).catch(e=>{ SITE.cfg = { error:e.message }; render(); }); return pageShell({ title:'نصب روی سایت', body:'<div class="tf-note">در حال خواندن…</div>' }); }
+  const c = SITE.cfg, ed = siteCan('site__settings'), dis = ed ? '' : 'disabled';
+  if(c.error) return pageShell({ title:'نصب روی سایت', body:`<div class="card card-pad">${siteEsc(c.error)}</div>` });
+  const base = location.origin + location.pathname.replace(/[^/]*$/, '');
+  const code = c.key ? `<\x73cript src="${base}site.js" data-key="${c.key}" defer><\/script>` : '';
+  const f = (id, label, v, ph) => `<div class="field"><label>${label}</label><input id="${id}" ${dis} value="${siteEsc(v)}" placeholder="${ph||''}"/></div>`;
+  return pageShell({ title:'نصب روی سایت', body:`<div class="card card-pad" style="max-width:820px">
+    <div class="settings-h" style="margin-bottom:4px">اتصال</div>
+    <label class="ts-row"><input type="checkbox" id="st-on" ${c.enabled?'checked':''} ${dis}/> سایت به DENTIK وصل باشد (فرم‌ها، گفتگو و شمارش بازدید)</label>
+    <label class="ts-row"><input type="checkbox" id="st-chat" ${c.chat?'checked':''} ${dis}/> ویجت گفتگوی آنلاین روی سایت نمایش داده شود</label>
+    <div class="field"><label>دامنه‌های سایت (هر کدام در یک خط)</label><textarea id="st-origins" ${dis} style="direction:ltr;text-align:left" placeholder="https://www.example.ir&#10;https://example.ir">${siteEsc((c.origins||[]).join('\n'))}</textarea>
+      <div class="de-hint">فقط درخواست‌های همین دامنه‌ها پذیرفته می‌شود؛ هر دو شکل با www و بدون www را بنویسید.</div></div>
+    ${c.key ? `<div class="field"><label>کد نصب (در وردپرس: افزونهٔ DENTIK Connect، یا این کد در فوتر سایت)</label><textarea readonly class="st-code" onclick="this.select()">${siteEsc(code)}</textarea>
+      <div class="de-hint">کلید سایت: <span class="num" dir="ltr">${siteEsc(c.key)}</span>${ed ? ` — <a class="cust-link" onclick="siteSaveSettings(true)">ساخت کلید تازه</a> (کد نصب قبلی از کار می‌افتد)` : ''}</div>
+      <div class="de-hint">فرم مشاوره: در هر برگه یا نوشته، کد کوتاه <b dir="ltr">[dentik_consult]</b> (با افزونه) یا <b dir="ltr">&lt;div class="dentik-consult"&gt;&lt;/div&gt;</b>.</div></div>` : '<div class="de-hint">بعد از اولین ذخیره، کلید و کد نصب ساخته می‌شود.</div>'}
+    <div class="settings-h" style="margin:16px 0 4px">ویجت گفتگو</div>
+    <div class="co-grid">${f('st-title', 'عنوان', c.title)}${f('st-agent', 'زیرعنوان (نام پشتیبانی)', c.agentName)}
+      <div class="field"><label>رنگ</label><input id="st-color" type="color" ${dis} value="${siteEsc(c.color||'#111111')}" style="height:42px;padding:4px"/></div></div>
+    ${f('st-greet', 'پیام خوشامد', c.greeting)}${f('st-off', 'پیام بعد از اولین پیام مشتری (همراه با فرم نام و شماره)', c.offline)}
+    <div class="settings-h" style="margin:16px 0 4px">فرم‌ها و فرصت‌ها</div>
+    <div class="field"><label>گزینه‌های «کالای مورد نظر شما» (هر کدام در یک خط)</label><textarea id="st-products" ${dis}>${siteEsc((c.products||[]).join('\n'))}</textarea></div>
+    <div class="field" style="max-width:320px"><label>مسئول پیگیری فرصت‌های سایت</label>${mkSelectHtml('st-owner', APP_USERS.map(u=>[u.id, u.fullName]), c.ownerUserId||'', '— بدون مسئول —', dis)}</div>
+    ${ed ? `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="siteSaveSettings(false)">ذخیره</button></div>` : ''}
+  </div>` });
+}
+async function siteSaveSettings(newKey){
+  if(newKey && !confirm('کلید تازه ساخته شود؟ تا کد نصب سایت را عوض نکنید، سایت قطع می‌ماند.')) return;
+  const v = id => (document.getElementById(id)||{}).value || '', lines = id => v(id).split('\n').map(s=>s.trim()).filter(Boolean);
+  const body = { enabled: !!(document.getElementById('st-on')||{}).checked, chat: !!(document.getElementById('st-chat')||{}).checked, origins: lines('st-origins'), title:v('st-title'), agentName:v('st-agent'),
+    color:v('st-color'), greeting:v('st-greet'), offline:v('st-off'), products: lines('st-products'), ownerUserId: +v('st-owner')||0, newKey: !!newKey };
+  if(body.enabled && !body.origins.length){ alert('دامنهٔ سایت را وارد کنید (مثلاً https://www.example.ir).'); return; }
+  try{ await api('site_settings_save', {method:'POST', body}); SITE.cfg = null; showToast('ذخیره شد'); render(); }catch(e){ alert(e.message||'خطا در ذخیره'); }
+}
+
+ICO.globe = ICO.globe || '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+function setSiteTab(t){ state.siteTab = t; render(); }
+/* ======================= ثبت در منو: بعد از منابع انسانی ======================= */
+DOMAINS.site = { title:'سایت', key:'siteTab', setter:'setSiteTab', pre:()=>{ if(!MK.loaded && hasPerm('marketingLab')) loadMkData().then(render); }, tabs:[
+  ['chats','گفتگوها', ()=>siteCan('site') || siteCan('site__chat'), 'site', ()=>pageSiteChats()],
+  ['forms','فرم‌ها', ()=>siteCan('site'), 'site', ()=>pageSiteForms()],
+  ['report','گزارش سایت', ()=>siteCan('site'), 'site', ()=>pageSiteReport()],
+  ['install','نصب و تنظیمات', ()=>siteCan('site__settings') || siteCan('site'), 'site', ()=>pageSiteInstall()],
+]};
+HUB_TAB_KEY.site = 'siteTab';
+NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='hr') + 1, 0, ['site','سایت',ICO.globe, ()=>domainVisible('site')]);
+DOMAINS.reports.tabs.push(['site','سایت', ()=>siteCan('site'), 'site', ()=>pageSiteReport()]);

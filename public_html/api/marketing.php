@@ -426,12 +426,16 @@ switch ($action) {
         require_cap($pdo, 'marketingLab');
         $out = ['ready' => true];
         // سوابق انجام‌شده و یادداشت‌ها با هر فرصت جدا گرفته می‌شوند (mk_history)؛ اینجا فقط اقدام‌های انجام‌نشده
-        foreach (['leads' => 'SELECT id, name, phone, year, month, day, channel_id, campaign_id, ad_id, product_id, owner_user_id, stage, status, follow_n, follow_long, lost_reason, customer_id, note, product_ids, opp_kind, close_year, close_month, close_day, interest, legacy_ref, legacy_owner FROM mk_leads ORDER BY id DESC',
+        foreach (['leads' => 'SELECT id, name, phone, year, month, day, channel_id, campaign_id, ad_id, product_id, owner_user_id, stage, status, follow_n, follow_long, lost_reason, customer_id, note, product_ids, opp_kind, close_year, close_month, close_day, interest, legacy_ref, legacy_owner, source_detail FROM mk_leads ORDER BY id DESC',
                   'channel_meta' => 'SELECT * FROM mk_channel_meta', 'ad_meta' => 'SELECT * FROM mk_ad_meta',
                   'campaign_meta' => 'SELECT * FROM mk_campaign_meta', 'attribution' => 'SELECT * FROM mk_attribution', 'settings' => 'SELECT * FROM mk_settings',
                   'interactions' => 'SELECT id, lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id, legacy_user, created_at FROM mk_interactions WHERE done=0 ORDER BY id'] as $k => $sql) {
             try { $out[$k] = $pdo->query($sql)->fetchAll(); }
-            catch (PDOException $e) { $out[$k] = []; $out['ready'] = false; }
+            catch (PDOException $e) {
+                // پیش از اجرای 0027 ستون source_detail نیست
+                try { $out[$k] = $k === 'leads' ? $pdo->query(str_replace(', source_detail', '', $sql))->fetchAll() : []; if ($k !== 'leads') $out['ready'] = false; }
+                catch (PDOException $e2) { $out[$k] = []; $out['ready'] = false; }
+            }
         }
         reply($out);
     }

@@ -1,0 +1,111 @@
+<?php
+// Dentik — public entry point for the website (WordPress): chat widget, consultation form, chat contact form and page-visit counts.
+// No login: every request carries the site key (Settings in DENTIK › سایت › نصب) and comes from an allowed domain (CORS).
+// Nothing here can read DENTIK data back except the visitor's own chat messages.
+header('Content-Type: application/json; charset=utf-8');
+require __DIR__ . '/config.php';
+require __DIR__ . '/api/core.php';
+require_once __DIR__ . '/api/site_lib.php';
+
+$pdo = get_db();
+$action = $_GET['action'] ?? '';
+$cfg = site_cfg($pdo);
+
+// CORS: only the site's own domains
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+$okOrigin = $origin !== '' && in_array(strtolower(rtrim($origin, '/')), array_map(fn($o) => strtolower(rtrim(trim($o), '/')), (array)$cfg['origins']), true);
+if ($okOrigin) { header('Access-Control-Allow-Origin: ' . $origin); header('Vary: Origin'); header('Access-Control-Allow-Headers: Content-Type'); header('Access-Control-Allow-Methods: GET, POST, OPTIONS'); }
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code($okOrigin ? 204 : 403); exit; }
+if (empty($cfg['enabled']) || $cfg['key'] === '' || !hash_equals((string)$cfg['key'], (string)($_GET['k'] ?? ''))) fail('سایت متصل نیست', 403);
+if (!$okOrigin) fail('دامنه مجاز نیست', 403);
+
+$in = input();
+$vis = preg_match('/^[a-f0-9]{32}$/', (string)($in['visitor'] ?? '')) ? $in['visitor'] : '';
+$device = preg_match('/Mobi|Android|iPhone/i', $_SERVER['HTTP_USER_AGENT'] ?? '') ? 'mobile' : 'desktop';
+$chatOf = function () use ($pdo, &$vis) { if (!$vis) return null; $st = $pdo->prepare("SELECT * FROM site_chats WHERE visitor=?"); $st->execute([$vis]); return $st->fetch() ?: null; };
+$msgs = function ($chatId, $after) use ($pdo) {
+    $st = $pdo->prepare("SELECT id, sender, kind, text, created_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id LIMIT 200"); $st->execute([$chatId, (int)$after]);
+    return $st->fetchAll();
+};
+
+try {
+switch ($action) {
+    // متن‌ها و تنظیمات ویجت (بدون هیچ اطلاعات داخلی)
+    case 'config':
+        reply(['title' => $cfg['title'], 'greeting' => $cfg['greeting'], 'offline' => $cfg['offline'], 'agentName' => $cfg['agentName'],
+            'color' => $cfg['color'], 'products' => array_values((array)$cfg['products']), 'chat' => !empty($cfg['chat'])]);
+
+    // بازدید صفحه: فقط جمع روزانه (صفحه، منبع، دستگاه) و یک ردیف برای هر بازدیدکنندهٔ یکتا در روز
+    case 'hit': {
+        $path = mb_substr(parse_url((string)($in['path'] ?? '/'), PHP_URL_PATH) ?: '/', 0, 190);
+        $ref = (string)($in['ref'] ?? ''); $host = strtolower((string)parse_url($ref, PHP_URL_HOST));
+        $self = strtolower((string)parse_url($origin, PHP_URL_HOST));
+        $utm = site_clean($in['utm'] ?? '', 60);
+        $src = $utm !== '' ? $utm : ($host === '' || $host === $self ? 'مستقیم' : (preg_match('/google\./', $host) ? 'گوگل' : (preg_match('/instagram|l\.instagram/', $host) ? 'اینستاگرام'
+            : (preg_match('/t\.me|telegram/', $host) ? 'تلگرام' : (preg_match('/bing\.|yahoo\.|duckduckgo/', $host) ? 'موتور جست‌وجوی دیگر' : mb_substr(preg_replace('/^www\./', '', $host), 0, 100))))));
+        $dk = site_day_key();
+        $pdo->prepare("INSERT INTO site_visits_daily (day_key, path, source, device, views) VALUES (?,?,?,?,1) ON DUPLICATE KEY UPDATE views=views+1")->execute([$dk, $path, $src, $device]);
+        if ($vis) $pdo->prepare("INSERT IGNORE INTO site_visitors_daily (day_key, vhash, source) VALUES (?,?,?)")->execute([$dk, substr(sha1($vis), 0, 16), $src]);
+        reply(['ok' => true]);
+    }
+
+    // فرم مشاوره و فرم اطلاعات تماس چت ← لید و فرصت
+    case 'form': {
+        $kind = ($in['kind'] ?? '') === 'chat' ? 'chat' : 'consult';
+        if (!empty($in['website'])) reply(['ok' => true]);   // فیلد پنهان: ربات
+        $mobile = site_mobile($in['mobile'] ?? ''); if ($mobile === '') fail('شمارهٔ موبایل را درست وارد کنید (مثلاً ۰۹۱۲۳۴۵۶۷۸۹)');
+        $name = site_clean($in['name'] ?? '', 150); if (mb_strlen($name) < 2) fail('نام و نام خانوادگی را وارد کنید');
+        $product = site_clean($in['product'] ?? '', 150); $page = site_clean($in['page'] ?? '', 250);
+        $ip = site_ip_hash();
+        $st = $pdo->prepare("SELECT COUNT(*) FROM site_forms WHERE ip_hash=? AND created_at > NOW() - INTERVAL 1 HOUR"); $st->execute([$ip]);
+        if ((int)$st->fetchColumn() >= 6) fail('درخواست‌های شما ثبت شده است؛ لطفاً کمی بعد دوباره امتحان کنید', 429);
+        $chat = $kind === 'chat' ? $chatOf() : null;
+        $pdo->beginTransaction();
+        [$cid, $lid] = site_make_lead($pdo, $name, $mobile, $product, $kind === 'chat' ? 'سایت - چت آنلاین' : 'سایت - فرم مشاوره', $page);
+        $pdo->prepare("INSERT INTO site_forms (kind, name, mobile, product, page, chat_id, customer_id, lead_id, ip_hash, day_key) VALUES (?,?,?,?,?,?,?,?,?,?)")
+            ->execute([$kind, $name, $mobile, $product ?: null, $page ?: null, $chat ? (int)$chat['id'] : null, $cid, $lid, $ip, site_day_key()]);
+        if ($chat) {
+            $pdo->prepare("UPDATE site_chats SET name=?, mobile=?, customer_id=?, lead_id=?, last_at=NOW(), unread_agent=unread_agent+1 WHERE id=?")->execute([$name, $mobile, $cid, $lid, (int)$chat['id']]);
+            $pdo->prepare("INSERT INTO site_chat_messages (chat_id, sender, kind, text) VALUES (?, 'visitor', 'form', ?)")->execute([(int)$chat['id'], "$name — $mobile" . ($product ? " — $product" : '')]);
+        }
+        $pdo->commit();
+        reply(['ok' => true, 'message' => 'درخواست شما ثبت شد؛ کارشناسان ما به‌زودی با شما تماس می‌گیرند.']);
+    }
+
+    // گفتگو: باز کردن (یا ادامهٔ همان گفتگوی قبلی این مرورگر)، ارسال، و گرفتن پیام‌های تازه
+    case 'chat_open': {
+        if (empty($cfg['chat'])) fail('گفتگو فعلاً فعال نیست');
+        $chat = $chatOf();
+        if (!$chat) reply(['visitor' => '', 'messages' => [], 'since' => 0]);
+        $pdo->prepare("UPDATE site_chats SET unread_visitor=0 WHERE id=?")->execute([(int)$chat['id']]);
+        reply(['visitor' => $chat['visitor'], 'messages' => $msgs((int)$chat['id'], 0), 'hasContact' => !empty($chat['mobile'])]);
+    }
+    case 'chat_send': {
+        if (empty($cfg['chat'])) fail('گفتگو فعلاً فعال نیست');
+        $text = mb_substr(trim((string)($in['text'] ?? '')), 0, 2000); if ($text === '') fail('پیام خالی است');
+        $chat = $chatOf();
+        if (!$chat) {
+            $ip = site_ip_hash();
+            $st = $pdo->prepare("SELECT COUNT(*) FROM site_chats WHERE ip_hash=? AND created_at > NOW() - INTERVAL 1 HOUR"); $st->execute([$ip]);
+            if ((int)$st->fetchColumn() >= 8) fail('لطفاً کمی بعد دوباره امتحان کنید', 429);
+            $vis = bin2hex(random_bytes(16));
+            $pdo->prepare("INSERT INTO site_chats (visitor, page, referrer, device, ip_hash, last_at) VALUES (?,?,?,?,?,NOW())")
+                ->execute([$vis, site_clean($in['page'] ?? '', 250) ?: null, site_clean($in['ref'] ?? '', 250) ?: null, $device, $ip]);
+            $chat = $chatOf();
+        }
+        if (!$chat) fail('سرویس موقتاً در دسترس نیست', 500);
+        $st = $pdo->prepare("SELECT COUNT(*) FROM site_chat_messages WHERE chat_id=? AND sender='visitor' AND created_at > NOW() - INTERVAL 1 MINUTE"); $st->execute([(int)$chat['id']]);
+        if ((int)$st->fetchColumn() >= 15) fail('پیام‌ها خیلی سریع ارسال می‌شوند؛ کمی صبر کنید', 429);
+        $pdo->prepare("INSERT INTO site_chat_messages (chat_id, sender, text) VALUES (?, 'visitor', ?)")->execute([(int)$chat['id'], $text]);
+        $pdo->prepare("UPDATE site_chats SET last_at=NOW(), status='open', unread_agent=unread_agent+1, page=COALESCE(?, page) WHERE id=?")->execute([site_clean($in['page'] ?? '', 250) ?: null, (int)$chat['id']]);
+        reply(['ok' => true, 'visitor' => $chat['visitor'], 'messages' => $msgs((int)$chat['id'], (int)($in['since'] ?? 0))]);
+    }
+    case 'chat_poll': {
+        $chat = $chatOf(); if (!$chat) reply(['messages' => []]);
+        $m = $msgs((int)$chat['id'], (int)($in['since'] ?? 0));
+        if ($m && !empty($in['open'])) $pdo->prepare("UPDATE site_chats SET unread_visitor=0 WHERE id=?")->execute([(int)$chat['id']]);
+        reply(['messages' => $m, 'unread' => !empty($in['open']) ? 0 : (int)$chat['unread_visitor']]);
+    }
+}
+fail('درخواست نامعتبر', 404);
+} catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('سرویس موقتاً در دسترس نیست', 500); }

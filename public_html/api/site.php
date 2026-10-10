@@ -1,0 +1,101 @@
+<?php
+// Dentik API — منوی «سایت» (0027): پنل پاسخ به گفتگوی آنلاین، فرم‌های سایت، گزارش بازدید و تنظیمات اتصال.
+// The public side (what the website calls) is ../site.php. Included by api.php; reply() and fail() end the request.
+require_once __DIR__ . '/site_lib.php';
+
+switch ($action) {
+    case 'site_unread': {   // تعداد پیام‌های خوانده‌نشده برای نشان روی منو
+        require_cap($pdo, ['site__chat']);
+        try { reply(['n' => (int)$pdo->query("SELECT COALESCE(SUM(unread_agent),0) FROM site_chats WHERE status='open'")->fetchColumn(),
+            'chats' => (int)$pdo->query("SELECT COUNT(*) FROM site_chats WHERE status='open' AND unread_agent>0")->fetchColumn()]); }
+        catch (PDOException $e) { reply(['n' => 0, 'chats' => 0]); }
+    }
+    case 'site_chats_list': {
+        require_cap($pdo, ['site', 'site__chat']);
+        try {
+            $rows = $pdo->query("SELECT c.*, (SELECT text FROM site_chat_messages m WHERE m.chat_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_text,
+                (SELECT COUNT(*) FROM site_chat_messages m WHERE m.chat_id=c.id) AS n FROM site_chats c ORDER BY c.last_at DESC LIMIT 500")->fetchAll();
+            foreach ($rows as &$r) unset($r['visitor'], $r['ip_hash']); unset($r);
+            reply($rows);
+        } catch (PDOException $e) { reply([]); }
+    }
+    case 'site_chat_get': {
+        require_cap($pdo, ['site', 'site__chat']);
+        $id = (int)($_GET['id'] ?? 0); $after = (int)($_GET['after'] ?? 0);
+        $st = $pdo->prepare("SELECT id, sender, user_id, kind, text, created_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id"); $st->execute([$id, $after]);
+        if (has_cap($pdo, 'site__chat')) $pdo->prepare("UPDATE site_chats SET unread_agent=0 WHERE id=?")->execute([$id]);
+        reply(['messages' => $st->fetchAll()]);
+    }
+    case 'site_chat_reply': {
+        require_cap($pdo, 'site__chat');
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $kind = ($in['kind'] ?? '') === 'form_request' ? 'form_request' : 'text';
+        $text = mb_substr(trim((string)($in['text'] ?? '')), 0, 2000);
+        if ($kind === 'form_request' && $text === '') $text = 'لطفاً نام و شماره‌تان را وارد کنید تا کارشناس ما با شما تماس بگیرد.';
+        if ($text === '') fail('پیام خالی است');
+        $pdo->prepare("INSERT INTO site_chat_messages (chat_id, sender, user_id, kind, text) VALUES (?, 'agent', ?, ?, ?)")->execute([$id, (int)$_SESSION['user_id'], $kind, $text]);
+        $pdo->prepare("UPDATE site_chats SET last_at=NOW(), unread_visitor=unread_visitor+1, unread_agent=0, status='open', assigned_user_id=COALESCE(assigned_user_id, ?) WHERE id=?")->execute([(int)$_SESSION['user_id'], $id]);
+        reply(['ok' => true]);
+    }
+    case 'site_chat_status': {
+        require_cap($pdo, 'site__chat');
+        $in = input();
+        $pdo->prepare("UPDATE site_chats SET status=? WHERE id=?")->execute([($in['status'] ?? '') === 'closed' ? 'closed' : 'open', (int)($in['id'] ?? 0)]);
+        reply(['ok' => true]);
+    }
+    // ثبت دستی لید از یک گفتگو (وقتی مشتری شماره را در متن گفتگو داده)
+    case 'site_chat_lead': {
+        require_cap($pdo, 'site__chat');
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $mobile = site_mobile($in['mobile'] ?? ''); if ($mobile === '') fail('شمارهٔ موبایل درست نیست');
+        $name = site_clean($in['name'] ?? '', 150); $product = site_clean($in['product'] ?? '', 150);
+        $pdo->beginTransaction();
+        [$cid, $lid] = site_make_lead($pdo, $name, $mobile, $product, 'سایت - چت آنلاین', '');
+        $pdo->prepare("UPDATE site_chats SET name=COALESCE(NULLIF(?, ''), name), mobile=?, customer_id=?, lead_id=? WHERE id=?")->execute([$name, $mobile, $cid, $lid, $id]);
+        $pdo->prepare("INSERT INTO site_forms (kind, name, mobile, product, chat_id, customer_id, lead_id, day_key) VALUES ('chat',?,?,?,?,?,?,?)")->execute([$name ?: null, $mobile, $product ?: null, $id, $cid, $lid, site_day_key()]);
+        $pdo->commit();
+        reply(['ok' => true, 'leadId' => $lid]);
+    }
+    case 'site_forms_list': {
+        require_cap($pdo, 'site');
+        try { reply($pdo->query("SELECT id, kind, name, mobile, product, page, chat_id, customer_id, lead_id, day_key, created_at FROM site_forms ORDER BY id DESC LIMIT 2000")->fetchAll()); }
+        catch (PDOException $e) { reply([]); }
+    }
+    // گزارش سایت در بازهٔ [a, b] (کلید تاریخ شمسی)
+    case 'site_report': {
+        require_cap($pdo, 'site');
+        $a = (int)($_GET['a'] ?? 0); $b = (int)($_GET['b'] ?? 99999999);
+        $q = function ($sql) use ($pdo, $a, $b) { $st = $pdo->prepare($sql); $st->execute([$a, $b]); return $st->fetchAll(); };
+        try {
+            reply([
+                'days' => $q("SELECT day_key, SUM(views) AS views FROM site_visits_daily WHERE day_key BETWEEN ? AND ? GROUP BY day_key ORDER BY day_key"),
+                'visitors' => $q("SELECT day_key, COUNT(*) AS n FROM site_visitors_daily WHERE day_key BETWEEN ? AND ? GROUP BY day_key"),
+                'pages' => $q("SELECT path, SUM(views) AS views FROM site_visits_daily WHERE day_key BETWEEN ? AND ? GROUP BY path ORDER BY views DESC LIMIT 100"),
+                'sources' => $q("SELECT source, SUM(views) AS views FROM site_visits_daily WHERE day_key BETWEEN ? AND ? GROUP BY source ORDER BY views DESC LIMIT 50"),
+                'sourceVisitors' => $q("SELECT COALESCE(source,'') AS source, COUNT(*) AS n FROM site_visitors_daily WHERE day_key BETWEEN ? AND ? GROUP BY source"),
+                'devices' => $q("SELECT device, SUM(views) AS views FROM site_visits_daily WHERE day_key BETWEEN ? AND ? GROUP BY device"),
+                'forms' => $q("SELECT day_key, kind, COUNT(*) AS n FROM site_forms WHERE day_key BETWEEN ? AND ? GROUP BY day_key, kind"),
+            ]);
+        } catch (PDOException $e) { reply(['ready' => false]); }
+    }
+    case 'site_settings_save': {
+        require_cap($pdo, 'site__settings');
+        $in = input(); $cur = site_cfg($pdo);
+        $v = [
+            'enabled' => !empty($in['enabled']), 'chat' => !empty($in['chat']),
+            'key' => !empty($in['newKey']) || $cur['key'] === '' ? bin2hex(random_bytes(12)) : $cur['key'],
+            'origins' => array_values(array_filter(array_map(fn($o) => rtrim(strtolower(trim((string)$o)), '/'), (array)($in['origins'] ?? [])), fn($o) => preg_match('#^https?://[a-z0-9.\-]+(:\d+)?$#', $o))),
+            'title' => site_clean($in['title'] ?? '', 80), 'greeting' => site_clean($in['greeting'] ?? '', 300), 'offline' => site_clean($in['offline'] ?? '', 300),
+            'agentName' => site_clean($in['agentName'] ?? '', 60), 'color' => preg_match('/^#[0-9a-fA-F]{6}$/', (string)($in['color'] ?? '')) ? $in['color'] : '#111111',
+            'products' => array_values(array_filter(array_map(fn($p) => site_clean($p, 80), (array)($in['products'] ?? [])))),
+            'ownerUserId' => (int)($in['ownerUserId'] ?? 0),
+        ];
+        $pdo->prepare("INSERT INTO app_settings (k, v, updated_by) VALUES ('site', ?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v), updated_by=VALUES(updated_by)")->execute([json_encode($v, JSON_UNESCAPED_UNICODE), $_SESSION['user_id'] ?? null]);
+        reply(['ok' => true]);
+    }
+    case 'site_settings_get': {
+        require_cap($pdo, 'site');
+        $c = site_cfg($pdo); if (!has_cap($pdo, 'site__settings')) unset($c['key']);
+        reply($c);
+    }
+}

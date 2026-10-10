@@ -725,7 +725,7 @@ async function doLogin(){
     render();
     if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render);
     loadTableSettings().then(render);
-    setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000);
+    setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); setTimeout(siteBadgeLoop, 5000);
   }catch(e){ state.loginError = e.message || 'ورود ناموفق بود'; render(); }
 }
 async function doLogout(){
