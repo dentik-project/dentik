@@ -667,13 +667,13 @@ function settingsWarehousesHtml(){
 
 
 /* ---- معامله › بازگشت: برگشت از فروش و برگشت از خرید در یک فهرست (ساخته‌شده از داخل فاکتور اصلی) ---- */
-function pageReturnsTab(){
+function pageReturnsTab(only){
   const P = invPeriod(), rows = [];
-  if(hasPerm('sales')) SALES.filter(s=>s.docType==='return').forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(k<P.a || k>P.b) return;
+  if(hasPerm('sales') && only!=='purchase') SALES.filter(s=>s.docType==='return').forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(k<P.a || k>P.b) return;
     const ref = s.refId ? saleById(s.refId) : null;
     rows.push({ kind:'sale', id:s.id, no:saleNo(s), k, y:s.year, m:s.month, d:s.day, party:s.customerName||'', pid:+s.customerId, ref: ref ? `فروش ${faDigits(saleNo(ref))}` : '—',
       items: saleItemsFor(s.id).map(i=>i.productName).join('، '), n: saleItemsFor(s.id).length, total: -saleTotal(s.id) }); });
-  if(hasPerm('purchasing')) invPurchasesInScope().filter(p=>p.docType==='return' && p.key>=P.a && p.key<=P.b).forEach(p=>{ const ref = p.refId ? invPurchase(p.refId) : null;
+  if(hasPerm('purchasing') && only!=='sale') invPurchasesInScope().filter(p=>p.docType==='return' && p.key>=P.a && p.key<=P.b).forEach(p=>{ const ref = p.refId ? invPurchase(p.refId) : null;
     rows.push({ kind:'purchase', id:p.id, no:p.docNo, k:p.key, y:p.year, m:p.month, d:p.day, party:invSupplierName(p), pid:p.supplierId, ref: ref ? `خرید ${faDigits(ref.docNo)}` : '—',
       items: invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، '), n: invItemsOf(p.id).length, total: -invPurchaseTotal(p.id) }); });
   const cols = [
@@ -686,8 +686,11 @@ function pageReturnsTab(){
     { id:'items', label:'کالا', align:'right', keepDigits:true, filter:true, text:r=>r.items, cell:r=>r.items||'—' },
     { id:'total', label:'مبلغ (تومان)', sort:r=>r.total, text:r=>r.total, cell:r=>`<span class="num">${fmtNum(r.total)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((t,r)=>t+r.total, 0))}</span>` },
   ];
-  return pageShell({ title:'برگشتی', tableKey:'returns', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('returns', cols)}`, body:`
-    ${dentikTable('returns', { cols, list:rows, totals:true, emptyText:'در این دوره برگشتی ثبت نشده', rowClick:r=>r.kind==='sale' ? `openSaleDetailModal(${r.id})` : `openInvPurchase(${r.id})` })}
+  /* فروش › برگشتی = برگشت از فروش، خرید › برگشتی = برگشت از خرید (ستون «نوع» فقط وقتی هر دو در یک جدول‌اند) */
+  const tk = only ? 'returns_' + only : 'returns', C = only ? cols.filter(c=>c.id!=='kind') : cols;
+  const title = only==='sale' ? 'برگشت از فروش' : only==='purchase' ? 'برگشت از خرید' : 'برگشتی';
+  return pageShell({ title, tableKey:tk, tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml(tk, C)}`, body:`
+    ${dentikTable(tk, { cols:C, list:rows, totals:true, emptyText:'در این دوره برگشتی ثبت نشده', rowClick:r=>r.kind==='sale' ? `openSaleDetailModal(${r.id})` : `openInvPurchase(${r.id})` })}
     <div class="tf-note">برگشت از فروش یا خرید از داخل همان فاکتور (آیکون ↺ بالای فرم) ساخته می‌شود تا به فاکتور اصلی وصل باشد.</div>` });
 }
 

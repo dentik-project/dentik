@@ -440,6 +440,28 @@ switch ($action) {
         reply($out);
     }
     // سوابق کامل (همهٔ اقدام‌ها و یادداشت‌ها) یک فرصت یا همهٔ فرصت‌های یک شخص
+    // CRM › اقدام: همهٔ اقدام‌های انجام‌نشده + اقدام‌هایی که سررسیدشان در بازهٔ [a, b] است (کلید تاریخ شمسی)
+    case 'mk_interactions_list': {
+        require_cap($pdo, 'marketingLab');
+        $a = (int)($_GET['a'] ?? 0); $b = (int)($_GET['b'] ?? 99999999);
+        $k = "(i.due_year*10000 + FIELD(i.due_month,'" . implode("','", FIN_MONTHS) . "')*100 + i.due_day)";
+        $st = $pdo->prepare("SELECT i.id, i.lead_id, i.kind, i.text, i.due_year, i.due_month, i.due_day, i.due_time, i.done, i.done_at, i.user_id, i.legacy_user, i.created_at, l.name AS lead_name, l.customer_id, l.owner_user_id AS lead_owner
+            FROM mk_interactions i LEFT JOIN mk_leads l ON l.id=i.lead_id WHERE i.done=0 OR ($k BETWEEN ? AND ?) ORDER BY i.id DESC LIMIT 6000");
+        $st->execute([$a, $b]);
+        reply($st->fetchAll());
+    }
+    // CRM › یادداشت: یادداشت‌های فرصت‌ها و اشخاص در بازهٔ تاریخ ثبت (میلادی، از مرورگر)
+    case 'mk_notes_list': {
+        require_cap($pdo, 'marketingLab');
+        $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['from'] ?? '')) ? $_GET['from'] : '2000-01-01';
+        $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['to'] ?? '')) ? $_GET['to'] : '2100-01-01';
+        $st = $pdo->prepare("SELECT n.id, n.entity_type, n.entity_id, n.text, n.user_id, n.legacy_user, n.created_at,
+              CASE n.entity_type WHEN 'opportunity' THEN l.name ELSE c.name END AS entity_name, CASE n.entity_type WHEN 'opportunity' THEN l.customer_id ELSE n.entity_id END AS customer_id
+            FROM notes n LEFT JOIN mk_leads l ON n.entity_type='opportunity' AND l.id=n.entity_id LEFT JOIN customers c ON n.entity_type='person' AND c.id=n.entity_id
+            WHERE n.entity_type IN ('opportunity','person') AND n.created_at BETWEEN ? AND ? ORDER BY n.id DESC LIMIT 6000");
+        $st->execute([$from . ' 00:00:00', $to . ' 23:59:59']);
+        reply($st->fetchAll());
+    }
     case 'mk_history': {
         require_cap($pdo, 'marketingLab');
         if (!empty($_GET['customer'])) { $st = $pdo->prepare("SELECT id FROM mk_leads WHERE customer_id=?"); $st->execute([(int)$_GET['customer']]); $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); }

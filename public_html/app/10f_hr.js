@@ -759,15 +759,16 @@ RPT_GROUPS.hr = { key:'repHrTab', items:[
 ]};
 /* ======================= ثبت در منو ======================= */
 DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', pre:hrPre, tabs:[
-  ['employees','کارکنان', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrEmployeesHtml)],
-  ['chart','چارت سازمانی', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrChartHtml)],
-  ['positions','سمت‌ها', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrPositionsHtml)],
-  ['shifts','شیفت‌ها', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrShiftsHtml)],
+  /* ترتیب: کار روزانه (حضور و شیفت، مرخصی، مساعده) ← پرداخت (حقوق، پاداش) ← ساختار (کارکنان، سمت، چارت) ← پروندهٔ من ← تنظیمات */
   ['attendance','حضور و غیاب', ()=>hasPerm('hr') || (HR.loaded && hrMySubordinates().length>0), 'hr', ()=>hrReady(hrAttendanceHtml)],
+  ['shifts','شیفت', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrShiftsHtml)],
   ['leaves','مرخصی', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrLeavesHtml)],
   ['advances','مساعده', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrAdvancesHtml)],
   ['payroll','حقوق', ()=>hasPerm('hr__payroll'), 'hr', ()=>hrReady(hrPayrollHtml)],
   ['bonus','پاداش خلق ارزش', ()=>hasPerm('hr__payroll'), 'hr', ()=>hrReady(hrBonusHtml)],
+  ['employees','کارمند', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrEmployeesHtml)],
+  ['positions','سمت', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrPositionsHtml)],
+  ['chart','چارت سازمانی', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrChartHtml)],
   ['me','پروندهٔ من', ()=>true, 'hr', ()=>hrReady(hrMeHtml)],
   ['settings','تنظیمات', ()=>hasPerm('hr__manage'), 'hr', ()=>hrReady(hrSettingsHtml)],
 ]};

@@ -2057,3 +2057,9 @@ select, select option, select optgroup{ direction:rtl; text-align:right; }
 .dt-bar .pg-search:hover{ background:var(--gray-bg); }
 .dt-bar .pg-search:focus-within, .dt-bar .pg-search.has-val{ border-color:var(--border); background:#fff; }
 .dt-bar .pg-search:not(:focus-within):not(.has-val){ background:transparent !important; box-shadow:none !important; border-color:transparent !important; }
+/* شیفت (بازچینی): نقطهٔ رنگ نوع شیفت، برچسب‌های هم‌اندازه در الگوی هفتگی */
+.sh-dot{ display:inline-block; width:9px; height:9px; border-radius:50%; margin-left:7px; vertical-align:middle; }
+table.dt .shc-pill{ display:inline-flex; vertical-align:middle; }
+.shw-alt{ display:inline-flex; flex-direction:row; align-items:center; gap:4px; white-space:nowrap; }
+.shw-x{ color:var(--ink-faint); font-size:12px; }
+.crm-ico{ display:inline-flex; vertical-align:middle; margin-left:5px; color:var(--ink-faint); } .crm-ico svg{ width:14px; height:14px; }

@@ -225,7 +225,7 @@ function runPageOf(proc){
   if(!proc) return null;
   const is = k => { const p = PROCESS_RUN_PAGES[k] && PROCESS_RUN_PAGES[k].getProc(); return p && p.id===proc.id; };
   if(is('services')) return { key:'services', go:()=>{ nav('sale'); setSalesHubTab('services'); } };
-  if(is('surveys')) return { key:'surveys', go:()=>{ nav('mkt'); setMkTab('surveys'); } };
+  if(is('surveys')) return { key:'surveys', go:()=>{ nav('crm'); setCrmTab('surveys'); } };
   if(is('campaigns')) return { key:'mkCampaigns', go:()=>{ nav('mkt'); setMkTab('campaigns'); } };
   return null;
 }

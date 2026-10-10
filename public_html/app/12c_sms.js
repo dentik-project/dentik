@@ -96,4 +96,3 @@ DOMAINS.sms = { title:'پیامک', key:'smsTab', setter:'setSmsTab', pre:smsPre
   ['settings','تنظیمات', ()=>hasPerm('sms__settings') || canCompany(), 'sms', ()=>smsSettingsHtml()],
 ]};
 HUB_TAB_KEY.sms = 'smsTab';
-NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='site') + 1, 0, ['sms','پیامک',ICO.sms, ()=>domainVisible('sms')]);

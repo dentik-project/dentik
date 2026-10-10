@@ -3,12 +3,12 @@
 /* منوی اصلی: داشبورد و حوزه‌های کاری (DOMAINS در 10a_domains.js)؛ گزارش‌ها، تیکت و تنظیمات (NAV_BOTTOM) جدا، پایین منو */
 const NAV_MAIN = [
   ['myMeetingActions','داشبورد',ICO.dash, ()=>hasPerm('myMeetingActions')],
-  ['perf','تسک',ICO.target, ()=>domainVisible('perf')],
-  ['mgmt','مدیریت',ICO.briefcase, ()=>domainVisible('mgmt')],
+  ['perf','کارها',ICO.target, ()=>domainVisible('perf')],
   ['person','شخص',ICO.user, ()=>domainVisible('person')],
-  ['goods','محصول',ICO.box, ()=>domainVisible('goods')],
-  ['product','تأمین',ICO.truck, ()=>domainVisible('product')],
+  ['goods','کالا',ICO.box, ()=>domainVisible('goods')],
+  ['crm','CRM',ICO.people||ICO.users, ()=>domainVisible('crm')],
   ['mkt','بازاریابی',ICO.funnel, ()=>domainVisible('mkt')],
+  ['product','خرید',ICO.truck, ()=>domainVisible('product')],
   ['sale','فروش',ICO.cart, ()=>domainVisible('sale')],
   ['finance','مالی',ICO.wallet, ()=>domainVisible('finance')],
   ['acct','حسابداری',ICO.doc, ()=>domainVisible('acct')],

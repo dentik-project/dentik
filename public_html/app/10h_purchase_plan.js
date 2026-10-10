@@ -64,11 +64,11 @@ function invPlanHtml(){
   ];
   const st = getTableState('invPlan'); if(st.filters.level===undefined) st.filters.level = 'buy';
   const t = getCurrentPersianYMD();
-  return pageShell({ title:`برنامهٔ تأمین ${t.month} ${t.year}`, tableKey:'invPlan', tools:`${dtSearchBoxHtml('invPlan', cols)}${ed && Object.keys(E).length ? `<button class="btn secondary" title="برگرداندن پیشنهاد نرم‌افزار" onclick="planReset()">برگرداندن پیشنهادها</button>` : ''}`, body:`
+  return pageShell({ title:`برنامهٔ خرید ${t.month} ${t.year}`, tableKey:'invPlan', tools:`${dtSearchBoxHtml('invPlan', cols)}${ed && Object.keys(E).length ? `<button class="btn secondary" title="برگرداندن پیشنهاد نرم‌افزار" onclick="planReset()">برگرداندن پیشنهادها</button>` : ''}`, body:`
     ${dentikTable('invPlan', { cols, list:all, totals:true, emptyText:'کالای انباری ثبت نشده', rowClick: can('products','edit') ? r=>`editProduct(${r.p.id})` : null })}
     <div class="tf-note">مصرف از فروش و خروج‌های ۱۲ ماه گذشته. نقطهٔ سفارش = مصرف روزانه × زمان تأمین + حداقل موجودی؛ سقف = مصرف روزانه × (۳۰ روز + زمان تأمین) + حداقل موجودی. کالایی که تا ماه بعد به زیر نقطهٔ سفارش می‌رسد خرید پیشنهادی (سقف − موجودی، گردشده به حداقل سفارش) می‌گیرد. حداقل موجودی پیشنهادی برای سطح خدمت ۹۵٪ است. مقدار خرید هر ردیف قابل اصلاح است (برای همین ماه ذخیره می‌شود و پیشنهاد نرم‌افزار کنارش می‌ماند). حداقل موجودی، زمان تأمین، حداقل سفارش و تأمین‌کننده را در فرم هر کالا وارد کنید (روی ردیف بزنید).</div>` });
 }
 (function(){
   /* آخرین تب محصول */
-  DOMAINS.product.tabs.push(['plan','برنامهٔ تأمین', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPlanHtml)]);
+  DOMAINS.product.tabs.unshift(['plan','برنامهٔ خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPlanHtml)]);
 })();

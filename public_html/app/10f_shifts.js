@@ -55,16 +55,34 @@ const HR_SHIFT_COLORS = ['#2F80ED','#27AE60','#9B51E0','#F2994A','#EB5757','#56C
 const hrShColor = sh => (sh && /^#[0-9a-f]{6}$/i.test(sh.color||'') ? sh.color : HR_SHIFT_COLORS[Math.max(0, (HR.shifts||[]).indexOf(sh)) % HR_SHIFT_COLORS.length]);
 const hrShPeople = () => HR.employees.filter(e=>e.active).sort((a,b)=>a.name.localeCompare(b.name, 'fa'));
 const hrShiftOpts = empty => [['', empty]].concat((HR.shifts||[]).map(x=>[x.id, hrShiftLabel(x)]));
+/* شیفت: زیرتب‌ها (تقویم، الگوی هفتگی، نوع شیفت، تعطیل رسمی، تقویم واحد)؛ هر زیرتب یک جدول یا تقویم با نوار استاندارد خودش */
+const HR_SH_VIEWS = [['cal','تقویم'],['week','الگوی هفتگی'],['types','نوع شیفت'],['hol','تعطیل رسمی'],['unit','تقویم واحد']];
+function setHrShView(v){ state.hrShView = v; render(); }
 function hrShiftsHtml(){
-  const view = state.hrShView || 'cal';
-  const toggle = viewToggleHtml(view, `state.hrShView='%V%';render()`, [['cal','تقویم'],['week','الگوی هفتگی'],['hol','تعطیلات رسمی'],['unit','تقویم واحدها']]);
-  const types = (HR.shifts||[]).map(sh=>`<button type="button" class="sh-type" ${HR.manage ? `onclick="hrShiftOpen(${sh.id})"` : ''}><i style="background:${hrShColor(sh)}"></i>${hrShiftLabel(sh)}${sh.grace ? ` · ${fmtNum(sh.grace)} دقیقه ارفاق` : ''}${sh.onHoliday ? ' · در تعطیلات کار می‌کند' : ''}</button>`).join('');
-  const month = view==='cal' || view==='unit', imp = HR.manage ? `<button type="button" class="dt-colbtn" title="ورود از اکسل" onclick="hrImpOpen()">${ICO.upload||'⇪'}</button>` : '';
-  /* تقویم‌ها جدول استاندارد ندارند: ابزارها (نما، ماه، امروز) در ردیف اول خود تقویم، مثل نوار جدول‌ها */
-  const bar = extra => `<div class="dt-bar">${dtTitleHtml(view==='unit' ? 'تقویم واحدها' : 'تقویم شیفت', null).replace('<!--DT_ADD-->', HR.manage ? `<button class="btn-add" title="نوع شیفت تازه" onclick="hrShiftOpen('new')">${ICO.plus}</button>` : '')}<div class="dt-bar-r">${hrYMTools('hrSh')}${toggle}${extra||''}${imp ? `<span class="dt-bar-sep"></span>${imp}` : ''}</div></div>`;
-  const body = view==='week' ? hrShWeekHtml() : view==='hol' ? hrShHolidaysHtml() : view==='unit' ? hrShUnitsHtml(bar()) : hrShCalHtml(bar);
-  return pageShell({ title:'شیفت‌ها', tools:`${month ? '' : toggle + (HR.manage ? `<button class="btn secondary" onclick="hrImpOpen()">ورود از اکسل</button>` : '') + (HR.manage ? `<button class="btn" onclick="hrShiftOpen('new')">+ نوع شیفت</button>` : '')}`, body:`
-    <div class="sh-types">${types || '<span class="fin-dim">هنوز نوع شیفتی تعریف نشده — از «+ نوع شیفت» بسازید.</span>'}</div>${body}` });
+  let view = state.hrShView; if(!HR_SH_VIEWS.some(v=>v[0]===view)) view = 'cal';
+  if(HUB_CTX) HUB_CTX.subTabs = stdTabsHtml(HR_SH_VIEWS, view, 'setHrShView');
+  const imp = HR.manage ? `<button type="button" class="dt-colbtn" title="ورود حضور و غیاب و الگوها از اکسل" onclick="hrImpOpen()">${ICO.upload||'⇪'}</button>` : '';
+  /* تقویم‌ها جدول استاندارد ندارند: همان نوار (عنوان راست؛ ماه، فیلتر و ابزار چپ) را خودشان می‌سازند */
+  const bar = (title, extra) => `<div class="dt-bar">${dtTitleHtml(title, null)}<div class="dt-bar-r">${hrYMTools('hrSh')}${extra||''}${imp ? `<span class="dt-bar-sep"></span>${imp}` : ''}</div></div>`;
+  const label = (HR_SH_VIEWS.find(v=>v[0]===view)||[])[1];
+  if(view==='week') return pageShell({ title:'الگوی هفتگی', tools: HR.manage ? `<button class="btn secondary" onclick="hrImpOpen()">ورود از اکسل</button>` : '', body:hrShWeekHtml() });
+  if(view==='types') return pageShell({ title:'نوع شیفت', tools: HR.manage ? `<button class="btn" onclick="hrShiftOpen('new')">+ نوع شیفت</button>` : '', body:hrShTypesHtml() });
+  if(view==='hol') return pageShell({ title:'تعطیل رسمی', tools: HR.manage ? `<button class="btn" onclick="state.hrHolForm=true;render()">+ تعطیل رسمی</button>` : '', body:hrShHolidaysHtml() });
+  if(view==='unit') return pageShell({ title:label, body:hrShUnitsHtml(bar('تقویم واحد')) });
+  return pageShell({ title:'تقویم شیفت', body:hrShCalHtml(extra=>bar('تقویم شیفت', extra)) });
+}
+/* نوع شیفت: جدول انواع (ساعت، ارفاق، کار در تعطیلات) و تعداد نفری که در الگوی هفتگی دارندش */
+function hrShTypesHtml(){
+  const uses = id => Object.keys(HR.empWeek||{}).filter(e=>Object.values(HR.empWeek[e]).some(r=>r.shiftId===id || r.altId===id)).length;
+  const cols = [
+    { id:'title', label:'عنوان', align:'right', strong:true, sort:x=>x.title, text:x=>x.title, cell:x=>`<span class="sh-dot" style="background:${hrShColor(x)}"></span>${x.title}` },
+    { id:'hours', label:'ساعت', text:x=>x.off ? 'تعطیل' : `${x.start}–${x.end}`, cell:x=>x.off ? stPill('تعطیل','n') : `<span class="num">${faDigits(x.start)}–${faDigits(x.end)}</span>` },
+    { id:'grace', label:'ارفاق', sort:x=>x.grace, text:x=>x.grace, cell:x=>x.grace ? `${fmtNum(x.grace)} دقیقه` : '—' },
+    { id:'hol', label:'در تعطیل رسمیِ شرکت باز', text:x=>x.onHoliday ? 'کار می‌کند' : '', cell:x=>x.onHoliday ? stPill('کار می‌کند','g') : '—' },
+    { id:'n', label:'نفر در الگو', sort:x=>uses(x.id), text:x=>uses(x.id), cell:x=>fmtNum(uses(x.id)) },
+  ];
+  return `${dentikTable('hrShTypes', { cols, list:HR.shifts||[], paging:false, emptyText:'هنوز نوع شیفتی تعریف نشده', rowClick: HR.manage ? x=>`hrShiftOpen(${x.id})` : null })}
+    <div class="tf-note">تأخیر هر ورود از ساعت شروع شیفت همان روز و دقیقه‌های ارفاق حساب می‌شود.</div>`;
 }
 /* تقویم ماه: هر روز شیفت‌ها با تعداد نفر؛ کلیک روی روز = فهرست نفرات و تغییر همان روز */
 function hrShMonthDays(){
@@ -90,7 +108,7 @@ function hrShCalHtml(bar){
   const filterSel = `<select class="shc-filter" onchange="state.hrShFilter=this.value;render()">${[['','همهٔ شیفت‌ها']].concat((HR.shifts||[]).map(x=>[String(x.id), x.title])).map(([k,l])=>`<option value="${k}" ${k===filt?'selected':''}>${l}</option>`).join('')}</select>`;
   return `<div class="shc">${bar(filterSel)}<div class="shc-head">${HR_WD_FULL.map(w=>`<div>${w}</div>`).join('')}</div>
     <div class="shc-grid">${'<div class="shc-day empty"></div>'.repeat(lead)}${days.map(cell).join('')}</div></div>
-    <div class="tf-note">روی هر روز بزنید تا نفرات هر شیفت را ببینید${HR.manage ? ' و برای همان روز تغییر دهید یا تعطیل رسمی ثبت کنید' : ''}. شیفت هر نفر از «الگوی هفتگی» او می‌آید؛ تعطیل رسمی همه را تعطیل می‌کند، مگر روزی که شرکت باز است — آن روز فقط شیفت‌هایی که «در تعطیلات کار می‌کند» دارند سر کارند. تغییر یک روز برای یک نفر بر همه مقدم است. تأخیر در حضور و غیاب با همین شیفت حساب می‌شود.</div>`;
+    <div class="tf-note">روی هر روز بزنید تا نفرات هر شیفت را ببینید${HR.manage ? '، شیفت یک نفر را برای همان روز عوض کنید یا روز را تعطیل رسمی بزنید' : ''}.</div>`;
 }
 function hrShDayOpen(key){ state.hrShDay = key; render(); }
 function hrShDayClose(){ state.hrShDay = null; render(); }
@@ -125,7 +143,7 @@ function hrShWeekCell(e, wd){
   if(!r) return '<span class="fin-dim">—</span>';
   const a = hrShiftById(r.shiftId), b = r.altId ? hrShiftById(r.altId) : null;
   const pill = sh => sh ? `<span class="shc-pill ${sh.off?'off':''}" style="--c:${hrShColor(sh)}"><i></i><span>${sh.title}</span></span>` : '';
-  return b ? `<div class="shw-alt">${pill(a)}${pill(b)}<span class="fin-dim">یک هفته در میان</span></div>` : pill(a);
+  return b ? `<span class="shw-alt" title="یک هفته در میان">${pill(a)}<span class="shw-x">⇄</span>${pill(b)}</span>` : pill(a);
 }
 function hrShWeekHtml(){
   const cols = [
@@ -171,18 +189,23 @@ function hrShHolidaysHtml(){
     { id:'date', label:'تاریخ', sort:h=>h.key, text:h=>hrKeyLabel(h.key), cell:h=>`${hrKeyLabel(h.key)} <span class="fin-dim">${HR_WD_FULL[hrKeyWd(h.key)]}</span>` },
     { id:'title', label:'عنوان', align:'right', strong:true, filter:true, text:h=>h.title, cell:h=>h.title },
     { id:'open', label:'شرکت', filter:true, text:h=>h.open ? 'باز' : 'بسته', cell:h=>stPill(h.open ? 'باز — فقط شیفت‌های تعطیلات' : 'بسته', h.open ? 'b' : 'r') },
-    ...(HR.manage ? [{ id:'x', label:'', cell:h=>`<button class="btn secondary small" onclick="event.stopPropagation();hrHolDelete(${h.key})">حذف</button>` }] : []),
+    ...(HR.manage ? [{ id:'x', label:'', cell:h=>`<button class="icon-only-btn" title="حذف" onclick="event.stopPropagation();hrHolDelete(${h.key})">${ICO.trash}</button>` }] : []),
   ];
-  const add = HR.manage ? `<div class="shh-add"><div class="field"><label>تاریخ</label>${calendarPopupHtml('hrhol', '', '', '')}</div>
-      <div class="field"><label>عنوان</label><input id="hrhol-title" placeholder="مثلاً تاسوعا"/></div>
-      <label class="ts-row"><input type="checkbox" id="hrhol-open"/> شرکت باز است</label><button class="btn" onclick="hrHolAdd()">+ تعطیل رسمی</button></div>` : '';
-  return `${add}${dentikTable('hrShHol', { cols, list, emptyText:'تعطیل رسمی‌ای ثبت نشده' })}
+  return `${dentikTable('hrShHol', { cols, list, emptyText:'تعطیل رسمی‌ای ثبت نشده' })}
     <div class="tf-note">روزی که «شرکت باز» است فقط شیفت‌هایی کار می‌کنند که در فرم شیفت «در تعطیلات رسمی کار می‌کند» دارند (مثل شیفت فروش)؛ بقیه آن روز تعطیل‌اند. جمعه‌ها با الگوی هفتگی تعطیل می‌شوند و لازم نیست اینجا بیایند.</div>`;
 }
+function hrHolFormHtml(){
+  if(!state.hrHolForm) return '';
+  return stdFormHtml({ entity:'تعطیل رسمی', isEdit:false, name:'', width:420, noPrint:true, onSave:'hrHolAdd()', onClose:'hrHolClose', body:`
+    <div class="field"><label>تاریخ</label>${calendarPopupHtml('hrhol', '', '', '')}</div>
+    <div class="field"><label>عنوان</label><input id="hrhol-title" placeholder="مثلاً تاسوعا"/></div>
+    <label class="ts-row"><input type="checkbox" id="hrhol-open"/><span>شرکت باز است (فقط شیفت‌هایی که «در تعطیلات کار می‌کند» دارند)</span></label>` });
+}
+function hrHolClose(){ state.hrHolForm = false; render(); }
 async function hrHolAdd(){
   const c = hrCal('hrhol'); if(!c.day) return alert('تاریخ را انتخاب کنید');
   try{ await api('hr_holiday_save', {method:'POST', body:{ year:c.year, month:c.month, day:c.day, title:hrV('hrhol-title').trim(), open:(document.getElementById('hrhol-open')||{}).checked }});
-    state.hrholCalPick = null; await hrReload(); showToast('ثبت شد'); }
+    state.hrholCalPick = null; state.hrHolForm = false; SF_DIRTY.hrHolClose = false; await hrReload(); showToast('ثبت شد'); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function hrHolDelete(key){
@@ -217,7 +240,7 @@ async function hrShApply(){
 function hrShiftOpen(id){ state.hrShiftForm = { id }; sfForgetInputs('hrShiftClose'); render(); }
 function hrShiftClose(){ state.hrShiftForm = null; render(); }
 function hrShiftFormHtml(){
-  const f = state.hrShiftForm; if(!f) return hrShDayModalHtml() + hrWeekFormHtml() + hrImpHtml();
+  const f = state.hrShiftForm; if(!f) return hrShDayModalHtml() + hrWeekFormHtml() + hrImpHtml() + hrHolFormHtml();
   const x = f.id==='new' ? null : hrShiftById(f.id);
   return stdFormHtml({ entity:'شیفت', isEdit:!!x, name: x ? x.title : '', width:460, noPrint:true, onSave:'hrShiftSave()', onClose:'hrShiftClose', onDelete: x ? `hrShiftDelete(${x.id})` : null, body:`
     <div class="field"><label>عنوان</label><input id="hrsh-title" value="${hrQ(x && x.title)}" placeholder="مثلاً شیفت فروش، شیفت اداری، تعطیل"/></div>

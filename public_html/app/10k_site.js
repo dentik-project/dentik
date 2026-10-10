@@ -24,7 +24,7 @@ function siteBadgeLoop(){
     try{ const r = await api('site_unread'); const n = +r.n||0;
       if(n > SITE.unread && n) showToast(`${fmtNum(n)} پیام تازه از گفتگوی سایت`);
       const changed = n!==SITE.unread; SITE.unread = n;
-      const it = NAV_MAIN.find(x=>x[0]==='site'); if(it) it[1] = n ? `سایت · ${fmtNum(n)}` : 'سایت';
+      const it = NAV_MAIN.find(x=>x[0]==='comm'); if(it) it[1] = n ? `ارتباطات · ${fmtNum(n)}` : 'ارتباطات';
       if(pageIs('site')){ await siteLoadChats(); if(state.siteChat) await siteLoadMsgs(state.siteChat); render(); }
       else if(changed) render();
     }catch(e){}
@@ -188,5 +188,4 @@ DOMAINS.site = { title:'سایت', key:'siteTab', setter:'setSiteTab', pre:()=>{
   ['install','تنظیمات', ()=>siteCan('site__settings') || siteCan('site'), 'site', ()=>pageSiteInstall()],
 ]};
 HUB_TAB_KEY.site = 'siteTab';
-NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='hr') + 1, 0, ['site','سایت',ICO.globe, ()=>domainVisible('site')]);
 DOMAINS.reports.tabs.push(['site','سایت', ()=>siteCan('site'), 'site', ()=>pageSiteReport()]);

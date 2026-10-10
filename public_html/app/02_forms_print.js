@@ -406,7 +406,7 @@ function pageSales(docType){
   }
   /* پیش‌فاکتورها هم در همین فهرست‌اند با وضعیت «پیش‌فاکتور» (در جمع مبلغ حساب نمی‌شوند) */
   /* برگشت‌های از فروش هم در فهرست‌اند (مبلغشان منفی است و از جمع کم می‌شود) */
-  const list = (docType==='proforma' ? PROFORMAS : SALES.filter(s=>s.docType==='invoice' || s.docType==='return').concat(PROFORMAS)).filter(s=>{
+  const list = (docType==='proforma' ? PROFORMAS : SALES.filter(s=>s.docType==='invoice' || s.docType==='return')).filter(s=>{
     if(state.salesDateFrom && compareYMD(s.year,s.month,s.day, state.salesDateFrom.year,state.salesDateFrom.month,state.salesDateFrom.day) < 0) return false;
     if(state.salesDateTo && compareYMD(s.year,s.month,s.day, state.salesDateTo.year,state.salesDateTo.month,state.salesDateTo.day) > 0) return false;
     return true;
