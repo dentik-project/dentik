@@ -383,13 +383,13 @@ Object.assign(RPT_ITEM, {
   bottleneck:['bottleneck','گلوگاه فرایندها', ()=>hasPerm('activities'), ()=>rptBottleneckHtml()],
 });
 /* نام‌های کوتاه در زیرتب‌ها (عنوان تب اصلی موضوع را می‌گوید) */
-const RPT_LABELS = { byProduct:'به تفکیک کالا', byInvoice:'به تفکیک فاکتور', byExpert:'به تفکیک کارشناس', byCustomer:'به تفکیک مشتری', newRepeat:'مشتریان به تفکیک تعداد خرید',
+const RPT_LABELS = { byProduct:'به تفکیک کالا', byInvoice:'به تفکیک فاکتور', byExpert:'به تفکیک کارشناس', seller:'گزارش فروشنده', byCustomer:'به تفکیک مشتری', newRepeat:'مشتریان به تفکیک تعداد خرید',
   stockAt:'موجودی', stock:'گردش کالا', dead:'کالای راکد', countDiff:'انبارگردانی', purProduct:'به تفکیک کالا', purInvoice:'به تفکیک فاکتور', purSupplier:'به تفکیک تأمین‌کننده',
   cash:'گردش‌ها', forecast:'پیش‌بینی نقدینگی', debtors:'بدهکاران و بستانکاران', units:'به تفکیک واحد', budget:'بودجه', okr:'اهداف', runs:'فرایندها', tasks:'تسک‌ها', accounts:'دفتر کل' };
 /* تب اصلی: [id, عنوان, گزارش‌ها, شرط تب, صفحهٔ دادهٔ آن] — بقیهٔ گزارش‌های قبلی فعلاً برداشته شده‌اند */
 const RPT_TABS = [
   ['mkt','مارکتینگ', ['mkDash','funnel','mkOverall','mkCampaigns','mkAds','mkChannels','newRepeat'], null, 'marketingLab'],
-  ['sales','فروش', ['overall','byProduct','byInvoice','byExpert','byCustomer','surveys','discounts']],
+  ['sales','فروش', ['overall','byProduct','byInvoice','byExpert','seller','byCustomer','surveys','discounts']],
   ['stock','محصول', ['stockAt','stock','dead','countDiff','abc']],
   ['purchase','خرید', ['purProduct','purInvoice','purSupplier']],
   ['statements','مالی', ['pl','profit','balance','trial','journal','accounts','wcTurn','cashStmt'], finRpt, 'finance'],

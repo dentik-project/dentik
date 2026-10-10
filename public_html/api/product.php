@@ -206,6 +206,20 @@ switch ($action) {
     }
 
     // ---------- خرید و انبار (add_purchases_inventory.sql) ----------
+    // بانک تأمین‌کنندگان (0026)
+    case 'supplier_profiles_list': {
+        require_cap($pdo, ['purchasing', 'persons']);
+        try { $out = []; foreach ($pdo->query("SELECT customer_id, data, updated_at FROM supplier_profiles")->fetchAll() as $r) $out[] = ['customerId' => (int)$r['customer_id'], 'data' => json_decode((string)$r['data'], true) ?: [], 'updatedAt' => $r['updated_at']]; reply($out); }
+        catch (PDOException $e) { reply([]); }
+    }
+    case 'supplier_profile_save': {
+        require_cap($pdo, ['purchasing__record', 'persons__edit']);
+        $in = input(); $cid = (int)($in['customerId'] ?? 0); if (!$cid) fail('تأمین‌کننده مشخص نیست');
+        $json = json_encode(is_array($in['data'] ?? null) ? $in['data'] : [], JSON_UNESCAPED_UNICODE); if (strlen($json) > 100000) fail('اطلاعات خیلی بزرگ است');
+        try { $pdo->prepare("INSERT INTO supplier_profiles (customer_id, data, updated_by) VALUES (?,?,?) ON DUPLICATE KEY UPDATE data=VALUES(data), updated_by=VALUES(updated_by)")->execute([$cid, $json, $_SESSION['user_id'] ?? null]); }
+        catch (PDOException $e) { fail('اول به‌روزرسانی دیتابیس 0026 را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
     // سریال‌ها (0026): همه با گردششان
     case 'serials_list': {
         require_login();

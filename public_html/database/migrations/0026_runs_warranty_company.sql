@@ -107,3 +107,12 @@ CREATE TABLE IF NOT EXISTS sms_log (
   KEY idx_sms_kind (kind, jyear),
   KEY idx_sms_customer (customer_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- 8) Supplier bank: everything about a supplier beyond the basic person record (brands, categories, contact, bank account, payment
+--    terms, lead time, rating, …) as JSON, one row per supplier (customers.id).
+CREATE TABLE IF NOT EXISTS supplier_profiles (
+  customer_id INT        NOT NULL PRIMARY KEY,
+  data        MEDIUMTEXT NULL,
+  updated_at  TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  updated_by  INT        NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

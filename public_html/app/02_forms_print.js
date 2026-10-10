@@ -1006,7 +1006,7 @@ function pageShell(o){
 /* ابزارهای صفحه در نوار جدول، مثل پیش‌نمایش:
    راست: بازهٔ تاریخ، حالت نمایش (لیست/کانبان) و انتخاب‌گرهایی که «کدام داده» را عوض می‌کنند (فرایند، سال)
    چپ: جست‌وجو · فیلتر (همهٔ فیلترهای صفحه و ستون‌ها در یک پنل، با شمارهٔ فیلترهای فعال و برچسب زیر نوار) · ستون‌ها · ⋯ (چاپ و خروجی + بقیهٔ دکمه‌های صفحه) · صفحه‌بندی */
-const DT_RIGHT_SELECTS = ['runsProc','calView','finBudYear','finRepYear','mkChYear','mkRepYear','cuRepYear'];
+const DT_RIGHT_SELECTS = ['runsProc','rptSeller','calView','finBudYear','finRepYear','mkChYear','mkRepYear','cuRepYear'];
 /* عنوان فیلترهای صفحه در پنل فیلتر (فیلترهای ستونی عنوان ستون را می‌گیرند) */
 const DT_FILTER_LABELS = { tasksScope:'تسک‌های', calScope:'تسک‌های', finUnit:'واحد', invWh:'انبار', rptWh:'انبار', actDept:'واحد', actOwner:'مسئول', meetDept:'واحد', auditUser:'کاربر' };
 function dtPlaceTools(body, tools, key){
