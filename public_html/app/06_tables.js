@@ -606,7 +606,7 @@ function processAggregateViewModalHtml(){
   const titleMap = { protocol:'پروتکل مراحل', checklist:'چک‌لیست مراحل', fields:'فرم مراحل' };
   const row = st=>{
     let val, onclick, has;
-    if(v.kind==='protocol'){ const p = protocolById(st.protocolId); has = !!(p || st.protocol); val = p? p.title : (st.protocol? 'پروتکل قدیمی (بدون عنوان)' : ''); onclick = p || !st.protocol ? `closeProcessAggregateView();openProtocolFor({type:'activity', id:${st.id}})` : `closeProcessAggregateView();openProtocolEditor(${st.id})`; }
+    if(v.kind==='protocol'){ const p = protocolById(st.protocolId); has = !!(p || st.protocol); val = p? p.title : (st.protocol? 'پروتکل قدیمی (بدون عنوان)' : ''); onclick = `closeProcessAggregateView();openProtocolFor({type:'activity', id:${st.id}})`; }
     else if(v.kind==='checklist'){ const c = checklistById(st.checklistId); const n = checklistItems(st).length; has = !!n; val = c? `${c.title} (${fmtNum(n)} مورد)` : (n? `${fmtNum(n)} مورد` : ''); onclick = `closeProcessAggregateView();openChecklistFor({type:'activity', id:${st.id}})`; }
     else { const n = activityFormFields(st).length; has = !!n; val = n? `${fmtNum(n)} فیلد` : ''; onclick = `closeProcessAggregateView();openFieldBuilder(${st.id})`; }
     return `<div class="sf-link-row" onclick="${onclick}">
@@ -758,29 +758,6 @@ function protoTitleFieldHtml(secId, title){
       </div>` : ''}
     </div>
   </div>`;
-}
-function protocolEditorModalHtml(){
-  if(!state.protocolEditActivityId) return '';
-  const a = ACTIVITIES.find(x=>x.id===state.protocolEditActivityId);
-  if(!a) return '';
-  const {items} = docSections(a);
-  const s = items[0];
-  return `<div class="modal-bg" onclick="if(event.target===this)confirmCloseIfDirty(closeProtocolEditor)">
-  <div class="modal" style="width:760px;max-width:94vw">
-    ${protoTitleFieldHtml(s.id, s.title)}
-    <div style="max-height:60vh;overflow-y:auto;padding-left:2px">
-        ${richTextToolbarHtml()}
-        <div class="proto-ed" id="proto-body-${s.id}" data-sec-id="${s.id}" contenteditable="true" dir="rtl" style="min-height:300px;font-family:inherit;font-size:13.5px;line-height:1.9;border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:12px">${activityProtocol(s)}</div>
-    </div>
-    <div class="modal-actions">
-      <button class="btn" onclick="saveProtocolEditor()">ذخیره</button>
-      <button class="btn secondary" onclick="printProtocol()">چاپ</button>
-      <button class="btn secondary" onclick="downloadProtocolPdf()">دانلود PDF</button>
-      <button class="btn secondary" onclick="confirmCloseIfDirty(closeProtocolEditor)">انصراف</button>
-    </div>
-  </div>
-  </div>
-  `;
 }
 let actStepDragId = null;
 function actStepPointerDown(e, id){

@@ -139,42 +139,6 @@ function usageListHtml(){
 }
 
 /* ---- هاب فرایندها: چهار تب ---- */
-function pageProtocolsBank(){
-  const cols = [
-    { id:'title', label:'عنوان پروتکل', align:'right', strong:true, sort:p=>p.title, filter:true, text:p=>p.title, cell:p=>p.title },
-    { id:'acts', label:'فعالیت‌ها', width:120, sort:p=>linkedActivitiesOf('protocol',p.id).length, cell:p=>usageChipHtml(linkedActivitiesOf('protocol',p.id).length, 'فعالیت', `openUsageList('protocol','${p.id}','activities')`) },
-    { id:'forms', label:'فرم‌ها', width:120, sort:p=>linkedFormsOf('protocol',p.id).length, cell:p=>usageChipHtml(linkedFormsOf('protocol',p.id).length, 'فرم', `openUsageList('protocol','${p.id}','forms')`) },
-  ];
-  return pageShell({ title:'فرایندها', tools: dtSearchBoxHtml('protocolsBank', cols), body:`
-    ${dentikTable('protocolsBank', { cols, list:PROTOCOLS, emptyText:'پروتکلی ثبت نشده', rowClick: p=>`openProtocolBankModal('${p.id}')` })}` });
-}
-function pageChecklistsTab(){
-  const cols = [
-    { id:'title', label:'عنوان چک‌لیست', align:'right', strong:true, sort:c=>c.title, filter:true, text:c=>c.title, cell:c=>c.title },
-    { id:'items', label:'موارد', width:90, sort:c=>c.items.length, cell:c=>`<span class="num">${fmtNum(c.items.length)}</span>` },
-    { id:'acts', label:'فعالیت‌ها', width:120, sort:c=>linkedActivitiesOf('checklist',c.id).length, cell:c=>usageChipHtml(linkedActivitiesOf('checklist',c.id).length, 'فعالیت', `openUsageList('checklist','${c.id}','activities')`) },
-  ];
-  return pageShell({ title:'فرایندها', tools: dtSearchBoxHtml('checklists', cols), body:`
-    ${dentikTable('checklists', { cols, list:CHECKLISTS, emptyText:'چک‌لیستی ثبت نشده', rowClick: c=>`openChecklistForm('${c.id}')` })}` });
-}
-function pageFormsTab(){
-  const kindLabel = f=> ({ app:'نرم‌افزار', custom:'فرایند' })[f.kind] || '';
-  const kindColor = f=> ({ app:'gray', process:'blue', custom:'green' })[f.kind] || 'gray';
-  const fieldCount = f=> f.kind==='custom' ? (CUSTOM_FORMS.find(x=>x.id===f.formId)||{fields:[]}).fields.length
-    : (APP_FORM_FIXED[f.key]||[]).length + (APP_FORM_EXTRA[f.key]||[]).length;
-  const cols = [
-    { id:'label', label:'فرم', align:'right', strong:true, sort:f=>f.label, filter:true, text:f=>f.label, cell:f=>f.label },
-    { id:'kind', label:'نوع', width:100, sort:kindLabel, cell:f=>`<span class="status ${kindColor(f)}"><span class="dot"></span>${kindLabel(f)}</span>` },
-    { id:'section', label:'بخش', width:130, sort:f=>f.section, filter:true, text:f=>f.section, cell:f=>f.section||'—' },
-    { id:'fields', label:'فیلدها', width:80, sort:fieldCount, cell:f=>`<span class="num">${fmtNum(fieldCount(f))}</span>` },
-    { id:'acts', label:'فعالیت‌ها', width:110, sort:f=>f.formId? formActivities(f.formId).length : 0, cell:f=> f.formId ? usageChipHtml(formActivities(f.formId).length, 'فعالیت', `openUsageList('form','${f.formId}','activities')`) : '—' },
-    { id:'protocol', label:'پروتکل', width:80, cell:f=>linkIconHtml('protocol', !!formProtocols(f.key).length, `openProtocolFor({type:'form', key:'${f.key}'})`) },
-  ];
-  return pageShell({ title:'فرایندها', tools: dtSearchBoxHtml('appForms', cols), body:`
-    ${dentikTable('appForms', { cols, list:allForms(), emptyText:'فرمی یافت نشد', rowClick: f=>`openFormEntity('${f.key}')` })}
-    ${fieldBuilderModalHtml()}
-    ${processAggregateViewModalHtml()}` });
-}
 /* فرم ساخته‌شده: عنوان + فیلدها (همان سازندهٔ فیلد فعالیت‌ها) + اتصال اختیاری به پروتکل */
 /* فرم = عنوان + فیلدها. از روی یک فعالیت هم باز می‌شود (ctx.activityId): ذخیرهٔ فرم جدید آن را به فعالیت وصل می‌کند؛
    فرم موجود را هم می‌شود انتخاب کرد، و هر فرم به چند فعالیت و به پروتکل قابل اتصال است. */
@@ -459,7 +423,7 @@ function pageActivitiesTab(){
     { id:'schedule', label:'زمان اجرا', width:150, sort:a=>activityScheduleLabel(a), cell:a=>activityScheduleLabel(a) },
     { id:'protocol', label:'پروتکل', width:64, cell:a=> isMultiStageProcess(a)
         ? linkIconHtml('protocol', sortedSteps(a.id).some(st=>st.protocolId), `openProcessAggregateView(${a.id},'protocol')`, 'پروتکل مراحل')
-        : linkIconHtml('protocol', !!(a.protocolId || a.protocol), a.protocolId || !a.protocol ? `openProtocolFor({type:'activity', id:${a.id}})` : `openProtocolEditor(${a.id})`) },
+        : linkIconHtml('protocol', !!(a.protocolId || a.protocol), `openProtocolFor({type:'activity', id:${a.id}})`) },
     { id:'form', label:'فرم', width:60, cell:a=>`<button class="icon-only-btn link-ico ${hasFormFields(a)?'on':'off'}" title="فرم فعالیت" onclick="event.stopPropagation();${isMultiStageProcess(a)?`openProcessAggregateView(${a.id},'fields')`:`openFieldBuilder(${a.id})`}">${ICO.form}</button>` },
     { id:'checklist', label:'چک‌لیست', width:70, cell:a=> isMultiStageProcess(a)
         ? linkIconHtml('checklist', sortedSteps(a.id).some(st=>checklistItems(st).length), `openProcessAggregateView(${a.id},'checklist')`, 'چک‌لیست مراحل')

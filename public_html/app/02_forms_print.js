@@ -32,6 +32,7 @@ function stdFormHtml(o){
   const row2 = [
     hasProto? `<button type="button" class="sf-guide" title="راهنمای انجام این کار" onclick="openFormGuide('${o.formKey}')">${ICO.protocol}<span>راهنما</span></button>` : '',
     canDesign? `<button type="button" class="sf-ico" title="ویرایش فرم: راهنما، چک‌لیست و فیلدها" onclick="openFormDesigner('${o.formKey}')">${ICO.settings}</button>` : '',
+    o.isEdit && o.formKey && typeof FORM_ENTITY!=='undefined' && FORM_ENTITY[o.formKey] && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? `<button type="button" class="sf-ico" title="تاریخچهٔ تغییرات" onclick="openRecordHistory('${FORM_ENTITY[o.formKey]}','${o.recordId}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>` : '',
     o.links||'',
     canPrint? `<button type="button" class="sf-ico" title="دانلود PDF" onclick="${o.onPdf || `openPrintDialog('form','${key}','pdf')`}">${ICO.pdf}</button>` : '',
     canPrint? `<button type="button" class="sf-ico" title="چاپ" onclick="${o.onPrint || `openPrintDialog('form','${key}','print')`}">${ICO.print}</button>` : '',
@@ -233,7 +234,6 @@ document.addEventListener('keydown', e=>{
   if(document.querySelector('.row-menu-panel')) return;
   e.preventDefault(); stdFormClose(all[all.length-1].dataset.sf);
 });
-function openFormChecklist(key){ state.formChecklistKey = key; render(); }
 function closeFormChecklist(){ state.formChecklistKey = null; render(); }
 function formChecklistModalHtml(){
   const key = state.formChecklistKey; if(!key) return '';

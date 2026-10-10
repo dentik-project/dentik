@@ -81,6 +81,19 @@ function dk_prune_backups($dir) {
     foreach (array_slice($files, 0, max(0, count($files) - DK_BACKUPS_KEEP)) as $old) @unlink($old);
 }
 
+// بکاپ خودکار روزانه (بدون cron): اولین درخواست هر روز یک بکاپ «daily» می‌گیرد؛ قفل فایل جلوی اجرای هم‌زمان را می‌گیرد
+function dk_daily_backup(PDO $pdo) {
+    $dir = dk_backup_dir(); $today = date('Ymd');
+    if (glob("$dir/dentik-$today-*-daily.sql.gz")) return null;
+    $lock = @fopen("$dir/.daily.lock", 'c'); if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return null;
+    try { if (glob("$dir/dentik-$today-*-daily.sql.gz")) return null; $b = dk_backup($pdo, 'daily'); unset($b['path'], $b['counts']); return $b; }
+    finally { flock($lock, LOCK_UN); fclose($lock); }
+}
+// مسیر امن یک فایل بکاپ از روی نامش (فقط فایل‌های همین پوشه)
+function dk_backup_file($name) {
+    if (!preg_match('/^dentik-\d{8}-\d{6}-[a-z0-9]+\.sql\.gz$/i', (string)$name)) return null;
+    $f = dk_backup_dir() . '/' . $name; return is_file($f) ? $f : null;
+}
 function dk_backups_list() {
     $files = glob(dk_backup_dir() . '/dentik-*.sql.gz') ?: [];
     rsort($files);

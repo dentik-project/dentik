@@ -1,14 +1,5 @@
 /* ======================= کمپین‌ها ======================= */
 function campaignProcess(){ return PROCESS_RUN_PAGES.campaigns.getProc(); }
-function occursToday(a, today){
-  const t = a.scheduleType;
-  if(t==='daily') return true;
-  if(t==='weekly') return a.weekday === getTodayWeekdayFa();
-  if(t==='monthly') return a.monthDay ? parseFa(a.monthDay)===parseFa(today.day) : false;
-  if(t==='yearly') return !!a.monthDay && a.schMonth===today.month && parseFa(a.monthDay)===parseFa(today.day);
-  if(t==='on') return !!a.schDay && a.schYear===today.year && a.schMonth===today.month && parseFa(a.schDay)===parseFa(today.day);
-  return false;
-}
 /* کارهای دوره‌ای را سرور در موعدشان می‌سازد (routines_materialize در api/core.php) */
 /* ======================= قیف فروش (Funnel) ======================= */
 function monthOverlapsRange(year, month, from, to){
@@ -447,6 +438,20 @@ async function loadDbStatus(){
   try{ DB_STATUS = await api('db_status'); }catch(e){ DB_STATUS = { error:e.message }; }
   render();
 }
+/* بکاپ آفلاین: فایل بکاپ روی کامپیوتر مدیر ذخیره می‌شود */
+const dbDownloadUrl = f => `${API_BASE}?action=db_backup_download&file=${encodeURIComponent(f)}`;
+function dbMarkDownloaded(f){ try{ localStorage.setItem('dentik.backupDl', f); }catch(e){} state.backupReminder = null; setTimeout(render, 300); }
+/* بعد از ورود: بکاپ خودکار روزانه (اگر امروز گرفته نشده) و یادآوری دانلود نسخهٔ آفلاین برای مدیر (روزی یک بار) */
+async function dbDailyBackupCheck(){
+  try{ const r = await api('db_daily_backup', {method:'POST', body:{}}); const l = r && r.latest;
+    let seen = ''; try{ seen = localStorage.getItem('dentik.backupDl') || ''; }catch(e){}
+    if(l && l.file!==seen){ state.backupReminder = l; render(); } }catch(e){}
+}
+function backupReminderHtml(){
+  const b = state.backupReminder; if(!b) return '';
+  return `<div class="bk-remind">${ICO.download||''}<span>بکاپ ${faDigits(String(b.at||'').slice(0, 10))} آماده است (${dbSizeLabel(b.bytes)}) — یک نسخه برای نگهداری آفلاین روی کامپیوتر خودتان ذخیره کنید.</span>
+    <a class="btn small" href="${dbDownloadUrl(b.file)}" download onclick="dbMarkDownloaded('${b.file}')">دانلود</a><button type="button" class="btn secondary small" onclick="state.backupReminder=null;render()">بعداً</button></div>`;
+}
 function dbSizeLabel(b){ return b>=1048576 ? faDigits((b/1048576).toFixed(1))+' مگابایت' : fmtNum(b/1024)+' کیلوبایت'; }
 async function dbRunBackup(){
   if(state.dbBusy) return;
@@ -473,7 +478,7 @@ function settingsDatabaseHtml(){
       <td class="num" style="padding:8px 10px">${faDigits(m.version)}</td><td style="padding:8px 10px">${m.name}</td>
       <td style="padding:8px 10px">${m.applied ? `<span class="status green"><span class="dot"></span>اعمال‌شده</span> <span class="num" style="color:var(--ink-faint);font-size:11.5px">${faDigits(m.appliedAt||'')}</span>` : `<span class="status amber"><span class="dot"></span>در انتظار</span>`}
         ${m.changed ? `<span class="status red" title="این فایل بعد از اجرا تغییر کرده است"><span class="dot"></span>فایل تغییر کرده</span>` : ''}</td></tr>`).join('');
-  const backups = (DB_STATUS.backups||[]).map(b=>`<tr><td class="num" style="padding:8px 10px;direction:ltr;text-align:right">${b.file}</td><td class="num" style="padding:8px 10px">${faDigits(b.at)}</td><td class="num" style="padding:8px 10px">${dbSizeLabel(b.bytes)}</td></tr>`).join('');
+  const backups = (DB_STATUS.backups||[]).map(b=>`<tr><td class="num" style="padding:8px 10px;direction:ltr;text-align:right">${b.file}</td><td class="num" style="padding:8px 10px">${faDigits(b.at)}</td><td class="num" style="padding:8px 10px">${dbSizeLabel(b.bytes)}</td><td style="padding:8px 10px"><a class="db-link" href="${dbDownloadUrl(b.file)}" download onclick="dbMarkDownloaded('${b.file}')">دانلود</a></td></tr>`).join('');
   return `<div class="card card-pad" style="max-width:820px">
     <div class="settings-h" style="margin-bottom:6px">به‌روزرسانی دیتابیس</div>
     <div style="font-size:13px;color:var(--ink-soft);line-height:2;margin-bottom:14px">هر به‌روزرسانی اول یک بکاپ کامل می‌گیرد و فقط تغییرهای «اضافه‌کردنی» (جدول، ستون یا ردیف تازه) را اجرا می‌کند. دستورهای حذف یا تغییر داده پیش از اجرا رد می‌شوند و بعد از اجرا تعداد ردیف همهٔ جدول‌ها با قبل مقایسه می‌شود.</div>
@@ -485,7 +490,7 @@ function settingsDatabaseHtml(){
     <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:22px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">شماره</th><th style="padding:8px 10px">تغییر</th><th style="padding:8px 10px">وضعیت</th></tr></thead><tbody>${rows || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">فایل تغییری پیدا نشد</td></tr>'}</tbody></table>
     <div class="settings-h" style="margin-bottom:6px">بکاپ‌ها</div>
     <div style="font-size:12.5px;color:var(--ink-soft);line-height:2;margin-bottom:8px">بکاپ‌ها بیرون از public_html (پوشهٔ backups در هاست) نگه داشته می‌شوند و از اینترنت در دسترس نیستند. ${fmtNum(10)} بکاپ آخر نگه داشته می‌شود.</div>
-    <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">فایل</th><th style="padding:8px 10px">زمان</th><th style="padding:8px 10px">حجم</th></tr></thead><tbody>${backups || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">هنوز بکاپی گرفته نشده</td></tr>'}</tbody></table>
+    <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">فایل</th><th style="padding:8px 10px">زمان</th><th style="padding:8px 10px">حجم</th><th style="padding:8px 10px"></th></tr></thead><tbody>${backups || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">هنوز بکاپی گرفته نشده</td></tr>'}</tbody></table>
   </div>`;
 }
 /* ---- گزارش فعالیت کاربران (Audit Log) ---- */
@@ -602,6 +607,7 @@ async function doLogin(){
     render();
     if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render);
     loadTableSettings().then(render);
+    setTimeout(dbDailyBackupCheck, 4000);
   }catch(e){ state.loginError = e.message || 'ورود ناموفق بود'; render(); }
 }
 async function doLogout(){

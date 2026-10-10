@@ -204,6 +204,32 @@ switch ($action) {
         try { $b = dk_backup($pdo, 'manual'); unset($b['path'], $b['counts']); reply($b); }
         catch (Throwable $e) { fail('بکاپ گرفته نشد: ' . $e->getMessage(), 500); }
     }
+    // تاریخچهٔ یک رکورد (0019) برای آیکون «تاریخچه» در سربرگ فرم‌ها
+    case 'record_history': {
+        require_login();
+        $entity = preg_replace('/[^a-z_]/', '', (string)($_GET['entity'] ?? '')); $rid = mb_substr((string)($_GET['id'] ?? ''), 0, 40);
+        if ($entity === '' || $rid === '') reply([]);
+        try { $st = $pdo->prepare("SELECT a.action, a.label, a.created_at, a.snapshot, u.full_name FROM activity_audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.entity=? AND a.record_id=? ORDER BY a.id DESC LIMIT 100");
+            $st->execute([$entity, $rid]); reply($st->fetchAll()); }
+        catch (PDOException $e) { reply([]); }
+    }
+    // بکاپ خودکار روزانه: کلاینت بعد از ورود یک بار صدا می‌زند؛ اگر امروز بکاپ نگرفته باشد می‌گیرد
+    case 'db_daily_backup': {
+        require_login();
+        require_once dirname(__DIR__) . '/database/lib.php';
+        @set_time_limit(600); ignore_user_abort(true);
+        try { $b = dk_daily_backup($pdo); } catch (Throwable $e) { reply(['ok' => false]); }
+        $latest = dk_backups_list()[0] ?? null;
+        reply(['ok' => true, 'made' => (bool)$b, 'latest' => ($_SESSION['role_id'] ?? '') === 'admin' ? $latest : null]);
+    }
+    // دانلود یک فایل بکاپ برای نگهداری آفلاین (فقط مدیر)
+    case 'db_backup_download': {
+        require_role('admin');
+        require_once dirname(__DIR__) . '/database/lib.php';
+        $f = dk_backup_file($_GET['file'] ?? ''); if (!$f) fail('فایل بکاپ یافت نشد', 404);
+        header_remove('Content-Type'); header('Content-Type: application/gzip'); header('Content-Disposition: attachment; filename="' . basename($f) . '"'); header('Content-Length: ' . filesize($f));
+        readfile($f); exit;
+    }
     case 'db_migrate': {
         require_role('admin');
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);

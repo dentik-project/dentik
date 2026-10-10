@@ -32,7 +32,7 @@ function humanize_audit_action($action) {
         'product_categories' => 'دسته‌بندی محصول', 'sourcing_decisions' => 'تصمیم تأمین', 'price_settings' => 'تنظیمات قیمت',
         'mk_leads' => 'فرصت', 'mk_channel_meta' => 'کانال (بازاریابی آزمایشی)', 'mk_ad_meta' => 'تبلیغ (بازاریابی آزمایشی)',
         'mk_campaign_meta' => 'کمپین (بازاریابی آزمایشی)', 'mk_interactions' => 'تعامل', 'notes' => 'یادداشت', 'mk_attribution' => 'منبع مشتری', 'mk_settings' => 'تنظیمات بازاریابی',
-        'fin_txn' => 'سند دریافت/پرداخت', 'fin_account' => 'حساب نقد و بانک', 'fin_category' => 'سرفصل مالی', 'fin_budget' => 'بودجه', 'fin_settings' => 'تنظیمات مالی', 'inv_purchase' => 'فاکتور خرید', 'inv_adjust' => 'اصلاح موجودی',
+        'fin_txn' => 'سند دریافت/پرداخت', 'fin_journal' => 'سند حسابداری دستی', 'inv_move' => 'حواله', 'hr_employee' => 'پروندهٔ کارمند', 'hr_position' => 'سمت', 'hr_attendance' => 'حضور', 'hr_leave' => 'مرخصی', 'hr_advance' => 'مساعده', 'hr_payroll' => 'حقوق', 'hr_bonus' => 'پاداش', 'warehouse' => 'انبار', 'fin_coa' => 'حساب کل', 'fin_account' => 'حساب نقد و بانک', 'fin_category' => 'سرفصل مالی', 'fin_budget' => 'بودجه', 'fin_settings' => 'تنظیمات مالی', 'inv_purchase' => 'فاکتور خرید', 'inv_adjust' => 'اصلاح موجودی',
     ];
     // _save با id = ویرایش رکورد موجود، بدون id = ثبت رکورد جدید
     $in = input();
@@ -47,21 +47,31 @@ function humanize_audit_action($action) {
     }
     return null;
 }
-function log_audit($pdo, $userId, $action, $label) {
+function log_audit($pdo, $userId, $action, $label, $data = null) {
     if (!$userId || !$label) return;
     try {
         $in = input();
         $entityLabel = $in['title'] ?? $in['name'] ?? $in['fullName'] ?? $in['label'] ?? null;
         if (is_string($entityLabel)) $entityLabel = mb_substr($entityLabel, 0, 250);
-        $stmt = $pdo->prepare("INSERT INTO activity_audit_log (user_id, action, label, entity_label) VALUES (?,?,?,?)");
-        $stmt->execute([$userId, $action, $label, $entityLabel]);
+        // تاریخچهٔ رکورد (0019): کدام رکورد و چه چیزی فرستاده شد (بدون رمز عبور)
+        $entity = preg_replace('/_(save|delete|toggle_active|upload)$/', '', $action);
+        $rid = $in['id'] ?? (is_array($data) ? ($data['id'] ?? null) : null);
+        $snap = $in; unset($snap['password'], $snap['pass'], $snap['newPassword']);
+        $json = mb_substr(json_encode($snap, JSON_UNESCAPED_UNICODE), 0, 60000);
+        try {
+            $stmt = $pdo->prepare("INSERT INTO activity_audit_log (user_id, action, label, entity_label, entity, record_id, snapshot) VALUES (?,?,?,?,?,?,?)");
+            $stmt->execute([$userId, $action, $label, $entityLabel, $entity, $rid !== null ? (string)$rid : null, $json]);
+        } catch (PDOException $e) {
+            $stmt = $pdo->prepare("INSERT INTO activity_audit_log (user_id, action, label, entity_label) VALUES (?,?,?,?)");
+            $stmt->execute([$userId, $action, $label, $entityLabel]);
+        }
     } catch (Exception $e) { /* never let audit logging break the real request */ }
 }
 function reply($data, $code = 200) {
     global $pdo, $action, $AUDIT_USER_ID;
     if ($code < 400 && isset($pdo) && isset($action)) {
         $label = humanize_audit_action($action);
-        if ($label) log_audit($pdo, $AUDIT_USER_ID ?? null, $action, $label);
+        if ($label) log_audit($pdo, $AUDIT_USER_ID ?? null, $action, $label, $data);
     }
     http_response_code($code);
     echo json_encode($data, JSON_UNESCAPED_UNICODE);

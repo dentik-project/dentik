@@ -155,20 +155,33 @@ function settingsMenusHtml(){
 }
 
 /* ======================= جست‌وجوی سراسری ======================= */
+const gsInline = () => window.innerWidth > 820;   /* روی دسکتاپ زیر آیکون منو باز می‌شود، روی موبایل پنجره */
 function openGlobalSearch(){ state.globalSearchOpen = true; state.globalSearchQuery = ''; render(); setTimeout(()=>{ const el=document.getElementById('gs-input'); if(el) el.focus(); }, 60); }
 function closeGlobalSearch(){ state.globalSearchOpen = false; render(); }
-function setGlobalSearchQuery(v){ state.globalSearchQuery = v; render(); }
+/* تایپ در جست‌وجو فقط فهرست نتایج را تازه می‌کند (فوکوس و مکان‌نما سر جایش می‌ماند) */
+function setGlobalSearchQuery(v){
+  state.globalSearchQuery = v;
+  const box = document.querySelector('.sb-search');
+  if(box){ let r = box.querySelector('.sb-results'); if(!v.trim()){ if(r) r.remove(); return; } if(!r){ r = document.createElement('div'); r.className = 'sb-results'; box.appendChild(r); } r.innerHTML = gsResultsHtml(); return; }
+  render(); const el = document.getElementById('gs-input'); if(el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+}
 function goToGlobalResult(page, tabKey, tabVal){
   closeGlobalSearch();
   if(tabKey) state[tabKey] = tabVal;
   nav(page);
+  if(tabKey){ state[tabKey] = tabVal; render(); }
 }
 function globalSearchResults(){
   const q = (state.globalSearchQuery||'').trim().toLowerCase();
   if(q.length<2) return [];
   const out = [];
+  /* صفحه‌ها و تب‌ها (مثلاً «سود و زیان»، «پرداخت») */
+  menuVisibleItems().filter(x=>x.page).forEach(x=>{ const d = typeof DOMAINS!=='undefined' && DOMAINS[x.page];
+    if(x.label.toLowerCase().includes(q)) out.push({type:'صفحه', label:x.label, sub:'', onclick:`goToGlobalResult('${x.page}')`});
+    if(d) domainTabs(x.page).forEach(t=>{ if(String(t[1]).toLowerCase().includes(q)) out.push({type:'صفحه', label:t[1], sub:x.label, onclick:`goToGlobalResult('${x.page}','${d.key}','${t[0]}')`}); }); });
+  if(typeof RPT_GROUPS!=='undefined') domainTabs('reports').forEach(t=>{ const G = RPT_GROUPS[t[0]]; if(G) G.items.filter(it=>it[0]!=='dash' && it[2]() && String(it[1]).toLowerCase().includes(q)).forEach(it=>out.push({type:'گزارش', label:it[1], sub:t[1], onclick:`state['${G.key}']='${it[0]}';goToGlobalResult('reports','repTab','${t[0]}')`})); });
   if(hasAnyPerm(['persons','sales'])) CUSTOMERS.filter(c=>c.name.toLowerCase().includes(q) || String(c.phone||'').includes(q)).slice(0,5)
-    .forEach(c=>out.push({type:'مشتری', label:c.name, sub:c.phone?faDigits(c.phone):'', onclick:`goToGlobalResult('salesHub','salesHubTab','persons')`}));
+    .forEach(c=>out.push({type:'شخص', label:c.name, sub:c.phone?faDigits(c.phone):'', onclick:`closeGlobalSearch();openCustomerProfile(${c.id})`}));
   if(hasPerm('meetingActionsAdmin')) MEETING_ACTIONS.filter(a=>(a.title||a.description||'').toLowerCase().includes(q)).slice(0,5)
     .forEach(a=>out.push({type:'تسک', label:a.title||a.description, sub:a.department||'', onclick:`goToGlobalResult('meetingActionsAdmin','tasksViewTab','list')`}));
   if(hasPerm('activities')) ACTIVITIES.filter(a=>!a.parentId && a.title.toLowerCase().includes(q)).slice(0,5)
@@ -179,8 +192,25 @@ function globalSearchResults(){
     .forEach(m=>out.push({type:'جلسه', label:m.title||m.department, sub:fmtDateShort(m.day,m.month,m.year), onclick:`goToGlobalResult('meetings')`}));
   return out.slice(0,18);
 }
+function gsResultsHtml(){
+  const results = globalSearchResults(), q = state.globalSearchQuery||'';
+  return q.trim().length<2 ? `<div class="gs-hint">حداقل ۲ حرف — صفحه، گزارش، شخص، تسک، فرایند، کمپین، جلسه</div>`
+    : results.length ? results.map(r=>`<button type="button" class="gs-row" onclick="${r.onclick}"><span class="gs-type">${r.type}</span><span class="gs-label">${r.label}</span><span class="gs-sub">${r.sub}</span></button>`).join('')
+    : `<div class="gs-hint">چیزی پیدا نشد</div>`;
+}
+/* جست‌وجوی منو: زیر همان آیکون باز می‌شود (بدون پنجره) */
+function sbSearchHtml(){
+  const q = state.globalSearchQuery||'';
+  return `<div class="sb-search" onclick="event.stopPropagation()">
+    <label class="sb-search-in"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="gs-input" type="text" placeholder="جست‌وجو…" autocomplete="off" value="${q.replace(/"/g,'&quot;')}" oninput="setGlobalSearchQuery(this.value)" onkeydown="if(event.key==='Escape')closeGlobalSearch();if(event.key==='Enter'){const b=document.querySelector('.sb-search .gs-row');if(b)b.click();}"/>
+      <button type="button" class="sb-x" title="بستن" onclick="closeGlobalSearch()">×</button></label>
+    ${q.trim().length ? `<div class="sb-results">${gsResultsHtml()}</div>` : ''}
+  </div>`;
+}
+document.addEventListener('click', e=>{ if(state.globalSearchOpen && gsInline() && !e.target.closest('.sb-search, .sb-ico')) closeGlobalSearch(); });
 function globalSearchModalHtml(){
-  if(!state.globalSearchOpen) return '';
+  if(!state.globalSearchOpen || gsInline()) return '';
   const results = globalSearchResults();
   const q = state.globalSearchQuery||'';
   return `<div class="modal-bg" onclick="if(event.target===this)closeGlobalSearch()">
@@ -207,10 +237,10 @@ function sidebar(){
   return `<div class="sidebar">
     <a href="#/${HOME_PAGE}" onclick="event.preventDefault();goHome()" style="display:block;cursor:pointer"><img src="dentik.png" alt="dentik" class="logo-img"/></a>
     <div class="logo-divider"></div>
-    <div class="sb-tools">
+    ${state.globalSearchOpen && gsInline() ? sbSearchHtml() : `<div class="sb-tools">
       <button type="button" class="sb-ico" title="جست‌وجو (Ctrl+K)" onclick="openGlobalSearch()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
       <label class="sb-fy" title="سال مالی — پیش‌فرض گزارش‌ها و بازه‌های تاریخ"><span>سال مالی</span><select onchange="setFiscalYear(this.value)">${YEARS.slice(-6).reverse().map(y=>`<option ${y===fiscalYear()?'selected':''}>${y}</option>`).join('')}</select></label>
-    </div>
+    </div>`}
     ${mainItems.filter(x=>!NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}
     ${mainItems.some(x=>NAV_BOTTOM.includes(x.page)) ? `<div class="nav-bottom">${mainItems.filter(x=>NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}</div>` : ''}
 
@@ -296,7 +326,7 @@ function render(){
   /* موقعیت اسکرول صفحه (و جدول‌های اسکرول‌دار) در رندرهای همان صفحه حفظ می‌شود؛ وگرنه رسیدن داده یا هر رندر دیگری صفحه را به بالا می‌پراند */
   const keepScroll = RENDER_SCROLL.page===pageScrollKey(), mainEl = document.querySelector('#app .main');
   const sc = keepScroll ? { main: mainEl ? mainEl.scrollTop : 0, win: window.scrollY, cards: [...document.querySelectorAll('#app .dt-card, #app .xlsx-wrap')].map(e=>[e.scrollTop, e.scrollLeft]) } : null;
-  document.getElementById('app').innerHTML = `${state.rolePreviewName? rolePreviewBannerHtml() : ''}<div style="display:flex;flex:1;min-height:0;width:100%">${sidebar()}<div class="main" style="${(state.page==='customers') ? 'background:#FBFBFA;' : ''}">${mobileTopbarHtml()}${mobileMenuHtml()}${content}</div></div>${checkinModal()}${content.indexOf('data-sf="closeMkLead"')<0 && state.mkLeadForm ? mkLeadFormHtml() : ''}${content.indexOf('data-sf="closeMkInteraction"')<0 && state.mkIntForm ? mkInteractionFormHtml() : ''}${invPurchaseFormHtml()}${invCardexFormHtml()}${invMoveFormHtml()}${finTxnFormHtml()}${finAccountFormHtml()}${finCatFormHtml()}${coaFormHtml()}${finJournalFormHtml()}${hrFormHtml()}${userModalHtml()}${roleModalHtml()}${changePasswordModalHtml()}${profileModalHtml()}${activityModalHtml()}${logModalHtml()}${adModalHtml()}${saleModalHtml()}${invoiceTplFormHtml()}${customerModalHtml()}${channelMgmtModalHtml()}${mktAdModalHtml()}${meetingModalHtml()}${meetingActionModalHtml()}${actionDetailModalHtml()}${processModalHtml()}${processRunModalHtml()}${runStepProtocolModalHtml()}${stepChecklistEditorModalHtml()}${objectiveModalHtml()}${krModalHtml()}${feedbackModalHtml()}${protocolEditorModalHtml()}${productModalHtml()}${personHistoryModalHtml()}${content.indexOf('data-sf="closeActivityRunModal"')<0 ? activityRunModalHtml() : ''}${globalSearchModalHtml()}${simpleFormHtml()}${formGuideModalHtml()}${formsGlobalModalsHtml(content)}${formChecklistModalHtml()}${printDialogHtml()}`;
+  document.getElementById('app').innerHTML = `${state.rolePreviewName? rolePreviewBannerHtml() : ''}<div style="display:flex;flex:1;min-height:0;width:100%">${sidebar()}<div class="main" style="${(state.page==='customers') ? 'background:#FBFBFA;' : ''}">${mobileTopbarHtml()}${mobileMenuHtml()}${content}</div></div>${checkinModal()}${content.indexOf('data-sf="closeMkLead"')<0 && state.mkLeadForm ? mkLeadFormHtml() : ''}${content.indexOf('data-sf="closeMkInteraction"')<0 && state.mkIntForm ? mkInteractionFormHtml() : ''}${invPurchaseFormHtml()}${invCardexFormHtml()}${invMoveFormHtml()}${finTxnFormHtml()}${finAccountFormHtml()}${finCatFormHtml()}${coaFormHtml()}${finJournalFormHtml()}${hrFormHtml()}${userModalHtml()}${roleModalHtml()}${changePasswordModalHtml()}${profileModalHtml()}${activityModalHtml()}${logModalHtml()}${adModalHtml()}${saleModalHtml()}${invoiceTplFormHtml()}${customerModalHtml()}${channelMgmtModalHtml()}${mktAdModalHtml()}${meetingModalHtml()}${meetingActionModalHtml()}${actionDetailModalHtml()}${processModalHtml()}${processRunModalHtml()}${runStepProtocolModalHtml()}${stepChecklistEditorModalHtml()}${objectiveModalHtml()}${krModalHtml()}${feedbackModalHtml()}${productModalHtml()}${personHistoryModalHtml()}${content.indexOf('data-sf="closeActivityRunModal"')<0 ? activityRunModalHtml() : ''}${globalSearchModalHtml()}${simpleFormHtml()}${formGuideModalHtml()}${formsGlobalModalsHtml(content)}${formChecklistModalHtml()}${printDialogHtml()}`;
   if(sc){ const m2 = document.querySelector('#app .main'); if(m2) m2.scrollTop = sc.main; if(window.scrollY!==sc.win) window.scrollTo(0, sc.win);
     document.querySelectorAll('#app .dt-card, #app .xlsx-wrap').forEach((e, i)=>{ const v = sc.cards[i]; if(v){ e.scrollTop = v[0]; e.scrollLeft = v[1]; } }); }
   RENDER_SCROLL.page = pageScrollKey();
@@ -324,7 +354,7 @@ installCapGuards();
   if(state.authUser) applyRolePreviewFromUrl();
   if(state.authUser){ const r = parseRouteHash(location.hash); if(r && routeAllowed(r.page)){ const k = HUB_TAB_KEY[r.page]; if(k && r.tab) state[k] = r.tab; if(r.page!==state.page) nav(r.page); } }
   render();
-  if(state.authUser){ if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
+  if(state.authUser){ setTimeout(dbDailyBackupCheck, 4000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
 })();
 /* میان‌بر جست‌وجو: Ctrl+K یا ⌘K */
 document.addEventListener('keydown', e=>{ if((e.ctrlKey || e.metaKey) && (e.key==='k' || e.key==='K' || e.key==='ن') && state.authUser){ e.preventDefault(); openGlobalSearch(); } });

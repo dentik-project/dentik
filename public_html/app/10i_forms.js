@@ -75,7 +75,7 @@ function pageFormsBank(){
 /* مودال‌های مشترک فرم‌ها در همهٔ صفحه‌ها (اگر صفحه خودش نکشیده باشد) */
 function formsGlobalModalsHtml(content){
   const has = k => content.indexOf(`data-sf="${k}"`) >= 0;
-  return `${state.formDesignKey ? formDesignerHtml() : ''}${state.formDocKey ? formDocHtml() : ''}${!has('closeFieldBuilder') ? fieldBuilderModalHtml() : ''}${!has('closeProtocolBankModal') ? protocolBankModalHtml() : ''}${!has('closeChecklistForm') ? checklistFormHtml() : ''}`;
+  return `${state.formDesignKey ? formDesignerHtml() : ''}${state.formDocKey ? formDocHtml() : ''}${state.recHist ? recordHistoryHtml() : ''}${!has('closeFieldBuilder') ? fieldBuilderModalHtml() : ''}${!has('closeProtocolBankModal') ? protocolBankModalHtml() : ''}${!has('closeChecklistForm') ? checklistFormHtml() : ''}`;
 }
 
 /* ======================= کارهای من: صف، ارجاع، رد (فاز ۲) ======================= */
@@ -257,4 +257,45 @@ function rptBottleneckHtml(){
   const st = getTableState('rptBottleneck'); if(!st.sortCol){ st.sortCol = 'avg'; st.sortDir = 'desc'; }
   return rptShell('گلوگاه فرایندها', `${dentikTable('rptBottleneck', { cols, list, totals:true, emptyText:'در این بازه کار ارجاع‌شده‌ای از فرایندها نیست' })}
     ${rptNote('از کارهایی که فرایندها به مسئولان مراحل ارجاع داده‌اند. میانگین زمان انجام = از ساخته‌شدن کار تا «انجام شد». مرحله‌ای که میانگین بالا، کار باز زیاد یا تأخیر دارد گلوگاه فرایند است.')}`);
+}
+
+/* ======================= تاریخچهٔ تغییرات هر رکورد (0019) =======================
+   از لاگ ممیزی: هر ثبت/ویرایش/حذف با کاربر و زمان؛ برای ویرایش‌ها فقط فیلدهایی که نسبت به ذخیرهٔ قبلی عوض شده‌اند. */
+const FORM_ENTITY = { sale:'sales', customer:'customers', task:'meeting_actions', meeting:'meetings', product:'products', invPurchase:'inv_purchase', invMove:'inv_move',
+  finTxn:'fin_txn', journal:'fin_journal', hrEmployee:'hr_employee', hrAttendance:'hr_attendance', hrLeave:'hr_leave', hrAdvance:'hr_advance',
+  objective:'okr_objectives', kr:'okr_krs', mkLead:'mk_leads', ad:'mkt_ads', user:'users', role:'roles', protocol:'protocols' };
+const HIST_LABELS = { title:'عنوان', name:'نام', fullName:'نام', amount:'مبلغ', status:'وضعیت', ownerId:'مسئول', observerId:'ناظر', customerId:'مشتری', supplierId:'تأمین‌کننده',
+  personId:'شخص', note:'توضیح', description:'شرح', items:'اقلام', lines:'ردیف‌ها', price:'قیمت', category:'دسته', phone:'تلفن', city:'شهر', address:'آدرس', kind:'نوع',
+  year:'سال', month:'ماه', day:'روز', accountId:'حساب', catId:'سرفصل', method:'روش', unitId:'واحد', salary:'حقوق', positionId:'سمت', days:'روز', hours:'ساعت',
+  fromYear:'از سال', fromMonth:'از ماه', fromDay:'از روز', toYear:'تا سال', toMonth:'تا ماه', toDay:'تا روز', discount:'تخفیف', tax:'مالیات', warehouseId:'انبار', body:'متن' };
+async function openRecordHistory(entity, id){
+  state.recHist = { entity, id, rows:null }; render();
+  try{ state.recHist.rows = await api(`record_history&entity=${encodeURIComponent(entity)}&id=${encodeURIComponent(id)}`); }catch(e){ state.recHist.rows = []; }
+  render();
+}
+/* زمان لاگ (میلادی سرور) به شمسی */
+function histDate(x){ const d = new Date(String(x||'').replace(' ','T')); if(isNaN(d)) return faDigits(String(x||'')); try{ return d.toLocaleDateString('fa-IR-u-ca-persian') + ' ' + d.toLocaleTimeString('fa-IR', {hour:'2-digit', minute:'2-digit'}); }catch(e){ return faDigits(String(x)); } }
+function closeRecordHistory(){ state.recHist = null; render(); }
+function histValue(k, v){
+  if(v===null || v===undefined || v==='') return '—';
+  if(['ownerId','observerId'].includes(k)){ const u = APP_USERS.find(x=>String(x.id)===String(v)); if(u) return u.fullName; }
+  if(['customerId','supplierId','personId'].includes(k)){ const c = CUSTOMERS.find(x=>String(x.id)===String(v)); if(c) return c.name; }
+  if(typeof v==='object') return Array.isArray(v) ? `${fmtNum(v.length)} ردیف` : '…';
+  const t = formPlain(String(v)); return formEsc(t.length > 80 ? t.slice(0, 80)+'…' : faDigits(t));
+}
+function recordHistoryHtml(){
+  const h = state.recHist; if(!h) return '';
+  const rows = h.rows;
+  let body;
+  if(rows===null) body = '<div class="tf-note tf-keep">در حال دریافت…</div>';
+  else if(!rows.length) body = '<div class="tf-note tf-keep">تغییری برای این رکورد ثبت نشده است (تاریخچه از زمان نصب این نسخه ثبت می‌شود).</div>';
+  else {
+    const snaps = rows.map(r=>{ try{ return JSON.parse(r.snapshot||'{}') || {}; }catch(e){ return {}; } });
+    body = `<div class="hist-list">${rows.map((r, i)=>{
+      const cur = snaps[i], prev = snaps[i+1];
+      const keys = prev ? Object.keys(cur).filter(k=>!['id','date'].includes(k) && JSON.stringify(cur[k])!==JSON.stringify(prev[k])) : [];
+      const ch = keys.slice(0, 12).map(k=>`<div class="hist-ch"><span class="hist-k">${HIST_LABELS[k]||k}</span> <span class="fin-dim">${histValue(k, prev[k])}</span> ← <b>${histValue(k, cur[k])}</b></div>`).join('');
+      return `<div class="hist-row"><div class="hist-h"><b>${formEsc(r.label||r.action)}</b><span class="fin-dim">${formEsc(r.full_name||'—')} · <span class="num">${histDate(r.created_at)}</span></span></div>${ch}${keys.length>12 ? `<div class="fin-dim">و ${fmtNum(keys.length-12)} تغییر دیگر</div>` : ''}</div>`; }).join('')}</div>`;
+  }
+  return stdFormHtml({ entity:'تاریخچهٔ تغییرات', isEdit:true, name:'', width:560, z:1300, readOnly:true, noPrint:true, onClose:'closeRecordHistory', body });
 }

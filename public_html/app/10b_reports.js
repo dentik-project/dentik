@@ -207,25 +207,6 @@ function rptBalanceSheetHtml(){
 }
 /* گردش سرمایه (صورت تغییرات حقوق صاحبان سرمایه): برای هر حساب سرمایه (کد ۳) و سود انباشته —
    مانده ابتدای بازه + آورده − برداشت + سود (زیان) دوره = مانده پایان بازه (همان «جمع حقوق صاحبان سرمایه» ترازنامه در پایان بازه) */
-function rptEquityHtml(){
-  const P = rptPeriod(), acc = rptAccounts(P.a, P.b);
-  const eq = acc.filter(r=>String(r.code)[0]==='3');
-  const temp = acc.filter(r=>rptIsTemp(r.code));
-  const openProfit = -rptSum(temp, r=>r.open), periodProfit = -rptSum(temp, r=>r.debit - r.credit);
-  const cols = [...eq.map(r=>({ name:r.name, code:r.code, open:-r.open, add:r.credit, draw:r.debit, profit:0 })),
-    { name:'سود (زیان) انباشته', code:'', open:openProfit, add:0, draw:0, profit:periodProfit }];
-  cols.forEach(c=>{ c.close = c.open + c.add - c.draw + c.profit; });
-  const tot = k => rptSum(cols, c=>c[k]);
-  const row = (label, k, cls) => `<tr class="${cls||''}"><td class="fin-bt-name">${label}</td>${cols.map(c=>`<td>${rptMoney(c[k])}</td>`).join('')}<td class="fin-bt-sum">${rptMoney(tot(k))}</td></tr>`;
-  return rptShell('گردش سرمایه', `<div class="xlsx-wrap fin-bt-wrap"><table class="xlsx fin-bt"><thead><tr><th class="fin-bt-name">${rptDate(P.a)} تا ${rptDate(P.b)}</th>${cols.map(c=>`<th>${c.name}${c.code ? ` <span class="fin-dim num">${faDigits(c.code)}</span>` : ''}</th>`).join('')}<th>جمع</th></tr></thead><tbody>
-      ${row('مانده ابتدای بازه', 'open', 'fin-bt-tot')}
-      ${row('آورده (افزایش سرمایه)', 'add')}
-      <tr><td class="fin-bt-name">برداشت</td>${cols.map(c=>`<td>${c.draw ? rptMoney(-c.draw) : rptMoney(0)}</td>`).join('')}<td class="fin-bt-sum">${rptMoney(-tot('draw'))}</td></tr>
-      ${row('سود (زیان) دوره', 'profit')}
-      ${row('مانده پایان بازه', 'close', 'fin-bt-net')}
-    </tbody></table></div>
-    ${rptNote('آورده و برداشت از گردش بستانکار و بدهکار حساب‌های سرمایه (کد ۳) در این بازه؛ سود دوره = درآمدها منهای بهای تمام‌شده و هزینه‌ها. مانده پایان بازه با «جمع حقوق صاحبان سرمایه» ترازنامه یکی است.')}`);
-}
 /* اشخاص: ماندهٔ هر شخص = دریافتنی منهای پرداختنی (مثبت = بدهکار به ما) */
 function rptPersons(a, b){
   const by = {};
@@ -233,30 +214,6 @@ function rptPersons(a, b){
     const r = by[l.pid] || (by[l.pid] = { id:l.pid, name:(CUSTOMERS.find(c=>c.id===l.pid)||{}).name || '—', open:0, debit:0, credit:0 });
     if(k<a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
   return Object.values(by).map(r=>Object.assign(r, { close: r.open + r.debit - r.credit }));
-}
-function rptPersonsFlowHtml(){
-  const P = rptPeriod(), d = state.rptDrill;
-  if(d && d.rep==='person'){
-    const p = rptPersons(P.a, P.b).find(r=>r.id===+d.id) || { name:'', open:0, close:0 };
-    let run = p.open;
-    const list = rptLedger().lines.filter(l=>l.pid===+d.id && l.entry.key>=P.a && l.entry.key<=P.b).map(l=>({ l, bal:(run += l.debit - l.credit) }));
-    const cols = [
-      { id:'date', label:'تاریخ', sort:r=>r.l.entry.key, text:r=>rptDate(r.l.entry.key), cell:r=>`<span class="num">${rptDate(r.l.entry.key)}</span>` },
-      { id:'doc', label:'سند', keepDigits:true, text:r=>r.l.entry.doc, cell:r=>r.l.entry.doc },
-      { id:'desc', label:'شرح', align:'right', keepDigits:true, text:r=>r.l.entry.desc, cell:r=>r.l.entry.desc||'—' },
-      rptMoneyCol('debit', 'بدهکار', r=>r.l.debit), rptMoneyCol('credit', 'بستانکار', r=>r.l.credit),
-      { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>rptMoney(r.bal) },
-    ];
-    return rptShell(`گردش شخص — ${p.name}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(p.open)} — مانده پایان بازه: ${rptMoney(p.close)} (مثبت = بدهکار به ما، منفی = طلبکار از ما)`)}
-      ${dentikTable('rptPersonDetail', { cols, list, totals:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ اشخاص'));
-  }
-  const list = rptPersons(P.a, P.b).filter(r=>r.debit || r.credit);
-  const cols = [
-    { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
-    rptMoneyCol('open', 'مانده ابتدای بازه', r=>r.open), rptMoneyCol('debit', 'بدهکار (فروش، پرداخت به او)', r=>r.debit), rptMoneyCol('credit', 'بستانکار (دریافت، خرید از او)', r=>r.credit), rptMoneyCol('close', 'مانده پایان بازه', r=>r.close),
-  ];
-  return rptShell('گردش اشخاص', `${rptNote('روی هر شخص بزنید تا ریز گردشش باز شود. مانده مثبت = بدهکار به ما، منفی = طلبکار از ما.')}
-    ${dentikTable('rptPersonsFlow', { cols, list, totals:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>`rptDrill('person',${r.id})` })}`);
 }
 function rptDebtorsHtml(){
   const P = rptPeriod(), list = rptPersons(0, P.b).filter(r=>Math.round(r.close)!==0);
@@ -334,22 +291,6 @@ function rptProductProfitHtml(){
     ${dentikTable('rptProductProfit', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست' })}`);
 }
 /* ۲۰٪ برتر: کالاهایی که بیشترین سهم را دارند (به تعداد ۲۰٪ کالاهای فروش‌رفته) */
-function rptTopHtml(mode){
-  const P = rptPeriod(), all = rptByProduct(P.a, P.b), n = Math.max(1, Math.ceil(all.length * 0.2));
-  const topBy = f => all.slice().sort((x, y)=>f(y)-f(x)).slice(0, n);
-  const bySales = topBy(r=>r.net), byProfit = topBy(r=>r.gp);
-  const list = mode==='sales' ? bySales : mode==='profit' ? byProfit : bySales.filter(r=>byProfit.includes(r));
-  const totNet = rptSum(all, r=>r.net) || 1, totGp = rptSum(all, r=>r.gp) || 1;
-  const cols = [
-    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
-    rptQtyCol('qty', 'تعداد فروش', r=>r.qty), rptMoneyCol('net', 'فروش خالص', r=>r.net),
-    { id:'shareS', label:'سهم از فروش', sort:r=>r.net, text:r=>Math.round(r.net/totNet*100), cell:r=>`${(Math.round(r.net/totNet*1000)/10).toLocaleString('fa-IR')}٪` },
-    ...(invCan('cost') ? [rptMoneyCol('gp', 'سود ناخالص', r=>r.gp), { id:'shareP', label:'سهم از سود', sort:r=>r.gp, text:r=>Math.round(r.gp/totGp*100), cell:r=>`${(Math.round(r.gp/totGp*1000)/10).toLocaleString('fa-IR')}٪` }] : []),
-  ];
-  const title = mode==='sales' ? '۲۰٪ کالای پرفروش' : mode==='profit' ? '۲۰٪ کالای پرسود' : '۲۰٪ کالای پرسود و پرفروش';
-  const note = mode==='both' ? `کالاهایی که هم در ${fmtNum(n)} کالای پرفروش و هم در ${fmtNum(n)} کالای پرسود این بازه هستند.` : `${fmtNum(n)} کالا از ${fmtNum(all.length)} کالای فروش‌رفته (۲۰٪) با بیشترین ${mode==='sales' ? 'فروش خالص' : 'سود ناخالص'}.`;
-  return rptShell(title, `${rptNote(note + ' جمع سهم‌ها نشان می‌دهد این کالاها چند درصد کل را می‌سازند.')}${dentikTable('rptTop_'+mode, { cols, list, totals:true, paging:false, emptyText:'در این بازه کالایی نیست' })}`);
-}
 function rptStockFlowHtml(){
   const P = rptPeriod(), d = state.rptDrill, { st } = invCompute();
   /* با انتخاب یک انبار، فقط گردش و ماندهٔ همان انبار؛ بدون آن، انتقال‌ها (یک خروج و یک ورود هم‌اندازه) در جمع ورود و خروج نمی‌آیند */
@@ -475,9 +416,6 @@ const RPT_GROUPS = {
     ['stock','گردش کالا', ()=>hasPerm('purchasing'), rptStockFlowHtml],
     ['purProduct','خرید به تفکیک کالا', ()=>hasPerm('purchasing'), rptPurchasesByProductHtml],
     ['purInvoice','خرید به تفکیک فاکتور', ()=>hasPerm('purchasing'), rptPurchasesByInvoiceHtml],
-    ['topSales','۲۰٪ پرفروش', ()=>hasPerm('sales') || hasPerm('purchasing'), ()=>rptTopHtml('sales')],
-    ['topProfit','۲۰٪ پرسود', ()=>invCan('cost'), ()=>rptTopHtml('profit')],
-    ['topBoth','۲۰٪ پرسود و پرفروش', ()=>invCan('cost'), ()=>rptTopHtml('both')],
     ['dead','کالاهای راکد', ()=>hasPerm('purchasing'), rptDeadStockHtml],
   ]},
   sale: { key:'repSaleTab', items:[
@@ -489,12 +427,10 @@ const RPT_GROUPS = {
   finance: { key:'repFinTab', items:[
     ['pl','سود و زیان', ()=>true, ()=>finPlReportHtml('')],
     ['balance','ترازنامه', ()=>true, rptBalanceSheetHtml],
-    ['equity','گردش سرمایه', ()=>true, rptEquityHtml],
     ['trial','تراز آزمایشی', ()=>true, rptTrialHtml],
     ['journal','دفتر روزنامه', ()=>true, rptJournalHtml],
     ['accounts','مرور حساب‌ها', ()=>true, rptAccountsReviewHtml],
     ['cash','گردش حساب‌ها', ()=>true, rptCashFlowHtml],
-    ['persons','گردش اشخاص', ()=>true, rptPersonsFlowHtml],
     ['debtors','بدهکاران و بستانکاران', ()=>true, rptDebtorsHtml],
     ['units','گردش مرکز هزینه', ()=>true, rptCostCenterHtml],
   ]},

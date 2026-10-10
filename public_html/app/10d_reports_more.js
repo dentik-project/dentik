@@ -22,29 +22,6 @@ DT_RIGHT_SELECTS.push('rptVatYear', 'rptTrendYear', 'rptBudYear', 'rptBudUpto', 
 /* ======================= مالی ======================= */
 /* سن مطالبات (و بدهی‌ها): مانده‌های باز هر شخص، اول‌به‌اول (FIFO) تسویه‌شده با دریافت‌ها/پرداخت‌ها، به تفکیک عمر در پایان بازه */
 const RPT_AGING_B = [[30,'۰ تا ۳۰ روز'],[60,'۳۱ تا ۶۰ روز'],[90,'۶۱ تا ۹۰ روز'],[1e9,'بیش از ۹۰ روز']];
-function rptAgingHtml(){
-  const P = rptPeriod(), opts = [['ar','طلب از اشخاص'],['ap','بدهی به اشخاص']], side = rptMode('rptAgingSide', opts);
-  const code = side==='ar' ? RPT_ACC.ar[0] : RPT_ACC.ap[0], endK = rptEndKey(P), asOf = rptKeyDay(endK), by = {};
-  rptLedger().lines.forEach(l=>{ if(l.code!==code || !l.pid || l.entry.key>endK) return;
-    const r = by[l.pid] || (by[l.pid] = { id:l.pid, name:rptPersonName(l.pid), open:[], settled:0 });
-    const v = side==='ar' ? l.debit - l.credit : l.credit - l.debit;
-    if(v>0) r.open.push({ key:l.entry.key, v }); else r.settled -= v; });
-  const list = Object.values(by).map(r=>{ r.open.sort((a,b)=>a.key-b.key); let pay = r.settled; const b = [0,0,0,0]; let oldest = null;
-    r.open.forEach(o=>{ const used = Math.min(pay, o.v); pay -= used; const left = o.v - used; if(left<=0) return;
-      const d = rptKeyDay(o.key), age = d===null || asOf===null ? 1e8 : asOf - d;
-      b[RPT_AGING_B.findIndex(x=>age<=x[0])] += left; if(oldest===null) oldest = o.key; });
-    return Object.assign(r, { b, total:b.reduce((s,x)=>s+x, 0), oldest }); }).filter(r=>Math.round(r.total)>0);
-  const T = k => rptSum(list, r=>r.b[k]), all = rptSum(list, r=>r.total);
-  const cols = [
-    { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
-    rptMoneyCol('total', 'جمع مانده', r=>r.total),
-    ...RPT_AGING_B.map(([, l], i)=>rptMoneyCol('b'+i, l, r=>r.b[i])),
-    { id:'old', label:'قدیمی‌ترین مانده', sort:r=>r.oldest||0, text:r=>r.oldest ? rptDate(r.oldest) : 'مانده اول دوره', cell:r=>r.oldest ? `<span class="num">${rptDate(r.oldest)}</span>` : '<span class="fin-dim">اول دوره</span>' },
-  ];
-  return rptShell('سن مطالبات', `${rptKpis([dbKpi(side==='ar' ? 'جمع طلب' : 'جمع بدهی', fmtToman(all), `${fmtNum(list.length)} شخص`), ...RPT_AGING_B.slice(1).map(([, l], i)=>dbKpi(l, fmtToman(T(i+1)), rptPct(T(i+1), all)))])}
-    ${dentikTable('rptAging', { cols, list, totals:true, emptyText: side==='ar' ? 'طلب بازی نیست' : 'بدهی بازی نیست', rowClick:r=>`rptGoPerson(${r.id})` })}
-    ${rptNote(`عمر هر مانده = روزهای گذشته از تاریخ فاکتور تا پایان بازه (${rptDate(endK)}). ${side==='ar' ? 'دریافت‌ها' : 'پرداخت‌ها'} به‌ترتیب از قدیمی‌ترین فاکتور کم می‌شوند. فقط اسناد انجام‌شده.`)}`, rptModeHtml('rptAgingSide', opts));
-}
 /* صورت جریان وجوه نقد (روش مستقیم): هر سندی که حساب نقد و بانک را تغییر داده، به تفکیک طرف مقابلش */
 function rptCashStmtHtml(){
   const P = rptPeriod(), cash = RPT_ACC.cash[0];
@@ -116,22 +93,6 @@ function rptBudgetHtml(){
     ${rptNote(`از ابتدای ${y} تا پایان ${MONTHS[upto-1]}. عملکرد = اسناد انجام‌شده و فاکتورهای خرید؛ «در جریان» = اسناد انجام‌نشده. درآمد فروش فقط در «همهٔ واحدها». برای هزینه‌ها، بالای ۱۰۰٪ قرمز است؛ برای درآمد، زیر ۹۰٪.`)}` });
 }
 /* سررسید چک‌ها: چک‌های در جریان به تفکیک ماه سررسید */
-function rptChequeDueHtml(){
-  const open = finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer' && !finDone(t)), by = {};
-  open.forEach(t=>{ const n = finDueDays(t), late = n!==null && n<0;
-    const k = late ? 'late' : t.dueYear ? `${parseFa(t.dueYear)*100 + MONTHS.indexOf(t.dueMonth)+1}` : (t.year ? `${parseFa(t.year)*100 + MONTHS.indexOf(t.month)+1}` : 'none');
-    const r = by[k] || (by[k] = { k, sort: k==='late' ? -1 : k==='none' ? 1e9 : +k, label: k==='late' ? 'سررسید گذشته' : k==='none' ? 'بدون سررسید' : `${MONTHS[+k%100-1]} ${faDigits(Math.floor(+k/100))}`, rec:0, pay:0, nR:0, nP:0 });
-    if(t.kind==='receipt'){ r.rec += t.amount; r.nR++; } else { r.pay += t.amount; r.nP++; } });
-  const list = Object.values(by).sort((a,b)=>a.sort-b.sort); let run = 0; list.forEach(r=>{ run += r.rec - r.pay; r.cum = run; });
-  const cols = [
-    { id:'label', label:'سررسید', align:'right', strong:true, sort:r=>r.sort, text:r=>r.label, cell:r=>r.k==='late' ? stPill(r.label, 'r') : r.label },
-    { id:'nR', label:'چک دریافتنی', sort:r=>r.nR, text:r=>r.nR, cell:r=>fmtNum(r.nR), total:L=>fmtNum(rptSum(L, r=>r.nR)) }, rptMoneyCol('rec', 'مبلغ دریافتنی', r=>r.rec),
-    { id:'nP', label:'چک پرداختنی', sort:r=>r.nP, text:r=>r.nP, cell:r=>fmtNum(r.nP), total:L=>fmtNum(rptSum(L, r=>r.nP)) }, rptMoneyCol('pay', 'مبلغ پرداختنی', r=>r.pay),
-    rptMoneyCol('net', 'خالص', r=>r.rec - r.pay), { id:'cum', label:'خالص انباشته', text:r=>Math.round(r.cum), cell:r=>rptMoney(r.cum) },
-  ];
-  return pageShell({ title:'سررسید چک‌ها', tools:finUnitPicker(), body:`${dentikTable('rptChequeDue', { cols, list, totals:true, paging:false, emptyText:'چک در جریانی نیست' })}
-    ${rptNote('چک‌هایی که هنوز وصول یا پاس نشده‌اند، به تفکیک ماه سررسید. ریز هر چک در «مالی › چک».')}` });
-}
 /* پیش‌بینی نقدینگی: موجودی امروز + دریافت و پرداخت‌های انجام‌نشده (چک به سررسید، بقیه به تاریخ سند)، هفته‌به‌هفته */
 function rptForecastHtml(){
   const accs = finAccountsInScope(), now = rptSum(accs, a=>finAccBalance(a.id));
@@ -153,22 +114,6 @@ function rptForecastHtml(){
     ${rptNote('ورود و خروج = دریافت‌ها و پرداخت‌های «انجام‌نشده» یا «در حال انجام»: چک به تاریخ سررسید، بقیه به تاریخ سند. برای دقیق‌تر شدن، دریافت‌ها و پرداخت‌های آینده (قسط، اجاره، حقوق) را با وضعیت «انجام‌نشده» ثبت کنید.')}` });
 }
 /* سود و زیان به تفکیک واحد: سرفصل‌های درآمد و هزینه در ستون‌های واحدها */
-function rptUnitPlHtml(){
-  const P = rptPeriod(), L = rptLedger().lines.filter(l=>rptIsTemp(l.code) && l.entry.key>=P.a && l.entry.key<=P.b);
-  const unitIds = [...new Set(L.map(l=>l.unitId||0))].sort((a,b)=>(a===0) - (b===0) || a-b);
-  const uName = id => id ? (finUnitName(id) || '—') : 'بدون واحد';
-  const by = {}; L.forEach(l=>{ const k = l.code+'|'+l.name, r = by[k] || (by[k] = { code:l.code, name:l.name, v:{} }); r.v[l.unitId||0] = (r.v[l.unitId||0]||0) + l.credit - l.debit; });
-  const rows = Object.values(by).sort((a,b)=>a.code.localeCompare(b.code) || a.name.localeCompare(b.name, 'fa'));
-  const sumU = (R, u) => rptSum(R, r=>r.v[u]||0), tot = R => rptSum(R, r=>rptSum(unitIds, u=>r.v[u]||0));
-  const line = (name, R, cls, code) => `<tr class="${cls||''}"><td class="fin-bt-name">${name}${code ? ` <span class="fin-dim num">${faDigits(code)}</span>` : ''}</td>${unitIds.map(u=>`<td>${rptMoney(sumU(R, u))}</td>`).join('')}<td class="fin-bt-sum">${rptMoney(tot(R))}</td></tr>`;
-  const G = [['4','درآمدها'],['5','بهای تمام‌شده'],['6789','هزینه‌ها و سایر']];
-  const body = G.map(([p, title])=>{ const R = rows.filter(r=>p.includes(String(r.code)[0])); if(!R.length) return '';
-    return `<tr class="fin-bt-group"><td colspan="${unitIds.length+2}">${title}</td></tr>${R.map(r=>line(r.name, [r], '', r.code)).join('')}${line(`جمع ${title}`, R, 'fin-bt-tot')}`; }).join('');
-  return rptShell('سود و زیان به تفکیک واحد', `<div class="xlsx-wrap fin-bt-wrap"><table class="xlsx fin-bt"><thead><tr><th class="fin-bt-name">${rptDate(P.a)} تا ${rptDate(rptEndKey(P))}</th>${unitIds.map(u=>`<th>${uName(u)}</th>`).join('')}<th>جمع</th></tr></thead><tbody>
-      ${body || `<tr><td class="fin-bt-name fin-dim">در این بازه درآمد یا هزینه‌ای نیست</td><td></td></tr>`}
-      ${rows.length ? line('سود (زیان) خالص', rows, 'fin-bt-net') : ''}</tbody></table></div>
-    ${rptNote('هر سند به واحد خودش؛ فروش، بهای تمام‌شده و اسناد انبار واحد ندارند و در «بدون واحد» می‌آیند. مبلغ منفی = هزینه.')}`);
-}
 
 /* ======================= محصول و انبار ======================= */
 /* موجودی و ارزش کالا در پایان بازه، به تفکیک انبار */
@@ -209,22 +154,6 @@ function rptCountDiffHtml(){
     ${rptNote('اختلاف = شمارش‌شده منهای موجودی سیستم در زمان ثبت؛ ارزش به بهای میانگین همان زمان (در سود و زیان: کسری و اضافات انبار).')}`);
 }
 /* خروج‌های بدون فروش به تفکیک علت */
-function rptOutReasonsHtml(){
-  const P = rptPeriod(), cost = invCan('cost'), by = {};
-  invCompute().ev.filter(e=>e.type==='out' && e.key>=P.a && e.key<=P.b).forEach(e=>{ const rs = e.ref.reason || 'other', k = rs+'|'+e.pid;
-    const r = by[k] || (by[k] = { rs, label:INV_REASONS[rs] || 'سایر', name:(invProduct(e.pid)||{}).name || '—', qty:0, value:0, docs:new Set() });
-    r.qty -= e.qty; r.value -= e.qty*(e.unitCost||0); r.docs.add(e.ref.docNo || e.ref.id); });
-  const list = Object.values(by);
-  const cols = [
-    { id:'reason', label:'علت', filter:true, sort:r=>r.label, text:r=>r.label, cell:r=>stPill(r.label, r.rs==='waste' ? 'r' : r.rs==='sample' ? 'b' : r.rs==='internal' ? 'a' : 'n') },
-    { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
-    { id:'docs', label:'تعداد سند', sort:r=>r.docs.size, text:r=>r.docs.size, cell:r=>fmtNum(r.docs.size) },
-    rptQtyCol('qty', 'تعداد خروج', r=>r.qty), ...(cost ? [rptMoneyCol('value', 'ارزش (بهای میانگین)', r=>r.value)] : []),
-  ];
-  const tiles = cost ? Object.entries(INV_REASONS).map(([k, l])=>dbKpi(l, fmtToman(rptSum(list.filter(r=>r.rs===k), r=>r.value)), `${invQtyFmt(rptSum(list.filter(r=>r.rs===k), r=>r.qty))} قلم`)) : [];
-  return rptShell('خروج‌ها به تفکیک علت', `${tiles.length ? rptKpis(tiles) : ''}${dentikTable('rptOutReasons', { cols, list, totals:true, emptyText:'در این بازه خروج بدون فروش ثبت نشده' })}
-    ${rptNote('خروج‌های «گردش» محصول (بدون فروش): مصرف داخلی، نمونه و هدیه، ضایعات. فروش‌ها اینجا نیستند.')}`);
-}
 /* تحلیل ABC: الف = کالاهایی که ۸۰٪ اول را می‌سازند، ب = ۱۵٪ بعدی، ج = بقیه (جای سه گزارش ۲۰٪ قبلی) */
 function rptAbcHtml(){
   const P = rptPeriod(), cost = invCan('cost');
@@ -286,31 +215,6 @@ function rptSalesByCustomerHtml(){
   return rptShell('فروش به تفکیک مشتری', dentikTable('rptSalesByCustomer', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست', rowClick:r=>r.id ? `openCustomerProfile(${r.id})` : '' }));
 }
 /* روند ماهانهٔ فروش و مقایسه با همان ماه سال قبل */
-function rptSalesTrendHtml(){
-  const y = rptYear('rptTrendYear'), py = faDigits(parseFa(y)-1), cost = invCan('cost'), { cogs } = invCompute();
-  const agg = yy => { const yk = parseFa(yy), M = MONTHS.map(()=>({ n:0, net:0, gp:0, cust:new Set() }));
-    SALES.forEach(s=>{ if(parseFa(s.year)!==yk) return; const mi = MONTHS.indexOf(s.month); if(mi<0) return;
-      const items = saleItemsFor(s.id), m = saleSums(items, saleCfgOf(s)), r = M[mi], net = m.gross - m.disc;
-      r.n++; r.net += net; r.gp += net - rptSum(items, si=>cogs[si.id]||0); r.cust.add(s.customerId); });
-    let c = 0; M.forEach(r=>{ c += r.net; r.cum = c; }); return M; };
-  const cur = agg(y), prev = agg(py), list = MONTHS.map((mo, i)=>({ mo, i, c:cur[i], p:prev[i] }));
-  const tc = rptSum(cur, r=>r.net), tp = rptSum(prev, r=>r.net);
-  const cols = [
-    { id:'mo', label:'ماه', align:'right', strong:true, sort:r=>r.i, text:r=>r.mo, cell:r=>r.mo },
-    { id:'n', label:'تعداد فاکتور', sort:r=>r.c.n, text:r=>r.c.n, cell:r=>fmtNum(r.c.n), total:L=>fmtNum(rptSum(L, r=>r.c.n)) },
-    { id:'cust', label:'مشتری', sort:r=>r.c.cust.size, text:r=>r.c.cust.size, cell:r=>fmtNum(r.c.cust.size) },
-    rptMoneyCol('net', `فروش خالص ${y}`, r=>r.c.net), rptMoneyCol('prev', `فروش خالص ${py}`, r=>r.p.net),
-    { id:'chg', label:'تغییر', sort:r=>r.p.net ? (r.c.net - r.p.net)/r.p.net : 0, text:r=>r.p.net ? Math.round((r.c.net - r.p.net)/r.p.net*100) : '', cell:r=>rptDelta(r.c.net, r.p.net), total:()=>rptDelta(tc, tp) },
-    { id:'cum', label:`انباشته ${y}`, text:r=>Math.round(r.c.cum), cell:r=>rptMoney(r.c.cum) },
-    { id:'pcum', label:`انباشته ${py}`, text:r=>Math.round(r.p.cum), cell:r=>rptMoney(r.p.cum) },
-    ...(cost ? [rptMoneyCol('gp', 'سود ناخالص', r=>r.c.gp)] : []),
-  ];
-  const best = cur.reduce((b, r, i)=>r.net > cur[b].net ? i : b, 0);
-  return pageShell({ title:'روند ماهانهٔ فروش', tools:rptYearPick('rptTrendYear'), body:`${rptKpis([dbKpi(`فروش خالص ${y}`, fmtToman(tc), rptDelta(tc, tp) + ` نسبت به ${py}`), dbKpi(`فروش خالص ${py}`, fmtToman(tp), ''),
-      dbKpi('پرفروش‌ترین ماه', tc ? MONTHS[best] : '—', tc ? fmtToman(cur[best].net) : ''), dbKpi('تعداد فاکتور', fmtNum(rptSum(cur, r=>r.n)), `${py}: ${fmtNum(rptSum(prev, r=>r.n))}`)])}
-    ${dentikTable('rptSalesTrend', { cols, list, totals:true, paging:false, emptyText:'' })}
-    ${rptNote('فروش خالص = پس از تخفیف و بدون مالیات. تغییر = نسبت به همان ماه سال قبل.')}` });
-}
 function rptDiscountsHtml(){
   const P = rptPeriod();
   const all = SALES.filter(s=>{ const k = finKey(s.year, s.month, s.day); return k>=P.a && k<=P.b; }).map(s=>({ s, k:finKey(s.year, s.month, s.day), m:saleSums(saleItemsFor(s.id), saleCfgOf(s)) }));
@@ -350,52 +254,8 @@ function rptNewRepeatHtml(){
 }
 /* RFM: تازگی (روز از آخرین خرید)، تکرار و مبلغ در بازه؛ امتیاز ۱ تا ۵ نسبت به بقیهٔ مشتریان */
 const RFM_SEG = [['champ','قهرمان','g'],['loyal','وفادار','g'],['new','تازه','b'],['risk','در خطر','a'],['lost','از دست رفته','r'],['normal','معمولی','n']];
-function rptRfmHtml(){
-  const P = rptPeriod(), endK = rptEndKey(P), asOf = rptKeyDay(endK), by = {};
-  SALES.forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(k>endK) return; const r = by[s.customerId] || (by[s.customerId] = { id:+s.customerId, name: s.customerName || rptPersonName(s.customerId), last:0, f:0, m:0 });
-    r.last = Math.max(r.last, k); if(k>=P.a){ r.f++; r.m += saleTotal(s.id); } });
-  const list = Object.values(by); list.forEach(r=>{ const d = rptKeyDay(r.last); r.rec = d===null || asOf===null ? 0 : asOf - d; });
-  const score = (vals, v, lowBetter) => { const n = vals.length; if(!n) return 1; const below = vals.filter(x=>x<v).length, s = 1 + Math.floor(5*below/n); return lowBetter ? 6 - Math.min(5, s) : Math.min(5, s); };
-  const R = list.map(r=>r.rec), F = list.map(r=>r.f), Mo = list.map(r=>r.m);
-  list.forEach(r=>{ r.R = score(R, r.rec, true); r.F = r.f ? score(F, r.f) : 1; r.M = r.m ? score(Mo, r.m) : 1;
-    r.seg = r.R>=4 && r.F>=4 ? 'champ' : r.F>=4 ? 'loyal' : r.R>=4 && r.F<=2 ? 'new' : r.R<=2 && r.F>=3 ? 'risk' : r.R<=2 && r.F<=2 ? 'lost' : 'normal'; });
-  const segOf = k => RFM_SEG.find(x=>x[0]===k);
-  const cols = [
-    { id:'name', label:'مشتری', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
-    { id:'seg', label:'بخش', filter:'select', options:[['all','همه'], ...RFM_SEG.map(s=>[s[0], s[1]])], match:(r, v)=>r.seg===v, sort:r=>RFM_SEG.findIndex(s=>s[0]===r.seg), text:r=>segOf(r.seg)[1], cell:r=>stPill(segOf(r.seg)[1], segOf(r.seg)[2]) },
-    { id:'last', label:'آخرین خرید', sort:r=>r.last, text:r=>rptDate(r.last), cell:r=>`<span class="num">${rptDate(r.last)}</span>` },
-    { id:'rec', label:'روز از آخرین خرید', sort:r=>r.rec, text:r=>r.rec, cell:r=>fmtNum(r.rec) },
-    { id:'f', label:'تعداد خرید در بازه', sort:r=>r.f, text:r=>r.f, cell:r=>fmtNum(r.f), total:L=>fmtNum(rptSum(L, r=>r.f)) },
-    rptMoneyCol('m', 'مبلغ خرید در بازه', r=>r.m),
-    { id:'rfm', label:'امتیاز R·F·M', sort:r=>r.R*100 + r.F*10 + r.M, text:r=>`${r.R}${r.F}${r.M}`, cell:r=>`<span class="num">${faDigits(r.R)}·${faDigits(r.F)}·${faDigits(r.M)}</span>` },
-  ];
-  return rptShell('RFM مشتریان', `${rptKpis([[['champ','loyal'],'قهرمان و وفادار'], [['new'],'تازه'], [['risk'],'در خطر'], [['lost'],'از دست رفته']].map(([ks, l])=>{ const L = list.filter(r=>ks.includes(r.seg)); return dbKpi(l, fmtNum(L.length), fmtToman(rptSum(L, r=>r.m))); }))}
-    ${dentikTable('rptRfm', { cols, list, totals:true, emptyText:'مشتری خریدی ندارد', rowClick:r=>`openCustomerProfile(${r.id})` })}
-    ${rptNote(`تازگی تا پایان بازه (${rptDate(endK)})؛ تکرار و مبلغ در همین بازه. امتیاز ۵ = بهترین یک‌پنجم مشتریان. قهرمان: تازه و پرتکرار — وفادار: پرتکرار — تازه: خرید اخیر و کم‌تکرار — در خطر: قبلاً پرتکرار، مدتی خرید نکرده — از دست رفته: قدیمی و کم‌تکرار.`)}`);
-}
 
 /* ======================= مارکتینگ: هزینهٔ جذب و بازده ======================= */
-function mkRoiReportHtml(){
-  const P = mkPeriod(), ctx = mkCtx(), opts = [['channel','به تفکیک کانال'],['campaign','به تفکیک کمپین']], by = rptMode('mkRoiBy', opts);
-  const src = by==='channel' ? MKT_CHANNELS.map(ch=>({ name:ch.name, f:{ channelId:ch.id } })) : campaignRunsList().map(c=>({ name:c.name, f:{ campaignId:c.id } }));
-  const list = src.map(x=>Object.assign(x, { m:mkMetrics(P.a, P.b, x.f, ctx) })).filter(x=>x.m.cost || x.m.leads || x.m.newCustomers || x.m.revenue);
-  const S = k => rptSum(list, x=>x.m[k]), ratio = (a, b) => b ? a/b : null;
-  const money = v => v===null ? '—' : rptMoney(v);
-  const cols = [
-    { id:'name', label: by==='channel' ? 'کانال' : 'کمپین', align:'right', strong:true, keepDigits:true, filter:true, sort:x=>x.name, text:x=>x.name, cell:x=>x.name },
-    rptMoneyCol('cost', 'هزینه', x=>x.m.cost),
-    { id:'leads', label:'لید', sort:x=>x.m.leads, text:x=>Math.round(x.m.leads), cell:x=>mkInt(x.m.leads), total:()=>mkInt(S('leads')) },
-    { id:'cpl', label:'هزینهٔ هر لید', sort:x=>x.m.cpl||0, text:x=>x.m.cpl===null ? '' : Math.round(x.m.cpl), cell:x=>money(x.m.cpl), total:()=>money(ratio(S('cost'), S('leads'))) },
-    { id:'nc', label:'مشتری جدید', sort:x=>x.m.newCustomers, text:x=>x.m.newCustomers, cell:x=>mkInt(x.m.newCustomers), total:()=>mkInt(S('newCustomers')) },
-    { id:'conv', label:'نرخ تبدیل', sort:x=>x.m.conv||0, text:x=>x.m.conv===null ? '' : x.m.conv, cell:x=>mkPct(x.m.conv), total:()=>S('leads') ? mkPct(rate(S('newCustomers'), S('leads'))) : '—' },
-    { id:'cac', label:'هزینهٔ جذب مشتری', sort:x=>x.m.cac||0, text:x=>x.m.cac===null ? '' : Math.round(x.m.cac), cell:x=>money(x.m.cac), total:()=>money(ratio(S('cost'), S('newCustomers'))) },
-    rptMoneyCol('rev', 'فروش منتسب', x=>x.m.revenue),
-    { id:'roas', label:'بازده (ROAS)', sort:x=>x.m.roas||0, text:x=>x.m.roas===null ? '' : Math.round(x.m.roas*10)/10, cell:x=>mkRoas(x.m.roas), total:()=>mkRoas(ratio(S('revenue'), S('cost'))) },
-  ];
-  return pageShell({ title:'هزینهٔ جذب و بازده', tools:`${rptModeHtml('mkRoiBy', opts)}${dateFilterDropdownHtml('mk')}`, body:`${mkNotReadyHtml()}
-    ${dentikTable('mkRoi', { cols, list, totals:true, emptyText:'در این بازه هزینه یا لیدی ثبت نشده' })}
-    ${rptNote('هزینه = تبلیغات این بازه (به نسبت روزهای هر تبلیغ)؛ لید = لیدهای ثبت‌شده و آمار دستی کانال؛ مشتری جدید = اولین خرید در بازه؛ فروش منتسب بر اساس منبع مشتری (همان «یک‌نگاه» مارکتینگ). مبلغ‌ها به تومان.')}` });
-}
 
 /* ======================= عملکرد و مدیریت ======================= */
 /* تسک‌ها به تفکیک مسئول: تسک‌های یک‌باره‌ای که تاریخشان در بازه است (تکراری‌ها شمرده نمی‌شوند) */
@@ -463,18 +323,15 @@ function rptOkrHtml(){
 (function(){
   const G = RPT_GROUPS, fin = ()=>true, pur = ()=>hasPerm('purchasing'), sal = ()=>hasPerm('sales');
   const add = (g, after, items) => { const i = G[g].items.findIndex(x=>x[0]===after); G[g].items.splice(i<0 ? G[g].items.length : i+1, 0, ...items); };
-  /* سه گزارش ۲۰٪ در تحلیل ABC ادغام شدند */
-  G.product.items = G.product.items.filter(x=>!['topSales','topProfit','topBoth'].includes(x[0]));
   add('product', 'profit', [['abc','تحلیل ABC', ()=>sal() || pur(), rptAbcHtml]]);
   add('product', 'stock', [['stockAt','موجودی در تاریخ', pur, rptStockAtHtml]]);
-  add('product', 'dead', [['countDiff','اختلاف انبارگردانی', pur, rptCountDiffHtml], ['outs','خروج‌ها به تفکیک علت', pur, rptOutReasonsHtml]]);
+  add('product', 'dead', [['countDiff','اختلاف انبارگردانی', pur, rptCountDiffHtml]]);
   add('product', 'purInvoice', [['purSupplier','خرید به تفکیک تأمین‌کننده', pur, rptPurchasesBySupplierHtml]]);
-  add('sale', 'byExpert', [['byCustomer','فروش به تفکیک مشتری', sal, rptSalesByCustomerHtml], ['trend','روند ماهانه', sal, rptSalesTrendHtml], ['discounts','تخفیف‌ها', sal, rptDiscountsHtml],
-    ['newRepeat','مشتریان جدید و تکراری', sal, rptNewRepeatHtml], ['rfm','RFM مشتریان', sal, rptRfmHtml]]);
+  add('sale', 'byExpert', [['byCustomer','فروش به تفکیک مشتری', sal, rptSalesByCustomerHtml], ['discounts','تخفیف‌ها', sal, rptDiscountsHtml],
+    ['newRepeat','مشتریان جدید و تکراری', sal, rptNewRepeatHtml]]);
   add('finance', 'equity', [['cashStmt','جریان وجوه نقد', fin, rptCashStmtHtml]]);
-  add('finance', 'debtors', [['aging','سن مطالبات', fin, rptAgingHtml], ['chequeDue','سررسید چک‌ها', fin, rptChequeDueHtml]]);
   add('finance', 'cash', [['forecast','پیش‌بینی نقدینگی', fin, rptForecastHtml]]);
-  add('finance', 'units', [['budget','بودجه در برابر عملکرد', fin, rptBudgetHtml], ['unitPl','سود و زیان به تفکیک واحد', fin, rptUnitPlHtml], ['vat','مالیات بر ارزش افزوده', fin, rptVatHtml]]);
+  add('finance', 'units', [['budget','بودجه در برابر عملکرد', fin, rptBudgetHtml], ['vat','مالیات بر ارزش افزوده', fin, rptVatHtml]]);
   const acc = G.finance.items.find(x=>x[0]==='accounts'); if(acc) acc[1] = 'دفتر کل';
   G.perf = { key:'repPerfTab', items:[
     ['tasks','تسک‌ها به تفکیک مسئول', ()=>hasPerm('meetingActionsAdmin'), rptTasksByOwnerHtml],
@@ -567,17 +424,6 @@ const RPT_DASH = {
       [rdList('پرفروش‌ترین کالاها', rdTop(byP).map(([k, v])=>[k, fmtToman(v), v])), rdList('مشتریان برتر', rdTop(byC).map(([k, v])=>[k, fmtToman(v), v])),
        rdList('فروش به تفکیک کارشناس', rdTop(byE, 8).map(([k, v])=>[k, fmtToman(v), v])), rdList('فروش ماهانه', MONTHS.filter(m=>byM[m]).map(m=>[m, fmtToman(byM[m]), byM[m]]))]);
   },
-  customers(){
-    const P = rptPeriod(), first = {}, buyers = new Set(), byC = {}, byCh = {};
-    SALES.forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(first[s.customerId]===undefined || k<first[s.customerId]) first[s.customerId] = k; });
-    SALES.filter(s=>rptInP(P, s)).forEach(s=>{ buyers.add(s.customerId); byC[s.customerName||'—'] = (byC[s.customerName||'—']||0) + saleTotal(s.id); });
-    const nw = [...buyers].filter(c=>first[c]>=P.a && first[c]<=P.b);
-    nw.forEach(id=>{ const c = CUSTOMERS.find(x=>x.id===+id), ch = c ? mktChannelName(c.channelId) : '—'; byCh[ch] = (byCh[ch]||0) + 1; });
-    const sv = hasPerm('surveys') && typeof surveyRows==='function' ? surveyStats(surveyRows().filter(r=>!r.y || (finKey(r.y, r.m, r.d)>=P.a && finKey(r.y, r.m, r.d)<=P.b))) : null;
-    return rptDash('داشبورد مشتریان', [dbKpi('خریدار', fmtNum(buyers.size), 'در این دوره'), dbKpi('مشتری جدید', fmtNum(nw.length), rptPct(nw.length, buyers.size)), dbKpi('مشتری تکراری', fmtNum(buyers.size - nw.length), rptPct(buyers.size - nw.length, buyers.size)),
-      ...(sv ? [dbKpi('رضایت', sv.avg===null ? '—' : `${svAvgFmt(sv.avg)} از ۵`, `NPS ${svNpsFmt(sv.nps)} — ${fmtNum(sv.n)} نظرسنجی`)] : [])],
-      [rdList('مشتریان برتر (با مالیات)', rdTop(byC).map(([k, v])=>[k, fmtToman(v), v])), rdList('شیوهٔ آشنایی مشتریان جدید', rdTop(byCh, 8).map(([k, v])=>[k, fmtNum(v), v]))]);
-  },
   stock(){
     const P = rptPeriod(), endK = rptEndKey(P), cost = invCan('cost'), { st } = invCompute();
     const rows = invStockProducts().map(p=>{ const s = st[p.id]; const R = s ? s.rows.filter(e=>e.key<=endK) : []; const last = R[R.length-1]; return { p, q: last ? last.balance : 0, v: last ? Math.max(0, last.balance)*last.avg : 0 }; });
@@ -605,21 +451,6 @@ const RPT_DASH = {
     return rptDash('داشبورد صورت‌های مالی', [dbKpi('درآمد', fmtToman(rev), 'در این دوره'), dbKpi('سود ناخالص', fmtToman(rev - cogs), rptPct(rev - cogs, rev) + ' حاشیه'), dbKpi('سود (زیان) خالص', fmtToman(rev - cogs - exp), rptPct(rev - cogs - exp, rev) + ' از درآمد'), dbKpi('موجودی نقد و بانک', fmtToman(cash), `در ${rptDate(rptEndKey(P))}`)],
       [rdList('سود و زیان دوره', [['درآمدها', fmtToman(rev), rev], ['بهای تمام‌شده', fmtToman(cogs), cogs], ['هزینه‌ها', fmtToman(exp), exp], ['سود (زیان) خالص', fmtToman(rev - cogs - exp), rev - cogs - exp]]),
        rdList('ترازنامه در پایان دوره', [['دارایی‌ها', fmtToman(assets), assets], ['بدهی‌ها', fmtToman(liab), liab], ['حقوق صاحبان سرمایه', fmtToman(assets - liab), assets - liab]])]);
-  },
-  books(){
-    const P = rptPeriod(), E = rptLedger().entries.filter(e=>e.key>=P.a && e.key<=P.b), byK = {}, byA = {};
-    const KL = { sale:'فروش', purchase:'خرید', receipt:'دریافت', payment:'پرداخت', transfer:'انتقال', manual:'سند دستی', opening:'مانده اول دوره' };
-    E.forEach(e=>{ const k = KL[e.kind] || 'اسناد انبار'; byK[k] = (byK[k]||0) + 1; e.lines.forEach(l=>{ byA[l.name] = (byA[l.name]||0) + l.debit; }); });
-    const lines = E.flatMap(e=>e.lines), d = rptSum(lines, l=>l.debit), c = rptSum(lines, l=>l.credit);
-    return rptDash('داشبورد دفاتر', [dbKpi('سند', fmtNum(E.length), `${fmtNum(lines.length)} ردیف`), dbKpi('جمع گردش', fmtToman(d), Math.round(d)===Math.round(c) ? 'بدهکار و بستانکار برابر است' : 'عدم توازن!'), dbKpi('سند دستی', fmtNum(byK['سند دستی']||0), 'در این دوره')],
-      [rdList('اسناد به تفکیک نوع', rdTop(byK, 8).map(([k, v])=>[k, fmtNum(v), v])), rdList('پرگردش‌ترین حساب‌ها', rdTop(byA).map(([k, v])=>[k, fmtToman(v), v]))]);
-  },
-  arap(){
-    const P = rptPeriod(), ps = rptPersons(0, rptEndKey(P)).filter(r=>Math.round(r.close)), deb = ps.filter(r=>r.close>0), cre = ps.filter(r=>r.close<0);
-    const chq = finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer' && !finDone(t)), late = chq.filter(t=>(finDueDays(t)??0)<0);
-    return rptDash('داشبورد اشخاص', [dbKpi('طلب از اشخاص', fmtToman(rptSum(deb, r=>r.close)), `${fmtNum(deb.length)} بدهکار`), dbKpi('بدهی به اشخاص', fmtToman(-rptSum(cre, r=>r.close)), `${fmtNum(cre.length)} بستانکار`),
-      dbKpi('چک در جریان', fmtToman(rptSum(chq, t=>t.kind==='receipt' ? t.amount : -t.amount)), `دریافتنی منهای پرداختنی — ${fmtNum(chq.length)} چک`), dbKpi('چک سررسیدگذشته', fmtNum(late.length), late.length ? fmtToman(rptSum(late, t=>t.amount)) : '')],
-      [rdList('بیشترین طلب', deb.sort((a,b)=>b.close-a.close).slice(0, 6).map(r=>[r.name, fmtToman(r.close), r.close])), rdList('بیشترین بدهی', cre.sort((a,b)=>a.close-b.close).slice(0, 6).map(r=>[r.name, fmtToman(-r.close), -r.close]))]);
   },
   treasury(){
     const P = rptPeriod(), accs = finAccountsInScope(), cashL = rptLedger().lines.filter(l=>l.code===RPT_ACC.cash[0] && l.entry.key>=P.a && l.entry.key<=P.b && l.entry.kind!=='transfer');

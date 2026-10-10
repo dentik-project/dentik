@@ -96,6 +96,10 @@ function finAccBalance(id, uptoKey){
 function finSalePaid(saleId, exceptId){ return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
 function finSaleOpen(saleId, exceptId){ return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && !finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
 /* مانده‌حساب شخص: + = بدهکار (طلب ما)، − = بستانکار */
+/* درآمد فروش یک فاکتور = مبلغ پس از تخفیف، بدون مالیات (مالیات بدهی است، نه درآمد) */
+function finSaleRevenue(s){ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s)); return m.gross - m.disc; }
+function finCatCode(c){ return c ? (c.code || (c.type==='income' ? '4900' : c.type==='expense' ? '6900' : c.type==='purchase' ? '1150' : '1990')) : ''; }
+/* سند حسابداری دوطرفهٔ یک تراکنش */
 function finPersonBalance(pid){
   let b = SALES.filter(s=>+s.customerId===+pid).reduce((s,x)=>s+saleTotal(x.id), 0);
   b -= INV.purchases.filter(p=>p.supplierId===+pid).reduce((s,p)=>s+invPurchaseTotal(p.id), 0);
@@ -109,10 +113,6 @@ function finPersonBalance(pid){
   (FIN.payroll||[]).forEach(p=>{ if(p.personId===+pid) b -= p.net + p.advance; });
   return b;
 }
-/* درآمد فروش یک فاکتور = مبلغ پس از تخفیف، بدون مالیات (مالیات بدهی است، نه درآمد) */
-function finSaleRevenue(s){ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s)); return m.gross - m.disc; }
-function finCatCode(c){ return c ? (c.code || (c.type==='income' ? '4900' : c.type==='expense' ? '6900' : c.type==='purchase' ? '1150' : '1990')) : ''; }
-/* سند حسابداری دوطرفهٔ یک تراکنش */
 const finIsEmployee = pid => { const c = pid && CUSTOMERS.find(x=>x.id===+pid); return !!(c && c.personType==='employee'); };
 function finJournal(t){
   const acc = id => ({ code:'1110', name:`موجودی نقد و بانک — ${(finAcc(id)||{}).name||'؟'}` });

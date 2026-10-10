@@ -516,7 +516,7 @@ function dbKpiHrHtml(){
     dbKpi('کارتابل تأیید', fmtNum(inbox), 'درخواست مرخصی و مساعده'), ...(bal ? [dbKpi('مانده مرخصی من', `${hrDays(bal.left)} روز`, '')] : [])]);
 }
 /* بخش‌های داشبورد به ترتیب: مدیریت و تسک‌ها › مارکتینگ › فروش › منابع انسانی › مالی؛ span = عرض در شبکهٔ ۱۲ ستونی */
-const DB_SECTIONS = [['mgmt','مدیریت و تسک‌ها'],['mkt','مارکتینگ'],['sales','فروش'],['hr','منابع انسانی'],['fin','مالی']];
+const DB_SECTIONS = [['mgmt','مدیریت و تسک‌ها'],['mkt','بازاریابی'],['sales','فروش'],['hr','منابع انسانی'],['fin','مالی']];
 function dashboardWidgetDefs(){
   const hrOk = typeof HR!=='undefined' && (hasPerm('hr') || (HR.loaded && HR.ready && !!HR.me));
   return [
@@ -565,13 +565,24 @@ async function saveDashboardLayout(){
   try{ await api('dashboard_layout_save', {method:'POST', body:{rows: [], hidden: state.dashboardHidden||[]}}); }
   catch(e){ showToast('خطا در ذخیرهٔ چیدمان داشبورد'); }
 }
+/* موبایل: «امروز من» بالای داشبورد — ورود/خروج، کارهای امروز و درخواست‌های سریع (روی دسکتاپ پنهان) */
+function mobileHomeHtml(){
+  if(typeof HR!=='undefined') hrEnsure();
+  const hr = typeof HR!=='undefined' && HR.loaded && HR.ready ? HR : null, me = hr ? hrMe() : null;
+  const t = getCurrentPersianYMD(), today = me ? HR.attendance.find(a=>a.employeeId===me.id && a.key===finKey(t.year, t.month, t.day)) : null;
+  const punch = me ? `<div class="mh-punch"><div class="mh-time">${today && today.timeIn ? `ورود <b class="num">${faDigits(today.timeIn)}</b>${today.timeOut ? ` خروج ${faDigits(today.timeOut)}` : ''}` : `امروز <b>${t.day} ${t.month}</b>`}</div>
+    ${!today ? `<button class="btn" onclick="hrPunch()">ثبت ورود</button>` : !today.timeOut ? `<button class="btn" onclick="hrPunch()">ثبت خروج</button>` : `<span class="fin-dim">ثبت شد</span>`}</div>` : '';
+  const act = (label, ico, oc) => `<button type="button" onclick="${oc}">${ico||''}<span>${label}</span></button>`;
+  return `<div class="mh">${punch}${myTasksBoxHtml()}
+    <div class="mh-acts">${act('تسک تازه', ICO.plus, 'openMeetingActionModal()')}${me ? act('مرخصی', ICO.calendar||'', "hrOpen('leave','new')") + act('مساعده', ICO.wallet||'', "hrOpen('advance','new')") : ''}</div></div>`;
+}
 function dashboardHtml(){
   const hidden = new Set(state.dashboardHidden||[]);
   const ws = dashboardWidgetDefs().filter(w=>w.ok && !hidden.has(w.id));
   if(!ws.length) return `<div class="dt-empty-box">${ICO.inbox}<span>همهٔ ویجت‌ها خاموش‌اند — از آیکون کنار «داشبورد» روشنشان کنید</span></div>`;
   /* هر بخش: عنوان + شبکهٔ ویجت‌هایش */
-  return DB_SECTIONS.map(([id, title])=>{ const W = ws.filter(w=>w.sec===id); if(!W.length) return '';
-    return `<section class="db-sec"><div class="db-sec-h">${title}</div><div class="db-grid">${W.map(w=>`<div class="db-cell" style="grid-column:span ${w.span}">${w.html()}</div>`).join('')}</div></section>`; }).join('');
+  return mobileHomeHtml() + DB_SECTIONS.map(([id, title])=>{ const W = ws.filter(w=>w.sec===id); if(!W.length) return '';
+    return `<section class="db-sec"><div class="db-sec-h">${title}</div><div class="db-grid">${W.map(w=>`<div class="db-cell db-w-${w.id}" style="grid-column:span ${w.span}">${w.html()}</div>`).join('')}</div></section>`; }).join('');
 }
 let DASHBOARD_LOADED_AT = 0;
 function maybeLoadDashboardData(force){
@@ -612,7 +623,7 @@ function myTasksBoxHtml(){
 }
 function pageMyMeetingActions(){
   return pageShell({ title:`<span style="display:inline-flex;align-items:center;gap:8px">داشبورد ${dashOptionsMenuHtml()}</span>`,
-    tabs: stdTabsHtml(DB_PERIODS, dashPeriod(), 'setDashPeriod'), body: dashboardHtml() });
+    tabs: stdTabsHtml(DB_PERIODS, dashPeriod(), 'setDashPeriod'), body: backupReminderHtml() + dashboardHtml() });
 }
 
 /* ---- تسک‌ها (کارتابل مدیر) ---- */

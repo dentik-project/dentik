@@ -27,9 +27,9 @@ const DOMAINS = {
     ['docs','حواله', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invDocsHtml)],
     ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
     ['products','کالا', ()=>hasPerm('products'), 'products', ()=>pageProducts()],
-    ['categories','دسته‌بندی', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
-    ['stock','موجودی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
-    ['adjust','گردش', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
+    ['categories','دسته‌بندی کالا', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
+    ['stock','موجودی کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
+    ['adjust','گردش کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
   ]},
   /* معامله: همهٔ اسناد تجاری — پیش‌فاکتور، فاکتور فروش، فاکتور خرید، خدمات و برگشت‌ها */
   sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); }, tabs:[
@@ -62,13 +62,8 @@ const DOMAINS = {
     ['budget','بودجه', ()=>hasPerm('finance'), 'finance', ()=>finReady(finBudgetHtml)],
     ['settings','تنظیمات', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finSettingsOtherHtml)],
   ]},
-  reports: { title:'گزارش', key:'repTab', setter:'setRepTab', tabs:[
-    ['product','محصول', ()=>rptGroupVisible('product'), 'purchasing', ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return pageRptGroup('product'); }],
-    ['mkt','مارکتینگ', ()=>hasPerm('marketingLab') || funnelReportAllowed(), 'marketingLab', ()=>pageMktReportsTab()],
-    ['sale','فروش', ()=>rptGroupVisible('sale'), 'customerReports', ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return pageRptGroup('sale'); }],
-    ['finance','مالی', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>{ finEnsure(); invEnsure(); return finReady(()=>pageRptGroup('finance')); }],
-    ['perf','عملکرد و مدیریت', ()=>rptGroupVisible('perf'), 'meetingActionsAdmin', ()=>pageRptGroup('perf')],
-  ]},
+  /* تب‌های گزارش در 10d_reports_more.js (RPT_TABS) ساخته می‌شوند */
+  reports: { title:'گزارش', key:'repTab', setter:'setRepTab', tabs:[] },
 };
 /* صفحه‌هایی که داده‌شان برای هر حوزه بارگذاری می‌شود (همان شاخه‌های قبلی nav) */
 const DOMAIN_LOADS = {
@@ -135,7 +130,6 @@ function setMgmtTab(t){ state.mgmtTab = t; render(); }
 function setPersonTab(t){ state.personTab = t; render(); }
 function setRepTab(t){ state.repTab = t; render(); }
 function setDocsTab(t){ state.docsTab = t; render(); }
-function setRepMktTab(t){ state.repMktTab = t; render(); }
 function activitiesModalsHtml(){ return `${protocolBankModalHtml()}${checklistFormHtml()}${formEntityHtml()}${usageListHtml()}`; }
 function mkFormsHtml(){ return mkLeadFormHtml() + mkInteractionFormHtml() + mkCampaignFormHtml() + mkAdFormHtml() + mkChannelFormHtml() + mkAttrFormHtml() + mkLostReasonsFormHtml(); }
 function invReady(fn){ return !INV.loaded ? pageShell({ body:`<div class="tf-note">در حال دریافت اطلاعات…</div>` }) : fn(); }
@@ -160,13 +154,6 @@ function pageRunsTab(){
     emptyProcMsg:'هنوز فرایندی تعریف نشده — از تب «فرایندها» بسازید.', emptyListMsg:'این فرایند در این بازه اجرایی ندارد' });
 }
 /* ---- گزارش‌ها › بازاریابی: گزارش بازاریابی و قیف فروش ---- */
-function pageMktReportsTab(){
-  const tabs = [...(hasPerm('marketingLab') ? [['overview','داشبورد'], ['lab','گزارش بازاریابی'], ['roi','هزینهٔ جذب و بازده']] : []), ...(funnelReportAllowed() ? [['funnel','قیف فروش']] : [])];
-  let tab = state.repMktTab; if(!tabs.find(t=>t[0]===tab)) tab = tabs[0] ? tabs[0][0] : 'funnel';
-  if(HUB_CTX && tabs.length > 1) HUB_CTX.subTabs = stdTabsHtml(tabs, tab, 'setRepMktTab');
-  if(['overview','lab','roi'].includes(tab)){ if(!MK.loaded) loadMkData().then(render); return (tab==='overview' ? mkOverviewHtml() : tab==='roi' ? mkRoiReportHtml() : mkReportsHtml()) + mkFormsHtml(); }
-  return pageSalesFunnel();
-}
 /* ---- محصول › دسته‌بندی ---- */
 function pageProductCategoriesTab(){
   const n = c => PRODUCTS.filter(p=>p.category===c.name).length;

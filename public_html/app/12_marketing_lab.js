@@ -772,12 +772,14 @@ function mkReportsHtml(){
     m.cpl = m.leads? m.cost/m.leads : null; m.cac = m.newCustomers? m.cost/m.newCustomers : null; m.roas = m.cost? m.revenue/m.cost : null; m.conv = m.leads? rate(m.newCustomers, m.leads) : null;
     return tr(`${label} <span class="mk-sub">(${chs.map(c=>c.name).join('، ')})</span>`, m);
   }).join('');
-  return pageShell({ title:'گزارش‌ها', tools: pgSelectHtml('mkRepYear', YEARS.map(x=>[x,x]), y, "state.mkReportYear='%V%';render()"), body:`${mkNotReadyHtml()}
-    <div class="card card-pad"><div class="settings-h" style="margin-bottom:12px">روند ماهانه — ${y}</div>
-      <div class="xlsx-wrap"><table class="xlsx white-table clean-table compact">${head.replace('__','ماه')}<tbody>${months.map(x=>tr(x.mo, x.m)).join('')}</tbody>${tot? `<tfoot>${tr('جمع سال', tot, true)}</tfoot>` : ''}</table></div>
-      <div class="de-hint">مبلغ‌ها به تومان. «فروش» = همهٔ فاکتورهای ماه؛ «مشتری جدید» = اولین خرید در همان ماه.</div></div>
-    <div class="card card-pad" style="margin-top:16px"><div class="settings-h" style="margin-bottom:12px">بر اساس گروه کانال — ${y}</div>
-      <div class="xlsx-wrap"><table class="xlsx white-table clean-table compact">${head.replace('__','گروه کانال')}<tbody>${groups || '<tr><td colspan="9" style="color:var(--ink-faint)">کانالی تعریف نشده</td></tr>'}</tbody></table></div>
-      <div class="de-hint">فروش منتسب بر اساس منبع مشتری. گروه هر کانال را از تب «کانال‌ها» تعیین کنید.</div></div>` });
+  /* یک جدول در هر نما (بدون کارت و عنوان): روند ماهانه یا به تفکیک گروه کانال */
+  const views = [['month','ماهانه'],['group','گروه کانال']], view = views.some(v=>v[0]===state.mkRepView) ? state.mkRepView : 'month';
+  const viewTool = `<div class="inv-mode fin-budmode dt-right">${views.map(([v,l])=>`<button type="button" class="${view===v?'on':''}" onclick="state.mkRepView='${v}';render()">${l}</button>`).join('')}</div>`;
+  const table = view==='month'
+    ? `<div class="xlsx-wrap"><table class="xlsx white-table clean-table compact">${head.replace('__','ماه')}<tbody>${months.map(x=>tr(x.mo, x.m)).join('')}</tbody>${tot? `<tfoot>${tr('جمع سال', tot, true)}</tfoot>` : ''}</table></div>
+       <div class="de-hint">مبلغ‌ها به تومان. «فروش» = همهٔ فاکتورهای ماه؛ «مشتری جدید» = اولین خرید در همان ماه.</div>`
+    : `<div class="xlsx-wrap"><table class="xlsx white-table clean-table compact">${head.replace('__','گروه کانال')}<tbody>${groups || '<tr><td colspan="9" style="color:var(--ink-faint)">کانالی تعریف نشده</td></tr>'}</tbody></table></div>
+       <div class="de-hint">فروش منتسب بر اساس منبع مشتری. گروه هر کانال را از تب «کانال‌ها» تعیین کنید.</div>`;
+  return pageShell({ title:'گزارش جامع', tools:`${pgSelectHtml('mkRepYear', YEARS.slice(-5).reverse().map(x=>[x,x]), y, "state.mkReportYear='%V%';render()")}${viewTool}`, body:`${mkNotReadyHtml()}${table}` });
 }
 
