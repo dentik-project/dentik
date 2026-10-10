@@ -246,7 +246,17 @@ function hrChartHtml(){
 
 /* ---- حضور و غیاب ---- */
 function hrYM(prefix){ const t = getCurrentPersianYMD(); return { year: state[prefix+'Year'] || t.year, month: state[prefix+'Month'] || t.month }; }
-const hrYMTools = prefix => { const ym = hrYM(prefix); return `${pgSelectHtml(prefix+'Year', YEARS.slice(-5).reverse().map(y=>[y,y]), ym.year, `state.${prefix}Year='%V%';render()`)}${pgSelectHtml(prefix+'Month', MONTHS.map(m=>[m,m]), ym.month, `state.${prefix}Month='%V%';render()`)}`; };
+/* انتخاب ماه و سال در یک دکمه (مثل بازهٔ زمانی بقیهٔ جدول‌ها): «مهر ۱۴۰۵ ▾» → سال‌ها و دوازده ماه */
+const hrYMTools = prefix => ymPickHtml(prefix);
+function ymPickHtml(prefix){
+  const ym = hrYM(prefix), open = state.ymOpen===prefix, id = 'ym-'+prefix;
+  const chev = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>';
+  return `<div class="dt-right ym-pick"><button type="button" id="${id}" class="pg-ctl ym-btn ${open?'on':''}" onclick="event.stopPropagation();state.ymOpen=state.ymOpen==='${prefix}'?null:'${prefix}';render()">${ICO.calendar||''}<span>${ym.month} ${faDigits(ym.year)}</span>${chev}</button>
+    ${open ? `<div class="row-menu-panel ym-pop" data-btn-id="${id}" style="visibility:hidden" onclick="event.stopPropagation()">
+      <div class="ym-years">${YEARS.slice(-5).map(y=>`<button type="button" class="${String(y)===String(ym.year)?'on':''}" onclick="state.${prefix}Year='${y}';render()">${faDigits(y)}</button>`).join('')}</div>
+      <div class="ym-months">${MONTHS.map(m=>`<button type="button" class="${m===ym.month?'on':''}" onclick="state.${prefix}Year='${ym.year}';state.${prefix}Month='${m}';state.ymOpen=null;render()">${m}</button>`).join('')}</div>
+      <button type="button" class="ym-today" onclick="state.${prefix}Year=null;state.${prefix}Month=null;state.ymOpen=null;render()">این ماه</button></div>` : ''}</div>`;
+}
 DT_RIGHT_SELECTS.push('hrAttYear', 'hrAttMonth', 'hrPayYear', 'hrPayMonth', 'hrRepYear');
 /* تأخیر: ورود بعد از شروع شیفت همان روز (بعد از دقیقه‌های ارفاق) — شیفت از تقویم واحد، شیفت سمت، یا ساعت کاری کلی */
 function hrLate(a){ if(a.kind!=='present' || !a.timeIn) return 0; const sh = hrShiftFor(a.employeeId, a.key); if(sh.off) return 0; const s = hrMin(sh.start), i = hrMin(a.timeIn); return s!==null && i!==null && i > s + (sh.grace||0) ? i - s : 0; }

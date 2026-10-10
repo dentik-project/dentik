@@ -59,11 +59,11 @@ function hrShiftsHtml(){
   const view = state.hrShView || 'cal';
   const toggle = viewToggleHtml(view, `state.hrShView='%V%';render()`, [['cal','تقویم'],['week','الگوی هفتگی'],['hol','تعطیلات رسمی'],['unit','تقویم واحدها']]);
   const types = (HR.shifts||[]).map(sh=>`<button type="button" class="sh-type" ${HR.manage ? `onclick="hrShiftOpen(${sh.id})"` : ''}><i style="background:${hrShColor(sh)}"></i>${hrShiftLabel(sh)}${sh.grace ? ` · ${fmtNum(sh.grace)} دقیقه ارفاق` : ''}${sh.onHoliday ? ' · در تعطیلات کار می‌کند' : ''}</button>`).join('');
-  const month = view==='cal' || view==='unit', imp = HR.manage ? `<button class="btn secondary" onclick="hrImpOpen()">ورود از اکسل</button>` : '';
+  const month = view==='cal' || view==='unit', imp = HR.manage ? `<button type="button" class="dt-colbtn" title="ورود از اکسل" onclick="hrImpOpen()">${ICO.upload||'⇪'}</button>` : '';
   /* تقویم‌ها جدول استاندارد ندارند: ابزارها (نما، ماه، امروز) در ردیف اول خود تقویم، مثل نوار جدول‌ها */
-  const bar = extra => `<div class="dt-bar"><div class="dt-bar-l">${toggle}${hrYMTools('hrSh')}<button class="btn secondary" onclick="state.hrShYear=null;state.hrShMonth=null;render()">امروز</button>${extra||''}</div><div class="dt-bar-r">${imp}</div></div>`;
+  const bar = extra => `<div class="dt-bar">${dtTitleHtml(view==='unit' ? 'تقویم واحدها' : 'تقویم شیفت', null).replace('<!--DT_ADD-->', HR.manage ? `<button class="btn-add" title="نوع شیفت تازه" onclick="hrShiftOpen('new')">${ICO.plus}</button>` : '')}<div class="dt-bar-r">${hrYMTools('hrSh')}${toggle}${extra||''}${imp ? `<span class="dt-bar-sep"></span>${imp}` : ''}</div></div>`;
   const body = view==='week' ? hrShWeekHtml() : view==='hol' ? hrShHolidaysHtml() : view==='unit' ? hrShUnitsHtml(bar()) : hrShCalHtml(bar);
-  return pageShell({ title:'شیفت‌ها', tools:`${month ? '' : toggle + imp}${HR.manage ? `<button class="btn" onclick="hrShiftOpen('new')">+ نوع شیفت</button>` : ''}`, body:`
+  return pageShell({ title:'شیفت‌ها', tools:`${month ? '' : toggle + (HR.manage ? `<button class="btn secondary" onclick="hrImpOpen()">ورود از اکسل</button>` : '') + (HR.manage ? `<button class="btn" onclick="hrShiftOpen('new')">+ نوع شیفت</button>` : '')}`, body:`
     <div class="sh-types">${types || '<span class="fin-dim">هنوز نوع شیفتی تعریف نشده — از «+ نوع شیفت» بسازید.</span>'}</div>${body}` });
 }
 /* تقویم ماه: هر روز شیفت‌ها با تعداد نفر؛ کلیک روی روز = فهرست نفرات و تغییر همان روز */

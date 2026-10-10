@@ -995,9 +995,16 @@ function pageShell(o){
   else if(body.includes('class="xlsx-wrap')){ const b2 = pvPlaceBar(body); if(b2!==body){ body = dtPlaceTools(b2, tools, 'pivot'); inPivot = true; } }
   /* توضیحات صفحه (tf-note) مثل پیش‌نمایش: ریز و کم‌رنگ، زیر اولین جدول */
   if(/class="(tf-note|de-hint)/.test(body)) body = dtNotesUnder(body);
+  /* «+» و عنوان صفحه به ردیف اول اولین جدول می‌روند (کنار عنوان جدول)؛ صفحه‌ای که جدول ندارد همان + بالای صفحه را نگه می‌دارد */
+  let headAdds = adds;
+  if((inTable || inPivot) && body.includes('<!--DT_ADD-->')){
+    body = body.replace('<!--DT_PAGE_TITLE-->', ()=>h ? (o.tableTitle || o.title || '') : (o.tableTitle || '')).replace('<!--DT_ADD-->', ()=>adds);
+    headAdds = '';
+  }
+  body = body.replace(/<!--DT_PAGE_TITLE-->/g, '');
   /* صفحهٔ بی‌جدول با زیرتب (مثل داشبوردها): ابزارها (تاریخ، …) در سمت چپ همان ردیف زیرتب‌ها */
   const subTools = subTabs && tools && !inTable && !inPivot ? tools : '';
-  return `<div class="pg-head"><div class="pg-title">${title}</div>${adds}</div>
+  return `<div class="pg-head"><div class="pg-title">${title}</div>${headAdds}</div>
   ${tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : ''}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
   ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
@@ -1043,16 +1050,18 @@ function dtPlaceTools(body, tools, key){
     }
     else right.push(html);
   });
+  /* فیلترهای فعال در ردیف دوم نمی‌آیند (همه در یک ردیف): عددشان روی دکمهٔ فیلتر و فهرستشان در راهنمای همان دکمه */
+  const fTitle = active.length ? 'فیلتر: ' + active.join('، ').replace(/"/g, '&quot;') : 'فیلتر';
   const fOpen = state.dtFilterMenu===key, fid = `dt-filt-${key}`;
   const fIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
-  const fBtn = filters.length ? `<button type="button" id="${fid}" class="dt-colbtn ${fOpen||active.length?'on':''}" title="فیلتر" onclick="event.stopPropagation();dtToggleFilter('${key}')">${fIcon}${active.length ? `<b class="dt-badge">${fmtNum(active.length)}</b>` : ''}</button>
-    ${fOpen ? `<div class="row-menu-panel dt-filterpanel" data-btn-id="${fid}" style="visibility:hidden" onclick="event.stopPropagation()"><div class="dt-colmenu-title"><span>فیلترها</span></div>${filters.map(f=>`<div class="dt-fp-row">${f}</div>`).join('')}</div>` : ''}` : '';
-  const chips = active.length ? `<div class="dt-chips">${active.map(l=>`<span class="dt-chip" onclick="event.stopPropagation();dtToggleFilter('${key}')">${l}</span>`).join('')}</div>` : '';
+  const fBtn = filters.length ? `<button type="button" id="${fid}" class="dt-colbtn ${fOpen||active.length?'on':''}" title="${fTitle}" onclick="event.stopPropagation();dtToggleFilter('${key}')">${fIcon}${active.length ? `<b class="dt-badge">${fmtNum(active.length)}</b>` : ''}</button>
+    ${fOpen ? `<div class="row-menu-panel dt-filterpanel" data-btn-id="${fid}" style="visibility:hidden" onclick="event.stopPropagation()"><div class="dt-colmenu-title"><span>فیلترها</span>${key && DT_COLS[key] && Object.keys(getTableState(key).filters||{}).some(k=>getTableState(key).filters[k] && getTableState(key).filters[k]!=='all') ? `<button type="button" class="dt-fp-clear" onclick="dtClearFilters('${key}')">پاک کردن فیلترها</button>` : ''}</div>${filters.map(f=>`<div class="dt-fp-row">${f}</div>`).join('')}</div>` : ''}` : '';
   return body.replace('<!--DT_PAGE_TOOLS-->', ()=>right.join('') + hidden.join(''))
+    .replace('<!--DT_TOOLS_SEP-->', ()=>right.length ? '<span class="dt-bar-sep"></span>' : '')
     .replace('<!--DT_SEARCH-->', ()=>search.join(''))
     .replace('<!--DT_FILTER-->', ()=>fBtn)
     .replace('<!--DT_MORE_ITEMS-->', ()=>more.length ? `<div class="pg-select-sep"></div>${more.join('')}` : '')
-    .replace('<!--DT_CHIPS-->', ()=>chips)
+    .replace('<!--DT_CHIPS-->', '')
     .replace('<!--DT_HAS_MORE-->', ()=>more.length ? '1' : '');
 }
 /* توضیحات بالای اولین جدول (tf-note / de-hint) به زیر همان جدول می‌روند؛ جدول = جدول استاندارد، جدول چندستونی یا کارتی که جدول دارد */
@@ -1071,11 +1080,11 @@ function pvPlaceBar(body){
   const x = t.content.querySelector('.xlsx-wrap'); if(!x || x.closest('.dt-card, .pv-card, .modal')) return body;
   const open = state.dtMoreMenu==='pivot';
   const card = document.createElement('div'); card.className = 'pv-card';
-  card.innerHTML = `<div class="dt-bar"><div class="dt-bar-l"><!--DT_PAGE_TOOLS--></div><div class="dt-bar-r"><!--DT_SEARCH--><!--DT_FILTER-->
+  card.innerHTML = `<div class="dt-bar">${dtTitleHtml(undefined, null)}<div class="dt-bar-r"><!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP--><!--DT_SEARCH--><!--DT_FILTER-->
       <button type="button" id="dt-more-pivot" class="dt-colbtn" title="بیشتر" onclick="event.stopPropagation();state.dtMoreMenu=state.dtMoreMenu==='pivot'?null:'pivot';render()">⋯</button>
       ${open ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-end="1" data-btn-id="dt-more-pivot" style="visibility:hidden" onclick="event.stopPropagation()">
         <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;pvPrint()">${ICO.print}<span>چاپ</span></button>
-        <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;pvExcel()">${ICO.download||ICO.print}<span>خروجی Excel</span></button><!--DT_MORE_ITEMS--></div>` : '<!--DT_MORE_ITEMS-->'}</div></div>`;
+        <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;pvExcel()">${ICO.download||ICO.print}<span>خروجی Excel</span></button><!--DT_MORE_ITEMS--></div>` : ''}</div></div>`;
   x.before(card); card.appendChild(x);
   return t.innerHTML;
 }
