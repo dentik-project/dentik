@@ -171,7 +171,7 @@ function processRunListPageHtml(opts){
     { id:'assignee', label:'مسئول مرحله', filter:'select', options:[['all','همه'], ...APP_USERS.filter(u=>u.active).map(u=>[u.id, u.fullName])], match:(it,v)=>runCurOwnerId(proc, it)===String(v), text:it=>runCurOwner(proc, it), cell:it=>runCurOwner(proc, it)||'—' },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['in_progress','در جریان'],['done','انجام‌شده']], match:(it,v)=>status3(it.data.status)===v, text:it=>status3(it.data.status), cell:it=>processRunBadge(it.data) },
   ];
-  const view = state['runView_'+tableKey]==='board' ? 'board' : 'list';
+  const view = viewPref('run_'+tableKey)==='board' ? 'board' : 'list';
   const board = view==='board' ? dtBoardBar(tableKey, cols, items) : null;   /* کانبان هم جست‌وجو و فیلتر بالای خودش */
   return pageShell({ title, tools: (extraTools||'') + dateFilterDropdownHtml(dk) + viewToggleHtml(view, `setRunView('${tableKey}','%V%')`) + dtSearchBoxHtml(tableKey, cols) + (canManage && proc ? `<button class="btn" onclick="startProcessRunNew('${tableKey}')">+ ${itemLabel} جدید</button>` : ''), body:`
   ${proc ? (headHtml||'') : `<div class="dt-empty-box" style="margin-bottom:14px">${ICO.inbox}<span>${emptyProcMsg}</span></div>`}
@@ -179,7 +179,11 @@ function processRunListPageHtml(opts){
     rowClick: it=>`openActivityRunLog(${it.log.id})` })}
   ${activityRunModalHtml()}` });
 }
-function setRunView(tableKey, v){ state['runView_'+tableKey] = v; render(); }
+/* آخرین حالت نمایش (لیست / کانبان) هر صفحه برای هر کاربر در همین مرورگر می‌ماند */
+const viewPrefKey = k => `dentik.view.${state.authUser ? state.authUser.id : ''}.${k}`;
+function viewPref(k){ if(state['vp_'+k]!==undefined) return state['vp_'+k]; let v = null; try{ v = localStorage.getItem(viewPrefKey(k)); }catch(e){} state['vp_'+k] = v; return v; }
+function setViewPref(k, v){ state['vp_'+k] = v; try{ localStorage.setItem(viewPrefKey(k), v); }catch(e){} }
+function setRunView(tableKey, v){ setViewPref('run_'+tableKey, v); render(); }
 /* انتخاب حالت نمایش جدول‌های مرحله‌دار: لیست / کانبان (از تنظیمات › جدول‌ها قابل پنهان‌کردن: «انتخاب حالت نمایش») */
 function viewToggleHtml(cur, expr, opts){
   opts = opts || [['list','لیست'],['board','کانبان']];

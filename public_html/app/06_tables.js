@@ -895,6 +895,8 @@ function harvestActivityRunTitle(){
   const el = document.getElementById('tk-run-title');
   if(el) state.activityRunTitle = el.value;
 }
+/* حذف اجرای فرایند (کمپین، خدمات، …): دسترسی «حذف اجرای فرایند» یا «حذف» فرایندها */
+function canDeleteRun(){ return hasPerm('activities__rundelete') || hasPerm('activities__delete') || (state.authUser && state.authUser.roleId==='admin'); }
 function openActivityRunLog(logId){
   const log = ACTIVITY_LOGS.find(l=>l.id===logId);
   if(!log) return;
@@ -1379,7 +1381,7 @@ function unifiedRunFormHtml(a){
   return stdFormHtml({ entity:a.title, isEdit:!isDraft, name:runName, width:600, links, stayOpen:true,
     status: isDraft ? null : { value:state.activityRunStatus, onchange:'setActivityRunStatus(this.value)' },
     onSave: isDraft? 'startDraftActivityRun()' : 'saveActivityRunForm()', onClose:'closeActivityRunModal',
-    onDelete: (!isDraft && state.activityRunLogId)? `deleteProcessRun(${state.activityRunLogId})` : null,
+    onDelete: (!isDraft && state.activityRunLogId && canDeleteRun())? `deleteProcessRun(${state.activityRunLogId})` : null,
     after: actRunStepProtocolModalHtml(), body:`<div class="tk-body-clean" style="padding:0">
       <div class="field"><label>عنوان</label><input id="tk-run-title" value="${(state.activityRunTitle||'').replace(/"/g,'&quot;')}" placeholder="${a.title}" onblur="setActivityRunTitle(this.value)"/></div>
       ${stepsHtml}</div>` });

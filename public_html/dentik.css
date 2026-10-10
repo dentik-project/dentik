@@ -1831,3 +1831,19 @@ select, select option, select optgroup{ direction:rtl; text-align:right; }
 .add-menu-pop .row-menu-item{ text-align:right; padding:8px 12px; border:0; background:none; font:inherit; font-size:13px; border-radius:8px; cursor:pointer; color:var(--ink); }
 .add-menu-pop .row-menu-item:hover{ background:var(--hover, #F3F3F0); }
 @media (max-width:640px){ .retpick-row{ grid-template-columns:48px 1fr 90px; } .retpick-row i, .retpick-row span:nth-child(2){ display:none; } }
+/* کارت کانبان: هر سطر یک خط، بقیه با «…» (متن کامل در title) */
+.mk-card{ min-width:0; }
+.mk-card-t, .mk-card-s{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.opp-next{ display:block; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-sizing:border-box; }
+.mk-col{ min-width:0; }
+/* انتخاب محصول بر اساس دسته (کمپین) */
+.pp-box{ border:1px solid var(--border); border-radius:12px; padding:8px; max-height:340px; overflow-y:auto; }
+.pp-q{ width:100%; margin-bottom:6px; }
+.pp-cat{ border-bottom:1px solid var(--border); padding:6px 4px; }
+.pp-cat:last-child{ border-bottom:0; }
+.pp-cat summary{ display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; list-style:none; }
+.pp-cat summary::-webkit-details-marker{ display:none; }
+.pp-cat summary label{ display:inline-flex; margin:0 !important; }
+.pp-cat summary input{ width:15px; height:15px; padding:0; }
+.pp-n{ margin-right:auto; font-size:11.5px; color:var(--ink-faint); }
+.pp-cat .mk-checks{ padding:8px 26px 4px 0; }

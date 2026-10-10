@@ -142,10 +142,28 @@ function finReady(fn){ return !FIN.loaded ? pageShell({ body:`<div class="tf-not
 /* مدیریت › فرایند: زیرتب‌های فرایند، پروتکل، فرم، چک‌لیست */
 function pageDocsTab(){
   /* فاز ۱ فرم یکپارچه: پروتکل و چک‌لیست داخل هر فرم‌اند؛ همه در «بانک فرم‌ها» */
-  const tabs = [['list','فرایند'], ['routines','کارهای دوره‌ای'], ['bank','بانک فرم‌ها']];
+  const tabs = [['list','فرایند'], ['routines','کارهای دوره‌ای'], ['bank','بانک فرم‌ها'], ['recent','تازه‌ترین پروتکل‌ها']];
   let tab = ['protocols','forms','checklists'].includes(state.docsTab) ? 'bank' : state.docsTab; if(!tabs.find(t=>t[0]===tab)) tab = 'list';
   if(HUB_CTX) HUB_CTX.subTabs = stdTabsHtml(tabs, tab, 'setDocsTab');
-  return ({ list:pageActivitiesTab, routines:pageRoutinesTab, bank:pageFormsBank })[tab]();
+  return ({ list:pageActivitiesTab, routines:pageRoutinesTab, bank:pageFormsBank, recent:pageRecentProtocols })[tab]();
+}
+/* تازه‌ترین پروتکل‌ها: نوشته یا به‌روزشده، جدیدترین اول (برای اعلام مطالعه به کارکنان) */
+function pageRecentProtocols(){
+  const formOf = p => { const f = allForms().find(f=>formProtocols(f.key).some(x=>String(x.id)===p.id)); return f ? f.label : ''; };
+  const last = p => p.updatedAt || p.createdAt || '';
+  const isNew = p => p.createdAt && (!p.updatedAt || p.updatedAt.slice(0, 10)===p.createdAt.slice(0, 10));
+  const when = t => { if(!t) return '—'; const f = isoToFaDateTime(t); return `<span class="num">${f.date}${f.time ? ' '+f.time : ''}</span>`; };
+  const list = PROTOCOLS.filter(last).sort((a, b)=>last(b).localeCompare(last(a)));
+  const cols = [
+    { id:'date', label:'تاریخ', sort:last, text:p=>last(p), cell:p=>when(last(p)) },
+    { id:'title', label:'پروتکل', align:'right', strong:true, filter:true, sort:p=>p.title, text:p=>p.title, cell:p=>p.title },
+    { id:'kind', label:'نوع', filter:'select', options:[['all','همه'],['new','جدید'],['upd','به‌روزرسانی']], match:(p,v)=>(isNew(p)?'new':'upd')===v, text:p=>isNew(p)?'جدید':'به‌روزرسانی', cell:p=>isNew(p) ? stPill('جدید','g') : stPill('به‌روزرسانی','b') },
+    { id:'form', label:'فرم', filter:true, text:formOf, cell:p=>formOf(p)||'—' },
+    { id:'by', label:'توسط', filter:true, text:p=>(userById(p.updatedBy)||{}).fullName||'', cell:p=>(userById(p.updatedBy)||{}).fullName||'—' },
+  ];
+  return pageShell({ title:'تازه‌ترین پروتکل‌ها', tableKey:'recentProtocols', tools:dtSearchBoxHtml('recentProtocols', cols), body:`
+    ${dentikTable('recentProtocols', { cols, list, emptyText:'هنوز تاریخی برای پروتکل‌ها ثبت نشده', rowClick:p=>`openProtocolBankModal('${p.id}')` })}
+    <div class="tf-note">هر پروتکلی که نوشته یا ویرایش شود اینجا بالای فهرست می‌آید؛ پروتکل‌های قدیمی‌تر فقط اگر در تاریخچهٔ ثبت‌ها باشند تاریخ دارند.</div>` });
 }
 /* ---- عملکرد › اجراها: اجراهای هر فرایند، با انتخاب فرایند (لیست / کانبان) ---- */
 function pageRunsTab(){

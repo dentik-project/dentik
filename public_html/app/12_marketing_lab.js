@@ -276,6 +276,11 @@ const oppIsOpen = o => o.status==='open';
 function personHasSale(cid){ return SALES.some(s=>+s.customerId===+cid); }
 /* تعامل زمان‌دارِ بعدی (انجام‌نشده) یک فرصت */
 function oppNextInteraction(o){ return MK.nextByOpp[o.id] || null; }
+/* موعد کوتاه برای کارت: «۷/۲۰ ۱۳:۰۰» (سال فقط اگر سال جاری نیست) */
+function mkShortDue(x){
+  const mi = MONTHS.indexOf(x.dueMonth)+1, cur = parseFa(getCurrentPersianYMD().year)===parseFa(x.dueYear);
+  return faDigits(`${cur ? '' : parseFa(x.dueYear)%100+'/'}${mi}/${parseFa(x.dueDay)}`) + (x.dueTime ? ' '+faDigits(x.dueTime) : '');
+}
 function intDueLabel(x){ return x.dueYear ? `${fmtDateShort(x.dueDay,x.dueMonth,x.dueYear)}${x.dueTime? ' ساعت '+faDigits(x.dueTime) : ''}` : ''; }
 function intOverdue(x){ const t = getCurrentPersianYMD(); return !x.done && x.dueYear && mkDayNum(x.dueYear,x.dueMonth,x.dueDay) < mkDayNum(t.year,t.month,t.day); }
 function isReferralChannel(id){
@@ -286,8 +291,8 @@ function isReferralChannel(id){
   return !!(ch && /ارجاع|معرف|معرفی/.test(ch.name));
 }
 
-function setMkLeadView(v){ state.mkLeadView = v; render(); }
-function setMkOppStatus(v){ state.mkOppStatus = v; render(); }
+function setMkLeadView(v){ setViewPref('mkLeads', v); render(); }
+function setMkOppStatus(v){ setViewPref('mkOppStatus', v); render(); }
 /* برچسب مرحله: «پیگیری ۲»، «پیگیری · بلندمدت»؛ ازدست‌رفته قرمز، بعد از خرید سبز */
 function mkStageText(o){
   let t = mkLabel(MK_STAGES, o.stage) || '—';
@@ -301,8 +306,8 @@ function mkStageBadge(o){
 function mkLeadsHtml(){
   const P = mkPeriod();
   const inPeriod = l => { const d = mkDayNum(l.year, l.month, l.day); return d===null || (d>=P.a && d<=P.b); };
-  const view = state.mkLeadView==='board' ? 'board' : 'list';
-  const status = state.mkOppStatus || 'open';
+  const view = viewPref('mkLeads')==='board' ? 'board' : 'list';
+  const status = viewPref('mkOppStatus') || 'open';
   const chName = id => id ? mktChannelName(id) : '—';
   let list = MK.leads.filter(inPeriod);
   if(view==='list' && status!=='all') list = list.filter(o=>o.status===status);
@@ -346,9 +351,9 @@ function mkLeadBoardHtml(list){
     return `<div class="mk-col" ${can? `ondragover="mkColOver(event)" ondragleave="this.classList.remove('dnd-over')" ondrop="mkColDrop(event,'${st}')"` : ''}><div class="mk-col-h"><span>${label}</span><span class="num mk-col-n">${fmtNum(items.length)}</span></div>
       ${items.map(o=>{ const nx = oppNextInteraction(o), prods = oppProducts(o);
         return `<div class="mk-card" ${can? `draggable="true" ondragstart="mkCardDrag(event,${o.id})" ondragend="dndEnd()"` : ''} onclick="openMkLead(${o.id})">
-          <div class="mk-card-t">${oppName(o)}${o.stage==='follow' && (o.followN || o.followLong) ? ` <span class="mk-card-n">${[o.followN? fmtNum(o.followN)+' بار' : '', o.followLong? 'بلندمدت' : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
-          ${prods.length? `<div class="mk-card-s">${prods.join('، ')}</div>` : ''}
-          ${nx? `<div class="opp-next ${intOverdue(nx)?'late':''}" onclick="event.stopPropagation();openMkInteraction(${nx.id})">⏰ ${nx.kind} · ${intDueLabel(nx)}</div>` : ''}
+          <div class="mk-card-t" title="${mkEsc(oppName(o))}">${oppName(o)}${o.stage==='follow' && (o.followN || o.followLong) ? ` <span class="mk-card-n">${[o.followN? fmtNum(o.followN)+' بار' : '', o.followLong? 'بلندمدت' : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
+          ${prods.length || o.interest ? `<div class="mk-card-s">${prods.length ? prods.join('، ') : mkEsc(o.interest)}</div>` : ''}
+          ${nx? `<div class="opp-next ${intOverdue(nx)?'late':''}" title="${nx.kind} · ${intDueLabel(nx)}" onclick="event.stopPropagation();openMkInteraction(${nx.id})">⏰ ${nx.kind} · ${mkShortDue(nx)}</div>` : ''}
         </div>`; }).join('') || '<div class="mk-col-empty">—</div>'}
     </div>`; }).join('')}</div>`;
 }
@@ -632,6 +637,32 @@ function mkCampaignsHtml(rpt){
     body:`${mkNotReadyHtml()}<div class="tf-note" style="margin-bottom:12px">هر کمپین همان اجرای فرایند «برگزاری کمپین» است؛ اینجا هدف، بودجه و نتایجش اضافه شده. مبلغ‌ها به تومان؛ نتایج از ابتدای کمپین تا امروز.</div>
     ${dentikTable('mkCampaigns', { cols, list:rows, emptyText:'کمپینی ثبت نشده', rowClick:r=>`openMkCampaign(${r.id})` })}` });
 }
+/* انتخاب چند محصول بر اساس دسته‌بندی: هر دسته جمع‌شونده با «همهٔ این دسته»، و جست‌وجو */
+function mkProdPickHtml(name, sel, ro){
+  const groups = {};
+  PRODUCTS.forEach(p=>{ const c = p.category || 'بدون دسته'; (groups[c] = groups[c] || []).push(p); });
+  const cats = Object.keys(groups).sort((a, b)=>a.localeCompare(b, 'fa'));
+  return `<div class="pp-box">
+    ${ro ? '' : `<input class="pp-q" placeholder="جست‌وجوی محصول…" autocomplete="off" data-no-value-restore oninput="mkProdPickFilter(this)"/>`}
+    ${cats.map(c=>{ const items = groups[c], n = items.filter(p=>sel.includes(String(p.id))).length;
+      return `<details class="pp-cat" ${n ? 'open' : ''}><summary><label onclick="event.stopPropagation()"><input type="checkbox" ${n && n===items.length ? 'checked' : ''} ${ro?'disabled':''} onchange="mkProdPickAll(this)"/></label>
+        <b>${mkEsc(c)}</b><span class="pp-n num">${n ? fmtNum(n)+' از ' : ''}${fmtNum(items.length)}</span></summary>
+        <div class="mk-checks">${items.map(p=>`<label data-q="${mkEsc((p.name+' '+(p.code||'')).toLowerCase())}"><input type="checkbox" name="${name}" value="${p.id}" ${sel.includes(String(p.id))?'checked':''} ${ro?'disabled':''} onchange="mkProdPickCount(this)"/> ${mkEsc(p.name)}</label>`).join('')}</div></details>`; }).join('')}
+  </div>`;
+}
+function mkProdPickAll(el){ const d = el.closest('.pp-cat'); d.querySelectorAll('.mk-checks input').forEach(i=>{ if(i.closest('label').style.display!=='none') i.checked = el.checked; }); mkProdPickCount(el); }
+function mkProdPickCount(el){
+  const d = el.closest('.pp-cat'), all = d.querySelectorAll('.mk-checks input'), n = [...all].filter(i=>i.checked).length;
+  d.querySelector('.pp-n').textContent = (n ? fmtNum(n)+' از ' : '') + fmtNum(all.length);
+  d.querySelector('summary input').checked = n>0 && n===all.length;
+}
+function mkProdPickFilter(el){
+  const q = el.value.trim().toLowerCase(), box = el.closest('.pp-box');
+  box.querySelectorAll('.pp-cat').forEach(d=>{ let any = false;
+    d.querySelectorAll('.mk-checks label').forEach(l=>{ const ok = !q || l.dataset.q.includes(q); l.style.display = ok ? '' : 'none'; if(ok) any = true; });
+    d.style.display = any ? '' : 'none'; if(q && any) d.open = true; });
+}
+async function deleteMkCampaign(id){ state.mkCampaignForm = null; await deleteProcessRun(+id); }
 function openMkCampaign(id){ state.mkCampaignForm = String(id); render(); }
 function closeMkCampaign(){ state.mkCampaignForm = null; render(); }
 function mkCampaignFormHtml(){
@@ -647,6 +678,7 @@ function mkCampaignFormHtml(){
   const today = getCurrentPersianYMD();
   const tgtL = +meta.target_leads, tgtR = +meta.target_revenue;
   return stdFormHtml({ entity:'کمپین', isEdit:true, name:c.name, width:620, readOnly:ro, onSave: ro? null : 'saveMkCampaign()', onClose:'closeMkCampaign',
+    onDelete: canDeleteRun() ? `deleteMkCampaign(${c.id})` : null,
     links:`<button type="button" class="sf-ico" title="فرم اجرای فرایند کمپین" onclick="stdFormClose('closeMkCampaign').then(()=>openActivityRunLog(${c.id}))">${ICO.activity}</button>`, body:`
     <div class="mk-results" data-print="نتایج">
       <div><span>هزینه</span><b class="num">${fmtNum(Math.round(m.cost))}</b>${+meta.budget? `<i>${mkPct(rate(m.cost, +meta.budget))} از بودجه</i>` : ''}</div>
@@ -666,7 +698,7 @@ function mkCampaignFormHtml(){
       <div class="field"><label>هدف فروش (تومان)</label>${money('mkc-trevenue', tgtR)}</div></div>
     <div class="field"><label>لیدهای ثبت‌نشده (تعداد دستی)</label><input id="mkc-mleads" inputmode="numeric" value="${+meta.manual_leads? fmtNum(meta.manual_leads) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
     <div class="field"><label>کانال‌ها</label>${checks('mkc-ch', MKT_CHANNELS.map(x=>[x.id, x.name]), chIds)}</div>
-    <div class="field"><label>محصولات</label>${checks('mkc-pr', PRODUCTS.map(x=>[x.id, x.name]), prIds)}</div>` });
+    <div class="field"><label>محصولات</label>${mkProdPickHtml('mkc-pr', prIds, ro)}</div>` });
 }
 async function saveMkCampaign(){
   const id = state.mkCampaignForm; if(!id) return true;

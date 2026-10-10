@@ -73,10 +73,13 @@ switch ($action) {
             $stmt = $pdo->prepare("UPDATE protocols SET title=?, body=? WHERE id=?");
             $stmt->execute([$in['title'], $in['body'] ?? '', $in['id']]);
             $savedId = (int)$in['id'];
+            // تاریخ آخرین تغییر (0026) فقط وقتی متن یا عنوان واقعاً عوض شد
+            if ($stmt->rowCount()) { try { $pdo->prepare("UPDATE protocols SET updated_at=NOW(), updated_by=? WHERE id=?")->execute([$_SESSION['user_id'] ?? null, $savedId]); } catch (PDOException $e) {} }
         } else {
             $stmt = $pdo->prepare("INSERT INTO protocols (title, body) VALUES (?,?)");
             $stmt->execute([$in['title'], $in['body'] ?? '']);
             $savedId = (int)$pdo->lastInsertId();
+            try { $pdo->prepare("UPDATE protocols SET created_at=NOW(), updated_at=NOW(), updated_by=? WHERE id=?")->execute([$_SESSION['user_id'] ?? null, $savedId]); } catch (PDOException $e) {}
         }
         // form_key is optional (needs add_form_key_to_protocols.sql); only touched when the client sends it.
         if (array_key_exists('formKey', $in)) {
@@ -270,7 +273,7 @@ switch ($action) {
     }
 
     case 'activity_logs_delete': {
-        require_login();
+        require_cap($pdo, ['activities__rundelete', 'activities__delete']);
         $in = input();
         $stmt = $pdo->prepare("DELETE FROM activity_logs WHERE id=?");
         $stmt->execute([$in['id']]);
