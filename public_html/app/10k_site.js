@@ -188,4 +188,4 @@ DOMAINS.site = { title:'سایت', key:'siteTab', setter:'setSiteTab', pre:()=>{
   ['install','تنظیمات', ()=>siteCan('site__settings') || siteCan('site'), 'site', ()=>pageSiteInstall()],
 ]};
 HUB_TAB_KEY.site = 'siteTab';
-DOMAINS.reports.tabs.push(['site','سایت', ()=>siteCan('site'), 'site', ()=>pageSiteReport()]);
+DOMAINS.reports.tabs.splice(Math.max(0, DOMAINS.reports.tabs.findIndex(t=>t[0]==='crm') + 1), 0, ['site','ارتباطات', ()=>siteCan('site'), 'site', ()=>pageSiteReport()]);

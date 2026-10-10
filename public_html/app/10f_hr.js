@@ -751,11 +751,11 @@ function hrRptBonus(){
 /* ثبت به‌عنوان یک تب گزارش (ساختار RPT_GROUPS: زیرتب‌ها، داشبورد بی‌کارت‌زدایی) */
 RPT_GROUPS.hr = { key:'repHrTab', items:[
   ['dash','داشبورد', ()=>true, ()=>hrReady(hrRptDash), true],
-  ['units','هزینه به تفکیک واحد', ()=>true, ()=>hrReady(hrRptUnits)],
-  ['payroll','حقوق', ()=>true, ()=>hrReady(hrRptPayroll)],
   ['attendance','حضور و غیاب', ()=>true, ()=>hrReady(hrRptAttendance)],
   ['leaves','مرخصی', ()=>true, ()=>hrReady(hrRptLeaves)],
-  ['bonus','پاداش خلق ارزش', ()=>true, ()=>hrReady(hrRptBonus)],
+  ['payroll','حقوق', ()=>true, ()=>hrReady(hrRptPayroll)],
+  ['bonus','پاداش', ()=>true, ()=>hrReady(hrRptBonus)],
+  ['units','هزینهٔ واحد', ()=>true, ()=>hrReady(hrRptUnits)],
 ]};
 /* ======================= ثبت در منو ======================= */
 DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', pre:hrPre, tabs:[

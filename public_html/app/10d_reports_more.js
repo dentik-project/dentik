@@ -385,19 +385,27 @@ Object.assign(RPT_ITEM, {
   bottleneck:['bottleneck','گلوگاه فرایندها', ()=>hasPerm('activities'), ()=>rptBottleneckHtml()],
 });
 /* نام‌های کوتاه در زیرتب‌ها (عنوان تب اصلی موضوع را می‌گوید) */
-const RPT_LABELS = { byProduct:'به تفکیک کالا', byInvoice:'به تفکیک فاکتور', byExpert:'به تفکیک کارشناس', seller:'گزارش فروشنده', byCustomer:'به تفکیک مشتری', newRepeat:'مشتریان به تفکیک تعداد خرید',
-  stockAt:'موجودی', stock:'گردش کالا', dead:'کالای راکد', countDiff:'انبارگردانی', purProduct:'به تفکیک کالا', purInvoice:'به تفکیک فاکتور', purSupplier:'به تفکیک تأمین‌کننده',
-  cash:'گردش‌ها', forecast:'پیش‌بینی نقدینگی', debtors:'بدهکاران و بستانکاران', units:'به تفکیک واحد', budget:'بودجه', okr:'اهداف', runs:'فرایندها', tasks:'تسک‌ها', accounts:'دفتر کل' };
+const RPT_LABELS = {
+  tasks:'تسک', okr:'هدف', runs:'فرایند', bottleneck:'گلوگاه',
+  stockAt:'موجودی', stock:'گردش', dead:'کالای راکد', countDiff:'انبارگردانی', abc:'تحلیل ABC',
+  funnel:'قیف فروش', surveys:'نظرسنجی', newRepeat:'تکرار خرید',
+  mkOverall:'خلاصه', mkCampaigns:'کمپین', mkAds:'تبلیغات', mkChannels:'کانال',
+  purInvoice:'فاکتور', purProduct:'کالا', purSupplier:'تأمین‌کننده',
+  overall:'خلاصه', byInvoice:'فاکتور', byProduct:'کالا', profit:'سود کالا', byCustomer:'مشتری', byExpert:'کارشناس', seller:'فروشنده', discounts:'تخفیف',
+  cash:'گردش', debtors:'بدهکار و بستانکار', forecast:'پیش‌بینی نقدینگی', wcTurn:'گردش سرمایه',
+  pl:'سود و زیان', balance:'ترازنامه', cashStmt:'جریان وجوه نقد', trial:'تراز آزمایشی', journal:'دفتر روزنامه', accounts:'دفتر کل',
+  expenses:'هزینه', units:'واحد', budget:'بودجه', incomeTax:'مالیات عملکرد', vat:'ارزش افزوده' };
 /* تب اصلی: [id, عنوان, گزارش‌ها, شرط تب, صفحهٔ دادهٔ آن] — بقیهٔ گزارش‌های قبلی فعلاً برداشته شده‌اند */
+/* ترتیب تب‌ها همان ترتیب منو؛ گزارش‌های هر تب: داشبورد ← کار روزانه ← تحلیل */
 const RPT_TABS = [
-  ['mkt','مارکتینگ', ['mkDash','funnel','mkOverall','mkCampaigns','mkAds','mkChannels','newRepeat'], null, 'marketingLab'],
-  ['sales','فروش', ['overall','byProduct','byInvoice','byExpert','seller','byCustomer','surveys','discounts']],
-  ['stock','محصول', ['stockAt','stock','dead','countDiff','abc']],
-  ['purchase','خرید', ['purProduct','purInvoice','purSupplier']],
-  ['statements','مالی', ['pl','profit','balance','trial','journal','accounts','wcTurn','cashStmt'], finRpt, 'finance'],
-  ['treasury','تراکنش', ['cash','forecast','debtors'], finRpt, 'finance'],
-  ['costs','هزینه', ['expenses','units','incomeTax','vat','budget'], finRpt, 'finance'],
-  ['perf','مدیریت', ['okr','runs','bottleneck','tasks'], null, 'meetingActionsAdmin'],
+  ['perf','کارها', ['tasks','okr','runs','bottleneck'], null, 'meetingActionsAdmin'],
+  ['stock','کالا', ['stockAt','stock','dead','countDiff','abc']],
+  ['crm','CRM', ['funnel','newRepeat','surveys'], null, 'marketingLab'],
+  ['mkt','بازاریابی', ['mkDash','mkOverall','mkCampaigns','mkAds','mkChannels'], null, 'marketingLab'],
+  ['purchase','خرید', ['purInvoice','purProduct','purSupplier']],
+  ['sales','فروش', ['overall','byInvoice','byProduct','profit','byCustomer','byExpert','seller','discounts']],
+  ['treasury','مالی', ['cash','debtors','forecast','wcTurn'], finRpt, 'finance'],
+  ['statements','حسابداری', ['pl','balance','cashStmt','trial','journal','accounts','expenses','units','budget','incomeTax','vat'], finRpt, 'finance'],
 ];
 (function(){
   RPT_TABS.forEach(([id, , ids])=>{ RPT_GROUPS[id] = { key:'rep'+id[0].toUpperCase()+id.slice(1)+'Tab', items: ids.map(x=>RPT_ITEM[x]).filter(Boolean).map(it=>{ const c = it.slice(); if(RPT_LABELS[c[0]]) c[1] = RPT_LABELS[c[0]]; return c; }) }; });
@@ -481,7 +489,7 @@ const RPT_DASH = {
 };
 /* بدون کارت در گزارش‌های جدولی؛ اولین زیرتب هر تب داشبورد است */
 function rptStripKpis(html){ const t = document.createElement('template'); t.innerHTML = html; t.content.querySelectorAll('.db-kpis').forEach(n=>n.remove()); return t.innerHTML; }
-const RPT_DASH_OF = { sales:'sales', stock:'stock', purchase:'purchase', statements:'statements', treasury:'treasury', costs:'costs', perf:'perf' };
+const RPT_DASH_OF = { sales:'sales', stock:'stock', purchase:'purchase', statements:'statements', treasury:'treasury', perf:'perf' };
 (function(){
   RPT_TABS.forEach(([id])=>{ const G = RPT_GROUPS[id]; if(!G) return;
     G.items = G.items.map(it=>it[4] ? it : [it[0], it[1], it[2], ()=>rptStripKpis(it[3]())]);
