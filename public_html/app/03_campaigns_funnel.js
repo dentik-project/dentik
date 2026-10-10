@@ -168,9 +168,10 @@ function processRunListPageHtml(opts){
     { id:'status', label:'وضعیت', cell:it=>processRunBadge(it.data) },
   ];
   const view = state['runView_'+tableKey]==='board' ? 'board' : 'list';
-  return pageShell({ title, tools: (extraTools||'') + dateFilterDropdownHtml(dk) + viewToggleHtml(view, `setRunView('${tableKey}','%V%')`) + (view==='list'? dtSearchBoxHtml(tableKey, cols) : '') + (canManage && proc ? `<button class="btn" onclick="startProcessRunNew('${tableKey}')">+ ${itemLabel} جدید</button>` : ''), body:`
+  const board = view==='board' ? dtBoardBar(tableKey, cols, items) : null;   /* کانبان هم جست‌وجو و فیلتر بالای خودش */
+  return pageShell({ title, tools: (extraTools||'') + dateFilterDropdownHtml(dk) + viewToggleHtml(view, `setRunView('${tableKey}','%V%')`) + dtSearchBoxHtml(tableKey, cols) + (canManage && proc ? `<button class="btn" onclick="startProcessRunNew('${tableKey}')">+ ${itemLabel} جدید</button>` : ''), body:`
   ${proc ? (headHtml||'') : `<div class="dt-empty-box" style="margin-bottom:14px">${ICO.inbox}<span>${emptyProcMsg}</span></div>`}
-  ${view==='board' ? runBoardHtml(proc, items, nameOf) : dentikTable(tableKey, { cols, list:items, emptyText:emptyListMsg,
+  ${board ? board.bar + runBoardHtml(proc, board.list, nameOf) : dentikTable(tableKey, { cols, list:items, emptyText:emptyListMsg,
     rowClick: it=>`openActivityRunLog(${it.log.id})` })}
   ${activityRunModalHtml()}` });
 }
@@ -321,7 +322,7 @@ function setSettingsHubTab(t){ state.settingsHubTab = t; render(); }
 function pageSettingsHub(){
   if(state.permsEditorRoleId) return pageShell({ title:'تنظیمات', body: pagePermsEditor(state.permsEditorRoleId) });
   const tabs = [
-    ['audit','عملکردها', hasPerm('activityAudit'), settingsActivityAuditHtml],
+    ['audit','تاریخچه', hasPerm('activityAudit'), settingsActivityAuditHtml],
     ['roles','نقش‌ها', hasPerm('roles'), ()=>settingsUsersRolesHtml(false, true)],
     ['users','کاربرها', hasPerm('users'), ()=>settingsUsersRolesHtml(true, false)],
     ['units','واحدها', hasPerm('businessUnits'), ()=>settingsBusinessHtml(true, false, false)],
@@ -573,7 +574,7 @@ async function loadAuditLog(){
     const res = await fetch(API_BASE + '?' + params.toString(), {credentials:'include'});
     const data = await res.json();
     AUDIT_LOG = Array.isArray(data) ? data : [];
-  }catch(e){ AUDIT_LOG = []; showToast('خطا در دریافت عملکردها'); }
+  }catch(e){ AUDIT_LOG = []; showToast('خطا در دریافت تاریخچه'); }
   render();
 }
 function setAuditFilterMode(m){ state.auditFilterMode = m; state.auditPage = 1; loadAuditLog(); }
@@ -617,7 +618,7 @@ function settingsActivityAuditHtml(){
   const when = l => isoToFaDateTime(l.created_at);
   const cols = [
     { id:'user', label:'کاربر', strong:true, filter:true, sort:l=>l.user_name||'', text:l=>l.user_name||'', cell:l=>l.user_name||'—' },
-    { id:'action', label:'عملکرد', align:'right', filter:true, sort:l=>l.label||l.action, text:l=>l.label||l.action, cell:l=>l.label||l.action },
+    { id:'action', label:'رویداد', align:'right', filter:true, sort:l=>l.label||l.action, text:l=>l.label||l.action, cell:l=>l.label||l.action },
     { id:'entity', label:'مورد', align:'right', keepDigits:true, text:l=>l.entity_label||'', cell:l=>l.entity_label||'—' },
     { id:'when', label:'زمان', sort:l=>l.created_at||'', text:l=>`${when(l).date} ${when(l).time||''}`, cell:l=>{ const t = when(l); return `<span class="num">${t.date}</span>${t.time ? ` <span class="fin-dim num">${t.time}</span>` : ''}`; } },
   ];

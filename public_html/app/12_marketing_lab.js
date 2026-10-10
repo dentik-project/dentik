@@ -229,7 +229,7 @@ const oppName = o => { const p = oppPerson(o); return p ? p.name : (o.name||'—
 const oppChannel = o => { const p = oppPerson(o); return p ? (p.channelId||'') : (o.channelId||''); };
 const oppProducts = o => (o.productIds||[]).map(id=>(PRODUCTS.find(p=>String(p.id)===String(id))||{}).name).filter(Boolean);
 const oppIsOpen = o => o.stage!=='won' && o.stage!=='lost';
-function personHasSale(cid){ return SALES.some(s=>s.customerId===cid); }
+function personHasSale(cid){ return SALES.some(s=>+s.customerId===+cid); }
 /* تعامل زمان‌دارِ بعدی (انجام‌نشده) یک فرصت */
 function oppNextInteraction(o){
   return MK.interactions.filter(x=>x.oppId===o.id && !x.done && x.dueYear)
@@ -267,12 +267,14 @@ function mkLeadsHtml(){
     { id:'products', label:'محصول مورد علاقه', keepDigits:true, filter:true, text:o=>oppProducts(o).join('، '), cell:o=>oppProducts(o).join('، ')||'—' },
     { id:'owner', label:'مسئول', filter:true, text:o=>(userById(o.ownerId)||{}).fullName||'', cell:o=>(userById(o.ownerId)||{}).fullName||'—' },
     { id:'kind', label:'نوع', text:o=>o.kind==='repeat'?'خرید مجدد':'جدید', cell:o=>o.kind==='repeat'? 'خرید مجدد' : 'جدید' },
-    { id:'next', label:'تعامل بعدی', cell:o=>{ const x = oppNextInteraction(o); return x ? `<span class="${intOverdue(x)?'opp-late':''}">${x.kind} · ${intDueLabel(x)}</span>` : '—'; } },
+    { id:'next', label:'اقدام بعدی', cell:o=>{ const x = oppNextInteraction(o); return x ? `<span class="${intOverdue(x)?'opp-late':''}">${x.kind} · ${intDueLabel(x)}</span>` : '—'; } },
     { id:'stage', label:'مرحله', sort:o=>MK_STAGES.findIndex(s=>s[0]===o.stage), filter:true, text:o=>mkLabel(MK_STAGES, o.stage), cell:o=>mkStageBadge(o.stage) },
   ];
   const statusTabs = view==='list' ? viewToggleHtml(status, `setMkOppStatus('%V%')`, [['open','باز'],['won','موفق'],['lost','ازدست‌رفته'],['all','همه']]).replace('dt-views','') : '';
-  const body = view==='board' ? mkLeadBoardHtml(list.filter(oppIsOpen)) : dentikTable('mkLeads', { cols, list, emptyText:'فرصتی در این دوره نیست', rowClick: o=>`openMkLead(${o.id})` });
-  return pageShell({ title:'فرصت‌ها', tools:`${mkPeriodTool()}${viewToggleHtml(view, `setMkLeadView('%V%')`)}${statusTabs}${view==='list'? dtSearchBoxHtml('mkLeads', cols) : ''}
+  /* کانبان هم همان جست‌وجو و فیلترهای جدول را دارد (بالای کانبان) */
+  const board = view==='board' ? dtBoardBar('mkLeads', cols, list.filter(oppIsOpen), 'فرصت باز') : null;
+  const body = board ? board.bar + mkLeadBoardHtml(board.list) : dentikTable('mkLeads', { cols, list, emptyText:'فرصتی در این دوره نیست', rowClick: o=>`openMkLead(${o.id})` });
+  return pageShell({ title:'فرصت‌ها', tools:`${mkPeriodTool()}${viewToggleHtml(view, `setMkLeadView('%V%')`)}${statusTabs}${dtSearchBoxHtml('mkLeads', cols)}
       ${mkCanManage()? `<button class="icon-only-btn" title="دلایل ازدست‌رفتن" onclick="openMkLostReasons()">${ICO.settings}</button>` : ''}
       ${mkCanLeads()? `<button class="btn" onclick="openMkLead()">+ فرصت جدید</button>` : ''}`,
     body:`${mkNotReadyHtml()}${body}` });
@@ -387,6 +389,11 @@ function mkOppTimelineHtml(o, keep, ro){
     ...MK.notes.filter(n=>n.entityType==='opportunity' && n.entityId===o.id).map(n=>({ t:ts(n), kind:'note', n })),
     ...MK.interactions.filter(x=>x.oppId===o.id).map(x=>({ t:ts(x), kind:'int', x })),
   ].sort((a,b)=> String(b.t).localeCompare(String(a.t)) || ((b.n||b.x).id - (a.n||a.x).id));
+  /* اقدام‌های موعددارِ انجام‌نشده بالای فهرست (نزدیک‌ترین موعد اول) تا کاربر اول کارهای پیش رویش را ببیند */
+  const due = e => e.kind==='int' && !e.x.done && e.x.dueYear;
+  const dueKey = x => mkDayNum(x.dueYear, x.dueMonth, x.dueDay)*10000 + (parseInt(toLatinDigits(String(x.dueTime||'').replace(':','')))||0);
+  const pend = events.filter(due).sort((a, b)=>dueKey(a.x) - dueKey(b.x));
+  events.splice(0, events.length, ...pend, ...events.filter(e=>!due(e)));
   const when = t => { if(!t) return ''; const f = isoToFaDateTime(t); return `${f.date}${f.time? ' '+f.time : ''}`; };
   const who = id => (userById(String(id))||{}).fullName || '';
   const rows = events.map(e=> e.kind==='note'
@@ -400,13 +407,13 @@ function mkOppTimelineHtml(o, keep, ro){
   return `<div class="field" data-print="سوابق"><label>سوابق</label>
     ${ro? '' : `<div class="tl-composer">
       <div class="tl-bar">
-        <div class="inv-mode tl-mode"><button type="button" class="${mode==='note'?'on':''}" onclick="setMkComposer('note')">یادداشت</button><button type="button" class="${mode==='int'?'on':''}" onclick="setMkComposer('int')">تعامل</button></div>
+        <div class="inv-mode tl-mode"><button type="button" class="${mode==='note'?'on':''}" onclick="setMkComposer('note')">یادداشت</button><button type="button" class="${mode==='int'?'on':''}" onclick="setMkComposer('int')">اقدام</button></div>
         ${mode==='int'? (()=>{ const k = state.mkIntKind || 'تماس'; return `<input type="hidden" id="mko-kind" value="${k}"/>
           <div class="tl-kind"><button type="button" class="tl-kind-btn" onclick="toggleMkKindMenu()">${MK_INT_ICON[k]}<span>${k}</span><b>▾</b></button>
             ${state.mkKindOpen? `<div class="tl-kind-menu">${MK_INT_KINDS.map(x=>`<button type="button" class="${x===k?'on':''}" onclick="pickMkKind('${x}')">${MK_INT_ICON[x]}<span>${x}</span></button>`).join('')}</div>` : ''}</div>
           <div class="tl-due">${calendarPopupHtml('mkodue', getCurrentPersianYMD().year, getCurrentPersianYMD().month, '', true)}</div>`; })() : ''}
       </div>
-      <div class="tl-send"><textarea id="mko-text" placeholder="${mode==='note'? 'یادداشت…' : 'شرح تعامل (اختیاری)…'}">${String(keep['mko-text']||'').replace(/</g,'&lt;')}</textarea>
+      <div class="tl-send"><textarea id="mko-text" placeholder="${mode==='note'? 'یادداشت…' : 'شرح اقدام (اختیاری)…'}">${String(keep['mko-text']||'').replace(/</g,'&lt;')}</textarea>
         <button type="button" class="btn small" onclick="mkTimelineAdd(${o.id})">ثبت</button></div>
     </div>`}
     <div class="tl-list">${rows}${created}</div></div>`;
@@ -488,7 +495,7 @@ function mkInteractionFormHtml(){
   const o = MK.leads.find(l=>l.id===x.oppId);
   const ro = !mkCanLeads();
   const t = getCurrentPersianYMD();
-  return stdFormHtml({ entity:'تعامل', isEdit:true, name: `${x.kind}${o? ' — '+oppName(o) : ''}`, width:440, z:1300, readOnly:ro, noPrint:true,
+  return stdFormHtml({ entity:'اقدام', isEdit:true, name: `${x.kind}${o? ' — '+oppName(o) : ''}`, width:440, z:1300, readOnly:ro, noPrint:true,
     onSave: ro? null : 'saveMkInteraction()', onClose:'closeMkInteraction', onDelete: ro? null : `deleteMkInteraction(${x.id})`,
     links: o? `<button type="button" class="sf-ico" title="باز کردن فرصت" onclick="stdFormClose('closeMkInteraction').then(()=>openMkLead(${o.id}))">${ICO.form}</button>` : '', body:`
     <div class="sf-row"><div class="field"><label>نوع</label>${mkSelectHtml('mki-kind', MK_INT_KINDS.map(k=>[k,k]), x.kind).replace('<option value="">—</option>','')}</div>
@@ -508,7 +515,7 @@ async function saveMkInteraction(){
   }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteMkInteraction(id){
-  if(!confirm('این تعامل حذف شود؟')) return;
+  if(!confirm('این اقدام حذف شود؟')) return;
   try{ await api('mk_interactions_delete', {method:'POST', body:{id}}); await loadMkData(); closeMkInteraction(); }catch(e){ alert(e.message||'خطا در حذف'); }
 }
 /* ---- بانک یادداشت‌ها ---- */

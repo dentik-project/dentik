@@ -138,7 +138,13 @@ function meetingActionModalHtml(){
       <div class="field"><label>عنوان تسک</label><input id="ma2-title" value="${a?a.title||'':''}" placeholder="مثلاً: طراحی بنر کمپین"/></div>
       <div class="field"><label>شرح تسک</label><textarea id="ma2-desc" placeholder="نحوهٔ انجام، نتیجهٔ نهایی قابل‌قبول، فرمت، اندازه، سایز، ساختار خروجی و ...">${a?a.description:''}</textarea></div>
       <div class="field"><label>مسئول</label><select id="ma2-owner">${APP_USERS.map(u=>`<option value="${u.id}" ${(a? a.ownerId===u.id : String(state.authUser.id)===String(u.id))?'selected':''}>${u.fullName}</option>`).join('')}</select></div>
-      <div class="field"><label>زمان انجام</label>${scheduleFieldHtml('ma2-sched', a, { types:TASK_SCHEDULE_TYPES })}</div>` });
+      <div class="field"><label>زمان انجام</label>${scheduleFieldHtml('ma2-sched', a, { types:TASK_SCHEDULE_TYPES })}</div>
+      <div class="field"><label>ایجادکننده</label><div class="tf-static">${a ? (taskCreatorLabel(a) || '—') : ((state.authUser||{}).fullName || '')}</div></div>` });
+}
+/* ایجادکنندهٔ تسک و زمان ثبت: «نام · ۱۴۰۵/۰۷/۱۸» (تسک‌های قدیمی که ایجادکننده ندارند فقط تاریخ) */
+function taskCreatorLabel(a){
+  const u = a.createdBy ? userById(a.createdBy) : null, at = a.createdAt ? isoToFaDateTime(a.createdAt).date : '';
+  return [u ? u.fullName : (a.sourceActivityId ? 'خودکار (تقویم کار)' : ''), at].filter(Boolean).join(' · ');
 }
 async function saveMeetingActionModal(){
   const title = document.getElementById('ma2-title').value.trim();
@@ -249,7 +255,7 @@ function actionDetailModalHtml(){
     status:{ value:a.status, onchange:`setTaskStatus(${a.id}, this.value)` }, onEdit:`closeActionDetail();editMeetingAction(${a.id})`, onClose:'closeActionDetail',
     onSave:`saveActionDetailForm(${a.id})`, onDelete:`deleteMeetingAction(${a.id})`,
     after:`${state.taskProtocolOpen? stdFormHtml({ entity:'پروتکل', isEdit:true, name:a.title, width:520, z:1200, readOnly:true, onClose:'closeTaskProtocol', body:`<div class="tk-proto">${protocolHtml(def.protocol)}</div>` }) : ''}`, body:`<div class="tk-body-clean" style="padding:0">
-      <div class="tf-note" style="margin-top:0">${a.ownerId==='0' && a.queuePositionId ? `در صف «${taskQueueName(a)}»` : owner?owner.fullName:'—'} · ${scheduleLabel(a)}</div>
+      <div class="tf-note" style="margin-top:0">${a.ownerId==='0' && a.queuePositionId ? `در صف «${taskQueueName(a)}»` : owner?owner.fullName:'—'} · ${scheduleLabel(a)}${taskCreatorLabel(a) ? ` · ایجاد: ${taskCreatorLabel(a)}` : ''}</div>
       ${taskWorkBarHtml(a)}
       ${def.checklist.length? `<div class="field"><label>چک‌لیست <span class="num" style="font-weight:600">(${fmtNum(doneChecks)}/${fmtNum(def.checklist.length)})</span></label><div class="tf-static" style="padding:4px 14px">${checklistBlockHtml('task', a.id, def.checklist, fd.checklistDone, readOnly)}</div></div>` : ''}
       ${def.fields.length ? `<div class="tk-formfull">${formGridHtml('task', a.id, def.fields, fd.fieldValues, readOnly)}</div>` : `
@@ -979,7 +985,7 @@ function calendarWorkBodyHtml(){
   return mainContent;
 }
 /* بخش «انجام‌شده» تسک‌ها باز/بسته می‌شود و آخرین حالتش (برای همین مرورگر) می‌ماند */
-function doneTasksOpen(){ try{ return localStorage.getItem('dentik.doneTasksOpen')!=='0'; }catch(e){ return true; } }
+function doneTasksOpen(){ try{ return localStorage.getItem('dentik.doneTasksOpen')==='1'; }catch(e){ return false; } }
 function toggleDoneTasksOpen(){ try{ localStorage.setItem('dentik.doneTasksOpen', doneTasksOpen()? '0' : '1'); }catch(e){} render(); }
 function setTasksSearchQ(v){ state.tasksSearchQ = v; render(); }
 /* منشأ هر تسک: جلسه، هدف، تکراری (از تقویم کار)، آزاد */
@@ -1041,17 +1047,20 @@ function pageMeetingActionsAdmin(){
     { id:'ref', label:'مرجع', text:a=>origin(a).ref, cell:a=>origin(a).ref ? `<span class="fin-dim">${origin(a).ref}</span>` : '<span class="fin-dim">—</span>' },
     { id:'owner', label:'مسئول', sort:ownerNm, text:ownerNm, cell:a=>ownerNm(a)||'—' },
     { id:'due', label:'موعد', text:a=>scheduleLabel(a), cell:a=>`<span class="num">${scheduleLabel(a)}</span>` },
-    { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'],['open','انجام‌نشده و در جریان'],['done','انجام‌شده']], match:(a,v)=> v==='done' ? a.status==='done' : a.status!=='done',
+    { id:'status', label:'وضعیت',
       sort:a=>a.status==='done' ? 2 : a.status==='in_progress' ? 1 : 0, text:a=>ACTION_STATUS_LABEL[a.status]||'',
       cell:a=>`${a.status==='done' ? stPill('انجام‌شده','g') : a.status==='in_progress' ? stPill('در حال انجام','a') : stPill('انجام‌نشده','n')}${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}` },
   ];
-  const rows = list.slice().sort((x, y)=>(x.status==='done') - (y.status==='done'));
+  /* باز‌ها در جدول اصلی؛ انجام‌شده‌ها در بخش بازشوی «انجام‌شده» زیر آن (آخرین انجام‌شده بالا) */
+  const rows = list.filter(a=>a.status!=='done'), done = list.filter(a=>a.status==='done').sort((x, y)=>y.id - x.id), dOpen = doneTasksOpen();
   return pageShell({ title:'تسک‌ها', tabs:viewTabs, viewTabs, tableKey:'tasks',
     tools:`${dateFilterDropdownHtml('tasks', {time:true})}
       ${taskScopeSelectHtml('tasksScope')}${dtFilterSelectsHtml('tasks', cols)}
       <label class="pg-search ${state.tasksSearchQ?'has-val':''}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="text" placeholder="جستجو" value="${(state.tasksSearchQ||'').replace(/"/g,'&quot;')}" oninput="setTasksSearchQ(this.value)"/></label>
       <button class="btn" onclick="openMeetingActionModal()">+ تسک جدید</button>`, body:`
-    ${dentikTable('tasks', { cols, list:rows, emptyText:'تسکی برای این فیلتر یافت نشد', rowClick:a=>`openActionDetail(${a.id})` })}
+    ${dentikTable('tasks', { cols, list:rows, emptyText:'تسک بازی برای این فیلتر نیست', rowClick:a=>`openActionDetail(${a.id})` })}
+    <button type="button" class="tk-done-h ${dOpen?'open':''}" onclick="toggleDoneTasksOpen()"><span class="tk-done-arr">${dOpen?'▾':'◂'}</span>انجام‌شده <span class="num fin-dim">${fmtNum(done.length)}</span></button>
+    ${dOpen ? (done.length ? dentikTable('tasksDone', { cols, list:done, rowClick:a=>`openActionDetail(${a.id})` }) : '<div class="tf-note">تسک انجام‌شده‌ای در این بازه نیست</div>') : ''}
   ` });
 }
 let autoSaveTimer = null;

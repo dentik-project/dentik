@@ -203,15 +203,25 @@ function sfChkToggle(ref, i, on, key, n){
 }
 /* «انصراف»: بستن بدون ذخیرهٔ تغییرات */
 function stdFormCancel(key){ const r = SF_REG[key]; if(!r) return; SF_DIRTY[key] = false; window[r.onClose](); }
+/* بستن: اگر فرم تغییر کرده اول ذخیره می‌شود. در همان مدت فرم «در حال ذخیره» نشان داده می‌شود و کلیک دوباره نادیده گرفته می‌شود؛
+   اگر ذخیره انجام نشد (خطا یا فیلد ناقص) می‌پرسد که بدون ذخیره بسته شود یا نه — فرم هیچ‌وقت بی‌جواب نمی‌ماند. */
+const SF_CLOSING = {};
+function sfBusy(key, on){ const el = document.querySelector(`.sf[data-sf="${key}"]`); if(el) el.classList.toggle('sf-busy', !!on); }
 async function stdFormClose(key){
-  const r = SF_REG[key]; if(!r) return;
+  const r = SF_REG[key]; if(!r || SF_CLOSING[key]) return;
   const closeFn = window[r.onClose];
-  if(r.xfRef!==undefined) await commitXf(r.xfRef);
-  if(!r.auto || !SF_DIRTY[key]){ closeFn(); return; }
-  let ok;
-  try{ ok = await (new Function(`return (${r.onSave})`))(); }catch(e){ alert(e.message||'خطا در ذخیره'); return; }
-  SF_DIRTY[key] = false;
-  if(document.querySelector(`.sf[data-sf="${key}"]`) && (r.stayOpen ? ok===true : false)) closeFn();
+  const isOpen = () => !!document.querySelector(`.sf[data-sf="${key}"]`);
+  SF_CLOSING[key] = true; sfBusy(key, true);
+  try{
+    if(r.xfRef!==undefined) await commitXf(r.xfRef);
+    if(!r.auto || !SF_DIRTY[key]){ closeFn(); return; }
+    let ok, err = '';
+    try{ ok = await (new Function(`return (${r.onSave})`))(); }catch(e){ err = e.message || 'خطا در ذخیره'; }
+    if(!isOpen()){ SF_DIRTY[key] = false; return; }
+    if(!err && r.stayOpen && ok===true){ SF_DIRTY[key] = false; closeFn(); return; }
+    /* ذخیره فرم را نبست (خطا یا فیلد ناقص): تغییرها ثبت نشده‌اند */
+    if(confirm(`${err ? err + '\n' : ''}تغییرات این فرم ذخیره نشد. بدون ذخیره بسته شود؟`)){ SF_DIRTY[key] = false; closeFn(); }
+  } finally { SF_CLOSING[key] = false; sfBusy(key, false); }
 }
 /* تغییر در فرم = «کثیف»؛ باز شدن دوبارهٔ همان فرم آن را پاک می‌کند */
 function stdFormMarkDirty(e){
@@ -315,7 +325,7 @@ async function loadCustomers(){
     /* خریدهای هر مشتری = فاکتورهای فروش او (purchasesFromSales)؛ جدول قدیمی customer_purchases فقط رونوشت پشتیبان است و خوانده نمی‌شود */
     const [custRows] = await Promise.all([api('customers_list'), SALES_LOADED ? null : loadSales()]);
     CUSTOMERS = custRows.map(c=>({
-      id:c.id, name:c.name, phone:c.phone||'', city:c.city||'', address:c.address||'',
+      id:+c.id, name:c.name, phone:c.phone||'', city:c.city||'', address:c.address||'',
       birthYear:c.birth_year||'', birthMonth:c.birth_month||'', birthDay:c.birth_day||'',
       channelId: c.channel_id? String(c.channel_id) : '',
       acqYear:c.acq_year||'', acqMonth:c.acq_month||'', acqDay:c.acq_day||'',
@@ -364,12 +374,12 @@ function purchasesFromSales(){
 async function loadSales(){
   try{
     const [salesRows, itemRows] = await Promise.all([api('sales_list'), api('sale_items_list')]);
-    const all = salesRows.map(s=>({ docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, id:s.id, customerId:s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
+    const all = salesRows.map(s=>({ docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, id:+s.id, customerId:+s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
       legacy: +s.legacy===1, legacyRef: s.legacy_ref||'', legacyPaid: s.legacy_paid===null||s.legacy_paid===undefined ? null : +s.legacy_paid }));
     /* پیش‌فاکتورها جدا نگه داشته می‌شوند تا هیچ محاسبه‌ای (انبار، حساب‌ها، گزارش‌ها) آن‌ها را نبیند؛ برگشت‌ها تعداد منفی دارند و در SALES می‌مانند */
     SALES = all.filter(s=>s.docType!=='proforma'); PROFORMAS = all.filter(s=>s.docType==='proforma');
     const pf = new Set(PROFORMAS.map(s=>s.id));
-    SALE_ITEMS_ALL = itemRows.map(i=>({ id:i.id, saleId:i.sale_id, productId:i.product_id, productName:i.product_name, serial:i.serial||'', price:+i.price||0, qty:+i.qty||1, discount:+i.discount||0, tax:+i.tax||0 }));
+    SALE_ITEMS_ALL = itemRows.map(i=>({ id:+i.id, saleId:+i.sale_id, productId:i.product_id, productName:i.product_name, serial:i.serial||'', price:+i.price||0, qty:+i.qty||1, discount:+i.discount||0, tax:+i.tax||0 }));
     SALE_ITEMS = SALE_ITEMS_ALL.filter(i=>!pf.has(i.saleId));
     SALES_LOADED = true;
     PURCHASES = purchasesFromSales();

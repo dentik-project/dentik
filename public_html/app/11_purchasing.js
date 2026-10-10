@@ -54,7 +54,7 @@ const invItemsOf = pid => INV.items.filter(i=>i.purchaseId===+pid);
 const invLineNet = i => Math.round(i.qty*i.unitCost) - i.discount;
 function invTotals(items){ const r = { gross:0, disc:0, tax:0, total:0, stock:0, expense:0 }; items.forEach(i=>{ const g = Math.round(i.qty*i.unitCost); r.gross += g; r.disc += i.discount; r.tax += i.tax; r.total += g - i.discount + i.tax; r[i.kind] += g - i.discount; }); return r; }
 function invPurchaseTotal(pid){ return invTotals(invItemsOf(pid)).total; }
-function invPaid(pid){ return INV.paid[+pid] || { paid:0, open:0 }; }
+function invPaid(pid){ const p = invPurchase(pid); if(p && p.legacy) return { paid: legacyPayMap().pur[+pid]||0, open:0 }; return INV.paid[+pid] || { paid:0, open:0 }; }
 function invSupplierName(p){ return p && p.supplierId ? ((CUSTOMERS.find(c=>c.id===p.supplierId)||{}).name||'') : ''; }
 function invAllUnits(){ return INV.allUnits || FIN.allUnits; }
 function invMyUnit(){ return INV.myUnit || finMyUnitId(); }
@@ -667,7 +667,7 @@ function pageReturnsTab(){
     { id:'items', label:'کالا', align:'right', keepDigits:true, filter:true, text:r=>r.items, cell:r=>r.items||'—' },
     { id:'total', label:'مبلغ (تومان)', sort:r=>r.total, text:r=>r.total, cell:r=>`<span class="num">${fmtNum(r.total)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((t,r)=>t+r.total, 0))}</span>` },
   ];
-  return pageShell({ title:'بازگشت', tableKey:'returns', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('returns', cols)}`, body:`
+  return pageShell({ title:'برگشتی', tableKey:'returns', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('returns', cols)}`, body:`
     ${dentikTable('returns', { cols, list:rows, totals:true, emptyText:'در این دوره برگشتی ثبت نشده', rowClick:r=>r.kind==='sale' ? `openSaleDetailModal(${r.id})` : `openInvPurchase(${r.id})` })}
     <div class="tf-note">برگشت از فروش یا خرید از داخل همان فاکتور (آیکون ↺ بالای فرم) ساخته می‌شود تا به فاکتور اصلی وصل باشد.</div>` });
 }

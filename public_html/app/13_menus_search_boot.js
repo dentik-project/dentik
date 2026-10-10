@@ -22,7 +22,7 @@ const MENU_FORMS = {
 /* تب‌های هر بخش (برای تنظیم ترتیب/نام/پنهان‌بودن): حوزه‌ها از DOMAINS، به‌علاوهٔ تنظیمات */
 const MENU_HUB_TABS = [
   ...Object.entries(DOMAINS).map(([page, d])=>({ page, setter:d.setter, tabs:d.tabs.map(t=>[t[0], t[1]]) })),
-  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['audit','عملکردها'],['roles','نقش‌ها'],['users','کاربرها'],['units','واحدها'],['channels','کانال‌ها'],['adTypes','روش‌های تبلیغات'],['tables','جدول‌ها'],['menus','منوها'],['calendar','تقویم‌ها'],['finance','مالی'],['database','دیتابیس']] },
+  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['audit','تاریخچه'],['roles','نقش‌ها'],['users','کاربرها'],['units','واحدها'],['channels','کانال‌ها'],['adTypes','روش‌های تبلیغات'],['tables','جدول‌ها'],['menus','منوها'],['calendar','تقویم‌ها'],['finance','مالی'],['database','دیتابیس']] },
 ];
 function menuCfg(){ const c = TABLE_SETTINGS[MENU_KEY]; return c && typeof c==='object' ? c : {}; }
 /* فهرست کامل منو به ترتیب تنظیم‌شده؛ صفحه‌های تازه‌ای که در تنظیمات نیستند ته فهرست می‌آیند */
@@ -64,7 +64,7 @@ function menuApplyTabs(tabs, setter){
   if(!Array.isArray(conf) || !conf.length) return tabs;
   /* تنظیمِ ذخیره‌شدهٔ قدیمی (تبی دارد که دیگر وجود ندارد) کنار گذاشته می‌شود تا ترتیب تازهٔ نرم‌افزار دیده شود */
   const d = typeof DOMAINS!=='undefined' && Object.values(DOMAINS).find(x=>x.setter===setter);
-  if(d && conf.some(c=>!d.tabs.some(t=>t[0]===c.id))) return tabs;
+  if(d && (conf.some(c=>!d.tabs.some(t=>t[0]===c.id)) || d.tabs.some(t=>!conf.some(c=>c.id===t[0])))) return tabs;   /* تب تازه‌ای اضافه شده: ترتیب پیش‌فرض */
   const out = [];
   conf.forEach(c=>{ const t = tabs.find(x=>x[0]===c.id); if(t && !c.hidden) out.push([t[0], c.label || t[1]]); });
   tabs.forEach(t=>{ if(!conf.some(c=>c.id===t[0])) out.push(t); });

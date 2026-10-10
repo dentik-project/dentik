@@ -337,7 +337,7 @@ function customerTransactions(c){
       const prods = oppProducts(o).join('، ');
       out.push({ y:o.year, m:o.month, d:o.day, kind:'فرصت', title: prods || 'فرصت', meta: mkStageBadge(o.stage), open:`openMkLead(${o.id})` });
       MK.interactions.filter(x=>x.oppId===o.id).forEach(x=>{ const pd = isoToPersianYMD(x.createdAt) || {};
-        out.push({ y:pd.year, m:pd.month, d:pd.day, kind:'تعامل', title:`${x.kind}${x.text? ' — '+x.text : ''}`, meta: x.done ? '<span class="ph-done">✓ انجام شد</span>' : (x.dueYear ? `<span class="${intOverdue(x)?'opp-late':''}">⏰ ${intDueLabel(x)}</span>` : ''), open:`openMkInteraction(${x.id})` }); });
+        out.push({ y:pd.year, m:pd.month, d:pd.day, kind:'اقدام', title:`${x.kind}${x.text? ' — '+x.text : ''}`, meta: x.done ? '<span class="ph-done">✓ انجام شد</span>' : (x.dueYear ? `<span class="${intOverdue(x)?'opp-late':''}">⏰ ${intDueLabel(x)}</span>` : ''), open:`openMkInteraction(${x.id})` }); });
       MK.notes.filter(n=>n.entityType==='opportunity' && n.entityId===o.id).forEach(n=>{ const pd = isoToPersianYMD(n.createdAt) || {};
         out.push({ y:pd.year, m:pd.month, d:pd.day, kind:'یادداشت', title:n.text, meta:'', open:`openMkLead(${o.id})` }); });
     });

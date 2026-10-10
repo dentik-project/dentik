@@ -1537,7 +1537,8 @@ table.xlsx.fin-bt.rpt-bs{ width:100%; min-width:0; }
 .dt-colbtn{ position:relative; }
 .dt-badge{ position:absolute; top:-6px; left:-6px; min-width:16px; height:16px; padding:0 4px; box-sizing:border-box; border-radius:999px; background:var(--ink); color:#fff; font-size:10px; font-weight:800; line-height:16px; text-align:center; }
 .dt-filterpanel{ position:fixed; z-index:500; background:#fff; border:1px solid rgba(0,0,0,.14); border-radius:12px; box-shadow:0 10px 28px rgba(0,0,0,.16); text-align:right; min-width:250px; max-width:320px; max-height:calc(100vh - 24px); overflow-y:auto; padding:8px 10px 10px; }
-.dt-fp-row{ margin-top:8px; }
+.dt-fp-row{ margin-top:6px; display:flex; align-items:center; gap:10px; }
+.dt-fp-row > *{ flex:1; min-width:0; }
 .dt-fp-row > div{ display:block !important; }
 .dt-fp-row .pg-ctl{ width:100%; justify-content:space-between; }
 .dt-fp-row .chip-filter{ margin:0 0 4px 4px; }
@@ -1557,7 +1558,10 @@ table.dt .desk-check{ margin:0; }
 .inv-reasons-wrap.open .inv-reasons-toggle{ display:none; }
 .inv-reasons-toggle{ border:none; background:none; font-family:inherit; font-size:12.5px; font-weight:700; color:var(--ink-soft); cursor:pointer; padding:8px 2px; }
 .inv-reasons-toggle:hover{ color:var(--ink); }
-.dt-fp-l{ font-size:11px; font-weight:700; color:var(--ink-faint); margin:0 2px 4px; }
+.dt-fp-l{ flex:0 0 78px !important; font-size:12px; font-weight:600; color:var(--ink-soft); margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dt-filterpanel .dt-colmenu-title{ margin-bottom:2px; }
+.dt-boardbar{ margin-bottom:10px; }
+.dt-boardbar .dt-card{ border-bottom:0; }
 
 /* فرم فروش و خرید: عنوان ستون‌ها دقیقاً بالای متن فیلد (فاصلهٔ داخلی فیلد متنی ۱۲px، عددی ۶px) */
 .inv-table th, .inv-table th:nth-child(2), .inv-table th:nth-child(3){ text-align:right; padding:0 12px 0 2px; }
@@ -1772,3 +1776,11 @@ select, select option, select optgroup{ direction:rtl; text-align:right; }
   .mh-acts svg{ width:18px; height:18px; }
 }
 @media (max-width:700px){ .db-w-myTasks{ display:none !important; } }
+/* تسک‌ها: بخش بازشوی «انجام‌شده» زیر جدول */
+.tk-done-h{ display:flex; align-items:center; gap:8px; margin:18px 0 8px; padding:6px 2px; background:none; border:0; font:inherit; font-size:13px; font-weight:600; color:var(--ink-soft); cursor:pointer; }
+.tk-done-h:hover{ color:var(--ink); }
+.tk-done-arr{ width:12px; font-size:11px; }
+.fd-pick{ margin-top:8px; max-width:100%; font:inherit; font-size:12.5px; padding:5px 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface, #fff); color:var(--ink-soft); }
+/* فرم در حال ذخیره هنگام بستن */
+.sf.sf-busy .sf-foot .btn, .sf.sf-busy .sf-close{ opacity:.5; pointer-events:none; }
+.sf.sf-busy .sf-foot-hint::before{ content:'در حال ذخیره…  '; color:var(--ink); font-weight:600; }

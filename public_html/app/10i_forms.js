@@ -24,13 +24,29 @@ function formDesignerHtml(){
   const excerpt = p ? formEsc(formPlain(p.body).slice(0, 160)) + (formPlain(p.body).length > 160 ? '…' : '') : '';
   return stdFormHtml({ entity:'ویرایش فرم', isEdit:true, name:f.label, width:600, z:1050, readOnly:true, noPrint:true, onClose:'closeFormDesigner',
     tools:`<button type="button" class="sf-ico" title="نمای آموزشی" onclick="openFormDoc('${key}')">${ICO.eye||ICO.doc}</button>`, body:`
-    ${row('راهنما (پروتکل انجام کار)', p ? `<b>${formEsc(p.title)}</b><div class="fd-ex">${excerpt || '<span class="fin-dim">متنی ندارد</span>'}</div>` : '<span class="fin-dim">ندارد</span>', p ? 'ویرایش' : 'نوشتن', `openProtocolFor(${t})`)}
-    ${row('چک‌لیست', c ? `${fmtNum(c.items.length)} مورد${c.items.length ? `<div class="fd-ex">${c.items.slice(0, 4).map(i=>'☐ '+formEsc(i.text)).join('<br>')}${c.items.length>4 ? '<br>…' : ''}</div>` : ''}` : '<span class="fin-dim">ندارد</span>', c ? 'ویرایش' : 'ساختن', `openChecklistFor(${t})`)}
+    ${row('راهنما (پروتکل انجام کار)', `${p ? `<b>${formEsc(p.title)}</b><div class="fd-ex">${excerpt || '<span class="fin-dim">متنی ندارد</span>'}</div>` : '<span class="fin-dim">ندارد</span>'}${formBankPickHtml(key, 'protocol', p)}`, p ? 'ویرایش' : 'نوشتن', `openProtocolFor(${t})`)}
+    ${row('چک‌لیست', `${c ? `${fmtNum(c.items.length)} مورد${c.items.length ? `<div class="fd-ex">${c.items.slice(0, 4).map(i=>'☐ '+formEsc(i.text)).join('<br>')}${c.items.length>4 ? '<br>…' : ''}</div>` : ''}` : '<span class="fin-dim">ندارد</span>'}${formBankPickHtml(key, 'checklist', c)}`, c ? 'ویرایش' : 'ساختن', `openChecklistFor(${t})`)}
     ${row('فیلدها', f.kind==='app' ? `${fmtNum((APP_FORM_FIXED[key]||[]).length)} فیلد ثابت نرم‌افزار + ${fmtNum((APP_FORM_EXTRA[key]||[]).length)} فیلد اضافه` : `${fmtNum(formFieldCount(f))} فیلد`,
       f.kind==='app' ? 'فیلد اضافه' : 'ویرایش فیلدها', f.kind==='app' ? `closeFormDesigner();openAppFormBuilder('${key}')` : `closeFormDesigner();openCustomFormBuilder('${f.formId}')`)}
     ${row('بازبینی', `نسخهٔ ${fmtNum(L.version||1)}${formReviewLabel(key) ? ` — آخرین بازبینی ${formReviewLabel(key)}` : ' — هنوز بازبینی نشده'}`, 'ثبت بازبینی', `formReview('${key}')`)}
     ${used.length ? `<div class="tf-note">در فرایندها: ${used.map(a=>formEsc(a.title)).join('، ')}</div>` : ''}
     <div class="tf-note">تغییر راهنما، چک‌لیست یا فیلدها همه‌جا که این فرم باز می‌شود اعمال می‌شود. بعد از اصلاح، «ثبت بازبینی» نسخه را یکی بالا می‌برد.</div>` });
+}
+/* انتخاب از بانک: همان پروتکل / چک‌لیستی که قبلاً نوشته شده (مثلاً «برگزاری جلسه» برای همهٔ جلسه‌ها)؛ یک مورد بانک به چند فرم وصل می‌شود
+   و اصلاحش همه‌جا اعمال می‌شود. */
+function formBankPickHtml(key, kind, cur){
+  const list = (kind==='protocol' ? PROTOCOLS : CHECKLISTS).slice().sort((a, b)=>(a.title||'').localeCompare(b.title||'', 'fa'));
+  if(!list.length) return '';
+  const used = x => allForms().filter(f=>(kind==='protocol' ? formProtocols(f.key) : formChecklists(f.key)).some(y=>String(y.id)===String(x.id))).length;
+  return `<select class="fd-pick" onchange="formBankPick('${key}','${kind}', this.value)">
+    <option value="">${kind==='protocol' ? 'انتخاب از بانک پروتکل‌ها…' : 'انتخاب از بانک چک‌لیست‌ها…'}</option>
+    ${list.map(x=>`<option value="${x.id}" ${cur && String(cur.id)===String(x.id) ? 'selected' : ''}>${formEsc(x.title||'—')}${used(x) ? ` (${fmtNum(used(x))} فرم)` : ''}</option>`).join('')}
+    ${cur ? `<option value="__none">— جدا کردن از این فرم</option>` : ''}</select>`;
+}
+async function formBankPick(key, kind, v){
+  if(!v) return;
+  try{ await setTargetLink({ type:'form', key }, kind, v==='__none' ? '' : v); showToast(v==='__none' ? 'جدا شد' : 'به این فرم وصل شد'); render(); }
+  catch(e){ alert(e.message||'خطا'); }
 }
 async function formReview(key){
   try{ await api('form_review', {method:'POST', body:{ formKey:key }}); await loadActivities(); showToast('بازبینی ثبت شد'); render(); }

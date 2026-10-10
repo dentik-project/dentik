@@ -252,7 +252,7 @@ function pagesInMenuOrder(){
     {group:'مالی', items:[['finance','مالی']]},
     {group:'خرید و انبار', items:[['purchasing','خرید و انبار']]},
     {group:'نرم‌افزار', items:[['feedbackAdmin','نرم‌افزار']]},
-    {group:'تنظیمات', items:[['activityAudit','عملکردها'],['roles','نقش‌ها'],['users','کاربرها'],['businessUnits','واحدها'],['mktChannelsAdmin','کانال‌ها'],['adTypesSettings','روش‌های تبلیغات'],['tablesSettings','جدول‌ها'],['menuSettings','منوها'],['settingsCalendar','تقویم‌ها']]},
+    {group:'تنظیمات', items:[['activityAudit','تاریخچه'],['roles','نقش‌ها'],['users','کاربرها'],['businessUnits','واحدها'],['mktChannelsAdmin','کانال‌ها'],['adTypesSettings','روش‌های تبلیغات'],['tablesSettings','جدول‌ها'],['menuSettings','منوها'],['settingsCalendar','تقویم‌ها']]},
   ];
 }
 function openPermsEditor(roleId){ state.permsEditorRoleId = roleId; render(); loadPermRegistry().then(render); }

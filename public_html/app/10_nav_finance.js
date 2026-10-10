@@ -94,8 +94,26 @@ function finAccBalance(id, uptoKey){
   return b;
 }
 /* فاکتور: مبلغ دریافت‌شده (انجام‌شده) و در جریان */
-function finSalePaid(saleId, exceptId){ const s = SALES.find(x=>+x.id===+saleId); if(s && s.legacy) return s.legacyPaid||0; return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
-function finSaleOpen(saleId, exceptId){ const s = SALES.find(x=>+x.id===+saleId); if(s && s.legacy) return 0; return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && !finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
+/* فاکتورهای نرم‌افزار قبلی: آنجا دریافت و پرداخت به حساب شخص ثبت شده، نه به فاکتور (ستون «دریافت شده» اکثراً صفر است).
+   مانده بدهی هر شخص در دفاتر همان نرم‌افزار (حساب‌های دریافتنی / پرداختنی) روی جدیدترین فاکتورهایش می‌نشیند و فاکتورهای قدیمی‌تر تسویه‌اند. */
+let LEGACY_PAY = null;
+function legacyPayMap(){
+  const sig = `${SALES.length}|${(FIN.journals||[]).length}|${(INV.purchases||[]).length}|${SALE_ITEMS.length}|${(INV.items||[]).length}`;
+  if(LEGACY_PAY && LEGACY_PAY.sig===sig) return LEGACY_PAY;
+  const ar = {}, ap = {}, sale = {}, pur = {};
+  (FIN.journals||[]).forEach(j=>{ if(j.legacy) j.lines.forEach(l=>{ if(!l.personId) return;
+    if(l.code==='1130') ar[l.personId] = (ar[l.personId]||0) + l.debit - l.credit;
+    else if(l.code==='2110') ap[l.personId] = (ap[l.personId]||0) + l.credit - l.debit; }); });
+  const alloc = (list, bal, total, out) => { const by = {}; list.forEach(x=>{ (by[x.pid] = by[x.pid] || []).push(x); });
+    Object.entries(by).forEach(([pid, L])=>{ let r = Math.max(0, bal[pid]||0);
+      L.sort((a, b)=>b.key-a.key || b.id-a.id).forEach(x=>{ const t = total(x.id), un = Math.min(Math.max(t, 0), r); r -= un; out[x.id] = t - un; }); }); };
+  alloc(SALES.filter(s=>s.legacy && s.docType==='invoice').map(s=>({ id:+s.id, pid:+s.customerId, key:finKey(s.year, s.month, s.day) })), ar, saleTotal, sale);
+  alloc((INV.purchases||[]).filter(p=>p.legacy && p.docType!=='return').map(p=>({ id:p.id, pid:p.supplierId, key:p.key })), ap, invPurchaseTotal, pur);
+  LEGACY_PAY = { sig, sale, pur };
+  return LEGACY_PAY;
+}
+function finSalePaid(saleId, exceptId){ const s = SALES.find(x=>+x.id===+saleId); const base = s && s.legacy ? (legacyPayMap().sale[+saleId]||0) : 0; return base + FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
+function finSaleOpen(saleId, exceptId){ return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && !finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
 /* مانده‌حساب شخص: + = بدهکار (طلب ما)، − = بستانکار */
 /* درآمد فروش یک فاکتور = مبلغ پس از تخفیف، بدون مالیات (مالیات بدهی است، نه درآمد) */
 function finSaleRevenue(s){ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s)); return m.gross - m.disc; }

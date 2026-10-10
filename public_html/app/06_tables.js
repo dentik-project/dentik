@@ -164,20 +164,15 @@ function dtSetFilter(key, col, val){
   const el = document.getElementById(`dtf-${key}-${col}`);
   if(el){ el.focus(); try{ el.setSelectionRange(val.length, val.length); }catch(e){} }
 }
-function dentikTable(key, o){
-  DT_COLS[key] = o.cols;
-  DT_LISTS[key] = o.list;
-  DT_SEEN[key] = true;
-  const st = getTableState(key);
-  const prefs = dtPrefs(key, o.cols);
-  const vis = prefs.order.filter(id=>!prefs.hidden.includes(id)).map(id=>o.cols.find(c=>c.id===id));
-  const canSort = tableCfg(key, 'sort', true), canFilter = tableCfg(key, 'filter', true), clipOn = tableCfg(key, 'clip', true);
+/* جست‌وجو و فیلترهای ستونیِ یک جدول روی یک فهرست (برای خود جدول و برای نمای کانبانِ همان داده) */
+function dtFilterList(key, cols, src){
+  const st = getTableState(key), canFilter = tableCfg(key, 'filter', true);
   const qs = tableCfg(key, 'search', true) ? toLatinDigits((st.search||'').trim().toLowerCase()) : '';
   /* جست‌وجو در همهٔ ستون‌ها: متن ستون (text) یا متن قابل‌مشاهدهٔ سلول؛ ارقام فارسی و انگلیسی یکسان */
   const searchText = (c, r) => { try{ return toLatinDigits(String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g,' ').replace(/&[a-z]+;/g,' ')).toLowerCase(); }catch(e){ return ''; } };
-  let list = o.list.filter(r=>{
-    if(qs && !o.cols.some(c=>searchText(c, r).includes(qs))) return false;
-    return o.cols.every(c=>{
+  return src.filter(r=>{
+    if(qs && !cols.some(c=>searchText(c, r).includes(qs))) return false;
+    return cols.every(c=>{
       if(!canFilter) return true;
       const raw = st.filters[c.id]||'';
       if(!raw || raw==='all') return true;
@@ -187,6 +182,24 @@ function dentikTable(key, o){
       return true;
     });
   });
+}
+/* نوار ابزار جدول برای نمای کانبان: همان جست‌وجو، پنل فیلتر و برچسب‌های فیلتر فعال؛ برمی‌گرداند { bar, list } */
+function dtBoardBar(key, cols, src, unit){
+  DT_COLS[key] = cols; DT_LISTS[key] = src;
+  const list = dtFilterList(key, cols, src);
+  const bar = `<div class="dt-wrap dt-boardbar" id="dt-src-${key}"><div class="dt-card"><div class="dt-bar"><div class="dt-bar-l"><!--DT_PAGE_TOOLS--></div><div class="dt-bar-r">
+      <!--DT_SEARCH--><!--DT_FILTER--><span class="dt-range num">${fmtNum(list.length)} ${unit||'ردیف'}</span></div></div><!--DT_CHIPS--></div></div>`;
+  return { bar, list };
+}
+function dentikTable(key, o){
+  DT_COLS[key] = o.cols;
+  DT_LISTS[key] = o.list;
+  DT_SEEN[key] = true;
+  const st = getTableState(key);
+  const prefs = dtPrefs(key, o.cols);
+  const vis = prefs.order.filter(id=>!prefs.hidden.includes(id)).map(id=>o.cols.find(c=>c.id===id));
+  const canSort = tableCfg(key, 'sort', true), clipOn = tableCfg(key, 'clip', true);
+  let list = dtFilterList(key, o.cols, o.list);
   const getters = {}; if(canSort) o.cols.forEach(c=>{ if(c.sort) getters[c.id] = c.sort; });
   list = sortList(key, list, getters);
   DT_FILTERED_LISTS[key] = list;

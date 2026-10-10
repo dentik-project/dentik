@@ -32,14 +32,14 @@ const DOMAINS = {
     ['adjust','گردش کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
   ]},
   /* معامله: همهٔ اسناد تجاری — پیش‌فاکتور، فاکتور فروش، فاکتور خرید، خدمات و برگشت‌ها */
-  sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); }, tabs:[
+  sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); if(hasPerm('marketingLab') && !MK.loaded) loadMkData().then(render); }, tabs:[
+    ['leads','فرصت', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkLeadsHtml() + mkFormsHtml()],
     ['sales','فروش', ()=>hasPerm('sales'), 'sales', ()=>pageSales('invoice')],
     ['services','خدمات', ()=>hasPerm('services'), 'services', ()=>pageServicesTab()],
-    ['returns','بازگشت', ()=>hasPerm('sales') || hasPerm('purchasing'), 'sales', ()=>pageReturnsTab()],
+    ['returns','برگشتی', ()=>hasPerm('sales') || hasPerm('purchasing'), 'sales', ()=>pageReturnsTab()],
   ]},
   /* مارکتینگ: فرصت‌ها اول، نظرسنجی آخر؛ داشبورد «یک‌نگاه» در گزارش › مارکتینگ */
   mkt: { title:'بازاریابی', key:'mkTab', setter:'setMkTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
-    ['leads','فرصت', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkLeadsHtml() + mkFormsHtml()],
     ['campaigns','کمپین', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkCampaignsHtml() + mkFormsHtml()],
     ['ads','تبلیغات', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkAdsHtml() + mkFormsHtml()],
     ['channels','کانال', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkChannelsHtml() + mkFormsHtml()],
@@ -74,19 +74,19 @@ const DOMAIN_LOADS = {
 const LEGACY_PAGES = {
   meetingActionsAdmin:['perf','tasks'], calendar:['perf','calendar'], processes:['mgmt','processes'], okr:['mgmt','okr'], meetings:['mgmt','meetings'], activities:['mgmt','processes'],
   products:['product','products'], purchasing:['product',null],
-  marketingLab:['mkt',null], marketingHub:['reports','mkt'], crm:['mkt','leads'], purchase:['product','purchases'], ads:['mkt','ads'], customers:['mkt','channels'], brandingSegmentation:['mkt','brand'],
+  marketingLab:['mkt',null], marketingHub:['reports','mkt'], crm:['sale','leads'], purchase:['product','purchases'], ads:['mkt','ads'], customers:['mkt','channels'], brandingSegmentation:['mkt','brand'],
   salesHub:['sale',null], persons:['person','customer'], sales:['sale','sales'], services:['sale','services'], surveys:['mkt','surveys'],
   customerReports:['reports','sales'],
 };
 /* تب‌هایی که در حوزهٔ تازه جای دیگری دارند (همان کلید state با مقدار قدیمی) */
 const LEGACY_TABS = {
-  mkt:{ notes:['mkt','leads'], attribution:['reports','mkt'], overview:['reports','mkt'], reports:['reports','mkt'] },
+  mkt:{ notes:['sale','leads'], leads:['sale','leads'], attribution:['reports','mkt'], overview:['reports','mkt'], reports:['reports','mkt'] },
   perf:{ okr:['mgmt','okr'], meetings:['mgmt','meetings'], processes:['mgmt','processes'], runs:['mgmt','processes'], docs:['mgmt','processes'] },
   mgmt:{ runs:['mgmt','processes'], docs:['mgmt','processes'] },
   product:{ profit:['reports','product'] },
   reports:{ product:['reports','stock'], sale:['reports','sales'], finance:['reports','statements'], customers:['reports','sales'], books:['reports','statements'], arap:['reports','statements'] },
   finance:{ reports:['reports','finance'], settings:['acct','settings'], txns:['finance','receipts'], categories:['acct','coa'], budget:['acct','budget'] },
-  sale:{ purchases:['product','purchases'], proforma:['sale','sales'], products:['product','products'], persons:['person','customer'], leads:['mkt','leads'], surveys:['mkt','surveys'] },
+  sale:{ purchases:['product','purchases'], proforma:['sale','sales'], products:['product','products'], persons:['person','customer'], surveys:['mkt','surveys'] },
   settingsHub:{ finance:['acct','settings'], warehouses:['product','warehouses'] },
 };
 /* قیف فروش قبلاً تب «بازاریابی» قدیمی بود: همان دو شرط (دیدن بازاریابی قدیمی + دیدن قیف) */
