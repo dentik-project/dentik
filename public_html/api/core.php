@@ -74,7 +74,15 @@ function reply($data, $code = 200) {
         if ($label) log_audit($pdo, $AUDIT_USER_ID ?? null, $action, $label, $data);
     }
     http_response_code($code);
-    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    $json = json_encode($data, JSON_UNESCAPED_UNICODE);
+    // پاسخ‌های بزرگ (فهرست اشخاص و فرصت‌ها) فشرده: حدود یک‌دهم حجم
+    if (strlen($json) > 32768 && function_exists('gzencode') && !headers_sent() && !ini_get('zlib.output_compression') && !ob_get_length()
+        && stripos($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '', 'gzip') !== false) {
+        header('Content-Encoding: gzip'); header('Vary: Accept-Encoding');
+        echo gzencode($json, 5);
+        exit;
+    }
+    echo $json;
     exit;
 }
 function fail($message, $code = 400) { reply(['error' => $message], $code); }
@@ -199,6 +207,27 @@ function jalali_of(DateTime $dt) {
 }
 // امروز به تقویم شمسی (ساعت تهران)
 function getCurrentPersianYMD_server() { return jalali_of(new DateTime('now', new DateTimeZone('Asia/Tehran'))); }
+
+// ---------- فرصت‌ها (0025): هپی‌کال ۶ ماه بعد از خرید و تکرار آن ----------
+// تاریخ شمسی + n ماه: [سال, نام ماه, روز]؛ روز به طول ماه مقصد محدود می‌شود
+function jalali_add_months($y, $m, $d, $n) {
+    $mi = array_search($m, FIN_MONTHS, true); if ($mi === false) $mi = 0;
+    $t = (int)fa2en((string)$y) * 12 + $mi + $n;
+    $ny = intdiv($t, 12); $nm = $t % 12;
+    return [(string)$ny, FIN_MONTHS[$nm], (string)min(max(1, (int)fa2en((string)$d)), routine_month_len($nm + 1))];
+}
+// هپی‌کال بعدی یک فرصت موفق: ۶ ماه بعد از تاریخ داده‌شده (یا اولین موعدِ ۶ماهه از امروز به بعد)، اگر هپی‌کال انجام‌نشده‌ای ندارد
+function mk_schedule_happy(PDO $pdo, $leadId, $y, $m, $d, $userId, $futureOnly = false) {
+    $st = $pdo->prepare("SELECT COUNT(*) FROM mk_interactions WHERE lead_id=? AND kind='هپی کال' AND done=0"); $st->execute([(int)$leadId]);
+    if ((int)$st->fetchColumn() > 0 || !$y || !in_array($m, FIN_MONTHS, true)) return;
+    [$ny, $nm, $nd] = jalali_add_months($y, $m, $d, 6);
+    if ($futureOnly) {
+        [$ty, $tm, $td] = getCurrentPersianYMD_server(); $today = fin_date_key($ty, $tm, $td);
+        for ($i = 0; $i < 200 && fin_date_key($ny, $nm, $nd) < $today; $i++) [$ny, $nm, $nd] = jalali_add_months($ny, $nm, $nd, 6);
+    }
+    $pdo->prepare("INSERT INTO mk_interactions (lead_id, kind, text, due_year, due_month, due_day, done, user_id) VALUES (?,?,?,?,?,?,0,?)")
+        ->execute([(int)$leadId, 'هپی کال', 'هپی‌کال ۶ ماه بعد از خرید', $ny, $nm, $nd, $userId]);
+}
 
 // ---------- کارهای دوره‌ای (0017): آخرین موعد هر کار تا امروز و ساختن تسک همان موعد ----------
 function routine_month_len($mi) { return $mi <= 6 ? 31 : ($mi <= 11 ? 30 : 29); }

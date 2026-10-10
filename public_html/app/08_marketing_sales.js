@@ -279,7 +279,7 @@ function pagePersons(type){
     channel: { id:'channel', label:'شیوهٔ آشنایی', sort:c=>mktChannelName(c.channelId), filter:true, text:c=>mktChannelName(c.channelId), cell:c=>mktChannelName(c.channelId) },
     acq: { id:'acq', label:'تاریخ آشنایی', sort:c=>c.acqYear ? finKey(c.acqYear, c.acqMonth, c.acqDay) : 0, text:c=>c.acqYear ? fmtDateShort(c.acqDay,c.acqMonth,c.acqYear) : '', cell:c=>c.acqYear? fmtDateShort(c.acqDay,c.acqMonth,c.acqYear) : '—' },
     owner: { id:'owner', label:'مسئول پیگیری', filter:true, sort:c=>(userById(c.ownerId)||{}).fullName||'', text:c=>(userById(c.ownerId)||{}).fullName||'', cell:c=>(userById(c.ownerId)||{}).fullName||'—' },
-    stage: { id:'stage', label:'مرحلهٔ فرصت', filter:true, sort:c=>{ const o = S.opp[c.id]; return o ? MK_STAGES.findIndex(s=>s[0]===o.stage) : -1; }, text:c=>{ const o = S.opp[c.id]; return o ? mkLabel(MK_STAGES, o.stage) : ''; }, cell:c=>{ const o = S.opp[c.id]; return o ? `<span onclick="event.stopPropagation();openMkLead(${o.id})">${mkStageBadge(o.stage)}</span>` : '<span class="fin-dim">—</span>'; } },
+    stage: { id:'stage', label:'مرحلهٔ فرصت', filter:true, sort:c=>{ const o = S.opp[c.id]; return o ? MK_STAGES.findIndex(s=>s[0]===o.stage) : -1; }, text:c=>{ const o = S.opp[c.id]; return o ? mkStageText(o) : ''; }, cell:c=>{ const o = S.opp[c.id]; return o ? `<span onclick="event.stopPropagation();openMkLead(${o.id})">${mkStageBadge(o)}</span>` : '<span class="fin-dim">—</span>'; } },
     next: { id:'next', label:'اقدام بعدی', text:c=>{ const o = S.opp[c.id], x = o && oppNextInteraction(o); return x ? `${x.kind} ${intDueLabel(x)}` : ''; }, cell:c=>{ const o = S.opp[c.id], x = o && oppNextInteraction(o); return x ? `<span class="${intOverdue(x)?'opp-late':''}">${x.kind} · ${intDueLabel(x)}</span>` : '—'; } },
     sn: { id:'sn', label:'تعداد خرید', sort:c=>(S.sale[c.id]||{}).n||0, text:c=>(S.sale[c.id]||{}).n||0, cell:c=>fmtNum((S.sale[c.id]||{}).n||0) },
     ssum: { id:'ssum', label:'جمع خرید (تومان)', sort:c=>(S.sale[c.id]||{}).sum||0, text:c=>(S.sale[c.id]||{}).sum||0, cell:c=>(S.sale[c.id]||{}).sum ? fmtNum(S.sale[c.id].sum) : '—', total:L=>fmtNum(L.reduce((t,c)=>t+((S.sale[c.id]||{}).sum||0), 0)) },
@@ -365,14 +365,18 @@ function customerTransactions(c){
   const name = (c.name||'').trim(), out = [];
   /* فرصت‌ها و سوابقشان (یادداشت‌ها و تعامل‌ها) */
   if(hasPerm('marketingLab') && MK.loaded){
+    /* سوابق فرصت‌های شخص یک بار از سرور گرفته می‌شود (mk_history) */
+    if(!MK.custHist[c.id] && !MK.custHist['p'+c.id]){ MK.custHist['p'+c.id] = 1; loadMkHistory({ customer:c.id }).then(()=>render()).catch(()=>{}); }
     MK.leads.filter(o=>o.customerId===c.id).forEach(o=>{
-      const prods = oppProducts(o).join('، ');
-      out.push({ y:o.year, m:o.month, d:o.day, kind:'فرصت', title: prods || 'فرصت', meta: mkStageBadge(o.stage), open:`openMkLead(${o.id})` });
-      MK.interactions.filter(x=>x.oppId===o.id).forEach(x=>{ const pd = isoToPersianYMD(x.createdAt) || {};
+      const prods = oppProducts(o).join('، '), h = MK.hist[o.id] || { interactions:[], notes:[] };
+      out.push({ y:o.year, m:o.month, d:o.day, kind:'فرصت', title: prods || o.interest || 'فرصت', meta: mkStageBadge(o), open:`openMkLead(${o.id})` });
+      h.interactions.forEach(x=>{ const pd = isoToPersianYMD(x.createdAt) || {};
         out.push({ y:pd.year, m:pd.month, d:pd.day, kind:'اقدام', title:`${x.kind}${x.text? ' — '+x.text : ''}`, meta: x.done ? '<span class="ph-done">✓ انجام شد</span>' : (x.dueYear ? `<span class="${intOverdue(x)?'opp-late':''}">⏰ ${intDueLabel(x)}</span>` : ''), open:`openMkInteraction(${x.id})` }); });
-      MK.notes.filter(n=>n.entityType==='opportunity' && n.entityId===o.id).forEach(n=>{ const pd = isoToPersianYMD(n.createdAt) || {};
+      h.notes.forEach(n=>{ const pd = isoToPersianYMD(n.createdAt) || {};
         out.push({ y:pd.year, m:pd.month, d:pd.day, kind:'یادداشت', title:n.text, meta:'', open:`openMkLead(${o.id})` }); });
     });
+    (Array.isArray(MK.custHist[c.id]) ? MK.custHist[c.id] : []).forEach(n=>{ const pd = isoToPersianYMD(n.createdAt) || {};
+      out.push({ y:pd.year, m:pd.month, d:pd.day, kind:'یادداشت', title:n.text, meta:n.legacyUser||((userById(n.userId)||{}).fullName||''), open:'' }); });
   }
   /* دریافت‌ها و پرداخت‌ها */
   if(hasPerm('finance') && FIN.loaded) FIN.txns.filter(t=>t.personId===c.id).forEach(t=>out.push({ y:t.year, m:t.month, d:t.day, kind:finKindLabel(t.kind), title:`${finSubject(t)}${t.note? ' — '+t.note : ''}`,

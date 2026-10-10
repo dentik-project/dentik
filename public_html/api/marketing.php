@@ -425,13 +425,30 @@ switch ($action) {
     case 'mk_data': {
         require_cap($pdo, 'marketingLab');
         $out = ['ready' => true];
-        foreach (['leads' => 'SELECT * FROM mk_leads ORDER BY id DESC', 'channel_meta' => 'SELECT * FROM mk_channel_meta', 'ad_meta' => 'SELECT * FROM mk_ad_meta',
+        // سوابق انجام‌شده و یادداشت‌ها با هر فرصت جدا گرفته می‌شوند (mk_history)؛ اینجا فقط اقدام‌های انجام‌نشده
+        foreach (['leads' => 'SELECT id, name, phone, year, month, day, channel_id, campaign_id, ad_id, product_id, owner_user_id, stage, status, follow_n, follow_long, lost_reason, customer_id, note, product_ids, opp_kind, close_year, close_month, close_day, interest, legacy_ref, legacy_owner FROM mk_leads ORDER BY id DESC',
+                  'channel_meta' => 'SELECT * FROM mk_channel_meta', 'ad_meta' => 'SELECT * FROM mk_ad_meta',
                   'campaign_meta' => 'SELECT * FROM mk_campaign_meta', 'attribution' => 'SELECT * FROM mk_attribution', 'settings' => 'SELECT * FROM mk_settings',
-                  'interactions' => 'SELECT * FROM mk_interactions ORDER BY id', 'notes' => 'SELECT * FROM notes ORDER BY id'] as $k => $sql) {
+                  'interactions' => 'SELECT id, lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id, legacy_user, created_at FROM mk_interactions WHERE done=0 ORDER BY id'] as $k => $sql) {
             try { $out[$k] = $pdo->query($sql)->fetchAll(); }
             catch (PDOException $e) { $out[$k] = []; $out['ready'] = false; }
         }
         reply($out);
+    }
+    // سوابق کامل (همهٔ اقدام‌ها و یادداشت‌ها) یک فرصت یا همهٔ فرصت‌های یک شخص
+    case 'mk_history': {
+        require_cap($pdo, 'marketingLab');
+        if (!empty($_GET['customer'])) { $st = $pdo->prepare("SELECT id FROM mk_leads WHERE customer_id=?"); $st->execute([(int)$_GET['customer']]); $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); }
+        else $ids = [(int)($_GET['id'] ?? 0)];
+        $ids = array_values(array_filter($ids));
+        // یادداشت‌های خود شخص (مثلاً از دیدار، بدون معامله)
+        $pn = [];
+        if (!empty($_GET['customer'])) { $st = $pdo->prepare("SELECT id, entity_type, entity_id, text, user_id, legacy_user, created_at FROM notes WHERE entity_type='person' AND entity_id=? ORDER BY id"); $st->execute([(int)$_GET['customer']]); $pn = $st->fetchAll(); }
+        if (!$ids) reply(['ids' => [], 'interactions' => [], 'notes' => [], 'person_notes' => $pn]);
+        $in = implode(',', $ids);
+        reply(['ids' => $ids, 'person_notes' => $pn,
+            'interactions' => $pdo->query("SELECT id, lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id, legacy_user, created_at FROM mk_interactions WHERE lead_id IN ($in) ORDER BY id")->fetchAll(),
+            'notes' => $pdo->query("SELECT id, entity_type, entity_id, text, user_id, legacy_user, created_at FROM notes WHERE entity_type='opportunity' AND entity_id IN ($in) ORDER BY id")->fetchAll()]);
     }
     case 'mk_leads_save': {
         require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
@@ -441,16 +458,24 @@ switch ($action) {
             $st = $pdo->prepare("SELECT name FROM customers WHERE id=?"); $st->execute([(int)$in['customerId']]); $name = (string)($st->fetchColumn() ?: '');
         }
         if ($name === '') fail('شخص فرصت مشخص نیست');
-        $stages = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
-        $stage = in_array($in['stage'] ?? '', $stages, true) ? $in['stage'] : 'new';
+        // مرحله و وضعیت (0025): فروش، نظرسنجی و هپی‌کال = موفق؛ ازدست‌رفته مرحله‌اش را نگه می‌دارد
+        $stages = ['consult', 'follow', 'visit', 'inform', 'sale', 'survey', 'happy']; $after = ['sale', 'survey', 'happy'];
+        $stage = in_array($in['stage'] ?? '', $stages, true) ? $in['stage'] : 'consult';
+        $status = in_array($in['status'] ?? '', ['open', 'won', 'lost'], true) ? $in['status'] : 'open';
+        if ($status !== 'lost') $status = in_array($stage, $after, true) ? 'won' : ($status === 'won' ? 'won' : 'open');
+        if ($status === 'won' && !in_array($stage, $after, true)) $stage = 'sale';
         $intOrNull = function ($v) { return !empty($v) ? (int)$v : null; };
+        $prev = null;
+        if (!empty($in['id'])) { $st = $pdo->prepare("SELECT status, close_year, close_month, close_day FROM mk_leads WHERE id=?"); $st->execute([(int)$in['id']]); $prev = $st->fetch() ?: null; }
         $vals = [$name, mb_substr((string)($in['phone'] ?? ''), 0, 30), $in['year'] ?? null, $in['month'] ?? null, $in['day'] ?? null,
             $intOrNull($in['channelId'] ?? null), $intOrNull($in['campaignId'] ?? null), $intOrNull($in['adId'] ?? null), $intOrNull($in['productId'] ?? null),
-            $intOrNull($in['ownerId'] ?? null), $stage, $stage === 'lost' ? mb_substr((string)($in['lostReason'] ?? ''), 0, 150) : null,
+            $intOrNull($in['ownerId'] ?? null), $stage, $status === 'lost' ? mb_substr((string)($in['lostReason'] ?? ''), 0, 150) : null,
             $intOrNull($in['customerId'] ?? null), (string)($in['note'] ?? '')];
         // فرصت: چند محصول و نوع (جدید / خرید مجدد)
         $pids = implode(',', array_filter(array_map('intval', is_array($in['productIds'] ?? null) ? $in['productIds'] : [])));
         $kind = ($in['oppKind'] ?? '') === 'repeat' ? 'repeat' : 'new';
+        // تاریخ بسته شدن: وقتی موفق یا ازدست‌رفته می‌شود امروز؛ باز شدن دوباره آن را پاک می‌کند
+        $close = $prev && $prev['status'] === $status ? [$prev['close_year'], $prev['close_month'], $prev['close_day']] : ($status === 'open' ? [null, null, null] : getCurrentPersianYMD_server());
         try {
             if (!empty($in['id'])) {
                 $vals[] = (int)$in['id'];
@@ -462,8 +487,11 @@ switch ($action) {
                 $leadId = (int)$pdo->lastInsertId();
             }
             if (array_key_exists('productIds', $in)) $pdo->prepare("UPDATE mk_leads SET product_ids=?, opp_kind=? WHERE id=?")->execute([$pids ?: null, $kind, $leadId]);
+            $pdo->prepare("UPDATE mk_leads SET status=?, close_year=?, close_month=?, close_day=? WHERE id=?")->execute([$status, $close[0], $close[1], $close[2], $leadId]);
+            if (array_key_exists('followLong', $in)) $pdo->prepare("UPDATE mk_leads SET follow_long=? WHERE id=?")->execute([!empty($in['followLong']) ? 1 : 0, $leadId]);
+            if ($status === 'won' && (!$prev || $prev['status'] !== 'won')) mk_schedule_happy($pdo, $leadId, $close[0], $close[1], $close[2], $_SESSION['user_id'] ?? null);
             reply(['ok' => true, 'id' => $leadId]);
-        } catch (PDOException $e) { fail('جدول‌های بازاریابی آزمایشی ساخته نشده‌اند — add_marketing_lab.sql را اجرا کنید', 500); }
+        } catch (PDOException $e) { fail('جدول‌های فرصت به‌روز نیستند — مهاجرت‌های دیتابیس را اجرا کنید', 500); }
     }
     case 'mk_leads_delete': {
         require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
@@ -474,26 +502,45 @@ switch ($action) {
         try { $pdo->prepare("DELETE FROM notes WHERE entity_type='opportunity' AND entity_id=?")->execute([$lid]); } catch (PDOException $e) {}
         reply(['ok' => true]);
     }
-    // تعامل‌های یک فرصت (تماس، مراجعه، جلسه، واتس‌آپ، پیگیری)
+    // اقدام‌های یک فرصت. انجام شدن یک تماس/پیام/پیگیری در مرحلهٔ «پیگیری» شمارندهٔ پیگیری را یکی بالا می‌برد؛
+    // انجام شدن هپی‌کال، هپی‌کال بعدی را ۶ ماه بعد می‌گذارد.
     case 'mk_interactions_save': {
         require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
         $in = input();
-        $kinds = ['تماس', 'مراجعه', 'جلسه', 'واتس‌آپ', 'پیگیری'];
+        $kinds = ['تماس', 'پیام', 'واتس‌آپ', 'پیگیری', 'مراجعه', 'جلسه', 'هپی کال', 'سایر'];
         $kind = in_array($in['kind'] ?? '', $kinds, true) ? $in['kind'] : 'تماس';
         $done = !empty($in['done']) ? 1 : 0;
-        $vals = [(int)($in['oppId'] ?? 0), $kind, (string)($in['text'] ?? ''), $in['dueYear'] ?: null, $in['dueMonth'] ?: null, $in['dueDay'] ?: null,
+        $leadId = (int)($in['oppId'] ?? 0);
+        $vals = [$leadId, $kind, (string)($in['text'] ?? ''), $in['dueYear'] ?: null, $in['dueMonth'] ?: null, $in['dueDay'] ?: null,
             preg_match('/^\d{2}:\d{2}$/', (string)($in['dueTime'] ?? '')) ? $in['dueTime'] : null, $done];
         try {
-            if (!empty($in['id'])) {
+            $was = null;
+            if (!empty($in['id'])) { $st = $pdo->prepare("SELECT done, kind FROM mk_interactions WHERE id=?"); $st->execute([(int)$in['id']]); $was = $st->fetch() ?: null; }
+            $pdo->beginTransaction();
+            if ($was) {
                 $vals[] = (int)$in['id'];
                 $pdo->prepare("UPDATE mk_interactions SET lead_id=?, kind=?, text=?, due_year=?, due_month=?, due_day=?, due_time=?, done=?, done_at=IF(?=1, IFNULL(done_at, NOW()), NULL) WHERE id=?")
                     ->execute([$vals[0], $vals[1], $vals[2], $vals[3], $vals[4], $vals[5], $vals[6], $vals[7], $done, $vals[8]]);
-                reply(['ok' => true, 'id' => (int)$in['id']]);
+                $id = (int)$in['id'];
+            } else {
+                $pdo->prepare("INSERT INTO mk_interactions (lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id) VALUES (?,?,?,?,?,?,?,?,IF(?=1,NOW(),NULL),?)")
+                    ->execute([$vals[0], $vals[1], $vals[2], $vals[3], $vals[4], $vals[5], $vals[6], $vals[7], $done, $_SESSION['user_id'] ?? null]);
+                $id = (int)$pdo->lastInsertId();
             }
-            $pdo->prepare("INSERT INTO mk_interactions (lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id) VALUES (?,?,?,?,?,?,?,?,IF(?=1,NOW(),NULL),?)")
-                ->execute([$vals[0], $vals[1], $vals[2], $vals[3], $vals[4], $vals[5], $vals[6], $vals[7], $done, $_SESSION['user_id'] ?? null]);
-            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
-        } catch (PDOException $e) { fail('جدول تعامل‌ها ساخته نشده — add_opportunities.sql را اجرا کنید', 500); }
+            $wasDone = $was ? (int)$was['done'] : 0;
+            if ($wasDone !== $done) {
+                $st = $pdo->prepare("SELECT stage, status FROM mk_leads WHERE id=?"); $st->execute([$leadId]); $lead = $st->fetch();
+                if ($lead && $lead['stage'] === 'follow' && in_array($kind, ['تماس', 'پیام', 'واتس‌آپ', 'پیگیری'], true))
+                    $pdo->prepare("UPDATE mk_leads SET follow_n=GREATEST(0, follow_n+?) WHERE id=?")->execute([$done ? 1 : -1, $leadId]);
+                if ($lead && $done && $kind === 'هپی کال' && $lead['status'] === 'won') {
+                    $pdo->prepare("UPDATE mk_leads SET stage='happy' WHERE id=?")->execute([$leadId]);
+                    [$ty, $tm, $td] = getCurrentPersianYMD_server();
+                    mk_schedule_happy($pdo, $leadId, $ty, $tm, $td, $_SESSION['user_id'] ?? null);
+                }
+            }
+            $pdo->commit();
+            reply(['ok' => true, 'id' => $id]);
+        } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('جدول اقدام‌ها به‌روز نیست — مهاجرت‌های دیتابیس را اجرا کنید', 500); }
     }
     case 'mk_interactions_delete': {
         require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);

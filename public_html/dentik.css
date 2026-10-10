@@ -1817,3 +1817,8 @@ select, select option, select optgroup{ direction:rtl; text-align:right; }
 .oc-m{ font-size:11px; color:var(--ink-faint); margin-top:3px; }
 .oc-add{ position:absolute; bottom:-10px; inset-inline-start:50%; transform:translateX(50%); width:20px; height:20px; border-radius:50%; border:1px solid var(--border); background:var(--surface, #fff); font:inherit; font-size:13px; line-height:16px; padding:0; cursor:pointer; color:var(--ink-soft); opacity:0; transition:opacity .15s; z-index:1; }
 .oc-box:hover .oc-add{ opacity:1; }
+/* فرصت: شمارندهٔ پیگیری و «بلندمدت» کنار مرحله */
+.opp-line .opp-stage{ display:inline-flex; align-items:center; gap:8px; }
+.opp-long{ display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--ink-faint); cursor:pointer; }
+.opp-follow-n{ font-size:12px; color:var(--ink-faint); }
+.mk-card-n{ font-size:11px; font-weight:600; color:var(--ink-faint); }

@@ -486,6 +486,7 @@ let DB_STATUS = null;
 async function loadDbStatus(){
   try{ DB_STATUS = await api('db_status'); }catch(e){ DB_STATUS = { error:e.message }; }
   try{ DB_STATUS.legacy = await api('legacy_import_status'); }catch(e){}
+  try{ DB_STATUS.didar = await api('didar_import_status'); }catch(e){}
   render();
 }
 /* بکاپ آفلاین: فایل بکاپ روی کامپیوتر مدیر ذخیره می‌شود */
@@ -551,6 +552,35 @@ function legacyImportHtml(){
       <button class="btn" ${busy || !r || r.error || r.applied ? 'disabled style="opacity:.45;cursor:default"' : ''} onclick="legacyImportRun(true)">${busy==='legacy' ? 'در حال ورود…' : 'بکاپ و ورود اطلاعات'}</button></div>`}
     ${out}<div style="height:22px"></div>`;
 }
+/* ورود فرصت‌ها از دیدار (api/didar.php): همان روش «بررسی» و بعد «بکاپ و ورود» */
+const DIDAR_LABELS = { persons:'شخص تازه (لید، یا مشتری اگر در دیدار خرید موفق داشته)', persons_by_mobile:'شخص که با موبایل در DENTIK پیدا شد (نام و مشخصاتش همان ماند)',
+  opportunities_open:'فرصت باز', opportunities_won:'فرصت موفق', opportunities_lost:'فرصت ازدست‌رفته', actions:'اقدام (تماس، پیام، هپی‌کال، …)', actions_open:'اقدام انجام‌نشدهٔ پیش رو',
+  notes:'یادداشت', person_notes_from_activities:'اقدامِ بدون معامله که یادداشت شخص شد', happy_calls:'هپی‌کال بعدی (۶ ماه بعد از خرید)', lost_reasons:'دلیل ازدست‌رفتن تازه', channels:'شیوهٔ آشنایی تازه' };
+async function didarImportRun(apply){
+  if(state.dbBusy) return;
+  if(apply && !confirm('فرصت‌های دیدار وارد شوند؟ اول بکاپ کامل گرفته می‌شود و فقط ردیف تازه اضافه می‌شود.')) return;
+  state.dbBusy = apply ? 'didar' : 'didarCheck'; state.didarReport = null; render();
+  try{ state.didarReport = await api('didar_import', {method:'POST', body:{ mode: apply ? 'apply' : 'check' }}); }
+  catch(e){ state.didarReport = { error:e.message }; }
+  state.dbBusy = null; await loadDbStatus();
+}
+function didarImportHtml(){
+  const L = DB_STATUS.didar; if(!L || (!L.file && !L.imported && !state.didarReport)) return '';
+  const busy = state.dbBusy, r = state.didarReport;
+  const list = o => Object.entries(o||{}).map(([k, v])=>`<li>${fmtNum(v)} ${DIDAR_LABELS[k]||k}</li>`).join('');
+  const out = !r ? '' : r.error ? `<div style="color:var(--red);font-size:12.5px;line-height:2">${r.error}</div>`
+    : `<div style="font-size:12.5px;line-height:2;margin-top:6px">
+      <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `وارد شد${r.backup ? ' — بکاپ قبل از ورود: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ذخیره نشد):'}</div>
+      <ul style="margin:4px 18px 8px">${list(r.matched)}${list(r.created)}</ul>
+      ${(r.warnings||[]).length ? `<div style="color:var(--amber, #b7791f);margin-top:6px">${r.warnings.slice(0, 30).map(w=>`<div>• ${w}</div>`).join('')}${r.warnings.length>30 ? `<div>… و ${fmtNum(r.warnings.length-30)} مورد دیگر</div>` : ''}</div>` : ''}</div>`;
+  const c = L.counts || {};
+  return `<div class="settings-h" style="margin-bottom:6px">ورود فرصت‌ها از دیدار</div>
+    <div style="font-size:13px;color:var(--ink-soft);line-height:2;margin-bottom:10px">${L.imported ? `وارد شده است (${fmtNum(L.imported)} فرصت).` : `فایل‌های دیدار آماده است (${fmtNum(c.persons||0)} شخص، ${fmtNum(c.deals||0)} معامله، ${fmtNum(c.activities||0)} فعالیت، ${fmtNum(c.notes||0)} یادداشت). اول «بررسی» را بزنید: همه‌چیز آزمایشی اجرا و نتیجه نشان داده می‌شود ولی چیزی ذخیره نمی‌شود.`}</div>
+    ${L.imported || !L.file ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn secondary" ${busy?'disabled':''} onclick="didarImportRun(false)">${busy==='didarCheck' ? 'در حال بررسی…' : 'بررسی'}</button>
+      <button class="btn" ${busy || !r || r.error || r.applied ? 'disabled style="opacity:.45;cursor:default"' : ''} onclick="didarImportRun(true)">${busy==='didar' ? 'در حال ورود…' : 'بکاپ و ورود فرصت‌ها'}</button></div>`}
+    ${out}<div style="height:22px"></div>`;
+}
 function settingsDatabaseHtml(){
   if(!DB_STATUS){ loadDbStatus(); return `<div class="card card-pad" style="color:var(--ink-faint)">در حال خواندن وضعیت دیتابیس…</div>`; }
   if(DB_STATUS.error) return `<div class="card card-pad" style="color:var(--red)">${DB_STATUS.error}</div>`;
@@ -569,7 +599,7 @@ function settingsDatabaseHtml(){
     </div>
     ${res ? `<div style="font-size:12.5px;line-height:2;margin-bottom:14px;color:${res.ok?'var(--green)':'var(--red)'}">${res.text}</div>` : ''}
     <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:22px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">شماره</th><th style="padding:8px 10px">تغییر</th><th style="padding:8px 10px">وضعیت</th></tr></thead><tbody>${rows || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">فایل تغییری پیدا نشد</td></tr>'}</tbody></table>
-    ${legacyImportHtml()}
+    ${legacyImportHtml()}${didarImportHtml()}
     <div class="settings-h" style="margin-bottom:6px">بکاپ‌ها</div>
     <div style="font-size:12.5px;color:var(--ink-soft);line-height:2;margin-bottom:8px">بکاپ‌ها بیرون از public_html (پوشهٔ backups در هاست) نگه داشته می‌شوند و از اینترنت در دسترس نیستند. ${fmtNum(10)} بکاپ آخر نگه داشته می‌شود.</div>
     <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">فایل</th><th style="padding:8px 10px">زمان</th><th style="padding:8px 10px">حجم</th><th style="padding:8px 10px"></th></tr></thead><tbody>${backups || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">هنوز بکاپی گرفته نشده</td></tr>'}</tbody></table>

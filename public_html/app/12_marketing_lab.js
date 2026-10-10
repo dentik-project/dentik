@@ -5,12 +5,18 @@
    - لید = لیدهای ثبت‌شده + تعداد دستی (channel_stats.leads برای کانال، manual_leads برای کمپین).
    - مشتری جدید = کسی که اولین فاکتورش در دوره است؛ فروش منتسب = فاکتورهای مشتریانی که منبعشان همان کانال/کمپین است.
    - منبع مشتری: انتساب دستی ← لیدِ تبدیل‌شده ← «شیوهٔ آشنایی» (first-touch).  ROAS = فروش منتسب ÷ هزینه. */
-let MK = { ready:true, loaded:false, leads:[], interactions:[], notes:[], channelMeta:{}, adMeta:{}, campaignMeta:{}, attribution:{}, settings:{} };
-const MK_STAGES = [['new','جدید'],['contacted','تماس گرفته شد'],['qualified','واجد شرایط'],['proposal','مراجعه / پیشنهاد'],['won','موفق'],['lost','ازدست‌رفته']];
-const MK_QUALIFIED = new Set(['qualified','proposal','won']);
+let MK = { ready:true, loaded:false, leads:[], interactions:[], hist:{}, custHist:{}, nextByOpp:{}, channelMeta:{}, adMeta:{}, campaignMeta:{}, attribution:{}, settings:{} };
+/* مرحله‌های فرصت (0025) و وضعیت جدا از آن: باز / موفق / ازدست‌رفته. فروش، نظرسنجی و هپی‌کال = بعد از خرید (موفق).
+   «پیگیری» یک مرحله است با شمارنده (هر تماس/پیام/پیگیریِ انجام‌شده در این مرحله یکی) و نشان «بلندمدت». */
+const MK_STAGES = [['consult','مشاوره'],['follow','پیگیری'],['visit','مراجعه'],['inform','اطلاع‌رسانی'],['sale','فروش'],['survey','نظرسنجی'],['happy','هپی‌کال']];
+const MK_AFTER = new Set(['sale','survey','happy']);
+const MK_STATUSES = [['open','باز'],['won','موفق'],['lost','ازدست‌رفته']];
+const MK_OLD_STAGE = { new:'consult', contacted:'follow', qualified:'follow', proposal:'visit', won:'sale', lost:'consult' };
+const mkQualified = o => o.status==='won' || MK_STAGES.findIndex(s=>s[0]===o.stage) >= 2;
 const MK_CHANNEL_GROUPS = [['paid_social','شبکه اجتماعی پولی'],['organic_social','شبکه اجتماعی ارگانیک'],['display','تبلیغات نمایشی / بنری'],['search','جست‌وجو'],['website','سایت'],['referral','ارجاع / معرفی'],['offline','حضوری / شوروم'],['event','نمایشگاه و رویداد'],['other','سایر']];
 const MK_OBJECTIVES = [['awareness','آگاهی از برند'],['leads','جذب لید'],['sales','فروش'],['loyalty','وفاداری / خرید مجدد']];
 const MK_DEFAULT_LOST = ['قیمت بالا','خرید از رقیب','عدم پاسخ‌گویی','نیاز نداشت','موجود نبودن کالا','سایر'];
+const mkEsc = x => String(x||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const mkLabel = (list, k) => (list.find(x=>x[0]===k)||[])[1] || '';
 const mkCanManage = () => hasPerm('marketingLab__manage') || (state.authUser && state.authUser.roleId==='admin');
 const mkCanLeads = () => mkCanManage() || hasPerm('marketingLab__leads');
@@ -19,16 +25,19 @@ async function loadMkData(){
     const d = await api('mk_data');
     /* پاسخ تو در تو است؛ ستون‌های تاریخ/تلفن هر ردیف را مثل بقیهٔ API نرمال می‌کنیم */
     ['leads','campaign_meta','interactions'].forEach(k=>{ d[k] = digitsIn(d[k]||[]); });
+    MK.hist = {}; MK.custHist = {};
     const byKey = (rows, k) => { const o = {}; (rows||[]).forEach(r=>{ o[String(r[k])] = r; }); return o; };
     MK.ready = d.ready!==false;
     MK.leads = (d.leads||[]).map(l=>({ id:+l.id, name:l.name||'', phone:l.phone||'', year:l.year||'', month:l.month||'', day:l.day||'',
       channelId: l.channel_id? String(l.channel_id) : '', campaignId: l.campaign_id? String(l.campaign_id) : '', adId: l.ad_id? String(l.ad_id) : '',
-      productId: l.product_id? String(l.product_id) : '', ownerId: l.owner_user_id? String(l.owner_user_id) : '', stage:l.stage||'new',
+      productId: l.product_id? String(l.product_id) : '', ownerId: l.owner_user_id? String(l.owner_user_id) : '', stage: MK_OLD_STAGE[l.stage] || l.stage || 'consult',
+      status: ['won','lost'].includes(l.status) ? l.status : (l.stage==='won' ? 'won' : l.stage==='lost' ? 'lost' : 'open'), followN:+l.follow_n||0, followLong:+l.follow_long===1,
+      closeYear:l.close_year||'', closeMonth:l.close_month||'', closeDay:l.close_day||'', interest:l.interest||'', legacyOwner:l.legacy_owner||'', legacyRef:l.legacy_ref||'',
       lostReason:l.lost_reason||'', customerId: l.customer_id? +l.customer_id : null, note:l.note||'',
       productIds: String(l.product_ids || l.product_id || '').split(',').filter(Boolean), kind: l.opp_kind==='repeat' ? 'repeat' : 'new' }));
-    MK.interactions = (d.interactions||[]).map(x=>({ id:+x.id, oppId:+x.lead_id, kind:x.kind||'تماس', text:x.text||'', dueYear:x.due_year||'', dueMonth:x.due_month||'', dueDay:x.due_day||'',
-      dueTime:x.due_time||'', done:+x.done===1, userId:x.user_id? String(x.user_id) : '', createdAt:x.created_at||'' }));
-    MK.notes = (d.notes||[]).map(n=>({ id:+n.id, entityType:n.entity_type||'', entityId:+n.entity_id, text:n.text||'', userId:n.user_id? String(n.user_id) : '', createdAt:n.created_at||'' }));
+    MK.interactions = (d.interactions||[]).map(mkIntRow);
+    MK.nextByOpp = {};
+    MK.interactions.forEach(x=>{ if(x.done || !x.dueYear) return; const c = MK.nextByOpp[x.oppId]; if(!c || mkIntDueKey(x) < mkIntDueKey(c)) MK.nextByOpp[x.oppId] = x; });
     MK.channelMeta = byKey(d.channel_meta, 'channel_id');
     MK.adMeta = byKey(d.ad_meta, 'ad_id');
     MK.campaignMeta = byKey(d.campaign_meta, 'run_id');
@@ -37,6 +46,29 @@ async function loadMkData(){
     MK.loaded = true;
   }catch(e){ MK.loaded = true; MK.ready = false; showToast(e.message||'خطا در دریافت داده‌های بازاریابی آزمایشی'); }
 }
+const mkIntRow = x => ({ id:+x.id, oppId:+x.lead_id, kind:x.kind||'تماس', text:x.text||'', dueYear:x.due_year||'', dueMonth:x.due_month||'', dueDay:x.due_day||'',
+  dueTime:x.due_time||'', done:+x.done===1, userId:x.user_id? String(x.user_id) : '', legacyUser:x.legacy_user||'', createdAt:x.created_at||'' });
+const mkNoteRow = n => ({ id:+n.id, entityType:n.entity_type||'', entityId:+n.entity_id, text:n.text||'', userId:n.user_id? String(n.user_id) : '', legacyUser:n.legacy_user||'', createdAt:n.created_at||'' });
+const mkIntDueKey = x => (mkDayNum(x.dueYear, x.dueMonth, x.dueDay)||0)*10000 + (parseInt(toLatinDigits(String(x.dueTime||'').replace(':','')))||0);
+/* سوابق کامل (اقدام‌های انجام‌شده و یادداشت‌ها) فقط وقتی فرم فرصت یا پروندهٔ شخص باز می‌شود گرفته می‌شود */
+async function loadMkHistory(q){
+  const d = await api('mk_history' + (q.customer ? '&customer='+q.customer : '&id='+q.id));
+  const ints = digitsIn(d.interactions||[]).map(mkIntRow), notes = (d.notes||[]).map(mkNoteRow);
+  (d.ids||[]).forEach(id=>{ MK.hist[+id] = { interactions: ints.filter(x=>x.oppId===+id), notes: notes.filter(n=>n.entityId===+id) }; });
+  if(q.customer) MK.custHist[+q.customer] = (d.person_notes||[]).map(mkNoteRow);
+}
+function mkHist(oppId){
+  const h = MK.hist[oppId]; if(h) return h;
+  if(!MK.hist['p'+oppId]){ MK.hist['p'+oppId] = 1; loadMkHistory({ id:oppId }).then(()=>render()).catch(()=>{}); }
+  return null;
+}
+function mkIntById(id){
+  const x = MK.interactions.find(i=>i.id===+id); if(x) return x;
+  for(const k in MK.hist){ const h = MK.hist[k]; if(h && h.interactions){ const y = h.interactions.find(i=>i.id===+id); if(y) return y; } }
+  return null;
+}
+/* بعد از هر ثبت: داده‌های اصلی و سوابق همان فرصت دوباره */
+async function mkReload(oppId){ await loadMkData(); if(oppId) await loadMkHistory({ id:oppId }).catch(()=>{}); }
 function mkLostReasons(){ const v = MK.settings.lostReasons; return Array.isArray(v) && v.length ? v : MK_DEFAULT_LOST; }
 
 /* ---- تاریخ: هر تاریخ شمسی ← شمارهٔ روز (برای همپوشانی بازه‌ها) ---- */
@@ -117,7 +149,7 @@ function mkMetrics(a, b, f, ctx){
     if(f.channelId && oppChannel(l)!==String(f.channelId)) return;
     if(f.campaignId && l.campaignId!==String(f.campaignId)) return;
     if(!inR(mkDayNum(l.year, l.month, l.day))) return;
-    m.leadsRec++; if(MK_QUALIFIED.has(l.stage)) m.qualified++;
+    m.leadsRec++; if(mkQualified(l)) m.qualified++;
   });
   const match = cid => { const s = ctx.src[cid]; if(!s) return !f.channelId && !f.campaignId;
     return (!f.channelId || s.channelId===String(f.channelId)) && (!f.campaignId || s.campaignId===String(f.campaignId)); };
@@ -214,27 +246,36 @@ function mkOverviewHtml(){
       <div class="db-cell" style="grid-column:span 12">${dbCard('کمپین‌ها (کل دوره)', cpTable)}</div>
     </div>` });
 }
-const MK_INT_KINDS = ['تماس','مراجعه','جلسه','واتس‌آپ','پیگیری'];
+const MK_INT_KINDS = ['تماس','پیام','واتس‌آپ','پیگیری','مراجعه','جلسه','هپی کال','سایر'];
 const MK_INT_ICON = {
   'تماس':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
   'مراجعه':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg>',
   'جلسه':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8.4 5 2.6 5 5.8"/></svg>',
   'واتس‌آپ':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.4-4A8 8 0 1 1 8 18.6z"/><path d="M9 9.5c.5 2 2.5 4 4.5 4.5l1-1.2 2 .8"/></svg>',
+  'پیام':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z"/></svg>',
+  'هپی کال':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg>',
+  'سایر':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
   'پیگیری':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/><path d="M12 8v4l2.5 2"/></svg>',
 };
 function toggleMkKindMenu(){ mkHarvestOpp(); state.mkKindOpen = !state.mkKindOpen; render(); }
 function pickMkKind(k){ mkHarvestOpp(); state.mkIntKind = k; state.mkKindOpen = false; render(); }
-const oppPerson = o => o && o.customerId ? CUSTOMERS.find(c=>c.id===o.customerId) : null;
+/* شخص فرصت از نقشهٔ شناسه‌ها (با هزاران فرصت و شخص، find در هر ردیف کند است) */
+let MK_CUST_MAP = null, MK_CUST_SRC = null, MK_CUST_N = -1;
+function custById(id){
+  if(MK_CUST_SRC!==CUSTOMERS || MK_CUST_N!==CUSTOMERS.length){ MK_CUST_MAP = new Map(CUSTOMERS.map(c=>[+c.id, c])); MK_CUST_SRC = CUSTOMERS; MK_CUST_N = CUSTOMERS.length; }
+  return MK_CUST_MAP.get(+id) || null;
+}
+const oppPerson = o => o && o.customerId ? custById(o.customerId) : null;
+/* مسئول: کاربر، یا نام کارشناس سابق از دیدار */
+const oppOwnerName = o => (userById(o.ownerId)||{}).fullName || o.legacyOwner || '';
+const oppOwnerKey = o => o.ownerId ? String(o.ownerId) : (o.legacyOwner ? 'L:'+o.legacyOwner : '');
 const oppName = o => { const p = oppPerson(o); return p ? p.name : (o.name||'—'); };
 const oppChannel = o => { const p = oppPerson(o); return p ? (p.channelId||'') : (o.channelId||''); };
 const oppProducts = o => (o.productIds||[]).map(id=>(PRODUCTS.find(p=>String(p.id)===String(id))||{}).name).filter(Boolean);
-const oppIsOpen = o => o.stage!=='won' && o.stage!=='lost';
+const oppIsOpen = o => o.status==='open';
 function personHasSale(cid){ return SALES.some(s=>+s.customerId===+cid); }
 /* تعامل زمان‌دارِ بعدی (انجام‌نشده) یک فرصت */
-function oppNextInteraction(o){
-  return MK.interactions.filter(x=>x.oppId===o.id && !x.done && x.dueYear)
-    .sort((a,b)=>(mkDayNum(a.dueYear,a.dueMonth,a.dueDay)-mkDayNum(b.dueYear,b.dueMonth,b.dueDay)) || String(a.dueTime).localeCompare(String(b.dueTime)))[0] || null;
-}
+function oppNextInteraction(o){ return MK.nextByOpp[o.id] || null; }
 function intDueLabel(x){ return x.dueYear ? `${fmtDateShort(x.dueDay,x.dueMonth,x.dueYear)}${x.dueTime? ' ساعت '+faDigits(x.dueTime) : ''}` : ''; }
 function intOverdue(x){ const t = getCurrentPersianYMD(); return !x.done && x.dueYear && mkDayNum(x.dueYear,x.dueMonth,x.dueDay) < mkDayNum(t.year,t.month,t.day); }
 function isReferralChannel(id){
@@ -247,9 +288,15 @@ function isReferralChannel(id){
 
 function setMkLeadView(v){ state.mkLeadView = v; render(); }
 function setMkOppStatus(v){ state.mkOppStatus = v; render(); }
-function mkStageBadge(st){
-  const cls = st==='won' ? 'green' : st==='lost' ? 'red' : st==='new' ? 'gray' : 'amber';
-  return `<span class="status ${cls}"><span class="dot"></span>${mkLabel(MK_STAGES, st)}</span>`;
+/* برچسب مرحله: «پیگیری ۲»، «پیگیری · بلندمدت»؛ ازدست‌رفته قرمز، بعد از خرید سبز */
+function mkStageText(o){
+  let t = mkLabel(MK_STAGES, o.stage) || '—';
+  if(o.stage==='follow'){ if(o.followN) t += ' '+fmtNum(o.followN); if(o.followLong) t += ' · بلندمدت'; }
+  return t;
+}
+function mkStageBadge(o){
+  const cls = o.status==='won' ? 'green' : o.status==='lost' ? 'red' : o.stage==='consult' ? 'gray' : 'amber';
+  return `<span class="status ${cls}"><span class="dot"></span>${o.status==='lost' ? 'ازدست‌رفته · ' : ''}${mkStageText(o)}</span>`;
 }
 function mkLeadsHtml(){
   const P = mkPeriod();
@@ -258,11 +305,11 @@ function mkLeadsHtml(){
   const status = state.mkOppStatus || 'open';
   const chName = id => id ? mktChannelName(id) : '—';
   let list = MK.leads.filter(inPeriod);
-  if(view==='list' && status!=='all') list = list.filter(o=> status==='open' ? oppIsOpen(o) : o.stage===status);
+  if(view==='list' && status!=='all') list = list.filter(o=>o.status===status);
   /* فیلترهای مهم (آیکون فیلتر، در لیست و کانبان): مسئول، شیوهٔ آشنایی، محصول، مرحله، نوع، اقدام */
   const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b)=>String(a).localeCompare(String(b), 'fa'));
   const prodOpts = uniq(MK.leads.flatMap(oppProducts)).map(n=>[n, n]);
-  const ownerOpts = uniq(MK.leads.map(o=>o.ownerId)).map(id=>[id, (userById(id)||{}).fullName||'—']);
+  const ownerOpts = uniq(MK.leads.map(oppOwnerKey)).map(k=>[k, k.startsWith('L:') ? k.slice(2)+' (سابق)' : (userById(k)||{}).fullName||'—']);
   const chOpts = uniq(MK.leads.map(o=>oppChannel(o))).map(id=>[String(id), chName(id)]);
   const nextState = o => { const x = oppNextInteraction(o); return !x ? 'none' : intOverdue(x) ? 'late' : 'has'; };
   const cols = [
@@ -271,41 +318,41 @@ function mkLeadsHtml(){
     { id:'date', label:'تاریخ', sort:o=>mkDayNum(o.year,o.month,o.day)||0, cell:o=>o.year? fmtDateShort(o.day,o.month,o.year) : '—' },
     { id:'channel', label:'شیوهٔ آشنایی', filter:'select', options:[['all','همه'], ...chOpts], match:(o,v)=>String(oppChannel(o)||'')===v, text:o=>chName(oppChannel(o)), cell:o=>chName(oppChannel(o)) },
     { id:'products', label:'محصول مورد علاقه', keepDigits:true, filter:'select', options:[['all','همه'], ...prodOpts], match:(o,v)=>oppProducts(o).includes(v), text:o=>oppProducts(o).join('، '), cell:o=>oppProducts(o).join('، ')||'—' },
-    { id:'owner', label:'مسئول', filter:'select', options:[['all','همه'], ...ownerOpts], match:(o,v)=>String(o.ownerId)===String(v), text:o=>(userById(o.ownerId)||{}).fullName||'', cell:o=>(userById(o.ownerId)||{}).fullName||'—' },
+    { id:'owner', label:'مسئول', filter:'select', options:[['all','همه'], ...ownerOpts], match:(o,v)=>oppOwnerKey(o)===String(v), text:oppOwnerName, cell:o=>oppOwnerName(o)||'—' },
     { id:'kind', label:'نوع', filter:'select', options:[['all','همه'],['new','جدید'],['repeat','خرید مجدد']], match:(o,v)=>(o.kind==='repeat'?'repeat':'new')===v, text:o=>o.kind==='repeat'?'خرید مجدد':'جدید', cell:o=>o.kind==='repeat'? 'خرید مجدد' : 'جدید' },
     { id:'next', label:'اقدام بعدی', filter:'select', options:[['all','همه'],['late','اقدام عقب‌افتاده'],['has','دارای اقدام پیش رو'],['none','بدون اقدام']], match:(o,v)=>nextState(o)===v,
       cell:o=>{ const x = oppNextInteraction(o); return x ? `<span class="${intOverdue(x)?'opp-late':''}">${x.kind} · ${intDueLabel(x)}</span>` : '—'; } },
-    { id:'stage', label:'مرحله', sort:o=>MK_STAGES.findIndex(s=>s[0]===o.stage), filter:'select', options:[['all','همه'], ...MK_STAGES.map(s=>[s[0], s[1]])], match:(o,v)=>o.stage===v, text:o=>mkLabel(MK_STAGES, o.stage), cell:o=>mkStageBadge(o.stage) },
+    { id:'stage', label:'مرحله', sort:o=>MK_STAGES.findIndex(s=>s[0]===o.stage), filter:'select', options:[['all','همه'], ...MK_STAGES.map(s=>[s[0], s[1]]), ['follow_long','پیگیری بلندمدت']], match:(o,v)=> v==='follow_long' ? (o.stage==='follow' && o.followLong) : o.stage===v, text:mkStageText, cell:o=>mkStageBadge(o) },
+    { id:'lost', label:'دلیل ازدست‌رفتن', filter:'select', options:[['all','همه'], ...uniq(MK.leads.map(o=>o.lostReason)).map(r=>[r, r])], match:(o,v)=>o.lostReason===v, text:o=>o.lostReason, cell:o=>o.lostReason||'—' },
   ];
   const statusTabs = view==='list' ? viewToggleHtml(status, `setMkOppStatus('%V%')`, [['open','باز'],['won','موفق'],['lost','ازدست‌رفته'],['all','همه']]).replace('dt-views','') : '';
   /* کانبان هم همان جست‌وجو و فیلترهای جدول را دارد (بالای کانبان) */
-  const board = view==='board' ? dtBoardBar('mkLeads', cols, list.filter(oppIsOpen), 'فرصت باز') : null;
+  const board = view==='board' ? dtBoardBar('mkLeads', cols, list.filter(o=>o.status!=='lost'), 'فرصت') : null;
   const body = board ? board.bar + mkLeadBoardHtml(board.list) : dentikTable('mkLeads', { cols, list, emptyText:'فرصتی در این دوره نیست', rowClick: o=>`openMkLead(${o.id})` });
   return pageShell({ title:'فرصت‌ها', tools:`${mkPeriodTool()}${viewToggleHtml(view, `setMkLeadView('%V%')`)}${statusTabs}${dtSearchBoxHtml('mkLeads', cols)}
       ${mkCanManage()? `<button class="icon-only-btn" title="دلایل ازدست‌رفتن" onclick="openMkLostReasons()">${ICO.settings}</button>` : ''}
       ${mkCanLeads()? `<button class="btn" onclick="openMkLead()">+ فرصت جدید</button>` : ''}`,
     body:`${mkNotReadyHtml()}${body}` });
 }
-/* کانبان: فقط فرصت‌های باز و مرحله‌های در جریان؛ «موفق/ازدست‌رفته» ناحیهٔ رها کردن هنگام کشیدن */
-const MK_OPEN_STAGES = MK_STAGES.filter(s=>s[0]!=='won' && s[0]!=='lost');
+/* کانبان: همهٔ مرحله‌ها (فرصت‌های باز و، از «فروش» به بعد، موفق‌ها)؛ «ازدست‌رفته» ناحیهٔ رها کردن هنگام کشیدن.
+   رها کردن در «فروش» = موفق و فرم فروش همان شخص */
 function mkLeadBoardHtml(list){
   const can = mkCanLeads();
   const endZones = can ? `<div class="kb-endzones">
-      <div class="kb-zone won" ondragover="mkColOver(event)" ondragleave="this.classList.remove('dnd-over')" ondrop="mkColDrop(event,'won')">✓ موفق</div>
       <div class="kb-zone lost" ondragover="mkColOver(event)" ondragleave="this.classList.remove('dnd-over')" ondrop="mkColDrop(event,'lost')">✕ ازدست‌رفته</div>
     </div>` : '';
-  return endZones + `<div class="mk-board" style="grid-template-columns:repeat(${MK_OPEN_STAGES.length},minmax(150px,1fr))">${MK_OPEN_STAGES.map(([st, label])=>{
+  return endZones + `<div class="mk-board" style="grid-template-columns:repeat(${MK_STAGES.length},minmax(150px,1fr))">${MK_STAGES.map(([st, label])=>{
     const items = list.filter(l=>l.stage===st);
     return `<div class="mk-col" ${can? `ondragover="mkColOver(event)" ondragleave="this.classList.remove('dnd-over')" ondrop="mkColDrop(event,'${st}')"` : ''}><div class="mk-col-h"><span>${label}</span><span class="num mk-col-n">${fmtNum(items.length)}</span></div>
       ${items.map(o=>{ const nx = oppNextInteraction(o), prods = oppProducts(o);
         return `<div class="mk-card" ${can? `draggable="true" ondragstart="mkCardDrag(event,${o.id})" ondragend="dndEnd()"` : ''} onclick="openMkLead(${o.id})">
-          <div class="mk-card-t">${oppName(o)}</div>
+          <div class="mk-card-t">${oppName(o)}${o.stage==='follow' && (o.followN || o.followLong) ? ` <span class="mk-card-n">${[o.followN? fmtNum(o.followN)+' بار' : '', o.followLong? 'بلندمدت' : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
           ${prods.length? `<div class="mk-card-s">${prods.join('، ')}</div>` : ''}
           ${nx? `<div class="opp-next ${intOverdue(nx)?'late':''}" onclick="event.stopPropagation();openMkInteraction(${nx.id})">⏰ ${nx.kind} · ${intDueLabel(nx)}</div>` : ''}
         </div>`; }).join('') || '<div class="mk-col-empty">—</div>'}
     </div>`; }).join('')}</div>`;
 }
-function mkLeadBody(l){ return { id:l.id, name:oppName(l), year:l.year, month:l.month, day:l.day, campaignId:l.campaignId, adId:l.adId, ownerId:l.ownerId, stage:l.stage, lostReason:l.lostReason, customerId:l.customerId, productIds:l.productIds||[], oppKind:l.kind||'new' }; }
+function mkLeadBody(l){ return { id:l.id, name:oppName(l), phone:l.phone, year:l.year, month:l.month, day:l.day, channelId:l.channelId, campaignId:l.campaignId, adId:l.adId, ownerId:l.ownerId, stage:l.stage, status:l.status, lostReason:l.lostReason, customerId:l.customerId, note:l.note, productIds:l.productIds||[], oppKind:l.kind||'new' }; }
 /* کشیدن کارت: ستون دیگر = تغییر مرحله؛ «موفق» = فرم فروش همان شخص؛ «ازدست‌رفته» = پرسیدن دلیل */
 let MK_DRAG_LEAD = null;
 function mkCardDrag(e, id){ MK_DRAG_LEAD = id; document.body.classList.add('kb-dragging'); e.dataTransfer.effectAllowed = 'move'; try{ e.dataTransfer.setData('text/plain', String(id)); }catch(_){} const c = e.currentTarget; setTimeout(()=>c.classList.add('dnd-drag'), 0); }
@@ -315,22 +362,30 @@ async function mkColDrop(e, stage){
   const id = MK_DRAG_LEAD; MK_DRAG_LEAD = null; if(id===null) return;
   await mkSetStage(id, stage);
 }
-/* تغییر وضعیت فرصت (از کانبان یا از خود فرم): هر وضعیتی، حتی برگرداندن «ازدست‌رفته» یا «موفق» به مرحلهٔ باز */
-async function mkSetStage(id, stage){
-  const l = MK.leads.find(x=>x.id===+id); if(!l || l.stage===stage) return;
+/* تغییر مرحله (از کانبان یا از خود فرم). «lost» = ازدست‌رفته در همان مرحله؛ هر مرحلهٔ دیگر فرصتِ ازدست‌رفته را دوباره باز می‌کند.
+   رسیدن به «فروش» (یا بعد از آن) = موفق؛ برگشتن به مرحلهٔ قبل از فروش = باز */
+async function mkSetStage(id, v){
+  const l = MK.leads.find(x=>x.id===+id); if(!l) return;
+  const stage = v==='lost' ? l.stage : v, status = v==='lost' ? 'lost' : (MK_AFTER.has(v) ? 'won' : 'open');
+  if(stage===l.stage && status===l.status) return;
   if(state.mkLeadForm) mkHarvestOpp();
   let lostReason = l.lostReason;
-  if(stage==='lost'){
+  if(status==='lost'){
     const reasons = mkLostReasons();
     const pick = prompt(`دلیل ازدست‌رفتن «${oppName(l)}»:\n${reasons.map((r,i)=>`${faDigits(i+1)}. ${r}`).join('\n')}\n\nشماره یا متن دلیل را بنویسید:`, '');
     if(pick===null) return;
     const n = parseFa(pick); lostReason = (n && reasons[n-1]) || pick.trim();
   }
-  const prev = l.stage; l.stage = stage; render();
+  const prev = [l.stage, l.status], wasWon = l.status==='won'; l.stage = stage; l.status = status; render();
   try{
-    await api('mk_leads_save', {method:'POST', body:{ ...mkLeadBody(l), stage, lostReason }}); await loadMkData(); render();
-    if(stage==='won' && l.customerId){ await Promise.all([loadProducts(), loadSales()]); openSaleModal(l.customerId); showToast('فرصت موفق شد — فاکتور را ثبت کنید'); }
-  }catch(err){ l.stage = prev; render(); alert(err.message||'خطا در ذخیره'); }
+    await api('mk_leads_save', {method:'POST', body:{ ...mkLeadBody(l), stage, status, lostReason }}); await mkReload(state.mkLeadForm ? l.id : null); render();
+    if(status==='won' && !wasWon && l.customerId){ await Promise.all([loadProducts(), loadSales()]); openSaleModal(l.customerId); showToast('فرصت موفق شد — فاکتور را ثبت کنید؛ هپی‌کال ۶ ماه بعد گذاشته شد'); }
+  }catch(err){ [l.stage, l.status] = prev; render(); alert(err.message||'خطا در ذخیره'); }
+}
+async function mkSetFollowLong(id, on){
+  const l = MK.leads.find(x=>x.id===+id); if(!l) return;
+  mkHarvestOpp();
+  try{ await api('mk_leads_save', {method:'POST', body:{ ...mkLeadBody(l), followLong:on }}); await mkReload(l.id); render(); }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 
 /* ---- فرم فرصت ---- */
@@ -376,8 +431,12 @@ function mkLeadFormHtml(){
     ? `<div class="opp-line">
         ${person? `<a class="cust-link opp-person" title="پروفایل و ویرایش شخص" onclick="event.stopPropagation();openCustomerProfile(${person.id})">${person.name}</a>` : `<b class="opp-person">${oppName(o)}</b>`}
         ${[person && person.phone ? `<span class="num">${faDigits(person.phone)}</span>` : '', oppChannel(o) ? `<span>${mktChannelName(oppChannel(o))}</span>` : '', o.kind==='repeat' ? '<span>خرید مجدد</span>' : ''].filter(Boolean).map(x=>`<i>·</i>${x}`).join('')}
-        <span class="opp-stage">${ro ? mkStageBadge(o.stage) : `<select class="opp-stage-sel st-${o.stage}" title="وضعیت فرصت" onchange="mkSetStage(${o.id}, this.value)">${MK_STAGES.map(([k, l])=>`<option value="${k}" ${o.stage===k?'selected':''}>${l}</option>`).join('')}</select>`}</span>
-      </div>`
+        <span class="opp-stage">${ro ? mkStageBadge(o) : `${o.stage==='follow' && o.status==='open' ? `<label class="opp-long" title="پیگیری بلندمدت"><input type="checkbox" ${o.followLong?'checked':''} onchange="mkSetFollowLong(${o.id}, this.checked)"/> بلندمدت</label>` : ''}
+          ${o.stage==='follow' && o.followN ? `<span class="opp-follow-n" title="تعداد پیگیری‌های انجام‌شده">${fmtNum(o.followN)} پیگیری</span>` : ''}
+          <select class="opp-stage-sel st-${o.status}" title="مرحلهٔ فرصت" onchange="mkSetStage(${o.id}, this.value)">${MK_STAGES.map(([k, l])=>`<option value="${k}" ${o.status!=='lost' && o.stage===k?'selected':''}>${l}</option>`).join('')}<option value="lost" ${o.status==='lost'?'selected':''}>ازدست‌رفته</option></select>`}</span>
+      </div>
+      ${o.status==='lost' && o.lostReason ? `<div class="de-hint">دلیل ازدست‌رفتن: ${mkEsc(o.lostReason)}</div>` : ''}
+      ${o.interest ? `<div class="de-hint">کالای مورد نظر: ${mkEsc(o.interest)}</div>` : ''}`
     : `<div class="field"><label>شخص موجود</label>${customerComboHtml('opp', keep['cc-opp-id']||'')}<div class="de-hint" style="margin-top:4px">اگر شخص جدید است، خالی بگذارید و مشخصاتش را پایین وارد کنید.</div></div>
       <div id="mko-newperson">
         <div class="sf-row"><div class="field"><label>نام</label><input id="mko-first" value="${q(keep['mko-first'])}"/></div><div class="field"><label>نام خانوادگی</label><input id="mko-last" value="${q(keep['mko-last'])}"/></div></div>
@@ -390,31 +449,31 @@ function mkLeadFormHtml(){
     onSave: ro? null : 'saveMkLead()', onClose:'closeMkLead', onDelete: isEdit && !ro ? `deleteMkLead(${o.id})` : null, body:`
     ${personBlock}
     <div class="field"><label>محصول مورد علاقه</label>${prodChipsHtml(state.mkOppProducts)}</div>
-    <div class="field"><label>مسئول پیگیری</label>${mkSelectHtml('mko-owner', APP_USERS.map(u=>[u.id, u.fullName]), ownerDefault)}</div>
+    <div class="field"><label>مسئول پیگیری</label>${mkSelectHtml('mko-owner', APP_USERS.map(u=>[u.id, u.fullName]), ownerDefault, o && !o.ownerId && o.legacyOwner ? o.legacyOwner+' (کارشناس سابق)' : null)}</div>
     ${timeline}` });
 }
 /* سوابق فرصت: کادر ثبت (یادداشت | تعامل) + فهرست به ترتیب زمان */
 function mkOppTimelineHtml(o, keep, ro){
   const mode = state.mkComposer==='int' ? 'int' : 'note';
   const ts = x => x.createdAt || '';
+  const h = mkHist(o.id);
   const events = [
-    ...MK.notes.filter(n=>n.entityType==='opportunity' && n.entityId===o.id).map(n=>({ t:ts(n), kind:'note', n })),
-    ...MK.interactions.filter(x=>x.oppId===o.id).map(x=>({ t:ts(x), kind:'int', x })),
+    ...(h ? h.notes : []).map(n=>({ t:ts(n), kind:'note', n })),
+    ...(h ? h.interactions : MK.interactions.filter(x=>x.oppId===o.id)).map(x=>({ t:ts(x), kind:'int', x })),
   ].sort((a,b)=> String(b.t).localeCompare(String(a.t)) || ((b.n||b.x).id - (a.n||a.x).id));
   /* اقدام‌های موعددارِ انجام‌نشده بالای فهرست (نزدیک‌ترین موعد اول) تا کاربر اول کارهای پیش رویش را ببیند */
   const due = e => e.kind==='int' && !e.x.done && e.x.dueYear;
-  const dueKey = x => mkDayNum(x.dueYear, x.dueMonth, x.dueDay)*10000 + (parseInt(toLatinDigits(String(x.dueTime||'').replace(':','')))||0);
-  const pend = events.filter(due).sort((a, b)=>dueKey(a.x) - dueKey(b.x));
+  const pend = events.filter(due).sort((a, b)=>mkIntDueKey(a.x) - mkIntDueKey(b.x));
   events.splice(0, events.length, ...pend, ...events.filter(e=>!due(e)));
   const when = t => { if(!t) return ''; const f = isoToFaDateTime(t); return `${f.date}${f.time? ' '+f.time : ''}`; };
-  const who = id => (userById(String(id))||{}).fullName || '';
+  const who = r => (userById(String(r.userId))||{}).fullName || r.legacyUser || '';
   const rows = events.map(e=> e.kind==='note'
-    ? `<div class="tl-row"><span class="tl-ico">✎</span><div class="tl-body"><div class="tl-text">${String(e.n.text).replace(/</g,'&lt;')}</div><div class="tl-meta">یادداشت · ${who(e.n.userId)} · <span class="num">${when(e.t)}</span></div></div>
+    ? `<div class="tl-row"><span class="tl-ico">✎</span><div class="tl-body"><div class="tl-text">${String(e.n.text).replace(/</g,'&lt;')}</div><div class="tl-meta">یادداشت · ${who(e.n)} · <span class="num">${when(e.t)}</span></div></div>
         ${ro? '' : `<button type="button" class="tl-del" title="حذف" onclick="deleteMkNote(${e.n.id})">×</button>`}</div>`
     : `<div class="tl-row tl-int ${e.x.done?'done':''}" onclick="openMkInteraction(${e.x.id})">
         <span class="tl-check ${e.x.done?'on':''}" title="${e.x.done?'انجام شده':'انجام شد'}" onclick="event.stopPropagation();toggleMkInteractionDone(${e.x.id})">${e.x.done? ICO.checkmark : ''}</span>
         <div class="tl-body"><div class="tl-text"><span class="tl-kind-ico">${MK_INT_ICON[e.x.kind]||''}</span><b>${e.x.kind}</b>${e.x.text? ' — '+String(e.x.text).replace(/</g,'&lt;') : ''}</div>
-          <div class="tl-meta">${e.x.dueYear? `<span class="${intOverdue(e.x)?'opp-late':''}">⏰ ${intDueLabel(e.x)}</span> · ` : ''}${who(e.x.userId)} · <span class="num">${when(e.t)}</span></div></div></div>`).join('');
+          <div class="tl-meta">${e.x.dueYear? `<span class="${intOverdue(e.x)?'opp-late':''}">⏰ ${intDueLabel(e.x)}</span> · ` : ''}${who(e.x)} · <span class="num">${when(e.t)}</span></div></div></div>`).join('');
   const created = `<div class="tl-row tl-start"><span class="tl-ico">●</span><div class="tl-body"><div class="tl-text">فرصت ثبت شد${oppChannel(o)? ' — '+mktChannelName(oppChannel(o)) : ''}</div><div class="tl-meta num">${o.year? fmtDateShort(o.day,o.month,o.year) : ''}</div></div></div>`;
   return `<div class="field" data-print="سوابق"><label>سوابق</label>
     ${ro? '' : `<div class="tl-composer">
@@ -428,7 +487,7 @@ function mkOppTimelineHtml(o, keep, ro){
       <div class="tl-send"><textarea id="mko-text" placeholder="${mode==='note'? 'یادداشت…' : 'شرح اقدام (اختیاری)…'}">${String(keep['mko-text']||'').replace(/</g,'&lt;')}</textarea>
         <button type="button" class="btn small" onclick="mkTimelineAdd(${o.id})">ثبت</button></div>
     </div>`}
-    <div class="tl-list">${rows}${created}</div></div>`;
+    <div class="tl-list">${rows}${h ? created : '<div class="de-hint">در حال گرفتن سوابق…</div>'}</div></div>`;
 }
 async function mkTimelineAdd(oppId){
   const text = (document.getElementById('mko-text')||{}).value || '';
@@ -446,16 +505,16 @@ async function mkTimelineAdd(oppId){
     }
     mkHarvestOpp(); if(state.mkOppKeep) state.mkOppKeep['mko-text'] = '';
     const t = document.getElementById('mko-text'); if(t) t.value = '';
-    await loadMkData(); render();
+    await mkReload(oppId); render();
   }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteMkNote(id){
   if(!confirm('این یادداشت حذف شود؟')) return;
-  try{ mkHarvestOpp(); await api('notes_delete', {method:'POST', body:{id}}); await loadMkData(); render(); }catch(e){ alert(e.message||'خطا در حذف'); }
+  try{ mkHarvestOpp(); await api('notes_delete', {method:'POST', body:{id}}); await mkReload(state.mkLeadForm && state.mkLeadForm!=='new' ? +state.mkLeadForm : null); render(); }catch(e){ alert(e.message||'خطا در حذف'); }
 }
 async function toggleMkInteractionDone(id){
-  const x = MK.interactions.find(i=>i.id===id); if(!x) return;
-  try{ mkHarvestOpp(); await api('mk_interactions_save', {method:'POST', body:{ ...mkIntBody(x), done:!x.done }}); await loadMkData(); render(); }catch(e){ alert(e.message||'خطا'); }
+  const x = mkIntById(id); if(!x) return;
+  try{ mkHarvestOpp(); await api('mk_interactions_save', {method:'POST', body:{ ...mkIntBody(x), done:!x.done }}); await mkReload(x.oppId); render(); }catch(e){ alert(e.message||'خطا'); }
 }
 function mkIntBody(x){ return { id:x.id, oppId:x.oppId, kind:x.kind, text:x.text, dueYear:x.dueYear, dueMonth:x.dueMonth, dueDay:x.dueDay, dueTime:x.dueTime, done:!!x.done }; }
 async function saveMkLead(){
@@ -465,7 +524,7 @@ async function saveMkLead(){
   const productIds = (state.mkOppProducts||[]).slice();
   try{
     if(isEdit){
-      await api('mk_leads_save', {method:'POST', body:{ ...mkLeadBody(o), productIds, ownerId:v('mko-owner') }});
+      await api('mk_leads_save', {method:'POST', body:{ ...mkLeadBody(o), productIds, ownerId:v('mko-owner') || o.ownerId }});
       await loadMkData(); showToast('فرصت ذخیره شد'); closeMkLead(); return true;
     }
     let cid = +v('cc-opp-id') || null;
@@ -485,7 +544,7 @@ async function saveMkLead(){
     }
     const person = CUSTOMERS.find(c=>c.id===cid) || {};
     const t = getCurrentPersianYMD();
-    const res = await api('mk_leads_save', {method:'POST', body:{ name:person.name||'', customerId:cid, productIds, ownerId:v('mko-owner'), stage:'new',
+    const res = await api('mk_leads_save', {method:'POST', body:{ name:person.name||'', customerId:cid, productIds, ownerId:v('mko-owner'), stage:'consult', status:'open',
       oppKind: personHasSale(cid) ? 'repeat' : 'new', year:t.year, month:t.month, day:t.day }});
     await loadMkData(); showToast('فرصت ثبت شد');
     if(res && res.id){ state.mkLeadForm = String(res.id); state.mkOppProducts = null; sfForgetInputs('closeMkLead'); render(); }
@@ -498,11 +557,11 @@ async function deleteMkLead(id){
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
 /* ---- فرم یک تعامل (از کارت کانبان یا سوابق) ---- */
-function openMkInteraction(id){ state.mkIntForm = id; const x = MK.interactions.find(i=>i.id===id); delete state['mkintdueCalPick']; delete state['mkintdueCalCleared']; state['cf_mkintdueTime'] = x ? (x.dueTime||'') : ''; render(); }
+function openMkInteraction(id){ state.mkIntForm = id; const x = mkIntById(id); delete state['mkintdueCalPick']; delete state['mkintdueCalCleared']; state['cf_mkintdueTime'] = x ? (x.dueTime||'') : ''; render(); }
 function closeMkInteraction(){ state.mkIntForm = null; render(); }
 function mkInteractionFormHtml(){
   if(!state.mkIntForm) return '';
-  const x = MK.interactions.find(i=>i.id===state.mkIntForm);
+  const x = mkIntById(state.mkIntForm);
   if(!x){ state.mkIntForm = null; return ''; }
   const o = MK.leads.find(l=>l.id===x.oppId);
   const ro = !mkCanLeads();
@@ -516,19 +575,20 @@ function mkInteractionFormHtml(){
     <label class="ts-row"><input type="checkbox" id="mki-done" ${x.done?'checked':''}/> انجام شده</label>` });
 }
 async function saveMkInteraction(){
-  const x = MK.interactions.find(i=>i.id===state.mkIntForm); if(!x) return true;
+  const x = mkIntById(state.mkIntForm); if(!x) return true;
   const v = id => (document.getElementById(id)||{}).value || '';
   const day = v('cal-date-day-mkintdue');
   try{
     await api('mk_interactions_save', {method:'POST', body:{ ...mkIntBody(x), kind:v('mki-kind'), text:v('mki-text'),
       dueYear: day? v('cal-date-year-mkintdue') : '', dueMonth: day? v('cal-date-month-mkintdue') : '', dueDay: day, dueTime: day? readCalendarPopupTime('mkintdue') : '',
       done: !!(document.getElementById('mki-done')||{}).checked }});
-    await loadMkData(); closeMkInteraction(); return true;
+    await mkReload(x.oppId); closeMkInteraction(); return true;
   }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteMkInteraction(id){
   if(!confirm('این اقدام حذف شود؟')) return;
-  try{ await api('mk_interactions_delete', {method:'POST', body:{id}}); await loadMkData(); closeMkInteraction(); }catch(e){ alert(e.message||'خطا در حذف'); }
+  const x = mkIntById(id);
+  try{ await api('mk_interactions_delete', {method:'POST', body:{id}}); await mkReload(x && x.oppId); closeMkInteraction(); }catch(e){ alert(e.message||'خطا در حذف'); }
 }
 /* ---- بانک یادداشت‌ها ---- */
 function openMkLostReasons(){ state.mkLostForm = true; render(); }
