@@ -405,7 +405,8 @@ function pageSales(docType){
     state.salesDateTo = {year:fiscalYear(), month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
   }
   /* پیش‌فاکتورها هم در همین فهرست‌اند با وضعیت «پیش‌فاکتور» (در جمع مبلغ حساب نمی‌شوند) */
-  const list = (docType==='proforma' ? PROFORMAS : SALES.filter(s=>s.docType==='invoice').concat(PROFORMAS)).filter(s=>{
+  /* برگشت‌های از فروش هم در فهرست‌اند (مبلغشان منفی است و از جمع کم می‌شود) */
+  const list = (docType==='proforma' ? PROFORMAS : SALES.filter(s=>s.docType==='invoice' || s.docType==='return').concat(PROFORMAS)).filter(s=>{
     if(state.salesDateFrom && compareYMD(s.year,s.month,s.day, state.salesDateFrom.year,state.salesDateFrom.month,state.salesDateFrom.day) < 0) return false;
     if(state.salesDateTo && compareYMD(s.year,s.month,s.day, state.salesDateTo.year,state.salesDateTo.month,state.salesDateTo.day) > 0) return false;
     return true;
@@ -421,11 +422,11 @@ function pageSales(docType){
     { id:'names', label:'محصولات', align:'right', filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
     { id:'total', label:'مبلغ (تومان)', width:110, sort:s=>saleTotal(s.id), filter:true, text:s=>String(saleTotal(s.id)), cell:s=>`<span class="num">${fmtNum(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+(a.docType==='proforma' ? 0 : saleTotal(a.id)),0))}</span>` },
     /* وضعیت دریافت (فقط برای کسی که مالی را می‌بیند) */
-    ...(hasPerm('finance') && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['proforma','پیش‌فاکتور'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده']],
-      match:(s,v)=> v==='proforma' ? s.docType==='proforma' : s.docType!=='proforma' && salePayState(s)===v, sort:s=>s.docType==='proforma' ? -1 : finSalePaid(s.id)/Math.max(1, saleTotal(s.id)),
-      text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : ({paid:'تسویه‌شده',part:'بخشی',due:'دریافت‌نشده'})[salePayState(s)],
-      cell:s=>{ if(s.docType==='proforma') return stPill('پیش‌فاکتور','b'); if(s.docType!=='invoice') return '<span class="fin-dim">—</span>'; const st = salePayState(s); return st==='paid' ? stPill('تسویه‌شده','g') : st==='part' ? stPill('بخشی','a') : stPill('دریافت‌نشده','r'); } }]
-      : [{ id:'doc', label:'وضعیت', width:110, filter:'select', options:[['all','همه'],['invoice','فاکتور'],['proforma','پیش‌فاکتور']], match:(s,v)=>s.docType===v, sort:s=>s.docType, text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : 'فاکتور', cell:s=>s.docType==='proforma' ? stPill('پیش‌فاکتور','b') : stPill('فاکتور','n') }]),
+    ...(hasPerm('finance') && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده']],
+      match:(s,v)=> v==='proforma' || v==='return' ? s.docType===v : s.docType==='invoice' && salePayState(s)===v, sort:s=>s.docType==='proforma' ? -1 : finSalePaid(s.id)/Math.max(1, saleTotal(s.id)),
+      text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : ({paid:'تسویه‌شده',part:'بخشی',due:'دریافت‌نشده'})[salePayState(s)],
+      cell:s=>{ if(s.docType==='proforma') return stPill('پیش‌فاکتور','b'); if(s.docType==='return') return stPill('برگشت از فروش','r'); if(s.docType!=='invoice') return '<span class="fin-dim">—</span>'; const st = salePayState(s); return st==='paid' ? stPill('تسویه‌شده','g') : st==='part' ? stPill('بخشی','a') : stPill('دریافت‌نشده','r'); } }]
+      : [{ id:'doc', label:'وضعیت', width:110, filter:'select', options:[['all','همه'],['invoice','فاکتور'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش']], match:(s,v)=>s.docType===v, sort:s=>s.docType, text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : 'فاکتور', cell:s=>s.docType==='proforma' ? stPill('پیش‌فاکتور','b') : s.docType==='return' ? stPill('برگشت از فروش','r') : stPill('فاکتور','n') }]),
     { id:'productReason', label:'دلیل انتخاب محصول', align:'right', filter:true, ellipsis:true, text:s=>s.productReason||'', cell:s=>s.productReason||'—' },
     { id:'whyUsReason', label:'دلیل انتخاب ما', align:'right', filter:true, ellipsis:true, text:s=>s.whyUsReason||'', cell:s=>s.whyUsReason||'—' },
     ...(hasPerm('surveys') && surveyProc() ? [{ id:'survey', label:'نظرسنجی', width:110, filter:'select', options:[['all','همه'],['done','انجام‌شده'],['none','نظرسنجی‌نشده']], match:(s,v)=> v==='done' ? !!svBySale[s.id] : !svBySale[s.id],
@@ -438,7 +439,7 @@ function pageSales(docType){
       <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadSalesSheet()">${ICO.excel}</button>
       <button class="icon-only-btn" title="دانلود PDF" onclick="exportTablePdf('sales','گزارش فروش')">${ICO.pdf}</button>
       ${dtSearchBoxHtml('sales', cols)}
-      <button class="btn" onclick="openSaleModal()">+ افزودن</button>
+      <button class="btn" onclick="addMenuOpen(event,'sale')">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
     cols, list, totals:true, emptyText: docType==='proforma' ? 'پیش‌فاکتوری ثبت نشده' : 'هنوز فروشی ثبت نشده',

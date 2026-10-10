@@ -1822,3 +1822,12 @@ select, select option, select optgroup{ direction:rtl; text-align:right; }
 .opp-long{ display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--ink-faint); cursor:pointer; }
 .opp-follow-n{ font-size:12px; color:var(--ink-faint); }
 .mk-card-n{ font-size:11px; font-weight:600; color:var(--ink-faint); }
+/* انتخاب فاکتور اصلیِ برگشت */
+.retpick-list{ max-height:52vh; overflow-y:auto; border:1px solid var(--border); border-radius:12px; }
+.retpick-row{ display:grid; grid-template-columns:56px 84px 1fr 1.3fr 96px; gap:8px; align-items:center; width:100%; padding:9px 12px; border:0; border-bottom:1px solid var(--border); background:none; font:inherit; font-size:12.5px; text-align:right; cursor:pointer; color:var(--ink); }
+.retpick-row:hover{ background:var(--hover, #F3F3F0); }
+.retpick-row i{ font-style:normal; color:var(--ink-faint); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.add-menu-pop{ padding:6px; display:flex; flex-direction:column; }
+.add-menu-pop .row-menu-item{ text-align:right; padding:8px 12px; border:0; background:none; font:inherit; font-size:13px; border-radius:8px; cursor:pointer; color:var(--ink); }
+.add-menu-pop .row-menu-item:hover{ background:var(--hover, #F3F3F0); }
+@media (max-width:640px){ .retpick-row{ grid-template-columns:48px 1fr 90px; } .retpick-row i, .retpick-row span:nth-child(2){ display:none; } }

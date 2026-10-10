@@ -151,7 +151,8 @@ function invPeriod(){
 /* ---- خریدها ---- */
 function invPurchasesHtml(){
   const P = invPeriod();
-  const list = invPurchasesInScope().filter(p=>p.docType!=='return' && p.key>=P.a && p.key<=P.b);
+  /* خریدها و برگشت‌های از خرید (مبلغ برگشت منفی است و از جمع کم می‌شود) */
+  const list = invPurchasesInScope().filter(p=>p.key>=P.a && p.key<=P.b);
   const sup = p => invSupplierName(p);
   const itemsTxt = p => invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، ');
   const left = p => invPurchaseTotal(p.id) - invPaid(p.id).paid;
@@ -167,7 +168,7 @@ function invPurchasesHtml(){
     { id:'left', label:'مانده پرداخت', sort:left, filter:'select', options:[['all','همه'],['due','پرداخت‌نشده'],['paid','تسویه‌شده']], match:(p,v)=> v==='due' ? left(p)>0 : left(p)<=0,
       cell:p=>{ if(p.docType==='return') return '<span class="fin-dim">—</span>'; const l = left(p); return l>0 ? `<span class="num fin-a-payment">${fmtNum(l)}</span>` : '<span class="fin-a-receipt">تسویه</span>'; }, total:L=>fmtNum(L.reduce((s,p)=>s+Math.max(0, left(p)), 0)) },
   ];
-  return pageShell({ title:'خرید', tableKey:'invPurchases', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('invPurchases', cols)}${invCan('record')? `<button class="btn" onclick="openInvPurchase('new')">+ ثبت خرید</button>` : ''}`,
+  return pageShell({ title:'خرید', tableKey:'invPurchases', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('invPurchases', cols)}${invCan('record')? `<button class="btn" onclick="addMenuOpen(event,'purchase')">+ افزودن</button>` : ''}`,
     body:`${invNotes()}${dentikTable('invPurchases', { cols, list, totals:true, emptyText:'در این دوره خریدی ثبت نشده', rowClick:p=>`openInvPurchase(${p.id})` })}` });
 }
 
@@ -692,4 +693,46 @@ function invDocsHtml(){
   ];
   return pageShell({ title:'حواله', tableKey:'invDocs', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('invDocs', cols)}${invMoveKinds().length ? `<button class="btn" onclick="openInvMove('new')">+ حواله</button>` : ''}`,
     body:`${invNotes()}${dentikTable('invDocs', { cols, list, emptyText:'در این دوره حواله‌ای ثبت نشده', rowClick:d=>`openInvMove('${d.key}')` })}` });
+}
+
+/* ---- «+» فروش و خرید: منوی کوچک (فاکتور / برگشت) و انتخاب فاکتور اصلیِ برگشت ---- */
+const ADD_MENUS = {
+  sale: ()=>[['فاکتور فروش', 'openSaleModal()'], ['برگشت از فروش', "openRetPick('sale')"]],
+  purchase: ()=>[['فاکتور خرید', "openInvPurchase('new')"], ['برگشت از خرید', "openRetPick('purchase')"]],
+};
+function addMenuOpen(ev, key){
+  ev.stopPropagation();
+  const items = ADD_MENUS[key]();
+  document.querySelectorAll('.add-menu-pop').forEach(e=>e.remove());
+  const b = ev.currentTarget.getBoundingClientRect(), m = document.createElement('div');
+  m.className = 'row-menu-panel add-menu-pop';
+  m.style.cssText = `position:fixed;top:${Math.round(b.bottom+6)}px;left:${Math.round(b.left)}px;z-index:1500;min-width:170px`;
+  m.innerHTML = items.map(([label, js])=>`<button type="button" class="row-menu-item" onclick="document.querySelectorAll('.add-menu-pop').forEach(e=>e.remove());${js}">${label}</button>`).join('');
+  document.body.appendChild(m);
+  setTimeout(()=>document.addEventListener('click', function off(){ m.remove(); document.removeEventListener('click', off); }), 0);
+}
+function openRetPick(kind){ state.retPick = kind; render(); setTimeout(()=>{ const i = document.getElementById('retpick-q'); if(i) i.focus(); }, 0); }
+function closeRetPick(){ state.retPick = null; render(); }
+function retPickFilter(el){
+  const q = toLatinDigits(el.value.trim().toLowerCase());
+  document.querySelectorAll('#retpick-list .retpick-row').forEach(r=>{ r.style.display = !q || r.dataset.q.includes(q) ? '' : 'none'; });
+}
+function retPickGo(id){
+  const kind = state.retPick; state.retPick = null;
+  if(kind==='sale') startSaleReturn(id); else startPurchaseReturn(id);
+}
+/* فاکتور اصلی برگشت: جدیدترین‌ها اول، جست‌وجو با نام، شماره یا کالا */
+function retPickHtml(){
+  const kind = state.retPick; if(!kind) return '';
+  const rows = kind==='sale'
+    ? SALES.filter(s=>s.docType==='invoice').map(s=>({ id:s.id, k:finKey(s.year, s.month, s.day), no:saleNo(s), date:fmtDateShort(s.day, s.month, s.year), party:s.customerName||'', items:saleItemsFor(s.id).map(i=>i.productName).filter(Boolean).join('، '), total:saleTotal(s.id) }))
+    : invPurchasesInScope().filter(p=>p.docType!=='return').map(p=>({ id:p.id, k:p.key, no:p.docNo, date:fmtDateShort(p.day, p.month, p.year), party:invSupplierName(p), items:invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، '), total:invPurchaseTotal(p.id) }));
+  rows.sort((a, b)=>b.k-a.k || b.id-a.id);
+  const qa = x => String(x).replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  return stdFormHtml({ entity: kind==='sale' ? 'برگشت از فروش' : 'برگشت از خرید', isEdit:false, width:560, noPrint:true, onSave:null, onClose:'closeRetPick', body:`
+    <div class="field"><label>${kind==='sale' ? 'فاکتور فروشی که برمی‌گردد' : 'فاکتور خریدی که برمی‌گردد'}</label>
+      <input id="retpick-q" autocomplete="off" placeholder="نام ${kind==='sale' ? 'مشتری' : 'تأمین‌کننده'}، شماره یا کالا…" oninput="retPickFilter(this)"/></div>
+    <div id="retpick-list" class="retpick-list">${rows.map(r=>`<button type="button" class="retpick-row" data-q="${qa(toLatinDigits((r.party+' '+r.no+' '+r.items).toLowerCase()))}" onclick="retPickGo(${r.id})">
+      <span class="num">${faDigits(r.no)}</span><span class="num">${r.date}</span><b>${qa(r.party||'—')}</b><i>${qa(r.items)}</i><span class="num">${fmtNum(r.total)}</span></button>`).join('') || '<div class="tf-note">فاکتوری نیست</div>'}</div>
+    <div class="de-hint">فرم برگشت با همان ${kind==='sale' ? 'مشتری' : 'تأمین‌کننده'} و ردیف‌های فاکتور باز می‌شود؛ تعداد هر ردیف را می‌توانید کم کنید.</div>` });
 }
