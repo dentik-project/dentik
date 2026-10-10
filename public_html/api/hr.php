@@ -53,6 +53,9 @@ switch ($action) {
             // شیفت‌ها (0026)؛ اگر هنوز ساخته نشده‌اند خالی
             try { $out['shifts'] = $pdo->query("SELECT * FROM hr_shifts ORDER BY sort_order, id")->fetchAll(); $out['shiftDays'] = $pdo->query("SELECT * FROM hr_shift_days")->fetchAll(); }
             catch (PDOException $e) { $out['shifts'] = []; $out['shiftDays'] = []; }
+            // شیفت هر نفر و تعطیلات رسمی (0028)
+            try { $out['empWeek'] = $pdo->query("SELECT * FROM hr_emp_week")->fetchAll(); $out['empDays'] = $pdo->query("SELECT * FROM hr_emp_shift_days")->fetchAll(); $out['holidays'] = $pdo->query("SELECT * FROM hr_holidays ORDER BY date_key")->fetchAll(); }
+            catch (PDOException $e) { $out['empWeek'] = []; $out['empDays'] = []; $out['holidays'] = []; }
             $out['myIp'] = $_SERVER['REMOTE_ADDR'] ?? '';
             $emps = $pdo->query("SELECT * FROM hr_employees ORDER BY full_name")->fetchAll();
             // پرونده: همه نام و سمت همکاران را برای چارت می‌بینند؛ جزئیات (حقوق، حساب، …) فقط در محدودهٔ خودش و حقوق فقط با دسترسی حقوق
@@ -307,6 +310,7 @@ switch ($action) {
         $vals = [$title, $off ? null : $tm($in['start']), $off ? null : $tm($in['end']), max(0, (int)fa2en((string)($in['grace'] ?? 0))), $off, mb_substr((string)($in['color'] ?? ''), 0, 10) ?: null];
         if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_shifts SET title=?, start_time=?, end_time=?, grace_min=?, is_off=?, color=? WHERE id=?")->execute($vals); }
         else { $pdo->prepare("INSERT INTO hr_shifts (title, start_time, end_time, grace_min, is_off, color) VALUES (?,?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        try { $pdo->prepare("UPDATE hr_shifts SET on_holiday=? WHERE id=?")->execute([!$off && !empty($in['onHoliday']) ? 1 : 0, $id]); } catch (PDOException $e) {}
         reply(['ok' => true, 'id' => $id]);
     }
     case 'hr_shift_delete': {
@@ -314,6 +318,7 @@ switch ($action) {
         $id = (int)(input()['id'] ?? 0);
         $pdo->prepare("DELETE FROM hr_shift_days WHERE shift_id=?")->execute([$id]);
         $pdo->prepare("UPDATE hr_positions SET shift_id=NULL WHERE shift_id=?")->execute([$id]);
+        try { $pdo->prepare("DELETE FROM hr_emp_shift_days WHERE shift_id=?")->execute([$id]); $pdo->prepare("DELETE FROM hr_emp_week WHERE shift_id=?")->execute([$id]); $pdo->prepare("UPDATE hr_emp_week SET alt_shift_id=NULL, anchor_key=NULL WHERE alt_shift_id=?")->execute([$id]); } catch (PDOException $e) {}
         $pdo->prepare("DELETE FROM hr_shifts WHERE id=?")->execute([$id]);
         reply(['ok' => true]);
     }
@@ -333,6 +338,93 @@ switch ($action) {
         $in = input();
         $pdo->prepare("UPDATE hr_positions SET shift_id=? WHERE id=?")->execute([!empty($in['shiftId']) ? (int)$in['shiftId'] : null, (int)($in['id'] ?? 0)]);
         reply(['ok' => true]);
+    }
+    // الگوی هفتگی یک نفر (همهٔ روزهای هفته یک‌جا؛ روز بدون شیفت = از سمت/تنظیمات)
+    case 'hr_emp_week_save': {
+        require_cap($pdo, 'hr__manage');
+        $in = input(); $emp = (int)($in['employeeId'] ?? 0); if (!$emp) fail('کارمند را انتخاب کنید');
+        $pdo->beginTransaction();
+        $pdo->prepare("DELETE FROM hr_emp_week WHERE employee_id=?")->execute([$emp]);
+        $ins = $pdo->prepare("INSERT INTO hr_emp_week (employee_id, wd, shift_id, alt_shift_id, anchor_key) VALUES (?,?,?,?,?)");
+        foreach ((array)($in['days'] ?? []) as $d) {
+            $wd = (int)($d['wd'] ?? -1); $sid = (int)($d['shiftId'] ?? 0); if ($wd < 0 || $wd > 6 || !$sid) continue;
+            $alt = (int)($d['altShiftId'] ?? 0); $anc = (int)($d['anchorKey'] ?? 0);
+            $ins->execute([$emp, $wd, $sid, $alt && $anc ? $alt : null, $alt && $anc ? $anc : null]);
+        }
+        $pdo->commit();
+        reply(['ok' => true]);
+    }
+    // تغییر شیفت یک نفر در چند روز (shiftId خالی = برگشت به الگو)
+    case 'hr_emp_days_save': {
+        require_cap($pdo, 'hr__manage');
+        $in = input(); $emp = (int)($in['employeeId'] ?? 0); $sid = (int)($in['shiftId'] ?? 0);
+        $keys = array_values(array_filter(array_map('intval', (array)($in['keys'] ?? [])))); if (count($keys) > 400) fail('روزهای انتخاب‌شده خیلی زیاد است');
+        $del = $pdo->prepare("DELETE FROM hr_emp_shift_days WHERE employee_id=? AND date_key=?");
+        $ins = $pdo->prepare("INSERT INTO hr_emp_shift_days (employee_id, date_key, shift_id) VALUES (?,?,?) ON DUPLICATE KEY UPDATE shift_id=VALUES(shift_id)");
+        foreach ($keys as $k) { if ($sid) $ins->execute([$emp, $k, $sid]); else $del->execute([$emp, $k]); }
+        reply(['ok' => true]);
+    }
+    case 'hr_holiday_save': {
+        require_cap($pdo, 'hr__manage');
+        $in = input(); $y = fa2en((string)($in['year'] ?? '')); $m = (string)($in['month'] ?? ''); $d = fa2en((string)($in['day'] ?? ''));
+        if (!$y || !in_array($m, FIN_MONTHS, true) || !$d) fail('تاریخ را انتخاب کنید');
+        $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 120) ?: 'تعطیل رسمی';
+        $pdo->prepare("INSERT INTO hr_holidays (date_key, title, is_open) VALUES (?,?,?) ON DUPLICATE KEY UPDATE title=VALUES(title), is_open=VALUES(is_open)")->execute([fin_date_key($y, $m, $d), $title, !empty($in['open']) ? 1 : 0]);
+        reply(['ok' => true]);
+    }
+    case 'hr_holiday_delete': {
+        require_cap($pdo, 'hr__manage');
+        $pdo->prepare("DELETE FROM hr_holidays WHERE date_key=?")->execute([(int)(input()['key'] ?? 0)]);
+        reply(['ok' => true]);
+    }
+    // ورود از اکسل سامانهٔ حضور و غیاب قبلی: حضورها (فقط روزهایی که ثبت نشده‌اند)، الگوی هفتگی و تعطیلات رسمی.
+    // فایل در مرورگر خوانده می‌شود؛ اینجا فقط ردیف‌های آماده می‌آید. شیفتی که با همین نام نیست ساخته می‌شود.
+    case 'hr_att_import': {
+        require_cap($pdo, 'hr__manage');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $in = input();
+        $norm = fn($t) => preg_replace('/[\s\x{200C}\x{200F}]+/u', '', str_replace(['ي', 'ك'], ['ی', 'ک'], (string)$t));
+        $ids = []; foreach ($pdo->query("SELECT id, title FROM hr_shifts")->fetchAll() as $r) $ids[$norm($r['title'])] = (int)$r['id'];
+        $made = 0;
+        $sid = function ($name) use (&$ids, &$made, $norm, $pdo) {
+            $k = $norm($name); if ($k === '') return 0; if (isset($ids[$k])) return $ids[$k];
+            $off = mb_strpos($k, 'تعطیل') === 0 ? 1 : 0; $t = getCurrentPersianYMD_server();
+            $pdo->prepare("INSERT INTO hr_shifts (title, start_time, end_time, is_off) VALUES (?,?,?,?)")->execute([mb_substr(trim((string)$name), 0, 80), $off ? null : '09:00', $off ? null : '18:00', $off]);
+            $made++; return $ids[$k] = (int)$pdo->lastInsertId();
+        };
+        $tm = fn($v) => preg_match('/^\d{1,2}:\d{2}$/', fa2en((string)$v)) ? str_pad(fa2en((string)$v), 5, '0', STR_PAD_LEFT) : null;
+        $kinds = ['present', 'absent', 'mission', 'remote', 'leave'];
+        $R = ['attendance' => 0, 'skipped' => 0, 'weeks' => 0, 'holidays' => 0];
+        $pdo->beginTransaction();
+        try {
+            $att = $pdo->prepare("INSERT IGNORE INTO hr_attendance (employee_id, year, month, day, date_key, time_in, time_out, kind, note, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)");
+            $empOk = $pdo->prepare("SELECT COUNT(*) FROM hr_employees WHERE id=?");
+            foreach ((array)($in['people'] ?? []) as $p) {
+                $emp = (int)($p['employeeId'] ?? 0); $empOk->execute([$emp]); if (!$emp || !(int)$empOk->fetchColumn()) continue;
+                foreach ((array)($p['att'] ?? []) as $a) {
+                    $y = fa2en((string)($a['year'] ?? '')); $m = (string)($a['month'] ?? ''); $d = fa2en((string)($a['day'] ?? ''));
+                    if (!$y || !in_array($m, FIN_MONTHS, true) || !$d) continue;
+                    $kind = in_array($a['kind'] ?? '', $kinds, true) ? $a['kind'] : 'present';
+                    $att->execute([$emp, $y, $m, $d, fin_date_key($y, $m, $d), $tm($a['in'] ?? ''), $tm($a['out'] ?? ''), $kind, mb_substr((string)($a['note'] ?? ''), 0, 255) ?: null, $_SESSION['user_id']]);
+                    if ($att->rowCount()) $R['attendance']++; else $R['skipped']++;
+                }
+                if (isset($p['week']) && is_array($p['week']) && $p['week']) {
+                    $pdo->prepare("DELETE FROM hr_emp_week WHERE employee_id=?")->execute([$emp]);
+                    $ins = $pdo->prepare("INSERT INTO hr_emp_week (employee_id, wd, shift_id, alt_shift_id, anchor_key) VALUES (?,?,?,?,?)");
+                    foreach ($p['week'] as $w) {
+                        $wd = (int)($w['wd'] ?? -1); $s1 = $sid($w['shift'] ?? ''); if ($wd < 0 || $wd > 6 || !$s1) continue;
+                        $s2 = !empty($w['alt']) ? $sid($w['alt']) : 0; $anc = (int)($w['anchorKey'] ?? 0);
+                        $ins->execute([$emp, $wd, $s1, $s2 && $anc ? $s2 : null, $s2 && $anc ? $anc : null]);
+                    }
+                    $R['weeks']++;
+                }
+            }
+            $hol = $pdo->prepare("INSERT IGNORE INTO hr_holidays (date_key, title, is_open) VALUES (?,?,?)");
+            foreach ((array)($in['holidays'] ?? []) as $h) { $k = (int)($h['key'] ?? 0); if ($k < 13000000) continue; $hol->execute([$k, mb_substr((string)($h['title'] ?? ''), 0, 120) ?: 'تعطیل رسمی', !empty($h['open']) ? 1 : 0]); $R['holidays'] += $hol->rowCount(); }
+            $pdo->commit();
+        } catch (PDOException $e) { $pdo->rollBack(); fail('ورود انجام نشد و چیزی ذخیره نشد: ' . $e->getMessage(), 500); }
+        $R['shiftsMade'] = $made;
+        reply($R);
     }
     case 'hr_my_ip': { require_login(); reply(['ip' => $_SERVER['REMOTE_ADDR'] ?? '']); }
     case 'hr_settings_save': {

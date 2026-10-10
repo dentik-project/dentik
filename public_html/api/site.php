@@ -89,6 +89,7 @@ switch ($action) {
             'agentName' => site_clean($in['agentName'] ?? '', 60), 'color' => preg_match('/^#[0-9a-fA-F]{6}$/', (string)($in['color'] ?? '')) ? $in['color'] : '#111111',
             'products' => array_values(array_filter(array_map(fn($p) => site_clean($p, 80), (array)($in['products'] ?? [])))),
             'ownerUserId' => (int)($in['ownerUserId'] ?? 0),
+            'chatLimit' => max(0, min(10000, (int)($in['chatLimit'] ?? 60))), 'formLimit' => max(0, min(10000, (int)($in['formLimit'] ?? 20))),
         ];
         $pdo->prepare("INSERT INTO app_settings (k, v, updated_by) VALUES ('site', ?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v), updated_by=VALUES(updated_by)")->execute([json_encode($v, JSON_UNESCAPED_UNICODE), $_SESSION['user_id'] ?? null]);
         reply(['ok' => true]);

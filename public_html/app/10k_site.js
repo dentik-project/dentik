@@ -163,6 +163,9 @@ function pageSiteInstall(){
     <div class="settings-h" style="margin:16px 0 4px">فرم‌ها و فرصت‌ها</div>
     <div class="field"><label>گزینه‌های «کالای مورد نظر شما» (هر کدام در یک خط)</label><textarea id="st-products" ${dis}>${siteEsc((c.products||[]).join('\n'))}</textarea></div>
     <div class="field" style="max-width:320px"><label>مسئول پیگیری فرصت‌های سایت</label>${mkSelectHtml('st-owner', APP_USERS.map(u=>[u.id, u.fullName]), c.ownerUserId||'', '— بدون مسئول —', dis)}</div>
+    <div class="settings-h" style="margin:16px 0 4px">ضد ربات و هرزنامه</div>
+    <div class="co-grid">${f('st-chatlim', 'سقف گفتگوی تازه در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.chatLimit ?? 60))}${f('st-formlim', 'سقف فرم در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.formLimit ?? 20))}</div>
+    <div class="de-hint">این سقف برای کل گفتگوهای سایت نیست؛ فقط جلوی ربات‌هایی را می‌گیرد که از یک آی‌پی پشت‌سرهم گفتگو یا فرم می‌سازند. مشتری‌هایی که از اینترنت‌های مختلف می‌آیند هر تعداد باشند پذیرفته می‌شوند.</div>
     ${ed ? `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="siteSaveSettings(false)">ذخیره</button></div>` : ''}
   </div>` });
 }
@@ -170,7 +173,7 @@ async function siteSaveSettings(newKey){
   if(newKey && !confirm('کلید تازه ساخته شود؟ تا کد نصب سایت را عوض نکنید، سایت قطع می‌ماند.')) return;
   const v = id => (document.getElementById(id)||{}).value || '', lines = id => v(id).split('\n').map(s=>s.trim()).filter(Boolean);
   const body = { enabled: !!(document.getElementById('st-on')||{}).checked, chat: !!(document.getElementById('st-chat')||{}).checked, origins: lines('st-origins'), title:v('st-title'), agentName:v('st-agent'),
-    color:v('st-color'), greeting:v('st-greet'), offline:v('st-off'), products: lines('st-products'), ownerUserId: +v('st-owner')||0, newKey: !!newKey };
+    color:v('st-color'), greeting:v('st-greet'), offline:v('st-off'), products: lines('st-products'), ownerUserId: +v('st-owner')||0, chatLimit: +toLatinDigits(v('st-chatlim'))||0, formLimit: +toLatinDigits(v('st-formlim'))||0, newKey: !!newKey };
   if(body.enabled && !body.origins.length){ alert('دامنهٔ سایت را وارد کنید (مثلاً https://www.example.ir).'); return; }
   try{ await api('site_settings_save', {method:'POST', body}); SITE.cfg = null; showToast('ذخیره شد'); render(); }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }

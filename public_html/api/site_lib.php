@@ -7,7 +7,7 @@ function site_cfg(PDO $pdo) {
     $c = is_array($c) ? $c : [];
     return $c + ['enabled' => false, 'key' => '', 'origins' => [], 'title' => 'گفتگو با دنتیک', 'greeting' => 'سلام! چطور می‌توانیم کمکتان کنیم؟',
         'offline' => 'کارشناسان ما به‌زودی پاسخ می‌دهند؛ برای تماس، شماره‌تان را بگذارید.', 'agentName' => 'پشتیبانی دنتیک', 'color' => '#111111',
-        'products' => ['دوچرخه برقی', 'موتور برقی', 'اسکوتر برقی', 'دوچرخه', 'لوازم جانبی و قطعات', 'سایر'], 'ownerUserId' => 0, 'chat' => true];
+        'products' => ['دوچرخه برقی', 'موتور برقی', 'اسکوتر برقی', 'دوچرخه', 'لوازم جانبی و قطعات', 'سایر'], 'ownerUserId' => 0, 'chat' => true, 'chatLimit' => 60, 'formLimit' => 20];
 }
 function site_ip_hash() { return substr(sha1(($_SERVER['REMOTE_ADDR'] ?? '') . '|dentik-site'), 0, 16); }
 function site_day_key() { [$y, $m, $d] = getCurrentPersianYMD_server(); return fin_date_key($y, $m, $d); }

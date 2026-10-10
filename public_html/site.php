@@ -58,7 +58,7 @@ switch ($action) {
         $product = site_clean($in['product'] ?? '', 150); $page = site_clean($in['page'] ?? '', 250);
         $ip = site_ip_hash();
         $st = $pdo->prepare("SELECT COUNT(*) FROM site_forms WHERE ip_hash=? AND created_at > NOW() - INTERVAL 1 HOUR"); $st->execute([$ip]);
-        if ((int)$st->fetchColumn() >= 6) fail('درخواست‌های شما ثبت شده است؛ لطفاً کمی بعد دوباره امتحان کنید', 429);
+        $lim = (int)$cfg['formLimit']; if ($lim > 0 && (int)$st->fetchColumn() >= $lim) fail('درخواست‌های شما ثبت شده است؛ لطفاً کمی بعد دوباره امتحان کنید', 429);
         $chat = $kind === 'chat' ? $chatOf() : null;
         $pdo->beginTransaction();
         [$cid, $lid] = site_make_lead($pdo, $name, $mobile, $product, $kind === 'chat' ? 'سایت - چت آنلاین' : 'سایت - فرم مشاوره', $page);
@@ -87,7 +87,7 @@ switch ($action) {
         if (!$chat) {
             $ip = site_ip_hash();
             $st = $pdo->prepare("SELECT COUNT(*) FROM site_chats WHERE ip_hash=? AND created_at > NOW() - INTERVAL 1 HOUR"); $st->execute([$ip]);
-            if ((int)$st->fetchColumn() >= 8) fail('لطفاً کمی بعد دوباره امتحان کنید', 429);
+            $lim = (int)$cfg['chatLimit']; if ($lim > 0 && (int)$st->fetchColumn() >= $lim) fail('لطفاً کمی بعد دوباره امتحان کنید', 429);
             $vis = bin2hex(random_bytes(16));
             $pdo->prepare("INSERT INTO site_chats (visitor, page, referrer, device, ip_hash, last_at) VALUES (?,?,?,?,?,NOW())")
                 ->execute([$vis, site_clean($in['page'] ?? '', 250) ?: null, site_clean($in['ref'] ?? '', 250) ?: null, $device, $ip]);
