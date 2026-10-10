@@ -4,7 +4,7 @@
    دسترسی‌ها همچنان معتبرند: موردی که کاربر دسترسی‌اش را ندارد در منوی او نمی‌آید. */
 const MENU_KEY = 'menu:main';
 /* با هر تغییر ترتیب پیش‌فرض منو بالا می‌رود: ترتیب ذخیره‌شدهٔ قدیمی کنار گذاشته می‌شود (نام‌ها و پنهان‌بودن می‌مانند) */
-const MENU_ORDER_VER = 3;
+const MENU_ORDER_VER = 4;
 /* فرم‌هایی که می‌شود به منو اضافه کرد (باز کردن فرم ثبتِ رکورد جدید) */
 const MENU_FORMS = {
   sale:     { label:'ثبت فروش', ok:()=>hasPerm('sales'), load:()=>Promise.all([loadCustomers(), loadProducts(), loadSales(), loadUsersAndRoles()]), open:()=>openSaleModal() },

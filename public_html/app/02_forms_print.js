@@ -332,7 +332,7 @@ async function loadCustomers(){
       acqYear:c.acq_year||'', acqMonth:c.acq_month||'', acqDay:c.acq_day||'',
       ownerId: c.owner_user_id? String(c.owner_user_id) : '',
       occupation:c.occupation||'', nationalId:c.national_id||'', note:c.note||'',
-      personType: c.person_type||'', referrerId: c.referrer_id? +c.referrer_id : null,
+      personType: c.person_type||'', referrerId: c.referrer_id? +c.referrer_id : null, company:c.company||'',
     }));
     PURCHASES = purchasesFromSales();
   }catch(e){ showToast('خطا در دریافت مشتریان'); }

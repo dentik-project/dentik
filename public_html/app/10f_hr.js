@@ -221,17 +221,20 @@ function hrEmployeesHtml(){
 /* ---- چارت سازمانی: درخت سمت‌ها ---- */
 function hrChartHtml(){
   const ed = HR.manage;
-  const row = (p, depth) => {
-    const holders = hrPosHolders(p.id), kids = HR.positions.filter(x=>x.parentId===p.id);
-    return `<div class="mn-row coa-row hr-pos" style="padding-inline-start:${10 + depth*24}px" ${ed ? `onclick="hrOpen('pos',${p.id})"` : ''}>
-      <span class="coa-name"><b>${p.title}</b></span>
-      <span class="hr-pos-who">${holders.length ? holders.map(h=>h.name).join('، ') : '<span class="fin-dim">خالی</span>'}</span>
-      <span class="coa-flag">${p.unitId ? stPill(hrUnitName(p.unitId)||'واحد', 'n') : ''}${p.roleId ? stPill(hrRoleName(p.roleId)||p.roleId, 'b') : ''}${ed ? `<button type="button" class="btn secondary small" onclick="event.stopPropagation();hrOpen('pos','new',${p.id})">+ زیرمجموعه</button>` : ''}</span>
-    </div>${kids.map(k=>row(k, depth+1)).join('')}`;
+  /* چارت درختی: هر سمت یک کادر (عنوان، دارندگان، واحد، نقش) و زیرمجموعه‌ها زیرش با خطوط اتصال */
+  const node = (p, seen) => {
+    if(seen.has(p.id)) return ''; seen.add(p.id);
+    const holders = hrPosHolders(p.id), kids = HR.positions.filter(x=>x.parentId===p.id).sort((a, b)=>a.sort-b.sort || a.id-b.id);
+    return `<li><div class="oc-box ${holders.length ? '' : 'oc-empty'}" ${ed ? `onclick="hrOpen('pos',${p.id})"` : ''}>
+        <div class="oc-t">${p.title}</div>
+        <div class="oc-n">${holders.length ? holders.map(h=>h.name).join('<br>') : 'خالی'}</div>
+        <div class="oc-m">${[hrUnitName(p.unitId), p.roleId ? hrRoleName(p.roleId) : ''].filter(Boolean).join(' · ')}</div>
+        ${ed ? `<button type="button" class="oc-add" title="افزودن زیرمجموعه" onclick="event.stopPropagation();hrOpen('pos','new',${p.id})">+</button>` : ''}
+      </div>${kids.length ? `<ul>${kids.map(k=>node(k, seen)).join('')}</ul>` : ''}</li>`;
   };
-  const roots = HR.positions.filter(p=>!p.parentId || !hrPos(p.parentId));
+  const roots = HR.positions.filter(p=>!p.parentId || !hrPos(p.parentId)).sort((a, b)=>a.sort-b.sort || a.id-b.id), seen = new Set();
   return pageShell({ title:'چارت سازمانی', tools: ed ? `<button class="btn" onclick="hrOpen('pos','new',0)">+ سمت</button>` : '', body:`
-    <div class="card card-pad coa-tree">${roots.length ? roots.map(r=>row(r, 0)).join('') : '<div class="tf-note tf-keep">هنوز سمتی تعریف نشده — با «+ سمت» از بالاترین سمت (مثلاً مدیرعامل) شروع کنید.</div>'}</div>
+    ${roots.length ? `<div class="card oc-wrap"><ul class="oc">${roots.map(r=>node(r, seen)).join('')}</ul></div>` : '<div class="tf-note tf-keep">هنوز سمتی تعریف نشده — با «+ سمت» از بالاترین سمت (مثلاً مدیرعامل) شروع کنید.</div>'}
     <div class="tf-note">هر سمت زیر سمت مدیرش می‌آید. کارمندِ هر سمت نقش (دسترسی‌های) همان سمت را می‌گیرد و درخواست‌هایش برای دارندهٔ سمت بالادست می‌رود؛ هر مدیر کارکنان زیرمجموعهٔ خود را می‌بیند.</div>` });
 }
 
@@ -729,7 +732,6 @@ RPT_GROUPS.hr = { key:'repHrTab', items:[
 ]};
 /* ======================= ثبت در منو ======================= */
 DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', pre:hrPre, tabs:[
-  ['me','پروندهٔ من', ()=>true, 'hr', ()=>hrReady(hrMeHtml)],
   ['employees','کارکنان', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrEmployeesHtml)],
   ['chart','چارت سازمانی', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrChartHtml)],
   ['attendance','حضور و غیاب', ()=>hasPerm('hr') || (HR.loaded && hrMySubordinates().length>0), 'hr', ()=>hrReady(hrAttendanceHtml)],
@@ -738,6 +740,7 @@ DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', 
   ['payroll','حقوق', ()=>hasPerm('hr__payroll'), 'hr', ()=>hrReady(hrPayrollHtml)],
   ['bonus','پاداش خلق ارزش', ()=>hasPerm('hr__payroll'), 'hr', ()=>hrReady(hrBonusHtml)],
   ['settings','تنظیمات', ()=>hasPerm('hr__manage'), 'hr', ()=>hrReady(hrSettingsHtml)],
+  ['me','پروندهٔ من', ()=>true, 'hr', ()=>hrReady(hrMeHtml)],
 ]};
 DOMAINS.reports.tabs.push(['hr','منابع انسانی', ()=>hasPerm('hr__payroll'), 'hr', ()=>{ hrPre(); return pageRptGroup('hr'); }]);
 HUB_TAB_KEY.hr = 'hrTab';

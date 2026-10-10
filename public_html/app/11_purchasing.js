@@ -55,7 +55,9 @@ const invLineNet = i => Math.round(i.qty*i.unitCost) - i.discount;
 function invTotals(items){ const r = { gross:0, disc:0, tax:0, total:0, stock:0, expense:0 }; items.forEach(i=>{ const g = Math.round(i.qty*i.unitCost); r.gross += g; r.disc += i.discount; r.tax += i.tax; r.total += g - i.discount + i.tax; r[i.kind] += g - i.discount; }); return r; }
 function invPurchaseTotal(pid){ return invTotals(invItemsOf(pid)).total; }
 function invPaid(pid){ const p = invPurchase(pid); if(p && p.legacy) return { paid: legacyPayMap().pur[+pid]||0, open:0 }; return INV.paid[+pid] || { paid:0, open:0 }; }
-function invSupplierName(p){ return p && p.supplierId ? ((CUSTOMERS.find(c=>c.id===p.supplierId)||{}).name||'') : ''; }
+function invSupplierName(p){ return p && p.supplierId ? personLabel(CUSTOMERS.find(c=>c.id===p.supplierId)) : ''; }
+/* نام نمایشی شخص: نام شرکت (اگر دارد)، وگرنه نام */
+const personLabel = c => c ? (c.company || c.name || '') : '';
 function invAllUnits(){ return INV.allUnits || FIN.allUnits; }
 function invMyUnit(){ return INV.myUnit || finMyUnitId(); }
 function invPurchasesInScope(){ if(invAllUnits()) return INV.purchases; const u = invMyUnit(); return INV.purchases.filter(p=>p.unitId===u); }
@@ -138,6 +140,7 @@ function jrNorm(l){ const n = (l.debit||0) - (l.credit||0); return Object.assign
 
 /* ======================= صفحه ======================= */
 function setInvTab(t){ state.invTab = t; render(); }
+function setGoodsTab(t){ state.goodsTab = t; render(); }
 function invNotes(){ return INV.ready ? '' : `<div class="tf-note tf-keep" style="margin-bottom:14px">جدول‌های خرید و انبار هنوز ساخته نشده‌اند — فایل‌های <b>add_finance.sql</b> و <b>add_purchases_inventory.sql</b> را اجرا کنید.</div>`; }
 function invPeriod(){
   if(!state.invRangeMode){ const t = getCurrentPersianYMD(); state.invRangeMode = 'year'; state.invDateFrom = {year:t.year, month:MONTHS[0], day:'۱'}; state.invDateTo = {year:t.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))}; }

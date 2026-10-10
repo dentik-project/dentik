@@ -6,7 +6,8 @@ const NAV_MAIN = [
   ['perf','تسک',ICO.target, ()=>domainVisible('perf')],
   ['mgmt','مدیریت',ICO.briefcase, ()=>domainVisible('mgmt')],
   ['person','شخص',ICO.user, ()=>domainVisible('person')],
-  ['product','تأمین',ICO.box, ()=>domainVisible('product')],
+  ['goods','محصول',ICO.box, ()=>domainVisible('goods')],
+  ['product','تأمین',ICO.truck, ()=>domainVisible('product')],
   ['mkt','بازاریابی',ICO.funnel, ()=>domainVisible('mkt')],
   ['sale','فروش',ICO.cart, ()=>domainVisible('sale')],
   ['finance','مالی',ICO.wallet, ()=>domainVisible('finance')],
@@ -137,7 +138,7 @@ function finPersonBalance(pid){
 const finIsEmployee = pid => { const c = pid && CUSTOMERS.find(x=>x.id===+pid); return !!(c && c.personType==='employee'); };
 function finJournal(t){
   const acc = id => ({ code:'1110', name:`موجودی نقد و بانک — ${(finAcc(id)||{}).name||'؟'}` });
-  const pname = (CUSTOMERS.find(c=>c.id===t.personId)||{}).name || '';
+  const pname = personLabel(CUSTOMERS.find(c=>c.id===t.personId));
   const cat = () => { const c = finCat(t.catId); return { code:finCatCode(c), name: c ? c.name : '؟' }; };
   const L = [], dr = x => L.push({ ...x, debit:t.amount, credit:0 }), cr = x => L.push({ ...x, debit:0, credit:t.amount });
   if(t.kind==='transfer'){ dr(acc(t.toAccountId)); cr(acc(t.accountId)); }

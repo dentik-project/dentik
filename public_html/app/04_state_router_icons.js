@@ -84,7 +84,7 @@ function showToast(msg){
 
 const HOME_PAGE = 'myMeetingActions';
 /* ===== تاریخچهٔ مرورگر: هر صفحه/تب یک آدرس دارد (#/صفحه/تب) تا دکمهٔ Back و Forward مرورگر کار کند ===== */
-const HUB_TAB_KEY = { finance:'finTab', perf:'perfTab', product:'invTab', mkt:'mkTab', sale:'salesHubTab', reports:'repTab', settingsHub:'settingsHubTab', feedbackAdmin:'feedbackAdminTab' };
+const HUB_TAB_KEY = { finance:'finTab', perf:'perfTab', product:'invTab', goods:'goodsTab', mkt:'mkTab', sale:'salesHubTab', reports:'repTab', settingsHub:'settingsHubTab', feedbackAdmin:'feedbackAdminTab' };
 let ROUTE_INITED = false, ROUTE_APPLYING = false;
 function routeHash(){ const k = HUB_TAB_KEY[state.page]; return '#/' + state.page + (k && state[k] ? '/' + state[k] : ''); }
 function parseRouteHash(h){
@@ -251,6 +251,7 @@ const ICO = {
   print:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>',
   close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   wallet:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7a2 2 0 0 1 2-2h11a1 1 0 0 1 1 1v2"/><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 13.5h2"/></svg>',
+  truck:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>',
   box:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>',
   gripDots:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
 };

@@ -1791,3 +1791,29 @@ select, select option, select optgroup{ direction:rtl; text-align:right; }
 .opp-stage-sel{ font:inherit; font-size:12px; font-weight:600; padding:3px 8px; border-radius:999px; border:1px solid var(--border); background:var(--surface, #fff); color:var(--ink); cursor:pointer; }
 .opp-stage-sel.st-won{ color:var(--green); border-color:currentColor; }
 .opp-stage-sel.st-lost{ color:var(--red); border-color:currentColor; }
+/* پروندهٔ من: کارت‌های خلاصه در یک ردیف و جمع‌وجور */
+.hr-kpis{ grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:14px; }
+.hr-kpis .db-kpi{ padding:12px 14px; min-height:0; }
+/* چارت سازمانی درختی */
+.oc-wrap{ padding:22px 12px; overflow-x:auto; }
+.oc, .oc ul{ display:flex; justify-content:center; margin:0; padding:20px 0 0; list-style:none; position:relative; }
+.oc{ padding-top:0; min-width:max-content; margin:0 auto; }
+.oc li{ position:relative; padding:20px 6px 0; text-align:center; list-style:none; }
+.oc > li{ padding-top:0; }
+.oc li::before, .oc li::after{ content:''; position:absolute; top:0; inset-inline-end:50%; width:50%; height:20px; border-top:1px solid var(--border-strong, #cfcfca); }
+.oc li::after{ inset-inline-end:auto; inset-inline-start:50%; border-inline-start:1px solid var(--border-strong, #cfcfca); }
+.oc li:only-child::before, .oc li:only-child::after{ display:none; }
+.oc li:only-child{ padding-top:0; }
+.oc li:first-child::before, .oc li:last-child::after{ border:0 none; }
+.oc li:last-child::before{ border-inline-end:1px solid var(--border-strong, #cfcfca); border-start-end-radius:6px; }
+.oc li:first-child::after{ border-start-start-radius:6px; }
+.oc ul::before{ content:''; position:absolute; top:0; inset-inline-start:50%; width:0; height:20px; border-inline-start:1px solid var(--border-strong, #cfcfca); }
+.oc > li > .oc-box{ margin-top:0; }
+.oc-box{ position:relative; display:inline-block; min-width:136px; max-width:190px; padding:10px 12px 9px; background:var(--surface, #fff); border:1px solid var(--border); border-radius:12px; cursor:pointer; font-size:13px; line-height:1.6; }
+.oc-box:hover{ border-color:var(--ink-faint); box-shadow:0 4px 14px rgba(0,0,0,.06); }
+.oc-t{ font-weight:700; color:var(--ink); }
+.oc-n{ font-size:12.5px; color:var(--ink-soft); margin-top:2px; }
+.oc-empty .oc-n{ color:var(--ink-faint); }
+.oc-m{ font-size:11px; color:var(--ink-faint); margin-top:3px; }
+.oc-add{ position:absolute; bottom:-10px; inset-inline-start:50%; transform:translateX(50%); width:20px; height:20px; border-radius:50%; border:1px solid var(--border); background:var(--surface, #fff); font:inherit; font-size:13px; line-height:16px; padding:0; cursor:pointer; color:var(--ink-soft); opacity:0; transition:opacity .15s; z-index:1; }
+.oc-box:hover .oc-add{ opacity:1; }

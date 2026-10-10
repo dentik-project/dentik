@@ -22,14 +22,17 @@ const DOMAINS = {
     ['employee','کارمند', ()=>hasPerm('persons'), 'persons', ()=>hasPerm('hr') ? hrReady(hrEmployeesHtml) : pagePersons('employee')],
   ]},
   /* تأمین: فاکتورهای خرید + کالا و انبار (حواله، انبار، کالا، دسته‌بندی، موجودی، گردش، برنامهٔ خرید) */
+  /* محصول: کالا و انبار (بعد از شخص)؛ تأمین فقط خرید و برنامهٔ تأمین */
+  goods: { title:'محصول', key:'goodsTab', setter:'setGoodsTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
+    ['products','کالا', ()=>hasPerm('products'), 'products', ()=>pageProducts()],
+    ['categories','دسته‌بندی', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
+    ['stock','موجودی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
+    ['adjust','گردش', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
+    ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
+    ['docs','حواله', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invDocsHtml)],
+  ]},
   product: { title:'تأمین', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
     ['purchases','خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPurchasesHtml)],
-    ['docs','حواله', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invDocsHtml)],
-    ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
-    ['products','کالا', ()=>hasPerm('products'), 'products', ()=>pageProducts()],
-    ['categories','دسته‌بندی کالا', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
-    ['stock','موجودی کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
-    ['adjust','گردش کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
   ]},
   /* معامله: همهٔ اسناد تجاری — پیش‌فاکتور، فاکتور فروش، فاکتور خرید، خدمات و برگشت‌ها */
   sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); if(hasPerm('marketingLab') && !MK.loaded) loadMkData().then(render); }, tabs:[
@@ -67,13 +70,13 @@ const DOMAINS = {
 };
 /* صفحه‌هایی که داده‌شان برای هر حوزه بارگذاری می‌شود (همان شاخه‌های قبلی nav) */
 const DOMAIN_LOADS = {
-  perf:['meetingActionsAdmin'], mgmt:['meetingActionsAdmin','activities'], person:['salesHub'], product:['purchasing','products'], 
+  perf:['meetingActionsAdmin'], mgmt:['meetingActionsAdmin','activities'], person:['salesHub'], goods:['purchasing','products'], product:['purchasing','products'], 
   mkt:['marketingLab','brandingSegmentation','salesHub'], sale:['salesHub','marketingLab'], finance:['finance'], acct:['finance','purchasing'], reports:['purchasing','marketingLab','customerReports','finance','meetingActionsAdmin','activities','okr'],
 };
 /* آدرس‌ها و فراخوانی‌های قدیمی ← حوزه و تب تازه */
 const LEGACY_PAGES = {
   meetingActionsAdmin:['perf','tasks'], calendar:['perf','calendar'], processes:['mgmt','processes'], okr:['mgmt','okr'], meetings:['mgmt','meetings'], activities:['mgmt','processes'],
-  products:['product','products'], purchasing:['product',null],
+  products:['goods','products'], purchasing:['product',null],
   marketingLab:['mkt',null], marketingHub:['reports','mkt'], crm:['sale','leads'], purchase:['product','purchases'], ads:['mkt','ads'], customers:['mkt','channels'], brandingSegmentation:['mkt','brand'],
   salesHub:['sale',null], persons:['person','customer'], sales:['sale','sales'], services:['sale','services'], surveys:['mkt','surveys'],
   customerReports:['reports','sales'],
@@ -83,11 +86,11 @@ const LEGACY_TABS = {
   mkt:{ notes:['sale','leads'], leads:['sale','leads'], attribution:['reports','mkt'], overview:['reports','mkt'], reports:['reports','mkt'] },
   perf:{ okr:['mgmt','okr'], meetings:['mgmt','meetings'], processes:['mgmt','processes'], runs:['mgmt','processes'], docs:['mgmt','processes'] },
   mgmt:{ runs:['mgmt','processes'], docs:['mgmt','processes'] },
-  product:{ profit:['reports','product'] },
+  product:{ profit:['reports','product'], products:['goods','products'], categories:['goods','categories'], stock:['goods','stock'], adjust:['goods','adjust'], warehouses:['goods','warehouses'], docs:['goods','docs'] },
   reports:{ product:['reports','stock'], sale:['reports','sales'], finance:['reports','statements'], customers:['reports','sales'], books:['reports','statements'], arap:['reports','statements'] },
   finance:{ reports:['reports','finance'], settings:['acct','settings'], txns:['finance','receipts'], categories:['acct','coa'], budget:['acct','budget'] },
-  sale:{ purchases:['product','purchases'], proforma:['sale','sales'], products:['product','products'], persons:['person','customer'], surveys:['mkt','surveys'] },
-  settingsHub:{ finance:['acct','settings'], warehouses:['product','warehouses'] },
+  sale:{ purchases:['product','purchases'], proforma:['sale','sales'], products:['goods','products'], persons:['person','customer'], surveys:['mkt','surveys'] },
+  settingsHub:{ finance:['acct','settings'], warehouses:['goods','warehouses'] },
 };
 /* قیف فروش قبلاً تب «بازاریابی» قدیمی بود: همان دو شرط (دیدن بازاریابی قدیمی + دیدن قیف) */
 function funnelReportAllowed(){ return hasAnyPerm(['ads','campaigns','customers','customerReports']) && hasAnyPerm(['ads','customers','sales']); }

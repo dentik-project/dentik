@@ -272,7 +272,8 @@ function pagePersons(type){
   });
   const S = personStats(), fin = hasPerm('finance') && FIN.loaded;
   const C = {
-    name: { id:'name', label: ptype==='supplier' ? 'نام / شرکت' : 'نام و نام‌خانوادگی', strong:true, align:'right', sort:c=>c.name, text:c=>c.name||'', cell:c=>c.name },
+    company: { id:'company', label:'شرکت', strong:true, align:'right', sort:c=>c.company||c.name, text:c=>c.company||'', cell:c=>c.company||'—' },
+    name: { id:'name', label: ptype==='supplier' ? 'نام و نام‌خانوادگی (رابط)' : 'نام و نام‌خانوادگی', strong:ptype!=='supplier', align:'right', sort:c=>c.name, text:c=>c.name||'', cell:c=>c.name },
     phone: { id:'phone', label:'موبایل', sort:c=>c.phone, text:c=>c.phone||'', cell:c=>c.phone?faDigits(c.phone):'—' },
     city: { id:'city', label:'شهر', sort:c=>c.city, filter:true, text:c=>c.city||'', cell:c=>c.city||'—' },
     channel: { id:'channel', label:'شیوهٔ آشنایی', sort:c=>mktChannelName(c.channelId), filter:true, text:c=>mktChannelName(c.channelId), cell:c=>mktChannelName(c.channelId) },
@@ -299,7 +300,7 @@ function pagePersons(type){
   const cols = pick({
     lead: ['name','phone','channel','acq','owner','stage','next','city','occupation','note'],
     customer: ['name','phone','city','sn','ssum','slast','balance','channel','acq','nationalId','birth','occupation','address','note'],
-    supplier: ['name','phone','city','bn','bsum','blast','balance','nationalId','address','note'],
+    supplier: ['company','name','phone','city','bn','bsum','blast','balance','nationalId','address','note'],
     employee: ['name','phone','balance','nationalId','address','note'],
   }[ptype]);
   return pageShell({ title:'شخص', tools:`
@@ -455,6 +456,7 @@ function customerModalHtml(){
           <input id="cu-last-name" placeholder="نام‌خانوادگی" style="flex:1" value="${lastName}"/>
         </div>
       </div>
+      <div class="field"><label>نام شرکت ${curType==='supplier' ? '' : '<span class="fin-dim">(اختیاری)</span>'}</label><input id="cu-company" value="${c && c.company ? String(c.company).replace(/"/g,'&quot;') : ''}"/></div>
       <div class="field"><label>شماره تماس</label>${latinNumInputHtml('cu-phone', c? c.phone : '', 'tel', 'مثلاً: 09121234567')}</div>
 
       <div class="field">
@@ -516,6 +518,7 @@ async function saveCustomerModal(){
     acqDay: parseFa(acqDay),
     channelId: document.getElementById('cu-channel').value,
     occupation: document.getElementById('cu-occupation').value,
+    company: (document.getElementById('cu-company')||{}).value||'',
     nationalId: readLatinNum('cu-national-id'),
     personType: (document.getElementById('cu-ptype')||{}).value || '',
     referrerId: isReferralChannel(document.getElementById('cu-channel').value) ? ((document.getElementById('cc-ref-id')||{}).value || '') : '',
@@ -900,8 +903,8 @@ function saleInvoiceTableHtml(items, head){
 const CC_ON_PICK = {};
 function customerComboListHtml(prefix, query){
   const q = (query||'').toLowerCase();
-  const filtered = CUSTOMERS.filter(c=> !q || (c.name||'').toLowerCase().includes(q));
-  return filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.name}</button>`).join('') || `<div style="padding:8px 12px;color:var(--ink-faint);font-size:12px">یافت نشد</div>`;
+  const filtered = CUSTOMERS.filter(c=> !q || (c.name||'').toLowerCase().includes(q) || (c.company||'').toLowerCase().includes(q));
+  return filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.company ? `${c.company} <span class="fin-dim">(${c.name})</span>` : c.name}</button>`).join('') || `<div style="padding:8px 12px;color:var(--ink-faint);font-size:12px">یافت نشد</div>`;
 }
 function filterCustomerCombo(prefix, query){
   const panel = document.getElementById(`cc-${prefix}-combo`);
@@ -915,7 +918,7 @@ function selectCustomerForCombo(prefix, customerId){
   const searchEl = document.getElementById(`cc-${prefix}-search`);
   const panel = document.getElementById(`cc-${prefix}-combo`);
   if(idEl) idEl.value = customerId;
-  if(searchEl){ searchEl.value = c ? c.name : ''; searchEl.style.paddingLeft = c ? '40px' : '14px'; }
+  if(searchEl){ searchEl.value = c ? personLabel(c) : ''; searchEl.style.paddingLeft = c ? '40px' : '14px'; }
   const prof = document.getElementById(`cc-${prefix}-profile`); if(prof) prof.style.display = c ? 'flex' : 'none';
   if(panel) panel.style.display = 'none';
   if(CC_ON_PICK[prefix]) CC_ON_PICK[prefix](customerId);
@@ -925,7 +928,7 @@ function customerComboHtml(prefix, selectedCustomerId){
   const fieldStyle = "font-family:inherit;font-size:13.5px;padding:12px 14px;border:none;border-radius:12px;background:#F5F5F3;box-sizing:border-box";
   return `<div style="position:relative" onclick="event.stopPropagation()">
     <input type="hidden" id="cc-${prefix}-id" value="${selectedCustomerId||''}"/>
-    <input type="text" id="cc-${prefix}-search" data-no-value-restore placeholder="جست‌وجو یا انتخاب مشتری…" value="${c? String(c.name).replace(/"/g,'&quot;') : ''}"
+    <input type="text" id="cc-${prefix}-search" data-no-value-restore placeholder="جست‌وجو یا انتخاب مشتری…" value="${c? String(personLabel(c)).replace(/"/g,'&quot;') : ''}"
       oninput="filterCustomerCombo('${prefix}', this.value)"
       autocomplete="off" style="width:100%;${fieldStyle};padding-left:${c?'40px':'14px'}"/>
     <button type="button" class="cc-profile" id="cc-${prefix}-profile" title="پروفایل مشتری" style="display:${c?'flex':'none'}" onclick="event.stopPropagation();openCustomerProfile(+document.getElementById('cc-${prefix}-id').value)">${ICO.people}</button>

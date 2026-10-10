@@ -126,6 +126,9 @@ function require_cap($pdo, $keys) {
 function save_person_extras($pdo, $id, $in) {
     if (array_key_exists('personType', $in))
         $pdo->prepare("UPDATE customers SET person_type=? WHERE id=?")->execute([in_array($in['personType'] ?? '', ['lead', 'customer', 'supplier', 'employee'], true) ? $in['personType'] : null, $id]);
+    if (array_key_exists('company', $in)) {   // 0023
+        try { $pdo->prepare("UPDATE customers SET company=? WHERE id=?")->execute([mb_substr(trim((string)$in['company']), 0, 150) ?: null, $id]); } catch (PDOException $e) {}
+    }
     if (array_key_exists('referrerId', $in))
         $pdo->prepare("UPDATE customers SET referrer_id=? WHERE id=?")->execute([!empty($in['referrerId']) && (int)$in['referrerId'] !== (int)$id ? (int)$in['referrerId'] : null, $id]);
 }
