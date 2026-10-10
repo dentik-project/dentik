@@ -59,9 +59,11 @@ function hrShiftsHtml(){
   const view = state.hrShView || 'cal';
   const toggle = viewToggleHtml(view, `state.hrShView='%V%';render()`, [['cal','تقویم'],['week','الگوی هفتگی'],['hol','تعطیلات رسمی'],['unit','تقویم واحدها']]);
   const types = (HR.shifts||[]).map(sh=>`<button type="button" class="sh-type" ${HR.manage ? `onclick="hrShiftOpen(${sh.id})"` : ''}><i style="background:${hrShColor(sh)}"></i>${hrShiftLabel(sh)}${sh.grace ? ` · ${fmtNum(sh.grace)} دقیقه ارفاق` : ''}${sh.onHoliday ? ' · در تعطیلات کار می‌کند' : ''}</button>`).join('');
-  const body = view==='week' ? hrShWeekHtml() : view==='hol' ? hrShHolidaysHtml() : view==='unit' ? hrShUnitsHtml() : hrShCalHtml();
-  const month = view==='cal' || view==='unit';
-  return pageShell({ title:'شیفت‌ها', tools:`${toggle}${month ? `${hrYMTools('hrSh')}<button class="btn secondary" onclick="state.hrShYear=null;state.hrShMonth=null;render()">امروز</button>` : ''}${HR.manage ? `<button class="btn secondary" onclick="hrImpOpen()">ورود از اکسل</button><button class="btn" onclick="hrShiftOpen('new')">+ نوع شیفت</button>` : ''}`, body:`
+  const month = view==='cal' || view==='unit', imp = HR.manage ? `<button class="btn secondary" onclick="hrImpOpen()">ورود از اکسل</button>` : '';
+  /* تقویم‌ها جدول استاندارد ندارند: ابزارها (نما، ماه، امروز) در ردیف اول خود تقویم، مثل نوار جدول‌ها */
+  const bar = extra => `<div class="dt-bar"><div class="dt-bar-l">${toggle}${hrYMTools('hrSh')}<button class="btn secondary" onclick="state.hrShYear=null;state.hrShMonth=null;render()">امروز</button>${extra||''}</div><div class="dt-bar-r">${imp}</div></div>`;
+  const body = view==='week' ? hrShWeekHtml() : view==='hol' ? hrShHolidaysHtml() : view==='unit' ? hrShUnitsHtml(bar()) : hrShCalHtml(bar);
+  return pageShell({ title:'شیفت‌ها', tools:`${month ? '' : toggle + imp}${HR.manage ? `<button class="btn" onclick="hrShiftOpen('new')">+ نوع شیفت</button>` : ''}`, body:`
     <div class="sh-types">${types || '<span class="fin-dim">هنوز نوع شیفتی تعریف نشده — از «+ نوع شیفت» بسازید.</span>'}</div>${body}` });
 }
 /* تقویم ماه: هر روز شیفت‌ها با تعداد نفر؛ کلیک روی روز = فهرست نفرات و تغییر همان روز */
@@ -74,7 +76,7 @@ function hrShDayGroups(key){
   hrShPeople().forEach(e=>{ const sh = hrShiftFor(e.id, key); const k = sh.src==='general' ? 'none' : sh.holiday ? 'hol' : String(sh.id); (g[k] = g[k] || { sh, list:[] }).list.push({ e, sh }); });
   return g;
 }
-function hrShCalHtml(){
+function hrShCalHtml(bar){
   const days = hrShMonthDays(), t = getCurrentPersianYMD(), today = finKey(t.year, t.month, t.day), filt = state.hrShFilter || '';
   const cell = dd => {
     const g = hrShDayGroups(dd.key), hol = (HR.holidays||{})[dd.key];
@@ -86,10 +88,9 @@ function hrShCalHtml(){
   };
   const lead = days.length ? days[0].wd : 0;
   const filterSel = `<select class="shc-filter" onchange="state.hrShFilter=this.value;render()">${[['','همهٔ شیفت‌ها']].concat((HR.shifts||[]).map(x=>[String(x.id), x.title])).map(([k,l])=>`<option value="${k}" ${k===filt?'selected':''}>${l}</option>`).join('')}</select>`;
-  return `<div class="shc-bar">${filterSel}<span class="fin-dim">روی هر روز بزنید تا نفرات هر شیفت را ببینید${HR.manage ? ' و برای همان روز تغییر دهید یا تعطیل رسمی ثبت کنید' : ''}.</span></div>
-    <div class="shc"><div class="shc-head">${HR_WD_FULL.map(w=>`<div>${w}</div>`).join('')}</div>
+  return `<div class="shc">${bar(filterSel)}<div class="shc-head">${HR_WD_FULL.map(w=>`<div>${w}</div>`).join('')}</div>
     <div class="shc-grid">${'<div class="shc-day empty"></div>'.repeat(lead)}${days.map(cell).join('')}</div></div>
-    <div class="tf-note">شیفت هر نفر از «الگوی هفتگی» او می‌آید؛ تعطیل رسمی همه را تعطیل می‌کند، مگر روزی که شرکت باز است — آن روز فقط شیفت‌هایی که «در تعطیلات کار می‌کند» دارند سر کارند. تغییر یک روز برای یک نفر بر همه مقدم است. تأخیر در حضور و غیاب با همین شیفت حساب می‌شود.</div>`;
+    <div class="tf-note">روی هر روز بزنید تا نفرات هر شیفت را ببینید${HR.manage ? ' و برای همان روز تغییر دهید یا تعطیل رسمی ثبت کنید' : ''}. شیفت هر نفر از «الگوی هفتگی» او می‌آید؛ تعطیل رسمی همه را تعطیل می‌کند، مگر روزی که شرکت باز است — آن روز فقط شیفت‌هایی که «در تعطیلات کار می‌کند» دارند سر کارند. تغییر یک روز برای یک نفر بر همه مقدم است. تأخیر در حضور و غیاب با همین شیفت حساب می‌شود.</div>`;
 }
 function hrShDayOpen(key){ state.hrShDay = key; render(); }
 function hrShDayClose(){ state.hrShDay = null; render(); }
@@ -189,7 +190,7 @@ async function hrHolDelete(key){
   try{ await api('hr_holiday_delete', {method:'POST', body:{ key }}); await hrReload(); } catch(e){ alert(e.message||'خطا'); }
 }
 /* تقویم واحدها (0026): شیفت یک واحد در روزهای انتخابی */
-function hrShUnitsHtml(){
+function hrShUnitsHtml(bar){
   const ed = HR.manage, days = hrShMonthDays(), ym = hrYM('hrSh'), mi = MONTHS.indexOf(ym.month)+1, y = parseFa(ym.year), len = days.length;
   const units = [{ id:0, name:'همهٔ واحدها' }].concat(BUSINESS_UNITS.map(u=>({ id:+u.id, name:u.name })));
   const sel = state.hrShSel || {};
@@ -198,7 +199,7 @@ function hrShUnitsHtml(){
   const nSel = Object.keys(sel).length;
   return `${ed && HR.shifts.length ? `<div class="sh-bar">${nSel ? `<b class="num">${fmtNum(nSel)}</b> روز انتخاب شده` : 'روزها را در جدول انتخاب کنید (روی نام واحد = همهٔ روزهای ماه، روی عنوان روز = آن روز در همهٔ واحدها)'}
       ${nSel ? `${hrSel('hr-sh-apply', hrShiftOpts('— برگشت به الگوی هر نفر —'), '')}<button class="btn small" onclick="hrShApply()">اعمال</button><button class="btn secondary small" onclick="state.hrShSel=null;render()">لغو انتخاب</button>` : ''}</div>` : ''}
-    <div class="sh-wrap"><table class="sh-grid"><thead><tr><th class="sh-u"></th>${days.map(dd=>`<th class="${dd.wd===6?'fri':''}" ${ed ? `onclick="hrShCol(${dd.key})"` : ''}><span>${HR_WD[dd.wd]}</span><b class="num">${faDigits(dd.d)}</b></th>`).join('')}</tr></thead>
+    <div class="sh-wrap">${bar}<table class="sh-grid"><thead><tr><th class="sh-u"></th>${days.map(dd=>`<th class="${dd.wd===6?'fri':''}" ${ed ? `onclick="hrShCol(${dd.key})"` : ''}><span>${HR_WD[dd.wd]}</span><b class="num">${faDigits(dd.d)}</b></th>`).join('')}</tr></thead>
       <tbody>${units.map(u=>`<tr><th class="sh-u" ${ed ? `onclick="hrShRow(${u.id},${y*10000 + mi*100},${len})"` : ''}>${u.name}</th>${days.map(dd=>cell(u, dd)).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="tf-note">برای وقتی که یک واحد در روزهای خاصی شیفت دیگری دارد (مثلاً همه در یک روز تعطیل). این تقویم بر الگوی هفتگی و تعطیلات مقدم است؛ تغییر یک روز برای یک نفر (از تقویم) بر همه.</div>`;
 }

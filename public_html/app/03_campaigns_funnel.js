@@ -379,7 +379,6 @@ function pageSettingsHub(){
     ['menus','منوها', hasPerm('menuSettings'), settingsMenusHtml],
     ['calendar','تقویم‌ها', hasPerm('settingsCalendar'), settingsCalendarHtml],
     ['company','اطلاعات شرکت', canCompany(), settingsCompanyHtml],
-    ['sms','پنل پیامک', canCompany(), settingsSmsHtml],
     ['database','دیتابیس', !!state.authUser && state.authUser.roleId==='admin', settingsDatabaseHtml],
   ].filter(t=>t[2]);
   let tab = state.settingsHubTab;

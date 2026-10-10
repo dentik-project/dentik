@@ -185,7 +185,7 @@ DOMAINS.site = { title:'سایت', key:'siteTab', setter:'setSiteTab', pre:()=>{
   ['chats','گفتگوها', ()=>siteCan('site') || siteCan('site__chat'), 'site', ()=>pageSiteChats()],
   ['forms','فرم‌ها', ()=>siteCan('site'), 'site', ()=>pageSiteForms()],
   ['report','گزارش سایت', ()=>siteCan('site'), 'site', ()=>pageSiteReport()],
-  ['install','نصب و تنظیمات', ()=>siteCan('site__settings') || siteCan('site'), 'site', ()=>pageSiteInstall()],
+  ['install','تنظیمات', ()=>siteCan('site__settings') || siteCan('site'), 'site', ()=>pageSiteInstall()],
 ]};
 HUB_TAB_KEY.site = 'siteTab';
 NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='hr') + 1, 0, ['site','سایت',ICO.globe, ()=>domainVisible('site')]);

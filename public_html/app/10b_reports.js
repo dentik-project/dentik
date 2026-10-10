@@ -107,7 +107,7 @@ function rptLedger(){
     E.push({ key:e.key, doc:`${INV_KINDS[a.kind]||'اصلاح موجودی'}${a.docNo ? ' '+faDigits(a.docNo) : ''}`, desc:name, kind:e.type, lines:L });
   });
   /* سندهای حسابداری دستی (0012) */
-  (FIN.journals||[]).forEach(j=>E.push({ key:j.key, doc: j.legacy ? `سند ${faDigits(j.legacyRef||j.docNo)} (نرم‌افزار قبلی)` : `سند دستی ${faDigits(j.docNo)}`, desc:j.description, kind:'manual', ref:j,
+  (FIN.journals||[]).forEach(j=>E.push({ key:j.key, doc: j.legacy ? `سند ${faDigits(j.legacyRef||j.docNo)}` : `سند دستی ${faDigits(j.docNo)}`, desc:j.description, kind:'manual', ref:j,
     lines: j.lines.map(l=>Object.assign({ code:l.code, name:l.name, debit:l.debit, credit:l.credit }, l.personId ? { pid:l.personId } : {}, l.unitId ? { unitId:l.unitId } : {})) }));
   /* حقوق ماهانهٔ تأییدشده (منابع انسانی): هزینهٔ حقوق، پورسانت و پاداش در برابر حقوق پرداختنی و کسر قسط مساعده */
   const hrM = {};

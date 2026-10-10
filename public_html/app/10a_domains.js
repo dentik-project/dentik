@@ -51,7 +51,6 @@ const DOMAINS = {
     ['channels','کانال', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkChannelsHtml() + mkFormsHtml()],
     ['brand','برندینگ', ()=>hasPerm('brandingSegmentation'), 'brandingSegmentation', ()=>pageBrandingSegmentation(), 'sub'],
     ['surveys','نظرسنجی', ()=>hasPerm('surveys'), 'surveys', ()=>pageSurveysTab()],
-    ['birthday','تبریک تولد', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkBirthdayHtml()],
   ]},
   finance: { title:'مالی', key:'finTab', setter:'setFinTab', pre:()=>{ finEnsure(); if(FIN.loaded && !SALES.length && !state.finSalesLoaded){ state.finSalesLoaded = true; Promise.all([loadSales(), loadCustomers()]).then(render); } },
     titleSuffix:()=> !FIN.allUnits && finMyUnitId() ? ` — ${finUnitName(finMyUnitId())}` : '', tabs:[

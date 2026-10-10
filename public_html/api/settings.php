@@ -55,7 +55,7 @@ switch ($action) {
     }
     case 'app_settings_save': {
         $in = input(); $k = (string)($in['key'] ?? '');
-        $caps = ['company' => ['settingsCompany'], 'sms' => ['settingsCompany'], 'birthday' => ['marketingLab__manage', 'settingsCompany']];
+        $caps = ['company' => ['settingsCompany'], 'sms' => ['settingsCompany', 'sms__settings'], 'birthday' => ['marketingLab__manage', 'settingsCompany', 'sms__send']];
         if (!isset($caps[$k])) fail('تنظیم نامعتبر');
         require_cap($pdo, $caps[$k]);
         $v = is_array($in['value'] ?? null) ? $in['value'] : [];

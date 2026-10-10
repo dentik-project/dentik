@@ -45,7 +45,7 @@ function didar_run(PDO $pdo, $uid) {
 
     // ---- persons: match by mobile, else add ----
     $byPhone = [];
-    foreach ($q("SELECT id, phone, name, city, address, national_id, channel_id, owner_user_id FROM customers WHERE merged_into IS NULL ORDER BY id")->fetchAll() as $c) {
+    foreach ($q("SELECT id, phone, name, city, address, national_id, channel_id, owner_user_id, birth_month FROM customers WHERE merged_into IS NULL ORDER BY id")->fetchAll() as $c) {
         $p = didar_phone($c['phone']); if ($p !== '' && !isset($byPhone[$p])) $byPhone[$p] = $c;
     }
     $firstSale = [];
@@ -62,6 +62,7 @@ function didar_run(PDO $pdo, $uid) {
             $fill = [];
             foreach (['city' => $p['city'], 'address' => $p['address'], 'national_id' => $p['national_id']] as $k => $v) if ($v !== '' && trim((string)$c[$k]) === '') $fill[$k] = $v;
             if (!$c['channel_id'] && $p['channel']) $fill['channel_id'] = $chanId($p['channel']);
+            if (!empty($p['birth'][1]) && trim((string)($c['birth_month'] ?? '')) === '') { $fill['birth_year'] = $p['birth'][0] ?? null; $fill['birth_month'] = $p['birth'][1]; $fill['birth_day'] = $p['birth'][2] ?? null; }
             if (!$c['owner_user_id'] && $user($p['owner_user'])) $fill['owner_user_id'] = $user($p['owner_user']);
             $fill['didar_ref'] = $p['ref'];
             if ($p['note'] !== '') $personNotes[] = ['person', (int)$c['id'], $p['note'], null, 'دیدار', 'P' . $p['ref'], $p['created_at'] ?: date('Y-m-d H:i:s')];

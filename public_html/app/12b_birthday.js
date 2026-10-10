@@ -3,7 +3,7 @@
    ارسال خودکار: سرور روزی یک بار، با اولین ورود هر کاربر بعد از ساعت ارسال (یا cron سرور: database/cron_birthday.php). */
 function settingsSmsHtml(){
   const S = appSettings(); if(!S.loaded) return '<div class="card card-pad" style="color:var(--ink-faint)">در حال خواندن…</div>';
-  const c = S.sms || {}, ro = !canCompany();
+  const c = S.sms || {}, ro = !(canCompany() || hasPerm('sms__settings'));
   return `<div class="card card-pad" style="max-width:640px">
     <div class="settings-h" style="margin-bottom:4px">پنل پیامک — sms.ir</div>
     <div class="de-hint" style="margin-bottom:12px">کلید API را از پنل sms.ir (بخش «برنامه‌نویسان» › «کلید API») بسازید. کلید پس از ذخیره دیگر نمایش داده نمی‌شود.</div>
@@ -34,7 +34,7 @@ function bdayLog(){ if(!BDAY.log && !BDAY.loading){ BDAY.loading = true; api('sm
 function bdayUpcoming(days){
   const t = getCurrentPersianYMD(), ty = parseFa(t.year), today = mkDayNum(t.year, t.month, t.day), out = [];
   CUSTOMERS.forEach(c=>{
-    if(c.mergedInto || !c.birthMonth || !c.birthDay || ['supplier','employee'].includes(c.personType)) return;
+    if(c.mergedInto || !c.birthMonth || !(parseFa(c.birthDay) > 0) || ['supplier','employee'].includes(c.personType)) return;
     let dn = mkDayNum(String(ty), c.birthMonth, c.birthDay); if(dn===null) return;
     if(dn < today) dn = mkDayNum(String(ty+1), c.birthMonth, c.birthDay);
     const left = dn - today; if(left <= days) out.push({ c, left, y: dn===mkDayNum(String(ty), c.birthMonth, c.birthDay) ? ty : ty+1 });
@@ -43,9 +43,11 @@ function bdayUpcoming(days){
 }
 function mkBirthdayHtml(){
   const S = appSettings(); if(!S.loaded) return pageShell({ title:'تبریک تولد', body:'<div class="tf-note">در حال خواندن…</div>' });
-  const b = S.birthday || {}, sms = S.sms || {}, ed = mkCanManage(), log = bdayLog();
+  smsPre();
+  const b = S.birthday || {}, sms = S.sms || {}, ed = hasPerm('sms__send') || mkCanManage(), log = bdayLog();
   const t = getCurrentPersianYMD(), sentThisYear = new Set(log.filter(x=>x.kind==='birthday' && x.status==='sent' && Math.floor(x.key/10000)===parseFa(t.year)).map(x=>x.customerId));
-  const up = bdayUpcoming(30);
+  const up = bdayUpcoming(366), people = CUSTOMERS.filter(c=>!c.mergedInto && !['supplier','employee'].includes(c.personType));
+  const withBirth = people.filter(c=>c.birthMonth && c.birthDay && parseFa(c.birthDay) > 0).length, next30 = up.filter(r=>r.left<=30).length;
   const upCols = [
     { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.c.name, text:r=>r.c.name, cell:r=>customerLinkHtml(r.c.id, r.c.name) },
     { id:'phone', label:'موبایل', text:r=>r.c.phone||'', cell:r=>r.c.phone ? faDigits(r.c.phone) : '<span class="fin-a-payment">ندارد</span>' },
@@ -61,8 +63,8 @@ function mkBirthdayHtml(){
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['sent','ارسال شد'],['failed','ناموفق']], match:(x,v)=>x.status===v, text:x=>x.status, cell:x=>x.status==='sent' ? stPill('ارسال شد','g') : stPill('ناموفق','r') },
     { id:'error', label:'توضیح', align:'right', ellipsis:true, text:x=>x.error||x.text||'', cell:x=>mkEsc(x.error || x.text || '') },
   ];
-  const tab = viewPref('bdayTab') || 'up';
-  const tabs = viewToggleHtml(tab, `setViewPref('bdayTab','%V%');render()`, [['up','تولدهای ۳۰ روز آینده'],['log','گزارش ارسال‌ها']]);
+  const sum = `<div class="bday-sum"><b class="num">${fmtNum(withBirth)}</b> نفر از <span class="num">${fmtNum(people.length)}</span> مشتری و سرنخ تاریخ تولد دارند؛ <b class="num">${fmtNum(next30)}</b> تولد در ۳۰ روز آینده
+    ${withBirth < people.length / 10 ? `<div class="de-hint">بیشتر اشخاص تاریخ تولد ندارند (در اطلاعات نرم‌افزار قبلی و دیدار هم نبود)؛ تاریخ تولد را در پروندهٔ شخص یا فرم فروش ثبت کنید تا تبریک برایشان برود.</div>` : ''}</div>`;
   const settings = `<div class="card card-pad bday-set">
     <div class="bday-row">
       <label class="ts-row" style="margin:0"><input type="checkbox" id="bd-on" ${b.enabled?'checked':''} ${ed?'':'disabled'}/> ارسال خودکار تبریک تولد</label>
@@ -74,10 +76,9 @@ function mkBirthdayHtml(){
       <input id="sms-test-mobile" class="num" placeholder="موبایل برای آزمایش" style="max-width:180px;direction:ltr"/><button class="btn secondary" onclick="smsTest(document.getElementById('bd-text').value)">ارسال آزمایشی همین متن</button>
       <button class="btn secondary" onclick="birthdaySendNow()">ارسال تبریک امروز همین الان</button></div><div id="sms-result" class="de-hint" style="margin-top:8px"></div>` : ''}
   </div>`;
-  const body = tab==='log'
-    ? dentikTable('bdayLog', { cols:logCols, list:log, emptyText: BDAY.loading ? 'در حال دریافت…' : 'هنوز پیامی ارسال نشده' })
-    : dentikTable('bdayUp', { cols:upCols, list:up, emptyText:'در ۳۰ روز آینده تولدی ثبت نشده (تاریخ تولد در پروندهٔ شخص)' });
-  return pageShell({ title:'تبریک تولد', tools:`${tabs}${dtSearchBoxHtml(tab==='log' ? 'bdayLog' : 'bdayUp', tab==='log' ? logCols : upCols)}`, body:`${settings}<div style="height:12px"></div>${body}
+  void logCols;
+  const body = dentikTable('bdayUp', { cols:upCols, list:up, emptyText:'هیچ شخصی تاریخ تولد ندارد (تاریخ تولد در پروندهٔ شخص)' });
+  return pageShell({ title:'تبریک تولد', tools:dtSearchBoxHtml('bdayUp', upCols), body:`${settings}${sum}${body}
     <div class="tf-note">هر روز ساعت انتخاب‌شده (با اولین ورود یک کاربر به نرم‌افزار بعد از آن ساعت) به کسانی که امروز تولدشان است و امسال پیام نگرفته‌اند، پیام فرستاده می‌شود. برای ارسال دقیق سر ساعت، در cPanel یک Cron ساعتی برای database/cron_birthday.php بگذارید.</div>` });
 }
 async function saveBirthdaySettings(){

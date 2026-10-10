@@ -346,12 +346,14 @@ function mkLeadBoardHtml(list){
   const endZones = can ? `<div class="kb-endzones">
       <div class="kb-zone lost" ondragover="mkColOver(event)" ondragleave="this.classList.remove('dnd-over')" ondrop="mkColDrop(event,'lost')">✕ ازدست‌رفته</div>
     </div>` : '';
-  return endZones + `<div class="mk-board" style="grid-template-columns:repeat(${MK_STAGES.length},minmax(150px,1fr))">${MK_STAGES.map(([st, label])=>{
+  /* ردیف‌های هم‌قد: کارت nام همهٔ ستون‌ها در یک ردیف شبکه (subgrid)؛ کارتی که متنش بلندتر است کل همان ردیف را بلند می‌کند */
+  const rows = Math.max(1, ...MK_STAGES.map(([st])=>list.filter(l=>l.stage===st).length));
+  return endZones + `<div class="mk-board kb-rows" style="grid-template-columns:repeat(${MK_STAGES.length},minmax(150px,1fr));grid-template-rows:auto repeat(${rows},auto)">${MK_STAGES.map(([st, label])=>{
     const items = list.filter(l=>l.stage===st);
-    return `<div class="mk-col" ${can? `ondragover="mkColOver(event)" ondragleave="this.classList.remove('dnd-over')" ondrop="mkColDrop(event,'${st}')"` : ''}><div class="mk-col-h"><span>${label}</span><span class="num mk-col-n">${fmtNum(items.length)}</span></div>
+    return `<div class="mk-col" style="grid-row:1 / span ${rows + 1}" ${can? `ondragover="mkColOver(event)" ondragleave="this.classList.remove('dnd-over')" ondrop="mkColDrop(event,'${st}')"` : ''}><div class="mk-col-h"><span>${label}</span><span class="num mk-col-n">${fmtNum(items.length)}</span></div>
       ${items.map(o=>{ const nx = oppNextInteraction(o), prods = oppProducts(o);
         return `<div class="mk-card" ${can? `draggable="true" ondragstart="mkCardDrag(event,${o.id})" ondragend="dndEnd()"` : ''} onclick="openMkLead(${o.id})">
-          <div class="mk-card-t" title="${mkEsc(oppName(o))}">${oppName(o)}${o.stage==='follow' && (o.followN || o.followLong) ? ` <span class="mk-card-n">${[o.followN? fmtNum(o.followN)+' بار' : '', o.followLong? 'بلندمدت' : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
+          <div class="mk-card-t">${oppName(o)}${o.stage==='follow' && (o.followN || o.followLong) ? ` <span class="mk-card-n">${[o.followN? fmtNum(o.followN)+' بار' : '', o.followLong? 'بلندمدت' : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
           ${prods.length || o.interest ? `<div class="mk-card-s">${prods.length ? prods.join('، ') : mkEsc(o.interest)}</div>` : ''}
           ${nx? `<div class="opp-next ${intOverdue(nx)?'late':''}" title="${nx.kind} · ${intDueLabel(nx)}" onclick="event.stopPropagation();openMkInteraction(${nx.id})">⏰ ${nx.kind} · ${mkShortDue(nx)}</div>` : ''}
         </div>`; }).join('') || '<div class="mk-col-empty">—</div>'}

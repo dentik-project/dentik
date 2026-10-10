@@ -381,7 +381,7 @@ function hrBonusHtml(){
 /* ---- تنظیمات ---- */
 function hrSettingsHtml(){
   const s = HR.settings, w = hrDefaultWeights();
-  return pageShell({ title:'تنظیمات منابع انسانی', tools:`<div class="dt-right"><button class="btn" onclick="hrSettingsSave()">ذخیره</button></div>`, body:`
+  return pageShell({ title:'تنظیمات منابع انسانی', body:`
     <div class="card card-pad hr-settings">
       <div class="sf-row"><div class="field"><label>مرخصی استحقاقی هر ماه (روز)</label><input id="hrs-leave" class="num" value="${hrQ(faDigits(s.leavePerMonth||'2.5'))}" oninput="faDigitsInput(this)"/></div>
         <div class="field"><label>شروع ساعت کاری</label><input id="hrs-start" class="num" value="${hrQ(faDigits(s.workStart||'08:00'))}" placeholder="۰۸:۰۰" oninput="faDigitsInput(this)"/></div>
@@ -389,8 +389,10 @@ function hrSettingsHtml(){
       <div class="field"><label>آی‌پی اینترنت شرکت (برای ورود و خروج)</label>
         <div style="display:flex;gap:8px;align-items:flex-start"><textarea id="hrs-ips" class="num" style="min-height:44px;direction:ltr;text-align:left" placeholder="مثلاً 5.120.33.10">${hrQ(String(s.officeIps||'').split(/[\s,،]+/).filter(Boolean).join('\n'))}</textarea>
           <button type="button" class="btn secondary small" style="white-space:nowrap" onclick="hrAddMyIp()">+ آی‌پی همین الان</button></div>
-        <label class="ts-row" style="margin-top:6px"><input type="checkbox" id="hrs-iprestrict" ${s.ipRestrict==='1' ? 'checked' : ''}/> کارمندان «حضوری» فقط از همین اینترنت ورود و خروج بزنند (دورکار و ترکیبی از هر جا؛ بیرون از شرکت «دورکاری» ثبت می‌شود)</label></div>
+      </div>
+      <label class="ts-row" style="margin:-4px 0 14px !important"><input type="checkbox" id="hrs-iprestrict" ${s.ipRestrict==='1' ? 'checked' : ''}/><span>کارمندان «حضوری» فقط از همین اینترنت ورود و خروج بزنند (دورکار و ترکیبی از هر جا؛ بیرون از شرکت «دورکاری» ثبت می‌شود)</span></label>
       <div class="field"><label>وزن شاخص‌های پاداش خلق ارزش</label><div class="sf-row">${HR_METRICS.map(([k,l])=>`<div class="field"><label>${l}</label><input id="hrs-w-${k}" class="num" inputmode="numeric" value="${faDigits(w[k]||0)}" oninput="faDigitsInput(this)"/></div>`).join('')}</div></div>
+      <div class="card-foot"><button class="btn" onclick="hrSettingsSave()">ذخیره</button></div>
     </div>
     <div class="tf-note">ورود بعد از «شروع ساعت کاری» تأخیر حساب می‌شود. وزن‌ها پیش‌فرض دوره‌های تازهٔ پاداش‌اند و جمعشان لازم نیست ۱۰۰ باشد.</div>` });
 }
@@ -756,8 +758,8 @@ DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', 
   ['advances','مساعده', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrAdvancesHtml)],
   ['payroll','حقوق', ()=>hasPerm('hr__payroll'), 'hr', ()=>hrReady(hrPayrollHtml)],
   ['bonus','پاداش خلق ارزش', ()=>hasPerm('hr__payroll'), 'hr', ()=>hrReady(hrBonusHtml)],
-  ['settings','تنظیمات', ()=>hasPerm('hr__manage'), 'hr', ()=>hrReady(hrSettingsHtml)],
   ['me','پروندهٔ من', ()=>true, 'hr', ()=>hrReady(hrMeHtml)],
+  ['settings','تنظیمات', ()=>hasPerm('hr__manage'), 'hr', ()=>hrReady(hrSettingsHtml)],
 ]};
 DOMAINS.reports.tabs.push(['hr','منابع انسانی', ()=>hasPerm('hr__payroll'), 'hr', ()=>{ hrPre(); return pageRptGroup('hr'); }]);
 HUB_TAB_KEY.hr = 'hrTab';

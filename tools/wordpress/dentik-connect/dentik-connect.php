@@ -8,7 +8,7 @@
  */
 if (!defined('ABSPATH')) exit;
 
-// تنظیمات › DENTIK: آدرس DENTIK و کلید سایت (از DENTIK › سایت › نصب و تنظیمات)
+// تنظیمات › DENTIK: آدرس DENTIK و کلید سایت (از DENTIK › سایت › تنظیمات)
 add_action('admin_menu', function () {
     add_options_page('DENTIK', 'DENTIK', 'manage_options', 'dentik-connect', 'dentik_connect_settings_page');
 });
@@ -20,7 +20,7 @@ add_action('admin_init', function () {
 function dentik_connect_settings_page() { ?>
     <div class="wrap" dir="rtl">
         <h1>DENTIK Connect</h1>
-        <p>کلید سایت و دامنه را در DENTIK › سایت › نصب و تنظیمات بسازید؛ دامنهٔ همین سایت را آنجا در «دامنه‌های سایت» وارد کنید.</p>
+        <p>کلید سایت و دامنه را در DENTIK › سایت › تنظیمات بسازید؛ دامنهٔ همین سایت را آنجا در «دامنه‌های سایت» وارد کنید.</p>
         <form method="post" action="options.php">
             <?php settings_fields('dentik_connect'); ?>
             <table class="form-table">
