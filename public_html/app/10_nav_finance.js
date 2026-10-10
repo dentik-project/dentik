@@ -42,12 +42,13 @@ async function loadFinData(){
       accountId: t.account_id? +t.account_id : 0, toAccountId: t.to_account_id? +t.to_account_id : 0, personId: t.person_id? +t.person_id : 0, catId: t.category_id? +t.category_id : 0,
       unitId: t.unit_id? +t.unit_id : 0, saleId: t.sale_id? +t.sale_id : 0, purchaseId: t.purchase_id? +t.purchase_id : 0, method:t.method||'transfer', refNo:t.ref_no||'', chequeNo:t.cheque_no||'',
       dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'',
-      reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'' }));
+      reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', legacy: +t.legacy===1 }));
     FIN.budgets = digitsIn(d.budgets||[]).map(b=>({ year:b.year, month:+b.month, catId:+b.category_id, unitId:+b.unit_id||0, amount:+b.amount||0 }));
     FIN.settings = d.settings || {};
     const jl = d.journalLines || [];
-    FIN.journals = digitsIn(d.journals||[]).map(j=>({ id:+j.id, docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.description||'',
-      lines: jl.filter(l=>+l.journal_id===+j.id).map(l=>({ code:String(l.code), name:l.name||'', personId: l.person_id ? +l.person_id : 0, unitId: l.unit_id ? +l.unit_id : 0, debit:+l.debit||0, credit:+l.credit||0, note:l.note||'' })) }));
+    FIN.journals = digitsIn(d.journals||[]).map(j=>({ id:+j.id, docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.legacy_desc||j.description||'', legacy: +j.legacy===1, legacyRef: j.legacy_ref||'',
+      lines: jl.filter(l=>+l.journal_id===+j.id).map(l=>({ code:String(l.code), name:l.name||'', personId: l.person_id ? +l.person_id : 0, unitId: l.unit_id ? +l.unit_id : 0, debit:+l.debit||0, credit:+l.credit||0, note:l.note||'',
+        debitRial: l.debit_rial===null||l.debit_rial===undefined ? null : +l.debit_rial, creditRial: l.credit_rial===null||l.credit_rial===undefined ? null : +l.credit_rial })) }));
     FIN.payroll = digitsIn(d.payroll||[]).map(p=>({ year:p.year, month:p.month, key:+p.date_key||0, employeeId:+p.employee_id, personId:+p.person_id||0, name:p.full_name||'', unitId:+p.unit_id||0,
       salary:+p.salary||0, commission:+p.commission||0, bonus:+p.bonus||0, advance:+p.advance||0, net:+p.net||0 }));
     FIN.coa = (d.coa||[]).map(c=>({ id:+c.id, code:String(c.code), name:c.name||'', level:+c.level||String(c.code).length }));
@@ -93,18 +94,20 @@ function finAccBalance(id, uptoKey){
   return b;
 }
 /* فاکتور: مبلغ دریافت‌شده (انجام‌شده) و در جریان */
-function finSalePaid(saleId, exceptId){ return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
-function finSaleOpen(saleId, exceptId){ return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && !finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
+function finSalePaid(saleId, exceptId){ const s = SALES.find(x=>+x.id===+saleId); if(s && s.legacy) return s.legacyPaid||0; return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
+function finSaleOpen(saleId, exceptId){ const s = SALES.find(x=>+x.id===+saleId); if(s && s.legacy) return 0; return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && !finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
 /* مانده‌حساب شخص: + = بدهکار (طلب ما)، − = بستانکار */
 /* درآمد فروش یک فاکتور = مبلغ پس از تخفیف، بدون مالیات (مالیات بدهی است، نه درآمد) */
 function finSaleRevenue(s){ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s)); return m.gross - m.disc; }
 function finCatCode(c){ return c ? (c.code || (c.type==='income' ? '4900' : c.type==='expense' ? '6900' : c.type==='purchase' ? '1150' : '1990')) : ''; }
 /* سند حسابداری دوطرفهٔ یک تراکنش */
+/* اسناد نرم‌افزار قبلی (legacy) در مانده حساب نمی‌آیند؛ به‌جایشان ردیف‌های سندهای حسابداری همان نرم‌افزار روی حساب‌های ترازنامه‌ای شخص (دریافتنی، پرداختنی، اسناد، حقوق، …) */
 function finPersonBalance(pid){
-  let b = SALES.filter(s=>+s.customerId===+pid).reduce((s,x)=>s+saleTotal(x.id), 0);
-  b -= INV.purchases.filter(p=>p.supplierId===+pid).reduce((s,p)=>s+invPurchaseTotal(p.id), 0);
+  let b = SALES.filter(s=>+s.customerId===+pid && !s.legacy).reduce((s,x)=>s+saleTotal(x.id), 0);
+  b -= INV.purchases.filter(p=>p.supplierId===+pid && !p.legacy).reduce((s,p)=>s+invPurchaseTotal(p.id), 0);
+  (FIN.journals||[]).forEach(j=>{ if(j.legacy) j.lines.forEach(l=>{ if(l.personId===+pid && /^[123]/.test(l.code)) b += l.debit - l.credit; }); });
   FIN.txns.forEach(t=>{
-    if(!finDone(t) || t.personId!==+pid) return;
+    if(!finDone(t) || t.personId!==+pid || t.legacy) return;
     if(t.kind==='receipt' && !t.catId) b -= t.amount;
     if(t.kind==='payment' && !t.catId) b += t.amount;
     if(t.kind==='payment' && t.catId && finCatCode(finCat(t.catId))==='1170') b += t.amount;   /* مساعدهٔ پرداختی به کارمند */

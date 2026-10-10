@@ -436,6 +436,7 @@ function settingsCalendarHtml(){
 let DB_STATUS = null;
 async function loadDbStatus(){
   try{ DB_STATUS = await api('db_status'); }catch(e){ DB_STATUS = { error:e.message }; }
+  try{ DB_STATUS.legacy = await api('legacy_import_status'); }catch(e){}
   render();
 }
 /* بکاپ آفلاین: فایل بکاپ روی کامپیوتر مدیر ذخیره می‌شود */
@@ -470,6 +471,37 @@ async function dbRunMigrate(){
   }catch(e){ state.dbResult = { ok:false, text:e.message }; }
   state.dbBusy = null; await loadDbStatus();
 }
+/* ورود اطلاعات نرم‌افزار قبلی (api/legacy.php): «بررسی» همه را اجرا و برمی‌گرداند (چیزی ذخیره نمی‌شود)؛ «ورود» اول بکاپ می‌گیرد */
+const LEGACY_LABELS = { persons:'شخص', persons_by_mobile:'شخص (با موبایل)', persons_by_name:'شخص (با نام)', persons_by_code:'شخص (با کد)', products:'کالا و خدمات', product_categories:'دستهٔ کالا',
+  accounts:'حساب معین', fin_accounts:'بانک، صندوق و تنخواه', sales:'فاکتور فروش', sales_already_in_dentik:'فاکتور فروش', purchases:'فاکتور خرید و برگشت',
+  journals:'سند حسابداری', treasury_movements:'دریافت، پرداخت و انتقال', stock_opening:'موجودی اول دورهٔ کالا', warehouses:'انبار' };
+async function legacyImportRun(apply){
+  if(state.dbBusy) return;
+  if(apply && !confirm('اطلاعات نرم‌افزار قبلی وارد شود؟ اول بکاپ کامل گرفته می‌شود و فقط ردیف تازه اضافه می‌شود.')) return;
+  state.dbBusy = apply ? 'legacy' : 'legacyCheck'; state.legacyReport = null; render();
+  try{ state.legacyReport = await api('legacy_import', {method:'POST', body:{ mode: apply ? 'apply' : 'check' }}); }
+  catch(e){ state.legacyReport = { error:e.message }; }
+  state.dbBusy = null; await loadDbStatus();
+}
+function legacyImportHtml(){
+  const L = DB_STATUS.legacy; if(!L || (!L.file && !L.imported && !state.legacyReport)) return '';
+  const busy = state.dbBusy, r = state.legacyReport;
+  const list = (o, t) => Object.entries(o||{}).map(([k, v])=>`<li>${fmtNum(v)} ${LEGACY_LABELS[k]||k} ${t}</li>`).join('');
+  const src = r && r.source;
+  const out = !r ? '' : r.error ? `<div style="color:var(--red);font-size:12.5px;line-height:2">${r.error}</div>`
+    : `<div style="font-size:12.5px;line-height:2;margin-top:6px">
+      <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `وارد شد${r.backup ? ' — بکاپ قبل از ورود: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ذخیره نشد):'}</div>
+      <ul style="margin:4px 18px 8px">${list(r.created, 'تازه')}${list(r.matched, 'از قبل در DENTIK بود (دوباره ساخته نشد؛ فقط جاهای خالی‌اش پر شد)')}</ul>
+      ${src ? `<div class="fin-dim">جمع بدهکار سندها: ${fmtNum(src.debit_rial)} ریال (${fmtNum(src.debit_toman)} تومان) · جمع فروش: ${fmtNum(src.sales_rial)} ریال · جمع خرید: ${fmtNum(src.purchases_rial)} ریال</div>` : ''}
+      ${(r.warnings||[]).length ? `<div style="color:var(--amber, #b7791f);margin-top:6px">${r.warnings.map(w=>`<div>• ${w}</div>`).join('')}</div>` : ''}
+      ${(r.possible_duplicates||[]).length ? `<div style="color:var(--red);margin-top:6px">${r.possible_duplicates.map(w=>`<div>• ${w}</div>`).join('')}</div>` : ''}</div>`;
+  return `<div class="settings-h" style="margin-bottom:6px">ورود اطلاعات نرم‌افزار قبلی</div>
+    <div style="font-size:13px;color:var(--ink-soft);line-height:2;margin-bottom:10px">${L.imported ? `وارد شده است (${fmtNum(L.imported)} سند حسابداری).` : `فایل ${L.file || ''} آماده است. اول «بررسی» را بزنید: همه‌چیز آزمایشی اجرا و نتیجه نشان داده می‌شود ولی چیزی ذخیره نمی‌شود.`}</div>
+    ${L.imported || !L.file ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn secondary" ${busy?'disabled':''} onclick="legacyImportRun(false)">${busy==='legacyCheck' ? 'در حال بررسی…' : 'بررسی'}</button>
+      <button class="btn" ${busy || !r || r.error || r.applied ? 'disabled style="opacity:.45;cursor:default"' : ''} onclick="legacyImportRun(true)">${busy==='legacy' ? 'در حال ورود…' : 'بکاپ و ورود اطلاعات'}</button></div>`}
+    ${out}<div style="height:22px"></div>`;
+}
 function settingsDatabaseHtml(){
   if(!DB_STATUS){ loadDbStatus(); return `<div class="card card-pad" style="color:var(--ink-faint)">در حال خواندن وضعیت دیتابیس…</div>`; }
   if(DB_STATUS.error) return `<div class="card card-pad" style="color:var(--red)">${DB_STATUS.error}</div>`;
@@ -488,6 +520,7 @@ function settingsDatabaseHtml(){
     </div>
     ${res ? `<div style="font-size:12.5px;line-height:2;margin-bottom:14px;color:${res.ok?'var(--green)':'var(--red)'}">${res.text}</div>` : ''}
     <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:22px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">شماره</th><th style="padding:8px 10px">تغییر</th><th style="padding:8px 10px">وضعیت</th></tr></thead><tbody>${rows || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">فایل تغییری پیدا نشد</td></tr>'}</tbody></table>
+    ${legacyImportHtml()}
     <div class="settings-h" style="margin-bottom:6px">بکاپ‌ها</div>
     <div style="font-size:12.5px;color:var(--ink-soft);line-height:2;margin-bottom:8px">بکاپ‌ها بیرون از public_html (پوشهٔ backups در هاست) نگه داشته می‌شوند و از اینترنت در دسترس نیستند. ${fmtNum(10)} بکاپ آخر نگه داشته می‌شود.</div>
     <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">فایل</th><th style="padding:8px 10px">زمان</th><th style="padding:8px 10px">حجم</th><th style="padding:8px 10px"></th></tr></thead><tbody>${backups || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">هنوز بکاپی گرفته نشده</td></tr>'}</tbody></table>

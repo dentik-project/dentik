@@ -213,6 +213,8 @@ switch ($action) {
             $out['adjust'] = $pdo->query("SELECT * FROM fin_stock_adjust ORDER BY date_key, id")->fetchAll();
             try { $out['warehouses'] = $pdo->query("SELECT * FROM warehouses ORDER BY sort_order, id")->fetchAll(); } catch (PDOException $e) { $out['warehouses'] = []; }
             $out['paid'] = $pdo->query("SELECT purchase_id, SUM(IF(status='done', amount, 0)) AS paid, SUM(IF(status='done', 0, amount)) AS open FROM fin_transactions WHERE purchase_id IS NOT NULL GROUP BY purchase_id")->fetchAll();
+            // a purchase from the old software (0020): what was paid there
+            try { $out['paid'] = array_merge($out['paid'], $pdo->query("SELECT id AS purchase_id, COALESCE(legacy_paid,0) AS paid, 0 AS open FROM fin_purchases WHERE legacy=1")->fetchAll()); } catch (PDOException $e) {}
         } catch (PDOException $e) { $out = ['ready' => false, 'purchases' => [], 'items' => [], 'adjust' => [], 'paid' => []]; }
         $out['allUnits'] = fin_all_units($pdo);
         $out['myUnit'] = fin_my_unit($pdo);

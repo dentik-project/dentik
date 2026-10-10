@@ -67,7 +67,9 @@ function rptLedger(){
     ln(RPT_ACC.cash, `${RPT_ACC.cash[1]} — ${acc.name}`, acc.opening, 0, { accId:acc.id, unitId:acc.unitId }), ln(RPT_ACC.equity, null, 0, acc.opening) ] }); });
   /* فروش و بهای تمام‌شده */
   const { cogs, ev } = invCompute();
+  /* اسناد نرم‌افزار قبلی (legacy): حسابداری‌شان همان سندهای آن نرم‌افزار است (پایین، «سند دستی»)، سند دوم ساخته نمی‌شود */
   SALES.forEach(s=>{
+    if(s.legacy) return;
     const items = saleItemsFor(s.id), m = saleSums(items, saleCfgOf(s)), rev = m.gross - m.disc;
     const pname = s.customerName || (CUSTOMERS.find(c=>c.id===+s.customerId)||{}).name || '';
     const L = [ ln(RPT_ACC.ar, `${RPT_ACC.ar[1]} — ${pname}`, m.payable, 0, { pid:+s.customerId }), ln(salesAcc, null, 0, rev) ];
@@ -77,18 +79,18 @@ function rptLedger(){
     E.push({ key:finKey(s.year, s.month, s.day), doc:`${s.docType==='return' ? 'برگشت از فروش' : 'فروش'} ${faDigits(saleNo(s))}`, desc:pname, kind:'sale', ref:s, lines:L });
   });
   /* خرید */
-  (INV.purchases||[]).forEach(p=>{ const sup = p.supplierId;
+  (INV.purchases||[]).forEach(p=>{ if(p.legacy) return; const sup = p.supplierId;
     E.push({ key:p.key, doc:`خرید ${faDigits(p.docNo)}`, desc:invSupplierName(p), kind:'purchase', ref:p,
       lines: invJournal(p).map(l=>Object.assign({}, l, { debit:Math.round(l.debit), credit:Math.round(l.credit), unitId:p.unitId }, l.code===RPT_ACC.ap[0] ? { pid:sup } : {})) }); });
   /* دریافت و پرداخت (انجام‌شده) */
-  (FIN.txns||[]).filter(finDone).forEach(t=>{
+  (FIN.txns||[]).filter(t=>finDone(t) && !t.legacy).forEach(t=>{
     E.push({ key:t.key, doc:`سند ${faDigits(t.docNo)}`, desc:finSubject(t), kind:t.kind, ref:t,
       lines: finJournal(t).map((l, i)=>Object.assign({}, l, { unitId:t.unitId },
         [RPT_ACC.ar[0], RPT_ACC.ap[0], RPT_ACC.payroll[0], RPT_ACC.advance[0]].includes(l.code) ? { pid:t.personId } : {},
         l.code===RPT_ACC.cash[0] ? { accId: t.kind==='transfer' ? (i===0 ? t.toAccountId : t.accountId) : t.accountId } : {})) });
   });
   /* اسناد انبار (به بهای میانگین همان invCompute)؛ انتقال سند ندارد */
-  ev.filter(e=>['opening','adjust','count','in','out'].includes(e.type)).forEach(e=>{
+  ev.filter(e=>['opening','adjust','count','in','out'].includes(e.type) && !(e.ref && e.ref.legacy)).forEach(e=>{
     const v = Math.round(Math.abs(e.qty) * (e.unitCost||0)); if(!v) return;
     const name = (invProduct(e.pid)||{}).name || '', a = e.ref;
     const other = e.type==='opening' ? RPT_ACC.equity : e.type==='in' ? RPT_ACC.otherIncome
@@ -97,7 +99,7 @@ function rptLedger(){
     E.push({ key:e.key, doc:`${INV_KINDS[a.kind]||'اصلاح موجودی'}${a.docNo ? ' '+faDigits(a.docNo) : ''}`, desc:name, kind:e.type, lines:L });
   });
   /* سندهای حسابداری دستی (0012) */
-  (FIN.journals||[]).forEach(j=>E.push({ key:j.key, doc:`سند دستی ${faDigits(j.docNo)}`, desc:j.description, kind:'manual', ref:j,
+  (FIN.journals||[]).forEach(j=>E.push({ key:j.key, doc: j.legacy ? `سند ${faDigits(j.legacyRef||j.docNo)} (نرم‌افزار قبلی)` : `سند دستی ${faDigits(j.docNo)}`, desc:j.description, kind:'manual', ref:j,
     lines: j.lines.map(l=>Object.assign({ code:l.code, name:l.name, debit:l.debit, credit:l.credit }, l.personId ? { pid:l.personId } : {}, l.unitId ? { unitId:l.unitId } : {})) }));
   /* حقوق ماهانهٔ تأییدشده (منابع انسانی): هزینهٔ حقوق، پورسانت و پاداش در برابر حقوق پرداختنی و کسر قسط مساعده */
   const hrM = {};
