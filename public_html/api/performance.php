@@ -371,7 +371,7 @@ switch ($action) {
         require_login();
         routines_materialize($pdo);   // کارهای دوره‌ای که موعدشان رسیده (0017)
         runs_advance($pdo);           // گام بعدی فرایندهای در جریان (0018)
-        if (has_cap($pdo, 'meetingActionsAdmin__viewall')) reply($pdo->query("SELECT * FROM meeting_actions ORDER BY id DESC")->fetchAll());
+        if (has_cap($pdo, 'meetingActionsAdmin__viewall')) reply(tasks_without_page_runs($pdo, $pdo->query("SELECT * FROM meeting_actions ORDER BY id DESC")->fetchAll()));
         // Without «مشاهدهٔ تسک‌های همه»: own/observed/created tasks, plus tasks that belong to a meeting/process/objective
         // (those pages are gated by their own permissions and show every participant's tasks).
         $uid = (int)$_SESSION['user_id'];
@@ -383,7 +383,7 @@ switch ($action) {
             $stmt = $pdo->prepare("SELECT * FROM meeting_actions WHERE owner_user_id=? OR observer_user_id=? OR origin_type IS NOT NULL ORDER BY id DESC");
             $stmt->execute([$uid, $uid]);
         }
-        reply($stmt->fetchAll());
+        reply(tasks_without_page_runs($pdo, $stmt->fetchAll()));
     }
 
     case 'meeting_actions_save': {

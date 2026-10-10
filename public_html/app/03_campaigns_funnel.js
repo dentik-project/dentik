@@ -168,7 +168,7 @@ function processRunListPageHtml(opts){
     /* مرحلهٔ جاری و مسئولش (برای فیلتر کانبان و لیست) */
     { id:'stage', label:'مرحلهٔ جاری', filter:'select', options:[['all','همهٔ مرحله‌ها'], ...(proc ? sortedSteps(proc.id).map(st=>['s'+st.id, st.title]) : []), ['done','پایان‌یافته']],
       match:(it,v)=>runCurKey(proc, it)===v, sort:it=>runCurKey(proc, it), text:it=>runCurTitle(proc, it), cell:it=>runCurTitle(proc, it)||'—' },
-    { id:'assignee', label:'مسئول مرحله', filter:true, text:it=>runCurOwner(proc, it), cell:it=>runCurOwner(proc, it)||'—' },
+    { id:'assignee', label:'مسئول مرحله', filter:'select', options:[['all','همه'], ...APP_USERS.filter(u=>u.active).map(u=>[u.id, u.fullName])], match:(it,v)=>runCurOwnerId(proc, it)===String(v), text:it=>runCurOwner(proc, it), cell:it=>runCurOwner(proc, it)||'—' },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['in_progress','در جریان'],['done','انجام‌شده']], match:(it,v)=>status3(it.data.status)===v, text:it=>status3(it.data.status), cell:it=>processRunBadge(it.data) },
   ];
   const view = state['runView_'+tableKey]==='board' ? 'board' : 'list';
@@ -209,11 +209,36 @@ function runCurStep(proc, it){
 }
 const runCurKey = (proc, it) => { const s = runCurStep(proc, it); return s ? 's'+s.id : (status3(it.data.status)==='done' ? 'done' : ''); };
 const runCurTitle = (proc, it) => { const s = runCurStep(proc, it); return s ? s.title : (status3(it.data.status)==='done' ? 'پایان‌یافته' : ''); };
-function runCurOwner(proc, it){
+/* مسئول مرحلهٔ جاری: صاحب تسکِ آن مرحله، وگرنه مسئول تعیین‌شده در اجرا، وگرنه مسئول تعریف مرحله */
+function runCurOwnerId(proc, it){
   const s = runCurStep(proc, it); if(!s) return '';
   const rs = (it.data.steps||[]).find(x=>x.id===s.id), t = rs && rs.delegatedTaskId ? MEETING_ACTIONS.find(x=>x.id===+rs.delegatedTaskId) : null;
-  const uid = t ? t.ownerId : rs && rs.assignedUserId;
-  return uid ? (userById(String(uid))||{}).fullName || '' : '';
+  return String((t && t.ownerId && t.ownerId!=='0' ? t.ownerId : '') || (rs && rs.assignedUserId) || s.ownerRoleId || '');
+}
+function runCurOwner(proc, it){ const uid = runCurOwnerId(proc, it); return uid ? (userById(uid)||{}).fullName || '' : ''; }
+/* صفحهٔ اجرای هر فرایندی که «فقط در صفحهٔ خود فرایند» اجرا می‌شود */
+function runPageOf(proc){
+  if(!proc) return null;
+  const is = k => { const p = PROCESS_RUN_PAGES[k] && PROCESS_RUN_PAGES[k].getProc(); return p && p.id===proc.id; };
+  if(is('services')) return { key:'services', go:()=>{ nav('sale'); setSalesHubTab('services'); } };
+  if(is('surveys')) return { key:'surveys', go:()=>{ nav('mkt'); setMkTab('surveys'); } };
+  if(is('campaigns')) return { key:'mkCampaigns', go:()=>{ nav('mkt'); setMkTab('campaigns'); } };
+  return null;
+}
+/* داشبورد: اجراهای در جریانِ فرایندهای «صفحهٔ خود فرایند» که مرحلهٔ جاری‌شان با من است */
+function myPageRuns(){
+  const me = state.authUser ? String(state.authUser.id) : '';
+  return ACTIVITIES.filter(a=>!a.parentId && a.runPlace==='page').map(proc=>{
+    const items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result).map(l=>{ let d = null; try{ d = JSON.parse(l.result); }catch(e){} return d && !Array.isArray(d) ? { log:l, data:d } : null; })
+      .filter(it=>it && status3(it.data.status)!=='done' && runCurOwnerId(proc, it)===me);
+    return { proc, n:items.length };
+  }).filter(r=>r.n);
+}
+function openMyPageRuns(procId){
+  const proc = ACTIVITIES.find(a=>a.id===+procId), pg = runPageOf(proc); if(!pg) return;
+  const me = state.authUser ? String(state.authUser.id) : '';
+  if(pg.key!=='mkCampaigns'){ const st = getTableState(pg.key); st.filters.assignee = me; st.page = 1; }
+  pg.go();
 }
 function runBoardHtml(proc, items, nameOf){
   if(!proc) return '';

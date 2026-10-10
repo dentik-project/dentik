@@ -138,6 +138,11 @@ function save_activity_checklist($pdo, $id, $in) {
         try { $pdo->prepare("UPDATE activities SET checklist_id=? WHERE id=?")->execute([!empty($in['checklistId']) ? (int)$in['checklistId'] : null, $id]); }
         catch (PDOException $e) {}
     }
+    // activities.run_place (0024): 'tasks' = steps become tasks, 'page' = worked only on the process's own page
+    if (array_key_exists('runPlace', $in)) {
+        try { $pdo->prepare("UPDATE activities SET run_place=? WHERE id=?")->execute([$in['runPlace'] === 'page' ? 'page' : 'tasks', $id]); }
+        catch (PDOException $e) {}
+    }
     // activities.advance_mode (migration 0005): 'manual' = tick each step, 'auto' = step done when its form and checklist are complete
     if (array_key_exists('advanceMode', $in)) {
         try { $pdo->prepare("UPDATE activities SET advance_mode=? WHERE id=?")->execute([$in['advanceMode'] === 'auto' ? 'auto' : 'manual', $id]); }
@@ -442,6 +447,15 @@ function process_stages($pdo, $procId) {
 }
 // اجراهای باز فرایندهای چندمرحله‌ای را جلو می‌برد: مرحلهٔ انجام‌شده (تسکش انجام شده و رد نشده) ثبت می‌شود،
 // برای مراحل گام جاری که تسک ندارند تسک ساخته می‌شود، و با تمام شدن همهٔ مراحل اجرا «انجام‌شده» می‌شود. تکرارپذیر و بی‌خطر.
+// steps of processes worked on their own page (0024): their automatic step tasks stay out of the task lists
+function run_page_step_ids($pdo) {
+    try { return array_map('intval', $pdo->query("SELECT c.id FROM activities c JOIN activities p ON p.id=c.parent_id WHERE p.run_place='page'")->fetchAll(PDO::FETCH_COLUMN)); }
+    catch (PDOException $e) { return []; }
+}
+function tasks_without_page_runs($pdo, $rows) {
+    $hide = array_flip(run_page_step_ids($pdo)); if (!$hide) return $rows;
+    return array_values(array_filter($rows, fn($r) => !(($r['case_type'] ?? '') === 'run' && isset($hide[(int)$r['source_activity_id']]))));
+}
 function runs_advance($pdo) {
     try { $logs = $pdo->query("SELECT * FROM activity_logs WHERE result LIKE '%\"status\":\"in_progress\"%'")->fetchAll(); } catch (PDOException $e) { return; }
     $now = new DateTime('now', new DateTimeZone('Asia/Tehran')); [$ty, $tm, $td] = jalali_of($now);
@@ -455,7 +469,8 @@ function runs_advance($pdo) {
         $data = json_decode($log['result'] ?? '', true);
         if (!is_array($data) || ($data['status'] ?? '') !== 'in_progress' || !is_array($data['steps'] ?? null)) continue;
         $defs = process_stages($pdo, $log['activity_id']); if (!$defs) continue;   // فرایند تک‌مرحله‌ای: دستی
-        $st = $pdo->prepare("SELECT title, department FROM activities WHERE id=?"); $st->execute([(int)$log['activity_id']]); $proc = $st->fetch() ?: ['title' => '', 'department' => null];
+        $st = $pdo->prepare("SELECT * FROM activities WHERE id=?"); $st->execute([(int)$log['activity_id']]); $proc = $st->fetch() ?: ['title' => '', 'department' => null];
+        $onPage = ($proc['run_place'] ?? 'tasks') === 'page';   // 0024: worked on its own page — no tasks are made for its steps
         $starter = (int)$log['user_id']; $caseOwner = (int)($data['caseOwnerId'] ?? 0) ?: $starter;
         $runTitle = trim((string)($data['title'] ?? '')) ?: $proc['title'];
         $changed = false; $open = [];
@@ -480,6 +495,7 @@ function runs_advance($pdo) {
         else {
             $cur = min(array_map(fn($i) => $data['steps'][$i]['stage'], $open));
             foreach ($open as $i) {
+                if ($onPage) break;
                 $s = &$data['steps'][$i];
                 if ($s['stage'] !== $cur || !empty($s['delegatedTaskId']) || !empty($s['blocked'])) { unset($s); continue; }
                 $def = $defs[(int)$s['id']];

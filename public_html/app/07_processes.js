@@ -498,7 +498,7 @@ function sortedSteps(parentId){
 }
 function activityToSaveBody(a, overrides){
   return Object.assign({
-    id:a.id, parentId:a.parentId, type:a.type, runMode:a.runMode||'staged', advanceMode:a.advanceMode||'manual', execMode:a.execMode||'parallel', department:a.department, title:a.title, purpose:a.purpose, protocol:a.protocol, protocolId:a.protocolId||'',
+    id:a.id, parentId:a.parentId, type:a.type, runMode:a.runMode||'staged', advanceMode:a.advanceMode||'manual', runPlace:a.runPlace||'tasks', execMode:a.execMode||'parallel', department:a.department, title:a.title, purpose:a.purpose, protocol:a.protocol, protocolId:a.protocolId||'',
     scheduleType:a.scheduleType, schYear:a.schYear, schMonth:a.schMonth, schDay:a.schDay, weekday:a.weekday, monthDay:a.monthDay,
     timeFrom:a.timeFrom, timeTo:a.timeTo, processStartCondition:a.processStartCondition, stepOrder:a.stepOrder,
     ownerRoleId:a.ownerRoleId, kpi:a.kpi, active:a.active, checklist:a.checklist, formFields:a.formFields, checklistId:a.checklistId||'', formId:a.formId||'', positionId:a.positionId||'', parallelPrev:!!a.parallelPrev,
@@ -885,6 +885,10 @@ function processAddEditModalHtml(a, isEdit){
       ${((state.acStageMode || (a && a.runMode) || 'unified')==='staged' || (a && sortedSteps(a.id).length>0)) ? `<div class="field"><label>رفتن به مرحلهٔ بعد</label><select id="ac-advance">
         <option value="manual" ${(!a||a.advanceMode!=='auto')?'selected':''}>دستی — کاربر هر مرحله را تیک می‌زند یا «مرحلهٔ بعد» را می‌زند</option>
         <option value="auto" ${a&&a.advanceMode==='auto'?'selected':''}>خودکار — وقتی فیلدها و چک‌لیست مرحله کامل شد</option>
+      </select></div>
+      <div class="field"><label>محل اجرا</label><select id="ac-runplace">
+        <option value="tasks" ${(!a||a.runPlace!=='page')?'selected':''}>در کارتابل — هر مرحله برای مسئولش تسک می‌شود</option>
+        <option value="page" ${a&&a.runPlace==='page'?'selected':''}>فقط در صفحهٔ خود فرایند — بدون تسک</option>
       </select></div>` : ''}` });
 }
 function activityModalHtml(){
@@ -958,6 +962,7 @@ async function saveActivityModal(){
       parentId: null, type:'process',
       runMode: newRunMode, execMode: newExecMode,
       advanceMode: (document.getElementById('ac-advance')||{}).value || (existing ? existing.advanceMode||'manual' : 'manual'),
+      runPlace: (document.getElementById('ac-runplace')||{}).value || (existing ? existing.runPlace||'tasks' : 'tasks'),
       department: document.getElementById('ac-dept').value,
       title, purpose: existing?existing.purpose:'',
       protocol: migrateStepBody ? '' : (existing ? existing.protocol : ''),

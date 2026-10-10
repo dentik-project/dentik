@@ -450,6 +450,14 @@ function dbRecentSalesHtml(){
       <span class="db-li-v">${fmtToman(saleTotal(x.id))}</span></div>`).join('')}</div>` : dbEmpty('فروشی ثبت نشده'),
     { tools:`<button class="db-link" onclick="nav('salesHub')">همه</button>` });
 }
+/* فرایندهایی که فقط در صفحهٔ خودشان اجرا می‌شوند (بدون تسک): تعداد اجراهایی که مرحلهٔ جاری‌شان با من است */
+function dbMyPageRunsHtml(){
+  if(!state.dbRunsLoaded){ state.dbRunsLoaded = true; loadActivityLogs().then(r=>{ ACTIVITY_LOGS = r; render(); }); }
+  const rows = myPageRuns();
+  return dbCard('در صفحه‌های فرایند', rows.length ? `<div class="db-list">${rows.map(r=>`<div class="db-li" onclick="openMyPageRuns(${r.proc.id})">
+      <div class="db-li-main"><span class="db-li-t">${r.proc.title}</span><span class="db-li-s">در مرحلهٔ شما</span></div>
+      <span class="db-li-v">${fmtNum(r.n)} اجرا</span></div>`).join('')}</div>` : dbEmpty('اجرایی در مرحلهٔ شما نیست'));
+}
 function dbRecentMeetingsHtml(){
   const rows = MEETINGS.slice().sort((a,b)=>compareYMD(b.year,b.month,b.day,a.year,a.month,a.day)).slice(0,6);
   return dbCard('جلسات اخیر', rows.length ? `<div class="db-list">${rows.map(m=>{ const n = MEETING_ACTIONS.filter(a=>a.meetingId===m.id).length;
@@ -528,6 +536,7 @@ function dashboardWidgetDefs(){
   return [
     { id:'kpiMgmt', sec:'mgmt', label:'شاخص‌های مدیریت', span:12, ok:true, html:dbKpiMgmtHtml },
     { id:'myTasks', sec:'mgmt', label:'تسک‌های من', span:4, ok:true, html:myTasksBoxHtml },
+    { id:'myRuns', sec:'mgmt', label:'در صفحه‌های فرایند', span:4, ok:ACTIVITIES.some(a=>!a.parentId && a.runPlace==='page'), html:dbMyPageRunsHtml },
     { id:'okr', sec:'mgmt', label:'پیشرفت اهداف', span:4, ok:hasPerm('okr'), html:dbOkrHtml },
     { id:'meetList', sec:'mgmt', label:'جلسات اخیر', span:4, ok:hasPerm('meetings'), html:dbRecentMeetingsHtml },
     { id:'kpiMkt', sec:'mkt', label:'شاخص‌های مارکتینگ', span:12, ok:hasAnyPerm(['persons','sales','ads','marketingLab']), html:dbKpiMktHtml },
