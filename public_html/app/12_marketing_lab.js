@@ -214,6 +214,14 @@ function mkOverviewHtml(){
       <div class="db-cell" style="grid-column:span 12">${dbCard('کمپین‌ها (کل دوره)', cpTable)}</div>
     </div>` });
 }
+const MK_INT_KINDS = ['تماس','مراجعه','جلسه','واتس‌آپ','پیگیری'];
+const MK_INT_ICON = {
+  'تماس':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
+  'مراجعه':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg>',
+  'جلسه':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8.4 5 2.6 5 5.8"/></svg>',
+  'واتس‌آپ':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.4-4A8 8 0 1 1 8 18.6z"/><path d="M9 9.5c.5 2 2.5 4 4.5 4.5l1-1.2 2 .8"/></svg>',
+  'پیگیری':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/><path d="M12 8v4l2.5 2"/></svg>',
+};
 function toggleMkKindMenu(){ mkHarvestOpp(); state.mkKindOpen = !state.mkKindOpen; render(); }
 function pickMkKind(k){ mkHarvestOpp(); state.mkIntKind = k; state.mkKindOpen = false; render(); }
 const oppPerson = o => o && o.customerId ? CUSTOMERS.find(c=>c.id===o.customerId) : null;

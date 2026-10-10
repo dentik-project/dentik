@@ -85,8 +85,10 @@ function dk_prune_backups($dir) {
 function dk_daily_backup(PDO $pdo) {
     $dir = dk_backup_dir(); $today = date('Ymd');
     if (glob("$dir/dentik-$today-*-daily.sql.gz")) return null;
+    // one attempt per hour at most: a backup that fails or is cut off is not retried on every page load
+    $try = "$dir/.daily.try"; if (is_file($try) && time() - filemtime($try) < 3600) return null;
     $lock = @fopen("$dir/.daily.lock", 'c'); if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return null;
-    try { if (glob("$dir/dentik-$today-*-daily.sql.gz")) return null; $b = dk_backup($pdo, 'daily'); unset($b['path'], $b['counts']); return $b; }
+    try { if (glob("$dir/dentik-$today-*-daily.sql.gz")) return null; @touch($try); $b = dk_backup($pdo, 'daily'); unset($b['path'], $b['counts']); return $b; }
     finally { flock($lock, LOCK_UN); fclose($lock); }
 }
 // مسیر امن یک فایل بکاپ از روی نامش (فقط فایل‌های همین پوشه)

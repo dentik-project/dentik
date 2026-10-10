@@ -217,10 +217,12 @@ switch ($action) {
     case 'db_daily_backup': {
         require_login();
         require_once dirname(__DIR__) . '/database/lib.php';
+        // the session lock is released first: otherwise every other request of this user waits until the backup ends
+        $isAdmin = ($_SESSION['role_id'] ?? '') === 'admin'; session_write_close();
         @set_time_limit(600); ignore_user_abort(true);
         try { $b = dk_daily_backup($pdo); } catch (Throwable $e) { reply(['ok' => false]); }
         $latest = dk_backups_list()[0] ?? null;
-        reply(['ok' => true, 'made' => (bool)$b, 'latest' => ($_SESSION['role_id'] ?? '') === 'admin' ? $latest : null]);
+        reply(['ok' => true, 'made' => (bool)$b, 'latest' => $isAdmin ? $latest : null]);
     }
     // دانلود یک فایل بکاپ برای نگهداری آفلاین (فقط مدیر)
     case 'db_backup_download': {
