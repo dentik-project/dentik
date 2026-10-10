@@ -341,13 +341,18 @@ function pageSettingsHub(){
   const out = cur ? cur[3]() : '';
   return pageShell({ title:'تنظیمات', tabs:tabsHtml, tools: out && out.body!==undefined ? out.tools : '', body: out && out.body!==undefined ? out.body : out });
 }
+const userEmp = u => typeof HR!=='undefined' && HR.loaded ? HR.employees.find(e=>e.userId===String(u.id) && e.status!=='terminated') || HR.employees.find(e=>e.userId===String(u.id)) : null;
+const userEmpLabel = u => { const e = userEmp(u); if(!e) return ''; const p = hrPos(e.positionId); return `${e.empCode ? faDigits(e.empCode)+' · ' : ''}${p ? p.title : e.name}`; };
 function settingsUsersRolesHtml(showUsers, showRoles){
+  if(typeof hrEnsure==='function') hrEnsure();
   if(state.permsEditorRoleId) return pagePermsEditor(state.permsEditorRoleId);
   const userCols = [
     { id:'name', label:'نام کامل', align:'right', strong:true, sort:u=>u.fullName, filter:true, text:u=>u.fullName, cell:u=>u.fullName },
     { id:'username', label:'نام کاربری', align:'right', sort:u=>u.username, filter:true, text:u=>u.username, cell:u=>`<span class="num">${u.username}</span>` },
     { id:'role', label:'نقش', align:'right', sort:u=>(roleById(u.roleId)||{}).name||'', cell:u=>(roleById(u.roleId)||{}).name||'—' },
     { id:'dept', label:'واحد', align:'right', sort:u=>u.department||'', cell:u=>u.department||'—' },
+    /* پروندهٔ کارمندیِ همین کاربر (منابع انسانی) */
+    { id:'emp', label:'کارمند · عنوان شغلی', align:'right', sort:u=>userEmpLabel(u), text:userEmpLabel, cell:u=>{ const e = userEmp(u); return e ? `<a class="cust-link" onclick="event.stopPropagation();nav('hr');setHrTab('employees');hrOpen('emp',${e.id})">${userEmpLabel(u)}</a>` : '<span class="fin-dim">—</span>'; } },
     { id:'status', label:'وضعیت', align:'right', sort:u=>u.active?0:1, cell:u=>`<span class="status ${u.active?'green':'gray'}"><span class="dot"></span>${u.active?'فعال':'غیرفعال'}</span>` },
   ];
   const roleCols = [

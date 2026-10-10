@@ -324,7 +324,8 @@ async function loadCustomers(){
   try{
     /* خریدهای هر مشتری = فاکتورهای فروش او (purchasesFromSales)؛ جدول قدیمی customer_purchases فقط رونوشت پشتیبان است و خوانده نمی‌شود */
     const [custRows] = await Promise.all([api('customers_list'), SALES_LOADED ? null : loadSales()]);
-    CUSTOMERS = custRows.map(c=>({
+    /* شخصی که در شخص دیگری ادغام شده (تکراری؛ 0021) در فهرست‌ها نمی‌آید — سندهایش به همان شخص منتقل شده‌اند */
+    CUSTOMERS = custRows.filter(c=>!c.merged_into).map(c=>({
       id:+c.id, name:c.name, phone:c.phone||'', city:c.city||'', address:c.address||'',
       birthYear:c.birth_year||'', birthMonth:c.birth_month||'', birthDay:c.birth_day||'',
       channelId: c.channel_id? String(c.channel_id) : '',

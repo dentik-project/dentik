@@ -1784,3 +1784,6 @@ select, select option, select optgroup{ direction:rtl; text-align:right; }
 /* فرم در حال ذخیره هنگام بستن */
 .sf.sf-busy .sf-foot .btn, .sf.sf-busy .sf-close{ opacity:.5; pointer-events:none; }
 .sf.sf-busy .sf-foot-hint::before{ content:'در حال ذخیره…  '; color:var(--ink); font-weight:600; }
+/* پروندهٔ کارمند: عنوان بخش‌ها */
+.hr-sec{ font-size:12px; font-weight:700; color:var(--ink-soft); margin:14px 0 6px; padding-bottom:4px; border-bottom:1px solid var(--border); }
+.hr-sec:first-child{ margin-top:0; }

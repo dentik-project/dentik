@@ -103,15 +103,44 @@ switch ($action) {
         $in = input(); $id = (int)($in['id'] ?? 0);
         $name = mb_substr(trim((string)($in['fullName'] ?? '')), 0, 150); if ($name === '') fail('نام کارمند را وارد کنید');
         $userId = !empty($in['userId']) ? (int)$in['userId'] : null;
+        // کاربر تازه برای همین کارمند (فقط مدیر سیستم): نام کاربری، رمز و نقش (پیش‌فرض نقشِ سمت)
+        if (!empty($in['newUser'])) {
+            if (($_SESSION['role_id'] ?? '') !== 'admin') fail('ساختن کاربر فقط با مدیر سیستم است', 403);
+            $nu = $in['newUser']; $un = trim((string)($nu['username'] ?? '')); $pw = (string)($nu['password'] ?? '');
+            if (!preg_match('/^[A-Za-z0-9_.\-]{3,40}$/', $un)) fail('نام کاربری را با حروف انگلیسی و عدد (۳ تا ۴۰ حرف) بنویسید');
+            if (strlen($pw) < 6) fail('رمز عبور دست‌کم ۶ حرف باشد');
+            $st = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username=?"); $st->execute([$un]); if ((int)$st->fetchColumn()) fail('این نام کاربری قبلاً استفاده شده است');
+            $rid = (string)($nu['roleId'] ?? '');
+            if ($rid === '' && !empty($in['positionId'])) { $st = $pdo->prepare("SELECT role_id FROM hr_positions WHERE id=?"); $st->execute([(int)$in['positionId']]); $rid = (string)$st->fetchColumn(); }
+            if ($rid === '') fail('نقش کاربر را انتخاب کنید');
+            $st = $pdo->prepare("SELECT u.name FROM hr_positions p LEFT JOIN business_units u ON u.id=p.unit_id WHERE p.id=?"); $st->execute([(int)($in['positionId'] ?? 0)]); $dept = $st->fetchColumn() ?: null;
+            $pdo->prepare("INSERT INTO users (full_name, username, password_hash, role_id, active, department, level) VALUES (?,?,?,?,1,?, 'staff')")->execute([$name, $un, password_hash($pw, PASSWORD_DEFAULT), $rid, $dept]);
+            $userId = (int)$pdo->lastInsertId();
+        }
         if ($userId) { $st = $pdo->prepare("SELECT COUNT(*) FROM hr_employees WHERE user_id=? AND id<>? AND active=1"); $st->execute([$userId, $id]); if ((int)$st->fetchColumn()) fail('این کاربر به کارمند دیگری وصل است'); }
         [$hy, $hm, $hd] = hr_date3($in, 'hire'); [$cy, $cm, $cd] = hr_date3($in, 'contractEnd');
         $vals = [$name, $userId, !empty($in['positionId']) ? (int)$in['positionId'] : null, mb_substr(fa2en((string)($in['nationalId'] ?? '')), 0, 20) ?: null, mb_substr(fa2en((string)($in['phone'] ?? '')), 0, 30) ?: null,
-            $hy ?: null, $hm ?: null, $hd ?: null, in_array($in['contractType'] ?? '', ['full', 'part', 'project'], true) ? $in['contractType'] : 'full', $cy ?: null, $cm ?: null, $cd ?: null,
+            $hy ?: null, $hm ?: null, $hd ?: null, in_array($in['contractType'] ?? '', ['full', 'part', 'project', 'intern'], true) ? $in['contractType'] : 'full', $cy ?: null, $cm ?: null, $cd ?: null,
             max(0, (int)($in['salary'] ?? 0)), max(0, min(100, (float)fa2en((string)($in['commissionPct'] ?? 0)))), mb_substr(fa2en((string)($in['bankAccount'] ?? '')), 0, 60) ?: null,
             mb_substr(fa2en((string)($in['insuranceNo'] ?? '')), 0, 40) ?: null, isset($in['active']) && !$in['active'] ? 0 : 1, (string)($in['note'] ?? ''),
             mb_substr((string)($in['filePath'] ?? ''), 0, 255) ?: null, mb_substr((string)($in['fileName'] ?? ''), 0, 255) ?: null];
+        $status = in_array($in['status'] ?? '', ['active', 'probation', 'leave', 'terminated'], true) ? $in['status'] : (isset($in['active']) && !$in['active'] ? 'terminated' : 'active');
+        $vals[16] = $status === 'terminated' ? 0 : 1;
         if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_employees SET full_name=?, user_id=?, position_id=?, national_id=?, phone=?, hire_year=?, hire_month=?, hire_day=?, contract_type=?, contract_end_year=?, contract_end_month=?, contract_end_day=?, salary=?, commission_pct=?, bank_account=?, insurance_no=?, active=?, note=?, file_path=?, file_name=? WHERE id=?")->execute($vals); }
         else { $pdo->prepare("INSERT INTO hr_employees (full_name, user_id, position_id, national_id, phone, hire_year, hire_month, hire_day, contract_type, contract_end_year, contract_end_month, contract_end_day, salary, commission_pct, bank_account, insurance_no, active, note, file_path, file_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        // پروندهٔ کامل (0021): مشخصات فردی، محل کار، وضعیت همکاری و پایان همکاری
+        [$by, $bm, $bd] = hr_date3($in, 'birth'); [$ly, $lm, $ld] = hr_date3($in, 'left');
+        try {
+            $pdo->prepare("UPDATE hr_employees SET emp_code=COALESCE(NULLIF(?, ''), emp_code), email=?, birth_year=?, birth_month=?, birth_day=?, address=?, emergency_contact=?, work_mode=?, status=?, left_year=?, left_month=?, left_day=?, left_reason=? WHERE id=?")
+                ->execute([mb_substr(fa2en((string)($in['empCode'] ?? '')), 0, 20), mb_substr(trim((string)($in['email'] ?? '')), 0, 120) ?: null, $by ?: null, $bm ?: null, $bd ?: null,
+                    (string)($in['address'] ?? '') ?: null, mb_substr((string)($in['emergencyContact'] ?? ''), 0, 150) ?: null,
+                    in_array($in['workMode'] ?? '', ['onsite', 'remote', 'hybrid'], true) ? $in['workMode'] : 'onsite', $status,
+                    $status === 'terminated' && $ly ? $ly : null, $status === 'terminated' && $ly ? $lm : null, $status === 'terminated' && $ly ? $ld : null,
+                    $status === 'terminated' ? (mb_substr((string)($in['leftReason'] ?? ''), 0, 255) ?: null) : null, $id]);
+            $st = $pdo->prepare("SELECT COALESCE(emp_code,'') FROM hr_employees WHERE id=?"); $st->execute([$id]);
+            if ($st->fetchColumn() === '') { $n = (int)$pdo->query("SELECT COALESCE(MAX(CAST(emp_code AS UNSIGNED)), 1000) FROM hr_employees WHERE emp_code REGEXP '^[0-9]+$'")->fetchColumn(); $pdo->prepare("UPDATE hr_employees SET emp_code=? WHERE id=?")->execute([(string)($n + 1), $id]); }
+        } catch (PDOException $e) { /* تا اجرای 0021 */ }
+        if ($userId) { $pdo->prepare("UPDATE users SET full_name=? WHERE id=?")->execute([$name, $userId]); }
         // کارمند یک «شخص» از نوع کارمند هم هست (حساب حقوق و مساعده در گزارش‌های اشخاص)
         $st = $pdo->prepare("SELECT person_id FROM hr_employees WHERE id=?"); $st->execute([$id]); $pid = (int)$st->fetchColumn();
         if ($pid) $pdo->prepare("UPDATE customers SET name=?, phone=COALESCE(NULLIF(?, ''), phone) WHERE id=?")->execute([$name, (string)($vals[4] ?? ''), $pid]);

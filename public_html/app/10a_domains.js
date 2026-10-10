@@ -14,12 +14,12 @@ const DOMAINS = {
     /* فرایند و اسناد آن (پروتکل، فرم، چک‌لیست) در زیرتب‌ها؛ تب «اجرا» فعلاً از منو برداشته شده (pageRunsTab) */
     ['processes','فرایند', ()=>hasPerm('activities'), 'activities', ()=>pageDocsTab(true) + activitiesModalsHtml()],
   ]},
-  person: { title:'شخص', key:'personTab', setter:'setPersonTab', pre:()=>{ if(hasPerm('finance')){ finEnsure(); invEnsure(); } }, tabs:[
-    ['all','همه', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('all')],
+  person: { title:'شخص', key:'personTab', setter:'setPersonTab', pre:()=>{ if(hasPerm('finance')){ finEnsure(); invEnsure(); } if(hasPerm('marketingLab') && !MK.loaded) loadMkData().then(render); if(hasPerm('hr') && typeof hrEnsure==='function') hrEnsure(); }, tabs:[
     ['lead','لید', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('lead')],
     ['customer','مشتری', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('customer')],
     ['supplier','تأمین‌کننده', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('supplier')],
-    ['employee','کارمند', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('employee')],
+    /* کارمند: همان جدول کارکنان منابع انسانی (برای کسی که منابع انسانی را می‌بیند) */
+    ['employee','کارمند', ()=>hasPerm('persons'), 'persons', ()=>hasPerm('hr') ? hrReady(hrEmployeesHtml) : pagePersons('employee')],
   ]},
   /* تأمین: فاکتورهای خرید + کالا و انبار (حواله، انبار، کالا، دسته‌بندی، موجودی، گردش، برنامهٔ خرید) */
   product: { title:'تأمین', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[

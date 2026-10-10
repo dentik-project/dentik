@@ -247,38 +247,69 @@ const PERSON_TYPES = [['lead','لید'],['customer','مشتری'],['supplier','�
 /* نوع شخص دستی است (فیلد «نوع» در فرم شخص)؛ برای کسی که هنوز نوعش ثبت نشده: با فاکتور فروش «مشتری»، وگرنه «لید» */
 function personTypeOf(c){ return ['lead','customer','supplier','employee'].includes(c.personType) ? c.personType : (personHasSale(c.id) ? 'customer' : 'lead'); }
 function setPersonsType(t){ state.personsType = t; render(); }
+/* اشخاص: هر نوع ستون‌های خودش — لید: پیگیری و فرصت (مانده حساب ندارد)؛ مشتری: خریدها و مانده؛ تأمین‌کننده: خرید از او و مانده */
+function personStats(){
+  const sig = `${SALES.length}|${SALE_ITEMS.length}|${(INV.purchases||[]).length}|${(MK.leads||[]).length}`;
+  if(PERSON_STATS && PERSON_STATS.sig===sig) return PERSON_STATS;
+  const sale = {}, buy = {}, opp = {};
+  SALES.filter(x=>x.docType==='invoice').forEach(x=>{ const r = sale[+x.customerId] || (sale[+x.customerId] = { n:0, sum:0, last:0 }), k = finKey(x.year, x.month, x.day); r.n++; r.sum += saleTotal(x.id); if(k>r.last) r.last = k; });
+  (INV.purchases||[]).filter(p=>p.docType!=='return').forEach(p=>{ const r = buy[p.supplierId] || (buy[p.supplierId] = { n:0, sum:0, last:0 }); r.n++; r.sum += invPurchaseTotal(p.id); if(p.key>r.last) r.last = p.key; });
+  (MK.leads||[]).forEach(o=>{ if(o.customerId && (!opp[o.customerId] || o.id > opp[o.customerId].id)) opp[o.customerId] = o; });
+  PERSON_STATS = { sig, sale, buy, opp };
+  return PERSON_STATS;
+}
+let PERSON_STATS = null;
+const personDateKey = k => k ? faDigits(`${Math.floor(k/10000)}/${Math.floor(k/100)%100}/${k%100}`) : '';
 function pagePersons(type){
-  const ptype = type==='all' || PERSON_TYPES.some(t=>t[0]===type) ? type : 'customer';
+  const ptype = PERSON_TYPES.some(t=>t[0]===type) ? type : 'customer';
   state.personsType = ptype;
   const key = 'persons_'+ptype;
-  const list = CUSTOMERS.filter(c=>ptype==='all' || personTypeOf(c)===ptype).filter(c=>{
+  const list = CUSTOMERS.filter(c=>personTypeOf(c)===ptype).filter(c=>{
+    if(ptype!=='lead') return true;   /* بازهٔ تاریخ آشنایی فقط برای لیدها */
     if(state.personsDateFrom && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateFrom.year,state.personsDateFrom.month,state.personsDateFrom.day) < 0) return false;
     if(state.personsDateTo && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateTo.year,state.personsDateTo.month,state.personsDateTo.day) > 0) return false;
     return true;
   });
-  const cols = [
-    { id:'name', label:'نام و نام‌خانوادگی', strong:true, sort:c=>c.name, filter:true, text:c=>c.name||'', cell:c=>c.name },
-    { id:'city', label:'شهر', sort:c=>c.city, filter:true, text:c=>c.city||'', cell:c=>c.city||'—' },
-    { id:'phone', label:'تلفن', sort:c=>c.phone, filter:true, text:c=>c.phone||'', cell:c=>c.phone?faDigits(c.phone):'—' },
-    { id:'channel', label:'شیوه آشنایی', sort:c=>mktChannelName(c.channelId), filter:true, text:c=>mktChannelName(c.channelId), cell:c=>mktChannelName(c.channelId) },
+  const S = personStats(), fin = hasPerm('finance') && FIN.loaded;
+  const C = {
+    name: { id:'name', label: ptype==='supplier' ? 'نام / شرکت' : 'نام و نام‌خانوادگی', strong:true, align:'right', sort:c=>c.name, text:c=>c.name||'', cell:c=>c.name },
+    phone: { id:'phone', label:'موبایل', sort:c=>c.phone, text:c=>c.phone||'', cell:c=>c.phone?faDigits(c.phone):'—' },
+    city: { id:'city', label:'شهر', sort:c=>c.city, filter:true, text:c=>c.city||'', cell:c=>c.city||'—' },
+    channel: { id:'channel', label:'شیوهٔ آشنایی', sort:c=>mktChannelName(c.channelId), filter:true, text:c=>mktChannelName(c.channelId), cell:c=>mktChannelName(c.channelId) },
+    acq: { id:'acq', label:'تاریخ آشنایی', sort:c=>c.acqYear ? finKey(c.acqYear, c.acqMonth, c.acqDay) : 0, text:c=>c.acqYear ? fmtDateShort(c.acqDay,c.acqMonth,c.acqYear) : '', cell:c=>c.acqYear? fmtDateShort(c.acqDay,c.acqMonth,c.acqYear) : '—' },
+    owner: { id:'owner', label:'مسئول پیگیری', filter:true, sort:c=>(userById(c.ownerId)||{}).fullName||'', text:c=>(userById(c.ownerId)||{}).fullName||'', cell:c=>(userById(c.ownerId)||{}).fullName||'—' },
+    stage: { id:'stage', label:'مرحلهٔ فرصت', filter:true, sort:c=>{ const o = S.opp[c.id]; return o ? MK_STAGES.findIndex(s=>s[0]===o.stage) : -1; }, text:c=>{ const o = S.opp[c.id]; return o ? mkLabel(MK_STAGES, o.stage) : ''; }, cell:c=>{ const o = S.opp[c.id]; return o ? `<span onclick="event.stopPropagation();openMkLead(${o.id})">${mkStageBadge(o.stage)}</span>` : '<span class="fin-dim">—</span>'; } },
+    next: { id:'next', label:'اقدام بعدی', text:c=>{ const o = S.opp[c.id], x = o && oppNextInteraction(o); return x ? `${x.kind} ${intDueLabel(x)}` : ''; }, cell:c=>{ const o = S.opp[c.id], x = o && oppNextInteraction(o); return x ? `<span class="${intOverdue(x)?'opp-late':''}">${x.kind} · ${intDueLabel(x)}</span>` : '—'; } },
+    sn: { id:'sn', label:'تعداد خرید', sort:c=>(S.sale[c.id]||{}).n||0, text:c=>(S.sale[c.id]||{}).n||0, cell:c=>fmtNum((S.sale[c.id]||{}).n||0) },
+    ssum: { id:'ssum', label:'جمع خرید (تومان)', sort:c=>(S.sale[c.id]||{}).sum||0, text:c=>(S.sale[c.id]||{}).sum||0, cell:c=>(S.sale[c.id]||{}).sum ? fmtNum(S.sale[c.id].sum) : '—', total:L=>fmtNum(L.reduce((t,c)=>t+((S.sale[c.id]||{}).sum||0), 0)) },
+    slast: { id:'slast', label:'آخرین خرید', sort:c=>(S.sale[c.id]||{}).last||0, text:c=>personDateKey((S.sale[c.id]||{}).last), cell:c=>`<span class="num">${personDateKey((S.sale[c.id]||{}).last)||'—'}</span>` },
+    bn: { id:'bn', label:'تعداد خرید از او', sort:c=>(S.buy[c.id]||{}).n||0, text:c=>(S.buy[c.id]||{}).n||0, cell:c=>fmtNum((S.buy[c.id]||{}).n||0) },
+    bsum: { id:'bsum', label:'جمع خرید از او (تومان)', sort:c=>(S.buy[c.id]||{}).sum||0, text:c=>(S.buy[c.id]||{}).sum||0, cell:c=>(S.buy[c.id]||{}).sum ? fmtNum(S.buy[c.id].sum) : '—', total:L=>fmtNum(L.reduce((t,c)=>t+((S.buy[c.id]||{}).sum||0), 0)) },
+    blast: { id:'blast', label:'آخرین خرید', sort:c=>(S.buy[c.id]||{}).last||0, text:c=>personDateKey((S.buy[c.id]||{}).last), cell:c=>`<span class="num">${personDateKey((S.buy[c.id]||{}).last)||'—'}</span>` },
     /* مانده‌حساب (فقط برای کسی که مالی را می‌بیند): + بدهکار به ما، − بستانکار */
-    ...(hasPerm('finance') && FIN.loaded ? [{ id:'balance', label:'مانده حساب (تومان)', sort:c=>finPersonBalance(c.id), text:c=>finPersonBalance(c.id),
-      cell:c=>{ const b = finPersonBalance(c.id); return b ? `<span class="num ${b>0?'fin-a-payment':''}">${fmtNum(Math.abs(b))} ${b>0?'بدهکار':'بستانکار'}</span>` : '<span class="fin-dim">—</span>'; } }] : []),
-    { id:'type', label:'نوع', filter:true, sort:c=>personTypeOf(c), text:c=>mkLabel(PERSON_TYPES, personTypeOf(c)), cell:c=>mkLabel(PERSON_TYPES, personTypeOf(c)) },
-    { id:'nationalId', label:'کد ملی', sort:c=>c.nationalId, filter:true, text:c=>c.nationalId||'', cell:c=>c.nationalId?faDigits(c.nationalId):'—' },
-    { id:'occupation', label:'شغل', sort:c=>c.occupation, filter:true, text:c=>c.occupation||'', cell:c=>c.occupation||'—' },
-    { id:'birth', label:'تاریخ تولد', sort:c=>`${c.birthYear}${c.birthMonth}${c.birthDay}`, cell:c=>c.birthYear? fmtDateShort(c.birthDay,c.birthMonth,c.birthYear) : '—' },
-    { id:'acq', label:'تاریخ آشنایی', sort:c=>`${c.acqYear}${c.acqMonth}${c.acqDay}`, cell:c=>c.acqYear? fmtDateShort(c.acqDay,c.acqMonth,c.acqYear) : '—' },
-    { id:'note', label:'خصوصیات فردی', align:'right', filter:true, ellipsis:true, text:c=>c.note||'', cell:c=>c.note||'—' },
-  ];
+    balance: { id:'balance', label:'مانده حساب (تومان)', sort:c=>finPersonBalance(c.id), text:c=>finPersonBalance(c.id),
+      cell:c=>{ const b = finPersonBalance(c.id); return b ? `<span class="num ${b>0?'fin-a-payment':''}">${fmtNum(Math.abs(b))} ${b>0?'بدهکار':'بستانکار'}</span>` : '<span class="fin-dim">—</span>'; } },
+    nationalId: { id:'nationalId', label:'کد ملی', defaultHidden:true, sort:c=>c.nationalId, text:c=>c.nationalId||'', cell:c=>c.nationalId?faDigits(c.nationalId):'—' },
+    occupation: { id:'occupation', label:'شغل', defaultHidden:true, sort:c=>c.occupation, filter:true, text:c=>c.occupation||'', cell:c=>c.occupation||'—' },
+    birth: { id:'birth', label:'تاریخ تولد', defaultHidden:true, sort:c=>c.birthYear ? finKey(c.birthYear, c.birthMonth, c.birthDay||'1') : 0, cell:c=>c.birthYear? fmtDateShort(c.birthDay,c.birthMonth,c.birthYear) : '—' },
+    address: { id:'address', label:'آدرس', defaultHidden:true, align:'right', ellipsis:true, text:c=>c.address||'', cell:c=>c.address||'—' },
+    note: { id:'note', label:'توضیحات', defaultHidden:true, align:'right', ellipsis:true, text:c=>c.note||'', cell:c=>c.note||'—' },
+  };
+  const pick = ids => ids.map(i=>C[i]).filter(c=>c && (c.id!=='balance' || fin));
+  const cols = pick({
+    lead: ['name','phone','channel','acq','owner','stage','next','city','occupation','note'],
+    customer: ['name','phone','city','sn','ssum','slast','balance','channel','acq','nationalId','birth','occupation','address','note'],
+    supplier: ['name','phone','city','bn','bsum','blast','balance','nationalId','address','note'],
+    employee: ['name','phone','balance','nationalId','address','note'],
+  }[ptype]);
   return pageShell({ title:'شخص', tools:`
-      ${dateFilterDropdownHtml('persons')}
+      ${ptype==='lead' ? dateFilterDropdownHtml('persons') : ''}
       <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadCustomersSheet()">${ICO.excel}</button>
       ${dtSearchBoxHtml(key, cols)}
-      <button class="btn" onclick="openCustomerModal(false, '${ptype==='all' ? 'customer' : ptype}')">+ افزودن</button>
+      <button class="btn" onclick="openCustomerModal(false, '${ptype}')">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list, emptyText:'در این دسته کسی ثبت نشده',
+    cols, list, totals: ptype==='customer' || ptype==='supplier', emptyText:'در این دسته کسی ثبت نشده',
     rowClick: c=>`editCustomer(${c.id})`,
     rowActions: c=>`<td class="dt-actions" onclick="event.stopPropagation()"><button class="icon-only-btn" style="width:28px;height:24px" title="سوابق" onclick="openPersonHistory(${c.id})">${ICO.clock}</button></td>`,
   })}
@@ -436,23 +467,23 @@ function customerModalHtml(){
       <div class="field">
         <div style="display:flex;gap:10px">
           <div style="flex:1"><label>کد ملی</label>${latinNumInputHtml('cu-national-id', c? c.nationalId : '', 'numeric', '')}</div>
-          <div style="flex:1"><label>شغل</label><input id="cu-occupation" value="${c?c.occupation||'':''}"/></div>
+          <div style="flex:1;${curType==='supplier'?'display:none':''}"><label>شغل</label><input id="cu-occupation" value="${c?c.occupation||'':''}"/></div>
         </div>
       </div>
 
       <div class="field">
         <div style="display:flex;gap:10px">
           <div style="flex:1"><label>تاریخ آشنایی</label>${calendarPopupHtml('cuacq', acqYear, acqMonth, acqDay)}</div>
-          <div style="flex:1"><label>تاریخ تولد</label>${calendarPopupHtml('cubirth', birthYear, birthMonth, birthDay)}</div>
+          <div style="flex:1;${curType==='supplier'?'display:none':''}"><label>تاریخ تولد</label>${calendarPopupHtml('cubirth', birthYear, birthMonth, birthDay)}</div>
         </div>
       </div>
 
-      <div class="field"><label>شیوه آشنایی</label><select id="cu-channel" onchange="document.getElementById('cu-ref-row').style.display=isReferralChannel(this.value)?'':'none'">
+      <div class="field" style="${curType==='supplier'?'display:none':''}"><label>شیوه آشنایی</label><select id="cu-channel" onchange="document.getElementById('cu-ref-row').style.display=isReferralChannel(this.value)?'':'none'">
         <option value="" ${(!c||!c.channelId)?'selected':''}>—</option>
         ${MKT_CHANNELS.map(ch=>`<option value="${ch.id}" ${c&&c.channelId===String(ch.id)?'selected':''}>${ch.name}</option>`).join('')}
       </select></div>
       <div class="field" id="cu-ref-row" style="${c && isReferralChannel(c.channelId)? '' : 'display:none'}"><label>معرف</label>${customerComboHtml('ref', c && c.referrerId ? c.referrerId : '')}</div>
-      <div class="field"><label>نوع شخص</label><select id="cu-ptype">${PERSON_TYPES.map(([k,l])=>`<option value="${k}" ${curType===k?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label>نوع شخص</label><select id="cu-ptype" onchange="state.customerModalType=this.value;if(state.customerModal==='new')render()">${PERSON_TYPES.map(([k,l])=>`<option value="${k}" ${curType===k?'selected':''}>${l}</option>`).join('')}</select></div>
       ${c && CUSTOMERS.some(x=>x.referrerId===c.id) ? `<div class="field"><label>معرفی کرده</label><div class="tf-static">${CUSTOMERS.filter(x=>x.referrerId===c.id).map(x=>customerLinkHtml(x.id, x.name)).join('، ')}</div></div>` : ''}
 
       <div class="field"><label>خصوصیات فردی</label><textarea id="cu-note">${c?c.note:''}</textarea></div>` });

@@ -6,7 +6,11 @@
    - حقوق ماهانه: حقوق (خالص) + پورسانت (درصد فروش خالص کارشناس) + پاداش − قسط مساعده؛ «تأیید ماه» سند حقوق را در دفتر کل می‌گذارد.
    - پاداش خلق ارزش: امتیاز ۰ تا ۱۰۰ از شاخص‌های وزن‌دار؛ مبلغ دوره به نسبت امتیاز تقسیم می‌شود. */
 const HR = { loaded:false, loading:false, ready:false, me:0, all:false, pay:false, manage:false, approveAll:false, settings:{}, positions:[], employees:[], attendance:[], leaves:[], advances:[], payroll:[], bonusPeriods:[], bonus:[] };
-const HR_CONTRACTS = [['full','تمام‌وقت'],['part','پاره‌وقت'],['project','پروژه‌ای']];
+const HR_CONTRACTS = [['full','تمام‌وقت'],['part','پاره‌وقت'],['project','پروژه‌ای / پیمانکار'],['intern','کارآموزی']];
+const HR_WORK = [['onsite','حضوری'],['remote','دورکار'],['hybrid','ترکیبی']];
+/* وضعیت همکاری (0021) */
+const HR_EMP_STATUS = [['active','در حال همکاری','g'],['probation','دورهٔ آزمایشی','a'],['leave','مرخصی','b'],['terminated','قطع همکاری','n']];
+const hrStatusPill = st => { const x = HR_EMP_STATUS.find(s=>s[0]===st) || HR_EMP_STATUS[0]; return stPill(x[1], x[2]); };
 const HR_ATT_KINDS = [['present','حاضر'],['remote','دورکاری'],['mission','مأموریت'],['leave','مرخصی'],['absent','غایب']];
 const HR_LEAVE_KINDS = [['annual','استحقاقی'],['hourly','ساعتی'],['sick','استعلاجی'],['unpaid','بدون حقوق']];
 const HR_STATUS = { pending:['در انتظار','a'], approved:['تأیید شده','g'], rejected:['رد شده','r'] };
@@ -34,7 +38,9 @@ async function loadHrData(){
     HR.employees = digitsIn(d.employees||[]).map(e=>({ id:+e.id, personId:+e.person_id||0, userId: e.user_id ? String(e.user_id) : '', name:e.full_name||'', positionId:+e.position_id||0,
       nationalId:e.national_id||'', phone:e.phone||'', hireYear:e.hire_year||'', hireMonth:e.hire_month||'', hireDay:e.hire_day||'', contractType:e.contract_type||'full',
       endYear:e.contract_end_year||'', endMonth:e.contract_end_month||'', endDay:e.contract_end_day||'', salary:+e.salary||0, commissionPct:+e.commission_pct||0,
-      bankAccount:e.bank_account||'', insuranceNo:e.insurance_no||'', active:+e.active!==0, note:e.note||'', limited:!!e.limited }));
+      bankAccount:e.bank_account||'', insuranceNo:e.insurance_no||'', active:+e.active!==0, note:e.note||'', limited:!!e.limited,
+      empCode:e.emp_code||'', email:e.email||'', birthYear:e.birth_year||'', birthMonth:e.birth_month||'', birthDay:e.birth_day||'', address:e.address||'', emergency:e.emergency_contact||'',
+      workMode:e.work_mode||'onsite', status: e.status || (+e.active!==0 ? 'active' : 'terminated'), leftYear:e.left_year||'', leftMonth:e.left_month||'', leftDay:e.left_day||'', leftReason:e.left_reason||'' }));
     HR.attendance = digitsIn(d.attendance||[]).map(a=>({ id:+a.id, employeeId:+a.employee_id, year:a.year, month:a.month, day:a.day, key:+a.date_key||0, timeIn:a.time_in||'', timeOut:a.time_out||'', kind:a.kind||'present', note:a.note||'' }));
     HR.leaves = digitsIn(d.leaves||[]).map(l=>({ id:+l.id, employeeId:+l.employee_id, kind:l.kind||'annual', fromYear:l.from_year, fromMonth:l.from_month, fromDay:l.from_day, fromKey:+l.from_key||0,
       toYear:l.to_year, toMonth:l.to_month, toDay:l.to_day, toKey:+l.to_key||0, days:+l.days||0, hours:+l.hours||0, status:l.status||'pending', note:l.note||'' }));
@@ -186,24 +192,30 @@ function hrMyBonusTable(me){
 /* ---- کارکنان ---- */
 function hrEmployeesHtml(){
   const pay = HR.pay;
+  const userOf = e => APP_USERS.find(u=>u.id===e.userId);
+  const d = (y, m, dd) => y ? fmtDateShort(dd, m, y) : '';
   const cols = [
-    { id:'name', label:'نام و نام‌خانوادگی', strong:true, filter:true, sort:e=>e.name, text:e=>e.name, cell:e=>e.name },
-    { id:'position', label:'سمت', filter:true, sort:e=>(hrPos(e.positionId)||{}).title||'', text:e=>(hrPos(e.positionId)||{}).title||'', cell:e=>(hrPos(e.positionId)||{}).title||'—' },
+    { id:'code', label:'کد پرسنلی', width:90, sort:e=>+e.empCode||0, text:e=>e.empCode, cell:e=>e.empCode ? `<span class="num">${faDigits(e.empCode)}</span>` : '—' },
+    { id:'name', label:'نام و نام‌خانوادگی', strong:true, align:'right', sort:e=>e.name, text:e=>e.name, cell:e=>e.name },
+    { id:'position', label:'عنوان شغلی', filter:true, sort:e=>(hrPos(e.positionId)||{}).title||'', text:e=>(hrPos(e.positionId)||{}).title||'', cell:e=>(hrPos(e.positionId)||{}).title||'—' },
     { id:'unit', label:'واحد', filter:true, sort:hrEmpUnit, text:hrEmpUnit, cell:e=>hrEmpUnit(e)||'—' },
-    { id:'manager', label:'مدیر', filter:true, sort:e=>hrManagersOf(e.id).map(m=>m.name).join('، '), text:e=>hrManagersOf(e.id).map(m=>m.name).join('، '), cell:e=>hrManagersOf(e.id).map(m=>m.name).join('، ')||'—' },
-    { id:'user', label:'کاربر نرم‌افزار', sort:e=>e.userId, text:e=>(APP_USERS.find(u=>u.id===e.userId)||{}).username||'', cell:e=>(APP_USERS.find(u=>u.id===e.userId)||{}).username||'—' },
-    { id:'hire', label:'تاریخ استخدام', sort:e=>e.hireYear ? finKey(e.hireYear, e.hireMonth, e.hireDay) : 0, text:e=>e.hireYear ? fmtDateShort(e.hireDay, e.hireMonth, e.hireYear) : '', cell:e=>e.hireYear ? fmtDateShort(e.hireDay, e.hireMonth, e.hireYear) : '—' },
-    { id:'contract', label:'قرارداد', filter:true, sort:e=>e.contractType, text:e=>hrLbl(HR_CONTRACTS, e.contractType), cell:e=>hrLbl(HR_CONTRACTS, e.contractType) },
-    { id:'end', label:'پایان قرارداد', sort:e=>e.endYear ? finKey(e.endYear, e.endMonth, e.endDay) : 0, text:e=>e.endYear ? fmtDateShort(e.endDay, e.endMonth, e.endYear) : '', cell:e=>e.endYear ? fmtDateShort(e.endDay, e.endMonth, e.endYear) : '—' },
-    { id:'phone', label:'تلفن', sort:e=>e.phone, text:e=>e.phone, cell:e=>e.phone ? faDigits(e.phone) : '—' },
-    { id:'leave', label:'مانده مرخصی (روز)', sort:e=>hrLeaveBalance(e).left, text:e=>hrLeaveBalance(e).left, cell:e=>hrDays(hrLeaveBalance(e).left) },
+    { id:'manager', label:'مدیر مستقیم', defaultHidden:true, sort:e=>hrManagersOf(e.id).map(m=>m.name).join('، '), text:e=>hrManagersOf(e.id).map(m=>m.name).join('، '), cell:e=>hrManagersOf(e.id).map(m=>m.name).join('، ')||'—' },
+    { id:'contract', label:'نوع همکاری', filter:true, sort:e=>e.contractType, text:e=>hrLbl(HR_CONTRACTS, e.contractType), cell:e=>hrLbl(HR_CONTRACTS, e.contractType) },
+    { id:'work', label:'محل کار', filter:true, sort:e=>e.workMode, text:e=>hrLbl(HR_WORK, e.workMode), cell:e=>hrLbl(HR_WORK, e.workMode) },
+    { id:'status', label:'وضعیت', filter:'select', options:[['current','در حال همکاری (همه)'],['all','همه'], ...HR_EMP_STATUS.map(x=>[x[0], x[1]])],
+      match:(e,v)=> v==='current' ? e.status!=='terminated' : e.status===v, sort:e=>HR_EMP_STATUS.findIndex(x=>x[0]===e.status), text:e=>hrLbl(HR_EMP_STATUS, e.status), cell:e=>hrStatusPill(e.status) },
+    { id:'hire', label:'تاریخ شروع', sort:e=>e.hireYear ? finKey(e.hireYear, e.hireMonth, e.hireDay) : 0, text:e=>d(e.hireYear, e.hireMonth, e.hireDay), cell:e=>d(e.hireYear, e.hireMonth, e.hireDay)||'—' },
+    { id:'left', label:'پایان همکاری', defaultHidden:true, sort:e=>e.leftYear ? finKey(e.leftYear, e.leftMonth, e.leftDay) : 0, text:e=>d(e.leftYear, e.leftMonth, e.leftDay), cell:e=>d(e.leftYear, e.leftMonth, e.leftDay)||'—' },
+    { id:'user', label:'کاربر نرم‌افزار', sort:e=>e.userId, text:e=>(userOf(e)||{}).username||'', cell:e=>userOf(e) ? `<span class="num">${userOf(e).username}</span> <span class="fin-dim">${hrRoleName(userOf(e).roleId)||''}</span>` : '—' },
+    { id:'phone', label:'موبایل', defaultHidden:true, sort:e=>e.phone, text:e=>e.phone, cell:e=>e.phone ? faDigits(e.phone) : '—' },
+    { id:'leave', label:'مانده مرخصی (روز)', defaultHidden:true, sort:e=>hrLeaveBalance(e).left, text:e=>hrLeaveBalance(e).left, cell:e=>hrDays(hrLeaveBalance(e).left) },
     ...(pay ? [{ id:'salary', label:'حقوق ماهانه', sort:e=>e.salary, text:e=>e.salary, cell:e=>e.salary ? fmtNum(e.salary) : '—', total:L=>fmtNum(L.reduce((s,e)=>s+e.salary, 0)) },
-      { id:'pct', label:'پورسانت ٪', sort:e=>e.commissionPct, text:e=>e.commissionPct, cell:e=>e.commissionPct ? faDigits(e.commissionPct) : '—' }] : []),
-    { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['on','فعال'],['off','غیرفعال']], match:(e,v)=>v==='on' ? e.active : !e.active, sort:e=>e.active?0:1, text:e=>e.active ? 'فعال' : 'غیرفعال', cell:e=>e.active ? stPill('فعال','g') : stPill('غیرفعال','n') },
+      { id:'pct', label:'پورسانت ٪', defaultHidden:true, sort:e=>e.commissionPct, text:e=>e.commissionPct, cell:e=>e.commissionPct ? faDigits(e.commissionPct) : '—' }] : []),
   ];
+  const st = getTableState('hrEmployees'); if(st.filters.status===undefined) st.filters.status = 'current';
   const list = HR.employees.filter(e=>!e.limited);
   return pageShell({ title:'کارکنان', tableKey:'hrEmployees', tools:`${dtSearchBoxHtml('hrEmployees', cols)}${HR.manage ? `<button class="btn" onclick="hrOpen('emp','new')">+ کارمند</button>` : ''}`,
-    body: dentikTable('hrEmployees', { cols, list, totals:pay, emptyText:'کارمندی ثبت نشده', rowClick: HR.manage ? e=>`hrOpen('emp',${e.id})` : null }) });
+    body: dentikTable('hrEmployees', { cols, list, totals:pay, emptyText:'کارمندی با این فیلتر نیست', rowClick: HR.manage ? e=>`hrOpen('emp',${e.id})` : null }) });
 }
 
 /* ---- چارت سازمانی: درخت سمت‌ها ---- */
@@ -376,8 +388,8 @@ async function hrSettingsSave(){
 }
 
 /* ======================= فرم‌ها ======================= */
-function hrOpen(type, id, extra){ sfForgetInputs('hrClose'); ['hrf','hrfh','hrfe','hrff','hrft'].forEach(c=>{ state[c+'CalPick'] = null; state[c+'CalCleared'] = false; }); state.hrForm = { type, id: id==='new' ? 'new' : +id, extra }; state.hrBonusRows = null; state.hrBonusHead = null; render(); }
-function hrClose(){ state.hrForm = null; state.hrBonusRows = null; state.hrBonusHead = null; render(); }
+function hrOpen(type, id, extra){ sfForgetInputs('hrClose'); state.hrEmpStatus = undefined; state.hrEmpUser = undefined; ['hrf','hrfh','hrfe','hrff','hrft','hrfb','hrfl'].forEach(c=>{ state[c+'CalPick'] = null; state[c+'CalCleared'] = false; }); state.hrForm = { type, id: id==='new' ? 'new' : +id, extra }; state.hrBonusRows = null; state.hrBonusHead = null; render(); }
+function hrClose(){ state.hrEmpStatus = undefined; state.hrEmpUser = undefined; state.hrForm = null; state.hrBonusRows = null; state.hrBonusHead = null; render(); }
 const hrSel = (id, opts, cur, extra) => `<select id="${id}" ${extra||''}>${opts.map(([k,l])=>`<option value="${hrQ(k)}" ${String(k)===String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 const hrV = id => (document.getElementById(id)||{}).value || '';
 const hrCal = ctx => ({ year:hrV(`cal-date-year-${ctx}`), month:hrV(`cal-date-month-${ctx}`), day:hrV(`cal-date-day-${ctx}`) });
@@ -396,36 +408,58 @@ function hrFormHtml(){
 function hrEmpForm(e){
   if(state.hrForm.id!=='new' && !e){ state.hrForm = null; return ''; }
   const used = HR.employees.filter(x=>x.userId && (!e || x.id!==e.id) && x.active).map(x=>x.userId);
-  const users = [['', '— بدون کاربر —']].concat(APP_USERS.filter(u=>!used.includes(u.id)).map(u=>[u.id, `${u.fullName} (${u.username})`]));
+  const isAdmin = state.authUser && state.authUser.roleId==='admin';
+  const users = [['', '— بدون دسترسی —']].concat(APP_USERS.filter(u=>!used.includes(u.id)).map(u=>[u.id, `${u.fullName} (${u.username})`])).concat(isAdmin ? [['__new', '+ ساختن کاربر تازه برای این کارمند']] : []);
   const pos = [['', '— بدون سمت —']].concat(HR.positions.map(p=>[p.id, p.title + (hrPosHolders(p.id).filter(h=>!e || h.id!==e.id).length ? ' (دارای کارمند)' : '')]));
   const p = e && hrPos(e.positionId);
-  return stdFormHtml({ formKey:'hrEmployee', recordId: e ? e.id : null, entity:'کارمند', isEdit:!!e, name: e ? e.name : '', width:640, noPrint:true, onSave:'hrSaveEmp()', onClose:'hrClose', body:`
+  const st = state.hrEmpStatus || (e ? e.status : 'active'), nu = state.hrEmpUser!==undefined ? state.hrEmpUser : (e ? e.userId : '');
+  const h = t => `<div class="hr-sec">${t}</div>`;
+  return stdFormHtml({ formKey:'hrEmployee', recordId: e ? e.id : null, entity:'کارمند', isEdit:!!e, name: e ? e.name : '', width:680, noPrint:true, onSave:'hrSaveEmp()', onClose:'hrClose', body:`
+    ${h('مشخصات فردی')}
     <div class="sf-row"><div class="field"><label>نام و نام‌خانوادگی</label><input id="hre-name" value="${hrQ(e && e.name)}"/></div>
-      <div class="field"><label>کاربر نرم‌افزار</label>${hrSel('hre-user', users, e ? e.userId : '')}</div></div>
-    <div class="sf-row"><div class="field"><label>سمت در چارت</label>${hrSel('hre-pos', pos, e ? e.positionId||'' : '')}</div>
-      <div class="field"><label>نقش (از سمت)</label><div class="tf-static">${p && p.roleId ? hrRoleName(p.roleId)||p.roleId : '—'}</div></div></div>
+      <div class="field" style="max-width:140px"><label>کد پرسنلی</label><input id="hre-code" class="num" value="${hrQ(e && faDigits(e.empCode))}" placeholder="خودکار" oninput="faDigitsInput(this)"/></div></div>
     <div class="sf-row"><div class="field"><label>کد ملی</label><input id="hre-nid" class="num" value="${hrQ(e && faDigits(e.nationalId))}" oninput="faDigitsInput(this)"/></div>
-      <div class="field"><label>تلفن</label><input id="hre-phone" class="num" value="${hrQ(e && faDigits(e.phone))}" oninput="faDigitsInput(this)"/></div></div>
-    <div class="sf-row"><div class="field"><label>تاریخ استخدام</label>${calendarPopupHtml('hrfh', e ? e.hireYear : '', e ? e.hireMonth : '', e ? e.hireDay : '')}</div>
-      <div class="field"><label>نوع قرارداد</label>${hrSel('hre-ct', HR_CONTRACTS, e ? e.contractType : 'full')}</div>
+      <div class="field"><label>تاریخ تولد</label>${calendarPopupHtml('hrfb', e ? e.birthYear : '', e ? e.birthMonth : '', e ? e.birthDay : '')}</div></div>
+    <div class="sf-row"><div class="field"><label>موبایل</label><input id="hre-phone" class="num" value="${hrQ(e && faDigits(e.phone))}" oninput="faDigitsInput(this)"/></div>
+      <div class="field"><label>ایمیل</label><input id="hre-email" dir="ltr" value="${hrQ(e && e.email)}"/></div></div>
+    <div class="sf-row"><div class="field"><label>آدرس</label><input id="hre-addr" value="${hrQ(e && e.address)}"/></div>
+      <div class="field"><label>تماس اضطراری</label><input id="hre-emg" value="${hrQ(e && e.emergency)}" placeholder="نام و شماره"/></div></div>
+    ${h('شغل و همکاری')}
+    <div class="sf-row"><div class="field"><label>عنوان شغلی (سمت در چارت)</label>${hrSel('hre-pos', pos, e ? e.positionId||'' : '')}</div>
+      <div class="field"><label>واحد · مدیر مستقیم</label><div class="tf-static">${e ? [hrEmpUnit(e), hrManagersOf(e.id).map(m=>m.name).join('، ')].filter(Boolean).join(' · ') || '—' : '—'}</div></div></div>
+    <div class="sf-row"><div class="field"><label>نوع همکاری</label>${hrSel('hre-ct', HR_CONTRACTS, e ? e.contractType : 'full')}</div>
+      <div class="field"><label>محل کار</label>${hrSel('hre-work', HR_WORK, e ? e.workMode : 'onsite')}</div>
+      <div class="field"><label>وضعیت</label>${hrSel('hre-status', HR_EMP_STATUS.map(x=>[x[0], x[1]]), st, `onchange="state.hrEmpStatus=this.value;render()"`)}</div></div>
+    <div class="sf-row"><div class="field"><label>تاریخ شروع همکاری</label>${calendarPopupHtml('hrfh', e ? e.hireYear : '', e ? e.hireMonth : '', e ? e.hireDay : '')}</div>
       <div class="field"><label>پایان قرارداد</label>${calendarPopupHtml('hrfe', e ? e.endYear : '', e ? e.endMonth : '', e ? e.endDay : '')}</div></div>
-    ${HR.pay || HR.manage ? `<div class="sf-row"><div class="field"><label>حقوق ماهانه (خالص، تومان)</label><input id="hre-salary" class="num" inputmode="numeric" value="${e && e.salary ? fmtNum(e.salary) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
+    ${st==='terminated' ? `<div class="sf-row"><div class="field"><label>تاریخ پایان همکاری</label>${calendarPopupHtml('hrfl', e ? e.leftYear : '', e ? e.leftMonth : '', e ? e.leftDay : '')}</div>
+      <div class="field"><label>دلیل پایان همکاری</label><input id="hre-leftr" value="${hrQ(e && e.leftReason)}"/></div></div>` : ''}
+    ${HR.pay || HR.manage ? `${h('حقوق و بیمه')}<div class="sf-row"><div class="field"><label>حقوق ماهانه (خالص، تومان)</label><input id="hre-salary" class="num" inputmode="numeric" value="${e && e.salary ? fmtNum(e.salary) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
       <div class="field"><label>پورسانت فروش (٪)</label><input id="hre-pct" class="num" value="${e && e.commissionPct ? faDigits(e.commissionPct) : ''}" oninput="faDigitsInput(this)"/></div></div>
     <div class="sf-row"><div class="field"><label>شماره حساب / شبا</label><input id="hre-bank" class="num" value="${hrQ(e && faDigits(e.bankAccount))}" oninput="faDigitsInput(this)"/></div>
       <div class="field"><label>شماره بیمه</label><input id="hre-ins" class="num" value="${hrQ(e && faDigits(e.insuranceNo))}" oninput="faDigitsInput(this)"/></div></div>` : ''}
-    <div class="sf-row"><div class="field"><label>وضعیت</label>${hrSel('hre-active', [['1','فعال'],['0','غیرفعال']], e && !e.active ? '0' : '1')}</div></div>
+    ${h('دسترسی به نرم‌افزار')}
+    <div class="sf-row"><div class="field"><label>کاربر نرم‌افزار</label>${hrSel('hre-user', users, nu, `onchange="state.hrEmpUser=this.value;render()"`)}</div>
+      <div class="field"><label>نقش (از سمت)</label><div class="tf-static">${p && p.roleId ? hrRoleName(p.roleId)||p.roleId : '—'}</div></div></div>
+    ${nu==='__new' ? `<div class="sf-row"><div class="field"><label>نام کاربری (انگلیسی)</label><input id="hre-un" dir="ltr" autocomplete="off"/></div>
+      <div class="field"><label>رمز عبور</label><input id="hre-pw" type="password" dir="ltr" autocomplete="new-password"/></div>
+      ${p && p.roleId ? '' : `<div class="field"><label>نقش</label>${hrSel('hre-role', [['','— انتخاب —']].concat(ROLES.map(r=>[r.id, r.name])), '')}</div>`}</div>` : ''}
     <div class="field"><label>توضیح</label><textarea id="hre-note" rows="2">${hrQ(e && e.note)}</textarea></div>` });
 }
 async function hrSaveEmp(){
   const f = state.hrForm, e = f.id!=='new' ? hrEmp(f.id) : null;
   const name = hrV('hre-name').trim(); if(!name){ alert('نام کارمند را وارد کنید.'); return; }
-  const h = hrCal('hrfh'), c = hrCal('hrfe');
-  const body = { id: e ? e.id : 0, fullName:name, userId:hrV('hre-user'), positionId:hrV('hre-pos'), nationalId:hrV('hre-nid'), phone:hrV('hre-phone'),
+  const h = hrCal('hrfh'), c = hrCal('hrfe'), b = hrCal('hrfb'), l = document.getElementById('cal-date-day-hrfl') ? hrCal('hrfl') : { day:'' };
+  const userSel = hrV('hre-user');
+  const body = { id: e ? e.id : 0, fullName:name, userId: userSel==='__new' ? '' : userSel, positionId:hrV('hre-pos'), nationalId:hrV('hre-nid'), phone:hrV('hre-phone'),
     hireYear:h.day ? h.year : '', hireMonth:h.day ? h.month : '', hireDay:h.day, contractType:hrV('hre-ct'), contractEndYear:c.day ? c.year : '', contractEndMonth:c.day ? c.month : '', contractEndDay:c.day,
     salary: document.getElementById('hre-salary') ? parseFa(hrV('hre-salary')) : (e ? e.salary : 0), commissionPct: document.getElementById('hre-pct') ? toLatinDigits(hrV('hre-pct')) : (e ? e.commissionPct : 0),
     bankAccount: document.getElementById('hre-bank') ? hrV('hre-bank') : (e ? e.bankAccount : ''), insuranceNo: document.getElementById('hre-ins') ? hrV('hre-ins') : (e ? e.insuranceNo : ''),
-    active: hrV('hre-active')!=='0', note:hrV('hre-note') };
-  try{ await api('hr_employee_save', {method:'POST', body}); SF_DIRTY.hrClose = false; state.hrForm = null; await hrReload(); loadCustomers().then(render); if(body.userId) loadUsersAndRoles().then(render); showToast('ذخیره شد'); return true; }
+    status:hrV('hre-status'), active: hrV('hre-status')!=='terminated', note:hrV('hre-note'),
+    empCode:toLatinDigits(hrV('hre-code')), email:hrV('hre-email'), address:hrV('hre-addr'), emergencyContact:hrV('hre-emg'), workMode:hrV('hre-work'),
+    birthYear:b.day ? b.year : '', birthMonth:b.day ? b.month : '', birthDay:b.day, leftYear:l.day ? l.year : '', leftMonth:l.day ? l.month : '', leftDay:l.day, leftReason:hrV('hre-leftr') };
+  if(userSel==='__new') body.newUser = { username:hrV('hre-un').trim(), password:hrV('hre-pw'), roleId:hrV('hre-role') };
+  try{ await api('hr_employee_save', {method:'POST', body}); SF_DIRTY.hrClose = false; state.hrForm = null; state.hrEmpStatus = undefined; state.hrEmpUser = undefined; await hrReload(); loadCustomers().then(render); if(body.userId || body.newUser) loadUsersAndRoles().then(render); showToast(body.newUser ? 'ذخیره شد و کاربر ساخته شد' : 'ذخیره شد'); return true; }
   catch(err){ alert(err.message||'خطا در ذخیره'); }
 }
 function hrPosForm(p, parentId){
