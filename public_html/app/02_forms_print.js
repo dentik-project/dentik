@@ -341,7 +341,7 @@ async function saveCustomerApi(body){ return api('customers_save', {method:'POST
 async function deleteCustomerApi(id){ return api('customers_delete', {method:'POST', body:{id}}); }
 let PRODUCTS = [];
 async function loadProducts(){
-  try{ PRODUCTS = (await api('products_list')).map(p=>({ id:p.id, category:p.category, code:p.code||'', name:p.name, price:+p.price||0, priceUsd: p.price_usd!==null&&p.price_usd!==undefined? +p.price_usd : null, isStock: p.is_stock===undefined || p.is_stock===null ? true : +p.is_stock===1,
+  try{ PRODUCTS = (await api('products_list')).map(p=>({ id:p.id, category:p.category, code:p.code||'', name:p.name, price:+p.price||0, priceUsd: p.price_usd!==null&&p.price_usd!==undefined? +p.price_usd : null, isStock: p.is_stock===undefined || p.is_stock===null ? true : +p.is_stock===1, isSerial: +p.is_serial===1,
     warehouseIds: String(p.warehouse_ids||'').split(',').map(Number).filter(Boolean),
     minStock: p.min_stock===null || p.min_stock===undefined ? null : +p.min_stock, leadDays: p.lead_days===null || p.lead_days===undefined ? null : +p.lead_days,
     minOrder: p.min_order===null || p.min_order===undefined ? null : +p.min_order, supplierId: p.supplier_id ? +p.supplier_id : 0 })); }

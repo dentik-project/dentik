@@ -651,7 +651,7 @@ function productModalHtml(){
   return stdFormHtml({ recordId: p? p.id : null, entity:'کالا', isEdit:isEdit, name:p? p.name : '', formKey:'product', onSave:`saveProductModal()`, onClose:'closeProductModal', onDelete:p? `deleteProduct(${p.id})` : null, tools:`${isEdit?'':`<input type="file" id="pr-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleProductsUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadProductsTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('pr-upload-input').click()">${ICO.upload}</button>`}`, after:`${categoryManagerModalHtml()}`, body:`
       <div class="sf-row">
         <div class="field"><label>کد</label><div class="tf-static num">${p && p.code ? faDigits(p.code) : 'خودکار'}</div></div>
-        <div class="field"><label>نوع</label><select id="pr-type" onchange="['pr-wh-field','pr-plan-field'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = this.value==='service' ? 'none' : ''; })">
+        <div class="field"><label>نوع</label><select id="pr-type" onchange="['pr-wh-field','pr-plan-field','pr-serial-field'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = this.value==='service' ? 'none' : ''; })">
           <option value="stock" ${!p || p.isStock!==false ? 'selected' : ''}>کالا</option><option value="service" ${p && p.isStock===false ? 'selected' : ''}>خدمات</option></select></div>
       </div>
       <div class="field"><label>دسته‌بندی</label>
@@ -667,6 +667,7 @@ function productModalHtml(){
         <div class="field"><label>قیمت (تومان)</label><input id="pr-price" type="text" inputmode="numeric" value="${p&&p.price?fmtNum(p.price):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
       </div>
       <div class="field" id="pr-wh-field" style="${p && p.isStock===false ? 'display:none' : ''}"><label>انبار</label><div class="pr-whs">${WAREHOUSES.filter(w=>w.active || (p && p.warehouseIds.includes(w.id))).map(w=>`<label class="fin-check"><input type="checkbox" name="pr-wh" value="${w.id}" ${!p || !p.warehouseIds.length || p.warehouseIds.includes(w.id) ? 'checked' : ''}/> ${w.name}</label>`).join('') || '<div class="tf-static">انبار اصلی</div>'}</div></div>
+      <label class="ts-row" id="pr-serial-field" style="${p && p.isStock===false ? 'display:none' : ''}"><input type="checkbox" id="pr-serial" ${p && p.isSerial ? 'checked' : ''}/> سریال‌دار (هر عدد هنگام ورود به انبار یک سریال می‌گیرد و هنگام فروش انتخاب می‌شود)</label>
       <div id="pr-plan-field" style="${p && p.isStock===false ? 'display:none' : ''}">
         <div class="sf-row">
           <div class="field"><label>حداقل موجودی</label><input id="pr-min" class="num" inputmode="decimal" value="${p && p.minStock!==null ? faDigits(p.minStock) : ''}" placeholder="—" oninput="faDigitsInput(this)"/></div>
@@ -705,7 +706,7 @@ async function saveProductModal(){
   const isEdit = state.productModal!=='new';
   const isStock = (document.getElementById('pr-type')||{}).value!=='service';
   const warehouseIds = [...document.querySelectorAll('input[name="pr-wh"]:checked')].map(x=>+x.value);
-  const body = { category, name, price: parseFa(document.getElementById('pr-price').value||'0'), priceUsd: document.getElementById('pr-price-usd').value? parseFa(document.getElementById('pr-price-usd').value) : '', isStock, warehouseIds };
+  const body = { category, name, price: parseFa(document.getElementById('pr-price').value||'0'), priceUsd: document.getElementById('pr-price-usd').value? parseFa(document.getElementById('pr-price-usd').value) : '', isStock, warehouseIds, isSerial: isStock && !!(document.getElementById('pr-serial')||{}).checked };
   /* برنامهٔ خرید (0015) */
   const pv = id => toLatinDigits((document.getElementById(id)||{}).value||'').trim();
   if(isStock && document.getElementById('pr-min')) Object.assign(body, { minStock:pv('pr-min'), leadDays:pv('pr-lead'), minOrder:pv('pr-moq'), supplierId:pv('pr-supplier') });

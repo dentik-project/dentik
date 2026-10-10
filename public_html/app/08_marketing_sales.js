@@ -809,7 +809,9 @@ function productComboRowHtml(idx, it){
           <div id="sale-item-${idx}-combo-list">${productComboListHtml(idx, '')}</div>
         </div>
       </td>
-      <td><input id="sale-item-${idx}-serial" class="inv-in" data-no-value-restore type="text" placeholder="—" value="${it.serial?String(it.serial).replace(/"/g,'&quot;'):''}" onchange="saleMaybeAddRow(${idx})"/></td>
+      <td>${(()=>{ const ser = it.productId && isSerialProduct(it.productId); if(ser) serialsEnsure();
+        const ref = state.saleModalEditId ? 's:'+state.saleModalEditId : '', opts = ser ? serialsInStock(it.productId, ref) : [];
+        return `<input id="sale-item-${idx}-serial" class="inv-in ${ser?'num':''}" data-no-value-restore type="text" ${ser ? `list="ser-dl-${idx}" placeholder="سریال (${fmtNum(opts.length)} موجود)" title="کالای سریال‌دار: سریال را از موجودی انتخاب کنید؛ برای چند عدد با ویرگول جدا کنید"` : 'placeholder="—"'} value="${it.serial?String(it.serial).replace(/"/g,'&quot;'):''}" onchange="saleMaybeAddRow(${idx})"/>${ser ? `<datalist id="ser-dl-${idx}">${opts.map(s=>`<option value="${serEsc(s)}"></option>`).join('')}</datalist>` : ''}`; })()}</td>
       <td>${saleWarrantySelectHtml(idx, it)}</td>
       <td><input id="sale-item-${idx}-qty" class="inv-in num ip-qty" data-no-value-restore type="text" inputmode="numeric" placeholder="۱" value="${fmtNum(it.qty||1)}" ${money}/></td>
       <td><input id="sale-item-${idx}-price" class="inv-in num" data-no-value-restore type="text" inputmode="numeric" placeholder="—" value="${it.price?fmtNum(it.price):''}" ${money} onchange="saleMaybeAddRow(${idx})"/></td>
@@ -952,6 +954,7 @@ async function saveSaleModal(asType){
     const it = readSaleLine(+row.getAttribute('data-idx'));
     const product = PRODUCTS.find(p=>String(p.id)===String(it.productId));
     if(!(it.price>0)){ if(it.productId || it.serial.trim()){ alert(`ردیف ${faDigits(+row.getAttribute('data-idx')+1)}: مبلغ واحد را وارد کنید.`); return; } continue; }
+    if(it.productId && isSerialProduct(it.productId) && docType!=='proforma' && serialSplit(it.serial).length!==Math.round(it.qty)){ alert(`ردیف ${faDigits(+row.getAttribute('data-idx')+1)}: کالای سریال‌دار است؛ برای ${faDigits(Math.round(it.qty))} عدد، همان تعداد سریال وارد کنید.`); return; }
     items.push({ productId: it.productId||null, productName: product? product.name : (it.productName.trim()||'محصول'), serial:it.serial.trim(), warrantyId: it.warrantyId ? +it.warrantyId : null, price:it.price, qty:it.qty, discount: it.discount||0 });
   }
   if(!items.length){ alert('حداقل یک ردیف با مبلغ واحد معتبر وارد کنید.'); return; }
@@ -986,6 +989,7 @@ async function saveSaleModal(asType){
     if(state.saleModalEditId) body.id = state.saleModalEditId;
     const res = await saveSaleApi(body);
     whRemember(wh);
+    if(SER.loaded) loadSerials();
     const isEdit = !!state.saleModalEditId, conv = isEdit && state.saleDocType==='proforma' && docType==='invoice';
     state.saleDocType = docType;
     showToast(conv ? 'پیش‌فاکتور به فاکتور تبدیل شد' : docType==='proforma' ? 'پیش‌فاکتور ذخیره شد' : docType==='return' ? 'برگشت از فروش ثبت شد' : isEdit? 'فروش به‌روزرسانی شد' : 'فروش ثبت شد');

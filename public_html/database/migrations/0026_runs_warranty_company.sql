@@ -62,3 +62,30 @@ CREATE TABLE IF NOT EXISTS hr_shift_days (
 ALTER TABLE hr_positions ADD COLUMN IF NOT EXISTS shift_id INT NULL;
 ALTER TABLE hr_attendance ADD COLUMN IF NOT EXISTS ip_in VARCHAR(45) NULL;
 ALTER TABLE hr_attendance ADD COLUMN IF NOT EXISTS ip_out VARCHAR(45) NULL;
+
+-- 6) Serial numbers: a product marked «سریال‌دار» gets one row per unit (product_serials); every entry / exit of a serial is a move
+--    with the document it belongs to (ref: p:<purchase>, pr:<purchase return>, m:<year>-<doc no> for a stock document, s:<sale>,
+--    sr:<sale return>). Its status is the direction of its latest move. A serial sold that was never entered (stock from before) is
+--    created at the sale.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS is_serial TINYINT(1) NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS product_serials (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  product_id   INT          NOT NULL,
+  serial       VARCHAR(100) NOT NULL,
+  status       VARCHAR(4)   NOT NULL DEFAULT 'in',
+  warehouse_id INT          NULL,
+  created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_product_serial (product_id, serial),
+  KEY idx_serial (serial)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE IF NOT EXISTS product_serial_moves (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  serial_id  INT         NOT NULL,
+  dir        VARCHAR(4)  NOT NULL,
+  ref        VARCHAR(30) NOT NULL,
+  date_key   INT         NOT NULL DEFAULT 0,
+  party_id   INT         NULL,
+  created_at TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_serial_move (serial_id),
+  KEY idx_serial_ref (ref)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

@@ -18,6 +18,7 @@ switch ($action) {
             $stmt->execute([$in['category'], $in['name'], (int)$in['price'], $priceUsd, $in['id']]);
             save_product_stock_flag($pdo, (int)$in['id'], $in);
             save_product_planning($pdo, (int)$in['id'], $in);
+            save_product_serial_flag($pdo, (int)$in['id'], $in);
             reply(['ok' => true, 'id' => (int)$in['id']]);
         } else {
             // کد محصول خالی = کد دسته + شمارهٔ چهاررقمی بعدی (0012)
@@ -28,6 +29,7 @@ switch ($action) {
             $pid = (int)$pdo->lastInsertId();
             save_product_stock_flag($pdo, $pid, $in, false);   // کد همین الان با نوع درست ساخته شد
             save_product_planning($pdo, $pid, $in);
+            save_product_serial_flag($pdo, $pid, $in);
             reply(['ok' => true, 'id' => $pid]);
         }
     }
@@ -204,6 +206,15 @@ switch ($action) {
     }
 
     // ---------- خرید و انبار (add_purchases_inventory.sql) ----------
+    // سریال‌ها (0026): همه با گردششان
+    case 'serials_list': {
+        require_login();
+        try {
+            $rows = $pdo->query("SELECT id, product_id, serial, status, warehouse_id FROM product_serials ORDER BY id")->fetchAll();
+            $moves = $pdo->query("SELECT serial_id, dir, ref, date_key, party_id FROM product_serial_moves ORDER BY date_key, id")->fetchAll();
+        } catch (PDOException $e) { reply(['ready' => false, 'serials' => [], 'moves' => []]); }
+        reply(['ready' => true, 'serials' => $rows, 'moves' => $moves]);
+    }
     case 'inv_data': {
         require_cap($pdo, ['purchasing', 'finance']);
         $out = ['ready' => true];
@@ -354,8 +365,12 @@ switch ($action) {
             try { $pdo->prepare("UPDATE fin_purchases SET doc_type=?, ref_id=? WHERE id=?")->execute([$docType, $refId, $id]); } catch (PDOException $e) {}
             $ins = $pdo->prepare("INSERT INTO fin_purchase_items (purchase_id, kind, product_id, category_id, description, qty, unit_cost, discount, tax) VALUES (?,?,?,?,?,?,?,?,?)");
             foreach ($items as $it) $ins->execute(array_merge([$id], $it));
+            // سریال‌ها (0026): خرید = ورود، برگشت از خرید = خروج
+            $stockIn = array_values(array_filter((array)($in['items'] ?? []), fn($it) => ($it['kind'] ?? '') !== 'expense'));
+            serial_sync($pdo, ($docType === 'return' ? 'pr:' : 'p:') . $id, $docType === 'return' ? 'out' : 'in', $dk, $supplier, $wh, serial_rows($pdo, $stockIn, 'productId', 'qty', 'serials', 'خرید'));
             $pdo->commit();
-        } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('جدول‌های خرید ساخته نشده‌اند — add_purchases_inventory.sql را اجرا کنید', 500); }
+        } catch (DentikUserError $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail($e->getMessage()); }
+        catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('جدول‌های خرید ساخته نشده‌اند — add_purchases_inventory.sql را اجرا کنید', 500); }
         reply(['ok' => true, 'id' => $id]);
     }
     case 'inv_purchase_delete': {
@@ -368,6 +383,7 @@ switch ($action) {
         if ($dk !== false && $lock && (int)$dk <= $lock) fail('این فاکتور در دورهٔ قفل‌شده است و حذف نمی‌شود');
         $pdo->prepare("DELETE FROM fin_purchase_items WHERE purchase_id=?")->execute([$pid]);
         $pdo->prepare("DELETE FROM fin_purchases WHERE id=?")->execute([$pid]);
+        foreach (['p:', 'pr:'] as $pre) serial_sync($pdo, $pre . $pid, 'in', 0, null, null, []);
         // پرداخت‌های این فاکتور حذف نمی‌شوند؛ پیش‌پرداخت به تأمین‌کننده می‌مانند
         try { $pdo->prepare("UPDATE fin_transactions SET purchase_id=NULL WHERE purchase_id=?")->execute([$pid]); } catch (PDOException $e) {}
         reply(['ok' => true]);
@@ -471,8 +487,13 @@ switch ($action) {
             // فاکتور مرتبط حوالهٔ ورود/خروج (0013): فقط مرجع
             $ref = preg_match('/^[sp]:\d+$/', (string)($in['refDoc'] ?? '')) && in_array($kind, ['in', 'out'], true) ? $in['refDoc'] : null;
             try { $pdo->prepare("UPDATE fin_stock_adjust SET ref_doc=? WHERE year=? AND doc_no=?")->execute([$ref, $year, $docNo]); } catch (PDOException $e) {}
+            // سریال‌ها (0026): موجودی اول دوره و حوالهٔ ورود = ورود، حوالهٔ خروج = خروج
+            if ($skip) serial_sync($pdo, "m:{$skip[0]}-{$skip[1]}", 'in', 0, null, null, []);
+            if (in_array($kind, ['opening', 'in', 'out'], true))
+                serial_sync($pdo, "m:$year-$docNo", $kind === 'out' ? 'out' : 'in', $dk, null, $wh, serial_rows($pdo, array_values((array)($in['items'] ?? [])), 'productId', 'qty', 'serials', 'حواله'));
             $pdo->commit();
-        } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('جدول انبارها ساخته نشده — به‌روزرسانی دیتابیس (0007) را اجرا کنید', 500); }
+        } catch (DentikUserError $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail($e->getMessage()); }
+        catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('جدول انبارها ساخته نشده — به‌روزرسانی دیتابیس (0007) را اجرا کنید', 500); }
         reply(['ok' => true, 'year' => $year, 'docNo' => $docNo]);
     }
     case 'inv_move_delete': {
@@ -486,6 +507,7 @@ switch ($action) {
         foreach ($rows as $r) if ($lock && (int)$r['date_key'] <= $lock) fail('این سند در دورهٔ قفل‌شده است');
         $del = $pdo->prepare("DELETE FROM fin_stock_adjust WHERE id=?");
         foreach ($rows as $r) $del->execute([(int)$r['id']]);
+        if (!empty($in['docNo'])) serial_sync($pdo, 'm:' . fa2en($in['year'] ?? '') . '-' . (int)$in['docNo'], 'in', 0, null, null, []);
         reply(['ok' => true]);
     }
 }

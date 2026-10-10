@@ -229,6 +229,67 @@ function mk_schedule_happy(PDO $pdo, $leadId, $y, $m, $d, $userId, $futureOnly =
         ->execute([(int)$leadId, 'هپی کال', 'هپی‌کال ۶ ماه بعد از خرید', $ny, $nm, $nd, $userId]);
 }
 
+// ---------- سریال کالا (0026) ----------
+// خطای قابل‌نمایش به کاربر از داخل یک تراکنش (تراکنش را صدا زننده برمی‌گرداند)
+class DentikUserError extends RuntimeException {}
+// کالاهای سریال‌دار از میان این شناسه‌ها
+function serial_products(PDO $pdo, array $pids) {
+    $pids = array_values(array_unique(array_filter(array_map('intval', $pids)))); if (!$pids) return [];
+    try { return array_map('intval', $pdo->query("SELECT id FROM products WHERE is_serial=1 AND id IN (" . implode(',', $pids) . ")")->fetchAll(PDO::FETCH_COLUMN)); }
+    catch (PDOException $e) { return []; }
+}
+// «سریال‌دار» در فرم کالا (فقط وقتی فرستاده شود)
+function save_product_serial_flag(PDO $pdo, $pid, $in) {
+    if (!array_key_exists('isSerial', $in)) return;
+    try { $pdo->prepare("UPDATE products SET is_serial=? WHERE id=?")->execute([!empty($in['isSerial']) ? 1 : 0, $pid]); } catch (PDOException $e) {}
+}
+// سریال‌های یک ردیف: آرایه یا متن جداشده با ویرگول / خط تازه
+function serial_parse($v) {
+    $a = is_array($v) ? $v : preg_split('/[\n,،;]+/u', (string)$v);
+    return array_values(array_unique(array_filter(array_map(fn($s) => mb_substr(trim(fa2en((string)$s)), 0, 100), $a), 'strlen')));
+}
+// همهٔ ورود/خروج سریال‌های یک سند ($ref) با فهرست تازه جایگزین می‌شود. $list: [[product_id, serial], ...]
+// ورود: سریالی که الان در انبار است دوباره وارد نمی‌شود؛ خروج: سریالی که خارج شده دوباره خارج نمی‌شود (سریالِ ثبت‌نشده با $autoCreate ساخته می‌شود)
+function serial_sync(PDO $pdo, $ref, $dir, $dk, $party, $wh, array $list, $autoCreate = false) {
+    try { $st = $pdo->prepare("SELECT DISTINCT serial_id FROM product_serial_moves WHERE ref=?"); $st->execute([$ref]); }
+    catch (PDOException $e) { return; }   // هنوز 0026 اجرا نشده
+    $touched = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    $pdo->prepare("DELETE FROM product_serial_moves WHERE ref=?")->execute([$ref]);
+    $last = $pdo->prepare("SELECT dir FROM product_serial_moves WHERE serial_id=? ORDER BY date_key DESC, id DESC LIMIT 1");
+    $find = $pdo->prepare("SELECT id FROM product_serials WHERE product_id=? AND serial=?");
+    $insS = $pdo->prepare("INSERT INTO product_serials (product_id, serial, status, warehouse_id) VALUES (?,?,?,?)");
+    $insM = $pdo->prepare("INSERT INTO product_serial_moves (serial_id, dir, ref, date_key, party_id) VALUES (?,?,?,?,?)");
+    foreach ($list as [$pid, $serial]) {
+        $find->execute([(int)$pid, $serial]); $sid = (int)$find->fetchColumn();
+        if (!$sid) {
+            if ($dir === 'out' && !$autoCreate) throw new DentikUserError("سریال «{$serial}» در انبار ثبت نشده است");
+            $insS->execute([(int)$pid, $serial, $dir, $wh ?: null]); $sid = (int)$pdo->lastInsertId();
+        } else {
+            $last->execute([$sid]); $cur = $last->fetchColumn();
+            if ($cur === $dir) throw new DentikUserError($dir === 'in' ? "سریال «{$serial}» همین الان در انبار است" : "سریال «{$serial}» قبلاً فروخته یا خارج شده است");
+        }
+        $insM->execute([$sid, $dir, $ref, (int)$dk, $party ?: null]);
+        if ($dir === 'in' && $wh) $pdo->prepare("UPDATE product_serials SET warehouse_id=? WHERE id=?")->execute([(int)$wh, $sid]);
+        $touched[] = $sid;
+    }
+    foreach (array_unique($touched) as $sid) {
+        $last->execute([$sid]); $cur = $last->fetchColumn();
+        if ($cur === false) $pdo->prepare("DELETE FROM product_serials WHERE id=?")->execute([$sid]);
+        else $pdo->prepare("UPDATE product_serials SET status=? WHERE id=?")->execute([$cur, $sid]);
+    }
+}
+// فهرست سریال‌های یک سند از ردیف‌ها؛ تعداد سریال هر کالای سریال‌دار باید با تعدادش برابر باشد
+function serial_rows(PDO $pdo, array $items, $pidKey, $qtyKey, $serialKey, $label) {
+    $ser = serial_products($pdo, array_map(fn($it) => $it[$pidKey] ?? 0, $items)); $out = [];
+    foreach ($items as $n => $it) {
+        $pid = (int)($it[$pidKey] ?? 0); if (!in_array($pid, $ser, true)) continue;
+        $list = serial_parse($it[$serialKey] ?? []); $q = (int)round(abs((float)fa2en((string)($it[$qtyKey] ?? 0))));
+        if (count($list) !== $q) throw new DentikUserError("ردیف " . ($n + 1) . " ($label): کالای سریال‌دار است؛ برای " . $q . " عدد، " . $q . " سریال لازم است (" . count($list) . " وارد شده)");
+        foreach ($list as $s) $out[] = [$pid, $s];
+    }
+    return $out;
+}
+
 // ---------- کارهای دوره‌ای (0017): آخرین موعد هر کار تا امروز و ساختن تسک همان موعد ----------
 function routine_month_len($mi) { return $mi <= 6 ? 31 : ($mi <= 11 ? 30 : 29); }
 // [سال, نام ماه, روز, کلید تاریخ] آخرین موعد ≤ امروز، یا null

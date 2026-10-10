@@ -188,11 +188,17 @@ switch ($action) {
                     $legacyStmt->execute([(int)$in['customerId'], $saleId, $total, implode('، ', $names), $in['year'], $in['month'], $in['day']]);
                 }
             }
+            // سریال‌ها (0026): فاکتور = خروج، برگشت از فروش = ورود دوباره؛ پیش‌فاکتور بی‌اثر
+            $cust = (int)$in['customerId']; $dkS = fin_date_key($in['year'], $in['month'], $in['day']);
+            $whS = !empty($in['warehouseId']) ? (int)$in['warehouseId'] : null;
+            if ($docType === 'proforma') serial_sync($pdo, "s:$saleId", 'out', $dkS, $cust, $whS, []);
+            else serial_sync($pdo, ($docType === 'return' ? 'sr:' : 's:') . $saleId, $docType === 'return' ? 'in' : 'out', $dkS, $cust, $whS,
+                serial_rows($pdo, $in['items'], 'productId', 'qty', 'serial', 'فروش'), true);
             $pdo->commit();
             reply(['ok' => true, 'id' => $saleId]);
         } catch (Exception $e) {
             $pdo->rollBack();
-            fail('خطا در ثبت فروش', 500);
+            fail($e instanceof DentikUserError ? $e->getMessage() : 'خطا در ثبت فروش', $e instanceof DentikUserError ? 400 : 500);
         }
     }
     case 'sales_delete': {
@@ -202,6 +208,7 @@ switch ($action) {
         // دریافت‌های این فاکتور حذف نمی‌شوند؛ پیش‌دریافتِ مشتری می‌مانند
         try { $pdo->prepare("UPDATE fin_transactions SET sale_id=NULL WHERE sale_id=?")->execute([$in['id']]); } catch (PDOException $e) {}
         $pdo->prepare("DELETE FROM customer_purchases WHERE sale_id=?")->execute([$in['id']]);
+        foreach (['s:', 'sr:'] as $pre) serial_sync($pdo, $pre . (int)$in['id'], 'out', 0, null, null, []);
         $stmt = $pdo->prepare("DELETE FROM sales WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok' => true]);

@@ -178,7 +178,9 @@ function invPurchasesHtml(){
 const invEmptyRow = () => ({ kind:'stock', productId:'', catId:'', description:'', qty:1, unitCost:0, discount:0, tax:0 });
 const invGross = r => Math.round((+r.qty||0)*(+r.unitCost||0));
 /* برگشت از خرید (docType = 'return'): همان فرم با ردیف‌های فاکتور اصلی؛ در دیتابیس تعداد، تخفیف و مالیات منفی‌اند و فرم مقدار مثبت نشان می‌دهد */
-const invRowsOf = p => invItemsOf(p.id).map(i=>({ kind:i.kind, productId:i.productId||'', catId:i.catId||'', description:i.description, qty:Math.abs(i.qty), unitCost:i.unitCost, discount:Math.abs(i.discount), tax:Math.abs(i.tax) }));
+const invRowsOf = (p, asReturn) => { const ref = (p.docType==='return' ? 'pr:' : 'p:') + p.id, used = {};
+  return invItemsOf(p.id).map(i=>{ const pid = i.productId||'', all = !asReturn && pid ? serialsOfRef(ref, pid) : [], q = Math.round(Math.abs(i.qty)), from = used[pid]||0; used[pid] = from + q;
+    return { kind:i.kind, productId:pid, catId:i.catId||'', description:i.description, qty:Math.abs(i.qty), unitCost:i.unitCost, discount:Math.abs(i.discount), tax:Math.abs(i.tax), serials: all.slice(from, from+q) }; }); };
 function startPurchaseReturn(id){
   const p = invPurchase(id); if(!p) return;
   closeInvPurchase();
@@ -193,7 +195,8 @@ function openInvPurchase(id, opts){
   state.invRefId = p ? p.refId : (opts && opts.refId) || 0;
   state.invPrefill = src ? { unitId:src.unitId, whId:src.whId } : null;
   state.invSupplier = p ? p.supplierId : src ? src.supplierId : 0;
-  state.invRows = p ? invRowsOf(p) : src ? invRowsOf(src) : [invEmptyRow()];
+  serialsEnsure();
+  state.invRows = p ? invRowsOf(p) : src ? invRowsOf(src, true) : [invEmptyRow()];
   state.invFile = p && p.filePath ? { path:p.filePath, name:p.fileName } : null;
   /* تخفیف و مالیات کلی از ردیف‌های ذخیره‌شده */
   const disc = state.invRows.reduce((s,r)=>s+(+r.discount||0), 0), tax = state.invRows.reduce((s,r)=>s+(+r.tax||0), 0);
@@ -214,7 +217,7 @@ function invReadDom(){
     const g = f => document.getElementById(`ip-${i}-${f}`);
     if(!g('qty')) return r;
     return { ...r, kind: g('kind') ? g('kind').value : r.kind, productId: g('product') ? g('product').value : r.productId, catId: g('cat') ? g('cat').value : r.catId,
-      description: g('desc').value, qty: parseDec(g('qty').value)||0, unitCost: parseFa(g('cost').value), discount: g('disc') ? parseFa(g('disc').value) : r.discount };
+      description: g('desc').value, qty: parseDec(g('qty').value)||0, unitCost: parseFa(g('cost').value), discount: g('disc') ? parseFa(g('disc').value) : r.discount, serials: g('serials') ? serialSplit(g('serials').value) : r.serials };
   });
   const adj = state.invAdj || (state.invAdj = {});
   const t = document.getElementById('ip-all-tax'); if(t) adj.taxPct = t.value.trim()==='' ? null : parseDec(t.value);
@@ -297,7 +300,7 @@ function invPurchaseFormHtml(){
     ${adj.disc ? `<td>${money(i, 'disc', r.discount)}</td>` : ''}
     <td class="num ip-total" id="ip-${i}-total">${fmtNum(invGross(r) - (adj.disc ? Math.min(invGross(r), +r.discount||0) : 0)) || ''}</td>
     <td>${ro ? '' : `<button type="button" class="ip-del" title="حذف ردیف" onclick="invRowDel(${i})">×</button>`}</td>
-  </tr>`;
+  </tr>${r.kind==='stock' && r.productId && isSerialProduct(r.productId) ? serialBoxHtml('ip', i, r, isRet ? 'out' : 'in', adj.disc ? 8 : 7, ro, p ? 'pr:'+p.id : '') : ''}`;
   /* نوار بودجه: «خرید کالا» و هر سرفصل هزینه (فقط برای کسی که دسترسی مالی دارد) */
   let bars = '';
   if(FIN.loaded && curUnit && !isRet){
@@ -360,7 +363,8 @@ async function saveInvPurchase(){
     if(r.kind==='stock' && !r.productId){ alert(`ردیف ${faDigits(i+1)}: کالا را انتخاب کنید.`); return; }
     if(r.kind==='expense' && !r.catId){ alert(`ردیف ${faDigits(i+1)}: سرفصل هزینه را انتخاب کنید.`); return; }
     if(!(r.qty>0)){ alert(`ردیف ${faDigits(i+1)}: تعداد را وارد کنید.`); return; }
-    items.push({ kind:r.kind, productId:r.productId, categoryId:r.catId, description:r.description, qty:r.qty, unitCost:r.unitCost, discount:r.discount, tax:r.tax });
+    if(r.kind==='stock' && isSerialProduct(r.productId) && (r.serials||[]).length!==Math.round(r.qty)){ alert(`ردیف ${faDigits(i+1)}: کالای سریال‌دار است؛ برای ${faDigits(Math.round(r.qty))} عدد، همان تعداد سریال لازم است (یا «ساخت خودکار»).`); return; }
+    items.push({ kind:r.kind, productId:r.productId, categoryId:r.catId, description:r.description, qty:r.qty, unitCost:r.unitCost, discount:r.discount, tax:r.tax, serials:r.serials||[] });
   }
   if(!items.length){ alert('حداقل یک ردیف وارد کنید.'); return; }
   const isEdit = state.invPurForm!=='new';
@@ -370,7 +374,7 @@ async function saveInvPurchase(){
   try{
     const res = await api('inv_purchase_save', {method:'POST', body});
     whRemember(body.warehouseId);
-    await loadInvData();
+    await Promise.all([loadInvData(), loadSerials()]);
     showToast(isEdit ? 'ذخیره شد' : state.invDocType==='return' ? 'برگشت از خرید ثبت شد' : 'خرید ثبت شد');
     if(!isEdit){ state.invPurForm = res.id; sfForgetInputs('closeInvPurchase'); }
     render();
@@ -507,7 +511,10 @@ function openInvMove(key, kind){
     state.invMove = { doc:null, kind: kinds.includes(kind) ? kind : kinds[0], rows:[imEmptyRow()] };
   } else {
     const d = invDocs().find(x=>x.key===key); if(!d) return;
-    state.invMove = { doc:d, kind:d.kind, refDoc:d.refDoc||'', rows:d.rows.map(r=>({ productId:r.productId, qty:Math.abs(r.qty), unitCost:r.unitCost, counted: r.counted===null ? '' : r.counted, systemQty:r.systemQty })) };
+    serialsEnsure();
+    const ref = `m:${parseFa(d.year)}-${d.docNo}`, used = {};
+    state.invMove = { doc:d, kind:d.kind, refDoc:d.refDoc||'', rows:d.rows.map(r=>{ const all = serialsOfRef(ref, r.productId), q = Math.round(Math.abs(r.qty)), from = used[r.productId]||0; used[r.productId] = from + q;
+      return { productId:r.productId, qty:Math.abs(r.qty), unitCost:r.unitCost, counted: r.counted===null ? '' : r.counted, systemQty:r.systemQty, serials: all.slice(from, from+q) }; }) };
   }
   render();
 }
@@ -521,7 +528,7 @@ function imReadDom(){
     const g = f => document.getElementById(`im-${i}-${f}`);
     if(!g('product')) return r;
     return Object.assign({}, r, { productId:g('product').value, qty: g('qty') ? (parseDec(g('qty').value)||'') : r.qty, unitCost: g('cost') ? parseFa(g('cost').value) : r.unitCost,
-      counted: g('counted') ? (g('counted').value.trim()==='' ? '' : parseDec(g('counted').value)) : r.counted });
+      counted: g('counted') ? (g('counted').value.trim()==='' ? '' : parseDec(g('counted').value)) : r.counted, serials: g('serials') ? serialSplit(g('serials').value) : r.serials });
   });
 }
 function imRefresh(){ imReadDom(); SF_DIRTY.closeInvMove = true; render(); }
@@ -571,7 +578,7 @@ function invMoveFormHtml(){
       <td><input id="im-${i}-qty" class="inv-in num ip-qty" data-no-value-restore inputmode="decimal" ${dis} value="${r.qty ? faDigits(r.qty) : ''}" oninput="faDigitsInput(this)"/></td>
       ${costCol ? `<td><input id="im-${i}-cost" class="inv-in num" data-no-value-restore inputmode="numeric" ${dis} value="${r.unitCost ? fmtNum(r.unitCost) : ''}" placeholder="${kind==='opening' ? 'بهای خرید' : 'خالی = میانگین'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></td>` : ''}`}
     <td>${ro ? '' : `<button type="button" class="ip-del" title="حذف ردیف" onclick="imRowDel(${i})">×</button>`}</td>
-  </tr>`; };
+  </tr>${['opening','in','out'].includes(kind) && r.productId && isSerialProduct(r.productId) ? serialBoxHtml('im', i, r, kind==='out' ? 'out' : 'in', costCol ? 5 : 4, ro, d && d.docNo ? `m:${parseFa(d.year)}-${d.docNo}` : '') : ''}`; };
   const head = count ? '<th>کالا</th><th class="im-w">موجودی سیستم</th><th class="im-w">شمارش‌شده</th><th class="im-w">اختلاف</th>' : `<th>کالا</th><th class="im-w"></th><th class="im-w">تعداد</th>${costCol ? '<th class="im-w">بهای واحد (تومان)</th>' : ''}`;
   /* فاکتور مرتبط (فقط مرجع، بدون اثر انبار): ورود ← فاکتورهای خرید و برگشت از فروش، خروج ← فاکتورهای فروش و برگشت از خرید */
   const refNow = imVal('im-ref')!==undefined ? imVal('im-ref') : (m.refDoc!==undefined ? m.refDoc : (d && d.refDoc) || '');
@@ -603,7 +610,8 @@ async function saveInvMove(){
     if(m.kind==='count'){ if(r.counted==='' || r.counted===null){ alert(`ردیف ${faDigits(i+1)}: تعداد شمارش‌شده را وارد کنید.`); return; } items.push({ productId:r.productId, counted:r.counted }); continue; }
     if(!(r.qty>0)){ alert(`ردیف ${faDigits(i+1)}: تعداد را وارد کنید.`); return; }
     if(m.kind==='opening' && !r.unitCost){ alert(`ردیف ${faDigits(i+1)}: بهای واحد موجودی اول دوره را وارد کنید.`); return; }
-    items.push({ productId:r.productId, qty:r.qty, unitCost:r.unitCost||0 });
+    if(['opening','in','out'].includes(m.kind) && isSerialProduct(r.productId) && (r.serials||[]).length!==Math.round(r.qty)){ alert(`ردیف ${faDigits(i+1)}: کالای سریال‌دار است؛ برای ${faDigits(Math.round(r.qty))} عدد، همان تعداد سریال لازم است.`); return; }
+    items.push({ productId:r.productId, qty:r.qty, unitCost:r.unitCost||0, serials:r.serials||[] });
   }
   if(!items.length){ alert('حداقل یک ردیف کالا وارد کنید.'); return; }
   const wh = imVal('im-wh');
@@ -612,7 +620,7 @@ async function saveInvMove(){
   try{
     const res = await api('inv_move_save', {method:'POST', body});
     whRemember(wh);
-    await loadInvData();
+    await Promise.all([loadInvData(), loadSerials()]);
     const key = `${parseFa(String(res.year))}-${parseFa(String(res.docNo))}`;
     showToast(m.doc ? 'ذخیره شد' : 'سند ثبت شد');
     sfForgetInputs('closeInvMove'); SF_DIRTY.closeInvMove = false;
