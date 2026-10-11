@@ -79,7 +79,7 @@ function invCompute(){
     ev.push({ pid:a.productId, key:a.key, ord: a.kind==='count' ? 4 : a.qty>0 ? 0 : 2, qty:a.qty, cost:a.unitCost, wh:whOf(a.whId), type:a.kind, ref:a });
   });
   INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p) return; ev.push({ pid:i.productId, key:p.key, ord:1, qty:i.qty, cost: i.qty ? invLineNet(i)/i.qty : 0, wh:whOf(p.whId), type:'purchase', ref:p, item:i }); });
-  SALE_ITEMS.forEach(si=>{ const pr = invProduct(si.productId); if(!pr || pr.isStock===false) return; const s = SALES.find(x=>+x.id===+si.saleId); if(!s) return;
+  SALE_ITEMS.forEach(si=>{ const pr = invProduct(si.productId); if(!pr || pr.isStock===false) return; const s = SALES.find(x=>+x.id===+si.saleId); if(!s || s.stockMove===false) return;   /* فروش بدون حواله موجودی را تکان نمی‌دهد */
     ev.push({ pid:+si.productId, key:finKey(s.year, s.month, s.day), ord:3, qty:-(+si.qty||0), wh:whOf(s.warehouseId), type:'sale', ref:s, item:si }); });
   ev.sort((a,b)=>a.key-b.key || a.ord-b.ord || (a.ref.id||0)-(b.ref.id||0) || (a.toSide?1:0)-(b.toSide?1:0));
   /* روش بهای تمام‌شده (حسابداری › تنظیمات): «last» = آخرین قیمت خرید (پیش‌فرض، به خاطر تورم)، «avg» = میانگین موزون.
@@ -340,9 +340,9 @@ function invPurchaseFormHtml(){
       <div class="ip-foot">
         ${ro ? '<span></span>' : `<button type="button" class="inv-add" onclick="invRowAdd()">+ افزودن ردیف</button>`}
         <table class="ip-sums"><tr><td>مجموع</td><td class="num" id="ip-sum-gross">${fmtNum(t.gross)}</td></tr>
-          <tr class="${adj.disc?'':'off'}"><td><span class="ip-adj">${ro ? '' : invTogHtml(adj.disc, `invAdjToggle('disc')`)}تخفیف${adj.disc ? docDiscPctHtml('ip-all-disc', t.disc, t.gross, dis, 'invDiscAll') : ''}</span></td><td class="num">${adj.disc
+          <tr class="${adj.disc?'':'off'}"><td><span class="ip-adj"><span class="ip-adj-l">تخفیف</span>${ro ? '' : invTogHtml(adj.disc, `invAdjToggle('disc')`)}${adj.disc ? docDiscPctHtml('ip-all-disc', t.disc, t.gross, dis, 'invDiscAll') : ''}</span></td><td class="num">${adj.disc
             ? docDiscAmtHtml('ip-all-disc', t.disc, dis, 'invDiscAll') : '۰'}</td></tr>
-          <tr class="${adj.tax?'':'off'}"><td><span class="ip-adj">${ro ? '' : invTogHtml(adj.tax, `invAdjToggle('tax')`)}مالیات${adj.tax
+          <tr class="${adj.tax?'':'off'}"><td><span class="ip-adj"><span class="ip-adj-l">مالیات</span>${ro ? '' : invTogHtml(adj.tax, `invAdjToggle('tax')`)}${adj.tax
             ? `<input id="ip-all-tax" class="ip-adj-in ip-adj-pct num" data-no-value-restore inputmode="decimal" ${dis} value="${faDigits(invTaxPct())}" oninput="faDigitsInput(this);invRecalc()"/>٪` : ''}</span></td><td class="num" id="ip-sum-tax">${fmtNum(t.tax)}</td></tr>
           <tr class="ip-grand"><td>مبلغ کل (تومان)</td><td class="num" id="ip-sum-total">${fmtNum(t.total)}</td></tr></table>
       </div></div>

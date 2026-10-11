@@ -393,7 +393,7 @@ function finTxnFormHtml(){
     ${t && finDone(t) ? `<div class="field" data-print="سند حسابداری"><label>سند حسابداری</label><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
       ${finJournal(t).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtNum(l.debit) : ''}</td><td class="num">${l.credit? fmtNum(l.credit) : ''}</td></tr>`).join('')}</tbody></table></div>`
       : (t ? `<div class="de-hint">سند حسابداری پس از «انجام‌شده» صادر می‌شود.</div>` : '')}`;
-  return stdFormHtml({ entity: isEdit ? `${finKindLabel(t.kind)} ${faDigits(t.docNo)}` : finKindLabel(kind), isEdit, name: isEdit ? (pname || finSubject(t)) : '', width:620, readOnly:ro, formKey:'finTxn', recordId: isEdit ? t.id : null,
+  return stdFormHtml({ entity: isEdit ? `${finKindLabel(t.kind)} ${faDigits(t.docNo)}` : finKindLabel(kind), isEdit, name: isEdit ? (pname || finSubject(t)) : '', width:620, z:1300, readOnly:ro, formKey:'finTxn', recordId: isEdit ? t.id : null,
     status:{ value:state.finTxnStatus, onchange:`finTxnHarvest();state.finTxnStatus=this.value;SF_DIRTY.closeFinTxn=true;render()` },
     onSave: ro ? null : 'saveFinTxn()', onClose:'closeFinTxn', onDelete: isEdit && !ro ? `deleteFinTxn(${t.id})` : null, body });
 }
@@ -785,17 +785,28 @@ function dbFinUpcomingHtml(){
     { tools:`<button class="db-link" onclick="nav('finance');setFinTab('cheques')">چک‌ها</button>` });
 }
 /* ---- فاکتور فروش: دریافت‌ها و مانده (برای کسی که دسترسی مالی دارد) ---- */
+/* بخش «دریافت» فرم فروش: کارت خلاصه (مبلغ فاکتور، دریافت‌شده، در جریان، مانده) با نوار پیشرفت و فهرست دریافت‌ها */
 function finSalePayHtml(sale){
   if(!sale || !hasPerm('finance')) return '';
   finEnsure();
   if(!FIN.loaded || !FIN.ready) return '';
-  const total = saleTotal(sale.id), paid = finSalePaid(sale.id), open = finSaleOpen(sale.id), left = total - paid - open;
-  const recs = FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+sale.id);
-  return `<div class="fin-salepay" data-print="دریافت‌ها">
-    <span>دریافت‌شده: <b class="num">${fmtNum(paid)}</b></span>${open? `<span>در جریان: <b class="num">${fmtNum(open)}</b></span>` : ''}
-    <span class="${left>0?'fin-a-payment':'fin-a-receipt'}">${left>0 ? `مانده: <b class="num">${fmtNum(left)}</b>` : 'تسویه شده'}</span>
-    ${recs.map(t=>`<a class="cust-link" onclick="openFinTxn(${t.id})">${finKindLabel(t.kind)} ${faDigits(t.docNo)}</a>`).join('')}
-    ${left>0 && finCan('record') ? `<button type="button" class="btn secondary small" onclick="openFinTxn('new','receipt',{personId:${+sale.customerId}, saleId:${+sale.id}, amount:${left}})">ثبت دریافت</button>` : ''}
+  const total = saleTotal(sale.id), paid = finSalePaid(sale.id), open = finSaleOpen(sale.id), left = Math.max(0, total - paid - open);
+  const recs = FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+sale.id).sort((a, b)=>b.key-a.key);
+  const pct = v => total ? Math.min(100, Math.round(v/total*1000)/10) : 0;
+  const st = paid >= total && total ? ['تسویه شده','g'] : paid + open >= total && total ? ['در جریان وصول','a'] : paid ? ['بخشی دریافت شده','a'] : ['دریافت نشده','r'];
+  const can = left>0 && finCan('record');
+  const tile = (l, v, cls) => `<div class="sp-tile ${cls||''}"><span>${l}</span><b class="num">${fmtNum(v)}</b></div>`;
+  return `<div class="sp-card" data-print="دریافت‌ها">
+    <div class="sp-head"><div class="sp-title">${ICO.wallet||''}<span>دریافت‌ها</span>${stPill(st[0], st[1])}</div>
+      ${can ? `<button type="button" class="btn small" onclick="openFinTxn('new','receipt',{personId:${+sale.customerId}, saleId:${+sale.id}, amount:${left}})">+ ثبت دریافت <span class="num">${fmtNum(left)}</span></button>` : ''}</div>
+    <div class="sp-tiles">${tile('مبلغ فاکتور', total)}${tile('دریافت‌شده', paid, 'g')}${open ? tile('در جریان (چک و …)', open, 'a') : ''}${tile('مانده', left, left ? 'r' : '')}</div>
+    <div class="sp-bar"><i class="g" style="width:${pct(paid)}%"></i><i class="a" style="width:${pct(open)}%"></i></div>
+    ${recs.length ? `<div class="sp-list">${recs.map(t=>`<div class="sp-row" onclick="openFinTxn(${t.id})">
+        <span class="sp-doc">${finKindLabel(t.kind)} <span class="num">${faDigits(t.docNo)}</span></span>
+        <span class="num fin-dim">${fmtDateShort(t.day, t.month, t.year)}</span>
+        <span class="fin-dim">${mkLabel(FIN_METHODS, t.method)||'—'}</span>
+        <span>${finDone(t) ? stPill('انجام‌شده','g') : stPill('در جریان','a')}</span>
+        <b class="num">${fmtNum(t.amount)}</b></div>`).join('')}</div>` : `<div class="sp-empty">${paid ? 'دریافت این فاکتور در اسناد نرم‌افزار قبلی ثبت شده است.' : 'هنوز دریافتی برای این فاکتور ثبت نشده است.'}</div>`}
   </div>`;
 }
 

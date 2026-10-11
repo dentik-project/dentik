@@ -376,7 +376,7 @@ async function loadSales(){
   try{
     const [salesRows, itemRows] = await Promise.all([api('sales_list'), api('sale_items_list')]);
     const all = salesRows.map(s=>({ docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, id:+s.id, customerId:+s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
-      legacy: +s.legacy===1, legacyRef: s.legacy_ref||'', legacyPaid: s.legacy_paid===null||s.legacy_paid===undefined ? null : +s.legacy_paid, printMeta: s.print_meta||'' }));
+      legacy: +s.legacy===1, legacyRef: s.legacy_ref||'', legacyPaid: s.legacy_paid===null||s.legacy_paid===undefined ? null : +s.legacy_paid, printMeta: s.print_meta||'', stockMove: s.stock_move===undefined||s.stock_move===null ? true : +s.stock_move===1 }));
     /* پیش‌فاکتورها جدا نگه داشته می‌شوند تا هیچ محاسبه‌ای (انبار، حساب‌ها، گزارش‌ها) آن‌ها را نبیند؛ برگشت‌ها تعداد منفی دارند و در SALES می‌مانند */
     SALES = all.filter(s=>s.docType!=='proforma'); PROFORMAS = all.filter(s=>s.docType==='proforma');
     const pf = new Set(PROFORMAS.map(s=>s.id));
@@ -435,7 +435,7 @@ function pageSales(docType){
   ];
   return pageShell({ title:'فروش‌ها', tools:`
       ${dateFilterDropdownHtml('sales')}
-      ${canEditInvoiceTpl()? `<button class="icon-only-btn" title="ویرایش قالب چاپ فاکتور" onclick="openInvoiceTpl()">${ICO.doc}</button>` : ''}
+
       <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadSalesSheet()">${ICO.excel}</button>
       <button class="icon-only-btn" title="دانلود PDF" onclick="exportTablePdf('sales','گزارش فروش')">${ICO.pdf}</button>
       ${dtSearchBoxHtml('sales', cols)}

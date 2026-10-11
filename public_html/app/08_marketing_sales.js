@@ -613,6 +613,7 @@ function startSaleReturn(id){
 function openSaleModal(customerId, editId, viewOnly, opts){
   state.saleModalOpen = true;
   state.saleReasonsOpen = false;
+  { const e = editId ? saleById(editId) : null; state.saleStockMove = e ? e.stockMove!==false : true; }
   if(FIN_VAT===null) loadFinVat();
   if(!INV.loaded) loadStockLevels().then(()=>{ if(state.saleModalOpen) render(); });
   state.saleModalCustomerId = customerId || null;
@@ -741,6 +742,7 @@ function removeSaleLine(idx){
   render();
 }
 /* دکمهٔ رادیویی تخفیف / مالیات؛ مالیات با نرخ تنظیمات مالی روشن می‌شود */
+function toggleSaleStock(){ syncSaleItemsFromDom(); state.saleStockMove = state.saleStockMove===false; SF_DIRTY.closeSaleModal = true; render(); }
 function toggleSaleAdj(kind){
   syncSaleItemsFromDom();
   const a = state.saleAdj; a[kind] = !a[kind];
@@ -870,15 +872,15 @@ function saleInvoiceTableHtml(items, head){
       <div class="ip-foot">
         <button type="button" class="inv-add" onclick="addSaleLine()">+ افزودن ردیف</button>
         <table class="ip-sums"><tr><td>مجموع</td><td class="num" id="sale-sum-gross">${fmtNum(sum.gross)}</td></tr>
-          <tr class="${adj.disc?'':'off'}"><td><span class="ip-adj">${saleSwitchHtml('disc', adj.disc)}تخفیف${adj.disc ? docDiscPctHtml('sale-all-disc', sum.disc, sum.gross, '', 'saleDiscAll') : ''}</span></td><td class="num">${adj.disc
+          <tr class="${adj.disc?'':'off'}"><td><span class="ip-adj"><span class="ip-adj-l">تخفیف</span>${saleSwitchHtml('disc', adj.disc)}${adj.disc ? docDiscPctHtml('sale-all-disc', sum.disc, sum.gross, '', 'saleDiscAll') : ''}</span></td><td class="num">${adj.disc
             ? docDiscAmtHtml('sale-all-disc', sum.disc, '', 'saleDiscAll') : '۰'}</td></tr>
-          <tr class="${adj.tax?'':'off'}"><td><span class="ip-adj">${saleSwitchHtml('tax', adj.tax)}مالیات${adj.tax
+          <tr class="${adj.tax?'':'off'}"><td><span class="ip-adj"><span class="ip-adj-l">مالیات</span>${saleSwitchHtml('tax', adj.tax)}${adj.tax
             ? `<input id="sale-all-tax" class="ip-adj-in ip-adj-pct num" data-no-value-restore inputmode="decimal" value="${faDigits(saleTaxPct())}" oninput="faDigitsInput(this);updateSaleTotal()"/>٪` : ''}</span></td><td class="num" id="sale-sum-tax">${fmtNum(sum.tax)}</td></tr>
           <tr class="ip-grand"><td>مبلغ کل (تومان)</td><td class="num" id="sale-sum-payable">${fmtNum(sum.payable)}</td></tr>
           <tr class="ip-words"><td colspan="2" id="sale-sum-words">${sum.payable? `${faNumWords(sum.payable)} تومان` : ''}</td></tr></table>
       </div></div>
     <div class="field"><label>توضیحات</label><textarea id="sale-note" rows="2">${String(head.note || '').replace(/</g,'&lt;')}</textarea></div>
-    ${head.reasons ? `<div class="inv-reasons-wrap ${head.reasonsOpen?'open':''}"><button type="button" class="inv-reasons-toggle" onclick="state.saleReasonsOpen=true;this.closest('.inv-reasons-wrap').classList.add('open')">+ دلایل خرید (دلیل انتخاب محصول و دلیل انتخاب ما)</button><div class="inv-frame inv-reasons">${head.reasons}</div></div>` : ''}`;
+    ${head.reasons ? `<div class="inv-reasons-wrap open"><div class="inv-frame inv-reasons">${head.reasons}</div></div>` : ''}`;
 }
 /* ===== انتخابگر استاندارد مشتری؛ جست‌وجوپذیر، فقط نام — هر جا فیلد مشتری لازم باشد از همین استفاده شود ===== */
 /* بعد از انتخاب از فهرست اشخاص: CC_ON_PICK[prefix](id) */
@@ -940,15 +942,14 @@ function saleModalHtml(){
     : dt==='proforma' ? `<button type="button" class="btn secondary" onclick="saveSaleModal('invoice')">تبدیل به فاکتور</button>` : '';
   return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity, isEdit:!!editSaleObj, footExtra, saveLabel: editSaleObj ? null : dt==='return' ? 'ثبت برگشت' : 'ذخیرهٔ فاکتور', name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true,
     onPrint: editSaleObj? `saleFormPrint('print')` : null, onPdf: editSaleObj? `saleFormPrint('pdf')` : null,
-    tools: (canEditInvoiceTpl()? `<button type="button" class="sf-ico" title="ویرایش قالب چاپ فاکتور" onclick="openInvoiceTpl()">${ICO.edit}</button>` : '')
-      + (editSaleObj && dt==='invoice' && hasPerm('surveys') && surveyProc() ? `<button type="button" class="sf-ico" title="ثبت نظرسنجی" onclick="startSurveyForSale(${editSaleObj.id})">${ICO.checklist}</button>` : '')
+    tools: (editSaleObj && dt==='invoice' && hasPerm('surveys') && surveyProc() ? `<button type="button" class="sf-ico" title="ثبت نظرسنجی" onclick="startSurveyForSale(${editSaleObj.id})">${ICO.checklist}</button>` : '')
       + (editSaleObj && dt==='invoice' ? `<button type="button" class="sf-ico" title="برگشت از فروش" onclick="startSaleReturn(${editSaleObj.id})">${ICO.refresh||'↺'}</button>` : ''), onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj? `deleteSale(${editSaleObj.id})` : null, body:`
 
       ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openSaleDetailModal(${ref.id})">فاکتور ${faDigits(saleNo(ref))}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها به انبار برمی‌گردند و مبلغ از حساب مشتری کم می‌شود.</div>` : ''}
       ${saleInvoiceTableHtml(items, {
         date: `<label>تاریخ</label>${calendarPopupHtml('sale', saleDate.year, saleDate.month, saleDate.day)}`,
         customer: `<label>مشتری</label>${preselected ? `<div class="tf-static" style="font-weight:700"><a class="cust-link" title="پروفایل مشتری" onclick="event.stopPropagation();openCustomerProfile(${preselected.id})">${preselected.name}</a>${preselected.phone?' — '+faDigits(preselected.phone):''}</div>` : customerComboHtml('sale', state.saleModalCustomerOverride||'')}`,
-        warehouse: WAREHOUSES.length ? `<label>انبار</label>${whSelectHtml('sale-wh', (document.getElementById('sale-wh')||{}).value || (editSaleObj ? whOf(editSaleObj.warehouseId) : whLast()), state.saleModalViewOnly ? 'disabled' : '')}` : '',
+        warehouse: WAREHOUSES.length ? `<label class="ip-wh-l"><span>انبار</span>${dt==='proforma' ? '' : `<span class="ip-adj" title="${dt==='return' ? 'برگشت کالا به انبار (حوالهٔ ورود)' : 'خروج کالا از انبار (حوالهٔ خروج)'}"><span class="ip-adj-l">${dt==='return' ? 'حوالهٔ ورود' : 'حوالهٔ خروج'}</span>${invTogHtml(state.saleStockMove!==false, `toggleSaleStock()`)}</span>`}</label>${whSelectHtml('sale-wh', (document.getElementById('sale-wh')||{}).value || (editSaleObj ? whOf(editSaleObj.warehouseId) : whLast()), state.saleModalViewOnly || state.saleStockMove===false ? 'disabled' : '')}` : '',
         owner: `<label>کارشناس</label><select id="sale-owner"><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${defaultOwnerId===u.id?'selected':''}>${u.fullName}</option>`).join('')}</select>`,
         note: state.saleModalNoteOverride!==null && state.saleModalNoteOverride!==undefined ? state.saleModalNoteOverride : (editSaleObj ? editSaleObj.note||'' : ''),
         reasonsOpen: state.saleReasonsOpen || !!(editSaleObj && (editSaleObj.productReason || editSaleObj.whyUsReason)) || !!(state.saleModalProductReasonOverride || state.saleModalWhyUsOverride),
@@ -978,7 +979,8 @@ async function saveSaleModal(asType){
   const wh = (document.getElementById('sale-wh')||{}).value || '';
   const short = [], need = {};
   /* فروش بیش از موجودی فقط هشدار می‌دهد؛ پیش‌فاکتور و برگشت اثر کاهشی بر انبار ندارند */
-  if(docType==='invoice') items.forEach(it=>{ const pr = invProduct(it.productId); if(pr && pr.isStock!==false) need[pr.id] = (need[pr.id]||0) + (+it.qty||0); });
+  const stockMove = state.saleStockMove!==false;
+  if(docType==='invoice' && stockMove) items.forEach(it=>{ const pr = invProduct(it.productId); if(pr && pr.isStock!==false) need[pr.id] = (need[pr.id]||0) + (+it.qty||0); });
   Object.entries(need).forEach(([pid, q])=>{
     let have = invAvailable(pid, wh); if(have===null) return;
     const old = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
@@ -999,7 +1001,7 @@ async function saveSaleModal(asType){
       discountMode: adj.disc ? 'amount' : '',
       taxMode: adj.tax ? 'amount' : '',
       items: saleSpread(items),
-      docType, refId: state.saleRefId || null,
+      docType, refId: state.saleRefId || null, stockMove,
     };
     if(wh) body.warehouseId = wh;
     if(state.saleModalEditId) body.id = state.saleModalEditId;

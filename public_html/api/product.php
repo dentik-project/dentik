@@ -275,9 +275,14 @@ switch ($action) {
             $st = $pdo->prepare("SELECT i.product_id, COALESCE(p.warehouse_id, ?) AS wh, SUM(i.qty) AS q FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE i.kind='stock' GROUP BY i.product_id, wh");
             $st->execute([$main]);
             foreach ($st->fetchAll() as $r) $add($r['product_id'], (int)$r['wh'], $r['q']);
-            try {   // پیش‌فاکتورها اثری بر موجودی ندارند (0011)
-                $st = $pdo->prepare("SELECT si.product_id, COALESCE(s.warehouse_id, ?) AS wh, SUM(si.qty) AS q FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id IS NOT NULL AND s.doc_type<>'proforma' GROUP BY si.product_id, wh");
-                $st->execute([$main]);
+            try {   // پیش‌فاکتورها (0011) و فروش‌های بدون حواله (0034) اثری بر موجودی ندارند
+                try {
+                    $st = $pdo->prepare("SELECT si.product_id, COALESCE(s.warehouse_id, ?) AS wh, SUM(si.qty) AS q FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id IS NOT NULL AND s.doc_type<>'proforma' AND s.stock_move=1 GROUP BY si.product_id, wh");
+                    $st->execute([$main]);
+                } catch (PDOException $e0) {
+                    $st = $pdo->prepare("SELECT si.product_id, COALESCE(s.warehouse_id, ?) AS wh, SUM(si.qty) AS q FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id IS NOT NULL AND s.doc_type<>'proforma' GROUP BY si.product_id, wh");
+                    $st->execute([$main]);
+                }
             } catch (PDOException $e) {
                 $st = $pdo->prepare("SELECT si.product_id, COALESCE(s.warehouse_id, ?) AS wh, SUM(si.qty) AS q FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id IS NOT NULL GROUP BY si.product_id, wh");
                 $st->execute([$main]);

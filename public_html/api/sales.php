@@ -138,6 +138,8 @@ switch ($action) {
                 $saleId = (int)$pdo->lastInsertId();
             }
             try { $pdo->prepare("UPDATE sales SET doc_type=?, ref_id=? WHERE id=?")->execute([$docType, $refId, $saleId]); } catch (PDOException $e) {}
+            // صدور حواله (0034): خاموش = بدون اثر بر موجودی
+            if (array_key_exists('stockMove', $in)) { try { $pdo->prepare("UPDATE sales SET stock_move=? WHERE id=?")->execute([empty($in['stockMove']) ? 0 : 1, $saleId]); } catch (PDOException $e) {} }
             // شمارهٔ فاکتور پشت‌سرهم؛ پیش‌فاکتور شماره ندارد و با تبدیل به فاکتور شماره می‌گیرد
             if ($docType !== 'proforma') $pdo->prepare("UPDATE sales SET invoice_no = (SELECT n FROM (SELECT COALESCE(MAX(invoice_no), 0) + 1 AS n FROM sales) x) WHERE id=? AND invoice_no IS NULL")->execute([$saleId]);
             // تخفیف/مالیات

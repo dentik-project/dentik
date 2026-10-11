@@ -56,7 +56,7 @@ switch ($action) {
     }
     case 'app_settings_save': {
         $in = input(); $k = (string)($in['key'] ?? '');
-        $caps = ['company' => ['settingsCompany'], 'sms' => ['settingsCompany', 'sms__settings'], 'birthday' => ['marketingLab__manage', 'settingsCompany', 'sms__send']];
+        $caps = ['company' => ['settingsCompany'], 'sms' => ['settingsCompany', 'sms__settings'], 'birthday' => ['marketingLab__manage', 'settingsCompany', 'sms__send'], 'invoicePrint' => ['sales__invoicetpl', 'settingsCompany']];
         if (!isset($caps[$k])) fail('تنظیم نامعتبر');
         require_cap($pdo, $caps[$k]);
         $v = is_array($in['value'] ?? null) ? $in['value'] : [];
@@ -66,7 +66,7 @@ switch ($action) {
             unset($v['hasKey']);
         }
         $json = json_encode($v, JSON_UNESCAPED_UNICODE);
-        if (strlen($json) > 500000) fail('اطلاعات خیلی بزرگ است');
+        if (strlen($json) > 1500000) fail('اطلاعات خیلی بزرگ است (تصویرها را کوچک‌تر کنید)');
         try { $pdo->prepare("INSERT INTO app_settings (k, v, updated_by) VALUES (?,?,?) ON DUPLICATE KEY UPDATE v=VALUES(v), updated_by=VALUES(updated_by)")->execute([$k, $json, $_SESSION['user_id'] ?? null]); }
         catch (PDOException $e) { fail('اول به‌روزرسانی دیتابیس 0026 را اجرا کنید', 500); }
         reply(['ok' => true]);
