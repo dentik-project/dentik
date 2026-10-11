@@ -73,7 +73,7 @@ function downloadCustomerReportExcel(){
     const acqChannels = MKT_CHANNELS.filter(ch=>ch.isAcquisition);
     const rows = MONTHS.map(m=>{
       const leadCount = acqChannels.reduce((sum,ch)=> sum + channelStatFor(ch.id, year, m).leads, 0);
-      const won = CUSTOMERS.filter(c=>c.acqYear===year && c.acqMonth===m && c.channelId && customerPurchases(c.id).length>0);
+      const won = CUSTOMERS.filter(c=>c.channelId && custNewIn(c, year, m));
       const convRate = rate(won.length, leadCount);
       const purchasesThisMonth = PURCHASES.filter(p=>p.year===year && p.month===m);
       const revenue = purchasesThisMonth.reduce((s,p)=>s+p.amount,0);
@@ -92,7 +92,7 @@ function downloadCustomerReportExcel(){
     MONTHS.forEach(m=>{
       MKT_CHANNELS.forEach(ch=>{
         const s = channelStatFor(ch.id, year, m);
-        const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && c.acqMonth===m && c.acqYear===year);
+        const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && custNewIn(c, year, m));
         const won = custs.filter(c=>customerPurchases(c.id).length>0);
         const revenue = won.reduce((sum,c)=>sum+customerPurchaseTotal(c.id),0);
         const adCost = MKT_ADS.filter(a=>a.channelId===String(ch.id) && a.year===year && a.month===m).reduce((s2,a)=>s2+a.cost,0);
@@ -114,7 +114,7 @@ function downloadCustomerReportExcel(){
       let ty={visitors:0,leads:0,customers:0,revenue:0,adCost:0};
       const perRows = MONTHS.map(m=>{
         const s = channelStatFor(ch.id, year, m);
-        const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && c.acqMonth===m && c.acqYear===year);
+        const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && custNewIn(c, year, m));
         const won = custs.filter(c=>customerPurchases(c.id).length>0);
         const revenue = won.reduce((sum,c)=>sum+customerPurchaseTotal(c.id),0);
         const adCost = MKT_ADS.filter(a=>a.channelId===String(ch.id) && a.year===year && a.month===m).reduce((s2,a)=>s2+a.cost,0);
@@ -146,7 +146,7 @@ function downloadCustomerReportExcel(){
       const cost = adsForCh.reduce((s,a)=>s+a.cost,0);
       const output = adsForCh.reduce((s,a)=>s+a.output,0);
       const visitors = MONTHS.reduce((sum,m)=>sum+channelStatFor(ch.id,year,m).visitors,0);
-      const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && c.acqYear===year);
+      const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && custNewIn(c, year));
       const won = custs.filter(c=>customerPurchases(c.id).length>0);
       const cpl = output>0? Math.round(cost/output) : '';
       const cpc = won.length>0? Math.round(cost/won.length) : '';
@@ -248,6 +248,21 @@ const PERSON_TYPES = [['lead','لید'],['customer','مشتری'],['supplier','�
 function personTypeOf(c){ return ['lead','customer','supplier','employee'].includes(c.personType) ? c.personType : (personHasSale(c.id) ? 'customer' : 'lead'); }
 function setPersonsType(t){ state.personsType = t; render(); }
 /* اشخاص: هر نوع ستون‌های خودش — لید: پیگیری و فرصت (مانده حساب ندارد)؛ مشتری: خریدها و مانده؛ تأمین‌کننده: خرید از او و مانده */
+/* تاریخ ثبت مشتری (برای آمار «مشتری جدید») = اولین فاکتور فروشی که دست‌کم یک کالا (نه فقط خدمات) دارد.
+   مشتری بدون چنین فاکتوری (فقط خدمات، یا هنوز فاکتوری ثبت نشده) «مشتری قدیمی» است: پیش از ۱۴۰۴ و در آمار مشتری جدید نمی‌آید.
+   با ثبت فاکتورهای قدیمی همین تاریخ خودش درست می‌شود. */
+let CUST_FIRST = null;
+function custFirstBuy(){
+  const sig = `${SALES.length}|${SALE_ITEMS_ALL.length}|${PRODUCTS.length}`;
+  if(CUST_FIRST && CUST_FIRST.sig===sig) return CUST_FIRST.map;
+  const isGoods = {}; PRODUCTS.forEach(p=>{ isGoods[+p.id] = p.isStock!==false; });
+  const goodsSale = new Set(); SALE_ITEMS_ALL.forEach(i=>{ if(isGoods[+i.productId]!==false) goodsSale.add(i.saleId); });
+  const map = {}; SALES.forEach(s=>{ if(s.docType!=='invoice' || !goodsSale.has(s.id) || !s.customerId) return; const k = finKey(s.year, s.month, s.day); if(!map[+s.customerId] || k < map[+s.customerId]) map[+s.customerId] = k; });
+  CUST_FIRST = { sig, map }; return map;
+}
+const custFirstKey = cid => custFirstBuy()[+cid] || 0;
+function custNewYMD(c){ const k = custFirstKey(c.id); return k ? { year:faDigits(String(Math.floor(k/10000))), month:MONTHS[Math.floor(k%10000/100)-1], day:faDigits(String(k%100)) } : null; }
+const custNewIn = (c, y, m) => { const n = custNewYMD(c); return !!n && parseFa(n.year)===parseFa(y) && (m===undefined || n.month===m); };
 function personStats(){
   const sig = `${SALES.length}|${SALE_ITEMS.length}|${(INV.purchases||[]).length}|${(MK.leads||[]).length}`;
   if(PERSON_STATS && PERSON_STATS.sig===sig) return PERSON_STATS;
@@ -277,6 +292,8 @@ function pagePersons(type){
     phone: { id:'phone', label:'موبایل', sort:c=>c.phone, text:c=>c.phone||'', cell:c=>c.phone?faDigits(c.phone):'—' },
     city: { id:'city', label:'شهر', sort:c=>c.city, filter:true, text:c=>c.city||'', cell:c=>c.city||'—' },
     channel: { id:'channel', label:'شیوهٔ آشنایی', sort:c=>mktChannelName(c.channelId), filter:true, text:c=>mktChannelName(c.channelId), cell:c=>mktChannelName(c.channelId) },
+    first: { id:'first', label:'تاریخ ثبت (اولین خرید)', filter:'select', options:[['all','همه'],['new','با فاکتور کالا'],['old','قدیمی (پیش از ۱۴۰۴)']], match:(c,v)=>v==='old' ? !custFirstKey(c.id) : !!custFirstKey(c.id),
+      sort:c=>custFirstKey(c.id), text:c=>custFirstKey(c.id) ? personDateKey(custFirstKey(c.id)) : 'قدیمی', cell:c=>custFirstKey(c.id) ? `<span class="num">${personDateKey(custFirstKey(c.id))}</span>` : stPill('قدیمی', 'n') },
     acq: { id:'acq', label:'تاریخ آشنایی', sort:c=>c.acqYear ? finKey(c.acqYear, c.acqMonth, c.acqDay) : 0, text:c=>c.acqYear ? fmtDateShort(c.acqDay,c.acqMonth,c.acqYear) : '', cell:c=>c.acqYear? fmtDateShort(c.acqDay,c.acqMonth,c.acqYear) : '—' },
     owner: { id:'owner', label:'مسئول پیگیری', filter:true, sort:c=>(userById(c.ownerId)||{}).fullName||'', text:c=>(userById(c.ownerId)||{}).fullName||'', cell:c=>(userById(c.ownerId)||{}).fullName||'—' },
     stage: { id:'stage', label:'مرحلهٔ فرصت', filter:true, sort:c=>{ const o = S.opp[c.id]; return o ? MK_STAGES.findIndex(s=>s[0]===o.stage) : -1; }, text:c=>{ const o = S.opp[c.id]; return o ? mkStageText(o) : ''; }, cell:c=>{ const o = S.opp[c.id]; return o ? `<span onclick="event.stopPropagation();openMkLead(${o.id})">${mkStageBadge(o)}</span>` : '<span class="fin-dim">—</span>'; } },
@@ -299,7 +316,7 @@ function pagePersons(type){
   const pick = ids => ids.map(i=>C[i]).filter(c=>c && (c.id!=='balance' || fin));
   const cols = pick({
     lead: ['name','phone','channel','acq','owner','stage','next','city','occupation','note'],
-    customer: ['name','phone','city','sn','ssum','slast','balance','channel','acq','nationalId','birth','occupation','address','note'],
+    customer: ['name','phone','city','sn','ssum','slast','balance','first','channel','acq','nationalId','birth','occupation','address','note'],
     supplier: ['company','name','phone','city','bn','bsum','blast','balance','nationalId','address','note'],
     employee: ['name','phone','balance','nationalId','address','note'],
   }[ptype]);
@@ -1309,7 +1326,7 @@ function pageCustomerReports(kind){
     const acqChannels = MKT_CHANNELS.filter(ch=>ch.isAcquisition);
     const rows = MONTHS.map(m=>{
       const leadCount = acqChannels.reduce((sum,ch)=> sum + channelStatFor(ch.id, year, m).leads, 0);
-      const won = CUSTOMERS.filter(c=>c.acqYear===year && c.acqMonth===m && c.channelId && customerPurchases(c.id).length>0);
+      const won = CUSTOMERS.filter(c=>c.channelId && custNewIn(c, year, m));
       const convRate = rate(won.length, leadCount);
       const purchasesThisMonth = PURCHASES.filter(p=>p.year===year && p.month===m);
       const revenue = purchasesThisMonth.reduce((s,p)=>s+p.amount,0);
@@ -1359,7 +1376,7 @@ function pageCustomerReports(kind){
     const bodyRows = MONTHS.map(m=>{
       return MKT_CHANNELS.map((ch,idx)=>{
         const s = channelStatFor(ch.id, year, m);
-        const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && c.acqMonth===m && c.acqYear===year);
+        const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && custNewIn(c, year, m));
         const won = custs.filter(c=>customerPurchases(c.id).length>0);
         const revenue = won.reduce((sum,c)=>sum+customerPurchaseTotal(c.id),0);
         const adCost = MKT_ADS.filter(a=>a.channelId===String(ch.id) && a.year===year && a.month===m).reduce((s2,a)=>s2+a.cost,0);

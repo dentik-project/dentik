@@ -12,7 +12,7 @@ function settingsSmsHtml(){
     ${ro ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" onclick="saveSmsSettings()">ذخیره</button>
       <button class="btn secondary" onclick="smsCredit()">اعتبار باقی‌مانده</button>
       <input id="sms-test-mobile" class="num" placeholder="موبایل برای پیام آزمایشی" style="max-width:200px;direction:ltr"/><button class="btn secondary" onclick="smsTest()">ارسال آزمایشی</button></div>`}
-    <div id="sms-result" class="de-hint" style="margin-top:10px"></div></div>`;
+    <div id="sms-result" class="de-hint"${smsMsgAttr()}</div></div>`;
 }
 async function saveSmsSettings(){
   const v = id => (document.getElementById(id)||{}).value || '';
@@ -20,7 +20,9 @@ async function saveSmsSettings(){
     APP_SET.loaded = false; appSettings(); showToast('تنظیمات پیامک ذخیره شد'); }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
-const smsOut = (t, ok) => { const el = document.getElementById('sms-result'); if(el){ el.textContent = t; el.style.color = ok ? 'var(--green)' : 'var(--red)'; } };
+/* نتیجهٔ آخرین کار پیامک (ارسال، آزمایش، اعتبار) در state می‌ماند تا با رندر دوباره پاک نشود؛ خطا اگر جایش نبود با پیغام دیده می‌شود */
+const smsOut = (t, ok) => { state.smsMsg = { t, ok }; const el = document.getElementById('sms-result'); if(el){ el.textContent = t; el.style.color = ok ? 'var(--green)' : 'var(--red)'; } else if(!ok) alert(t); };
+const smsMsgAttr = () => state.smsMsg ? ` style="margin-top:8px;color:${state.smsMsg.ok ? 'var(--green)' : 'var(--red)'}">${coEsc(state.smsMsg.t)}` : ` style="margin-top:8px">`;
 async function smsCredit(){ try{ const r = await api('sms_credit'); smsOut(`اعتبار: ${fmtNum(Math.round(+r.credit||0))}`, true); }catch(e){ smsOut(e.message, false); } }
 async function smsTest(text){
   const m = toLatinDigits((document.getElementById('sms-test-mobile')||{}).value||'').trim(); if(!m){ alert('شمارهٔ موبایل را بنویسید.'); return; }
@@ -74,7 +76,7 @@ function mkBirthdayHtml(){
     <div class="field" style="margin-top:10px"><label>متن پیام (به‌جای {نام} نام شخص می‌آید)</label><textarea id="bd-text" ${ed?'':'disabled'} placeholder="{نام} عزیز، تولدتان مبارک! …">${mkEsc(b.text||'')}</textarea></div>
     ${ed ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="saveBirthdaySettings()">ذخیره</button>
       <input id="sms-test-mobile" class="num" placeholder="موبایل برای آزمایش" style="max-width:180px;direction:ltr"/><button class="btn secondary" onclick="smsTest(document.getElementById('bd-text').value)">ارسال آزمایشی همین متن</button>
-      <button class="btn secondary" onclick="birthdaySendNow()">ارسال تبریک امروز همین الان</button></div><div id="sms-result" class="de-hint" style="margin-top:8px"></div>` : ''}
+      <button class="btn secondary" onclick="birthdaySendNow()">ارسال تبریک امروز همین الان</button></div><div id="sms-result" class="de-hint"${smsMsgAttr()}</div>` : ''}
   </div>`;
   void logCols;
   const body = dentikTable('bdayUp', { cols:upCols, list:up, emptyText:'هیچ شخصی تاریخ تولد ندارد (تاریخ تولد در پروندهٔ شخص)' });

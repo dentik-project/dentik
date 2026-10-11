@@ -24,7 +24,7 @@ function funnelStageValues(from, to){
     if(!monthOverlapsRange(year, m, from, to)) return;
     acqChannels.forEach(ch=>{ const s = channelStatFor(ch.id, year, m); visitors += s.visitors; leads += s.leads; });
   }); });
-  const periodCustomers = CUSTOMERS.filter(c=> c.acqYear && c.channelId && dateInRange(c.acqYear, c.acqMonth, c.acqDay||'۱', from, to));
+  const periodCustomers = CUSTOMERS.filter(c=>{ const n = c.channelId && custNewYMD(c); return n && dateInRange(n.year, n.month, n.day, from, to); });
   const won = periodCustomers.filter(c=>customerPurchases(c.id).length>0);
   const repeat = won.filter(c=>customerPurchases(c.id).length>1);
   const referralChannelIds = MKT_CHANNELS.filter(ch=>/معرفی|ارجاع|توصیه|دهان/.test(ch.name)).map(ch=>ch.id);
@@ -365,29 +365,55 @@ function pageServicesTab(){
     emptyProcMsg:'فرایند «خدمات» تعریف نشده — از صفحهٔ فرایندها آن را بسازید.', emptyListMsg:'هنوز خدماتی ثبت نشده',
   });
 }
-function setSettingsHubTab(t){ state.settingsHubTab = t; render(); }
+function setSettingsHubTab(t){ if(state.settingsHubTab!==t) state.settingsSubTab = null; state.settingsHubTab = t; render(); }
+/* تنظیمات دوسطحی مثل گزارش‌ها: تب اصلی به ترتیب منو، زیرتب‌ها تنظیمات همان بخش (تنظیمات هر منو اینجا هم هست) */
+function settingsGroups(){
+  const isAdmin = !!state.authUser && state.authUser.roleId==='admin';
+  return [
+    ['general','عمومی', [
+      ['company','اطلاعات شرکت', canCompany(), settingsCompanyHtml],
+      ['units','واحدها', hasPerm('businessUnits'), ()=>settingsBusinessHtml(true, false, false)],
+      ['calendar','تقویم‌ها', hasPerm('settingsCalendar'), settingsCalendarHtml]]],
+    ['access','کاربران و دسترسی', [
+      ['users','کاربرها', hasPerm('users'), ()=>settingsUsersRolesHtml(true, false)],
+      ['roles','نقش‌ها', hasPerm('roles'), ()=>settingsUsersRolesHtml(false, true)],
+      ['audit','تاریخچه', hasPerm('activityAudit'), settingsActivityAuditHtml]]],
+    ['goods','کالا', [
+      ['warehouses','انبارها', hasPerm('purchasing') && typeof invCan==='function' && invCan('adjust'), ()=>{ invEnsure(); return invReady(settingsWarehousesHtml); }]]],
+    ['crm','CRM و بازاریابی', [
+      ['channels','کانال‌ها', hasPerm('mktChannelsAdmin'), ()=>settingsBusinessHtml(false, true, false)],
+      ['adTypes','روش‌های تبلیغات', hasPerm('adTypesSettings'), ()=>settingsBusinessHtml(false, false, true)]]],
+    ['comm','ارتباطات', [
+      ['sms','پیامک', hasPerm('sms__settings') || canCompany(), ()=>smsSettingsHtml()],
+      ['site','سایت', typeof siteCan==='function' && (siteCan('site__settings') || siteCan('site')), ()=>pageSiteInstall()]]],
+    ['acct','حسابداری', [
+      ['finance','مالی و حسابداری', hasPerm('finance') && typeof finCan==='function' && finCan('settings'), ()=>{ finEnsure(); return finReady(finSettingsOtherHtml); }]]],
+    ['hr','منابع انسانی', [
+      ['hr','منابع انسانی', hasPerm('hr__manage'), ()=>{ hrPre(); return hrReady(hrSettingsHtml); }]]],
+    ['system','سیستم', [
+      ['menus','منوها', hasPerm('menuSettings'), settingsMenusHtml],
+      ['tables','جدول‌ها', hasPerm('tablesSettings'), settingsTablesHtml],
+      ['database','دیتابیس', isAdmin, settingsDatabaseHtml]]],
+  ].map(([id, label, subs])=>[id, label, subs.filter(x=>x[2])]).filter(g=>g[2].length);
+}
+function setSettingsSubTab(t){ state.settingsSubTab = t; render(); }
 function pageSettingsHub(){
   if(state.permsEditorRoleId) return pageShell({ title:'تنظیمات', body: pagePermsEditor(state.permsEditorRoleId) });
-  const tabs = [
-    ['audit','تاریخچه', hasPerm('activityAudit'), settingsActivityAuditHtml],
-    ['roles','نقش‌ها', hasPerm('roles'), ()=>settingsUsersRolesHtml(false, true)],
-    ['users','کاربرها', hasPerm('users'), ()=>settingsUsersRolesHtml(true, false)],
-    ['units','واحدها', hasPerm('businessUnits'), ()=>settingsBusinessHtml(true, false, false)],
-    ['channels','کانال‌ها', hasPerm('mktChannelsAdmin'), ()=>settingsBusinessHtml(false, true, false)],
-    ['adTypes','روش‌های تبلیغات', hasPerm('adTypesSettings'), ()=>settingsBusinessHtml(false, false, true)],
-    ['tables','جدول‌ها', hasPerm('tablesSettings'), settingsTablesHtml],
-    ['menus','منوها', hasPerm('menuSettings'), settingsMenusHtml],
-    ['calendar','تقویم‌ها', hasPerm('settingsCalendar'), settingsCalendarHtml],
-    ['company','اطلاعات شرکت', canCompany(), settingsCompanyHtml],
-    ['database','دیتابیس', !!state.authUser && state.authUser.roleId==='admin', settingsDatabaseHtml],
-  ].filter(t=>t[2]);
-  let tab = state.settingsHubTab;
-  if(!tabs.find(t=>t[0]===tab)) tab = tabs[0] ? tabs[0][0] : '';
-  const cur = tabs.find(t=>t[0]===tab);
-  const tabsHtml = stdTabsHtml(tabs, tab, 'setSettingsHubTab');
-  /* تبی که جدول استاندارد دارد { tools, body } برمی‌گرداند تا ابزارهایش در نوار جدول بنشیند */
-  const out = cur ? cur[3]() : '';
-  return pageShell({ title:'تنظیمات', tabs:tabsHtml, tools: out && out.body!==undefined ? out.tools : '', body: out && out.body!==undefined ? out.body : out });
+  const groups = settingsGroups();
+  if(!groups.length) return pageShell({ title:'تنظیمات', body:'<div class="tf-note">به تنظیماتی دسترسی ندارید.</div>' });
+  /* پیوندهای قدیمی (settingsHubTab = نام زیرتب، مثل users) به گروه همان زیرتب می‌روند */
+  let g = groups.find(x=>x[0]===state.settingsHubTab);
+  if(!g){ const owner = groups.find(x=>x[2].some(t=>t[0]===state.settingsHubTab)); if(owner){ state.settingsSubTab = state.settingsHubTab; g = owner; } else g = groups[0]; }
+  const subs = g[2], cur = subs.find(t=>t[0]===state.settingsSubTab) || subs[0];
+  const tabsHtml = stdTabsHtml(groups.map(x=>[x[0], x[1]]), g[0], 'setSettingsHubTab');
+  const subHtml = subs.length > 1 ? subs.map(([id, label])=>`<button class="chip-filter ${cur[0]===id?'active':''}" onclick="setSettingsSubTab('${id}')">${label}</button>`).join('') : '';
+  return hubRender('تنظیمات', tabsHtml, ()=>{
+    if(HUB_CTX) HUB_CTX.subTabs = subHtml;
+    /* تبی که جدول استاندارد دارد { tools, body } برمی‌گرداند تا ابزارهایش در نوار جدول بنشیند */
+    const out = cur[3]();
+    if(out && out.body!==undefined) return pageShell({ title:'تنظیمات', tools:out.tools, body:out.body });
+    return typeof out==='string' && HUB_CTX && !HUB_CTX.used ? pageShell({ title:'تنظیمات', body:out }) : out;
+  });
 }
 const userEmp = u => typeof HR!=='undefined' && HR.loaded ? HR.employees.find(e=>e.userId===String(u.id) && e.status!=='terminated') || HR.employees.find(e=>e.userId===String(u.id)) : null;
 const userEmpLabel = u => { const e = userEmp(u); if(!e) return ''; const p = hrPos(e.positionId); return `${e.empCode ? faDigits(e.empCode)+' · ' : ''}${p ? p.title : e.name}`; };

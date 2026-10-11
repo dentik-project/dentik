@@ -158,7 +158,7 @@ function mkMetrics(a, b, f, ctx){
     const d = ctx.saleDay[s.id]; if(!inR(d) || !match(s.customerId)) return;
     m.revenue += saleTotal(s.id); m.invoices++; buyersInR.add(s.customerId);
   });
-  buyersInR.forEach(cid=>{ m.buyers++; const fd = ctx.firstDay[cid]; if(inR(fd)) m.newCustomers++; if(ctx.saleCount[cid]>1 && (fd<a || ctx.saleCountIn(cid, a, b)>1)) m.repeatBuyers++; });
+  buyersInR.forEach(cid=>{ m.buyers++; const fd = ctx.firstDay[cid]; if(inR(fd)) m.newCustomers++; if(fd===undefined || fd<a || ctx.saleCountIn(cid, a, b)>1) m.repeatBuyers++; });
   m.leads = m.leadsRec + m.leadsManual;
   m.cpl = m.leads>0 ? m.cost/m.leads : null;
   m.cac = m.newCustomers>0 ? m.cost/m.newCustomers : null;
@@ -177,8 +177,9 @@ function mkCtx(){
     const d = mkDayNum(s.year, s.month, s.day); saleDay[s.id] = d;
     saleCount[s.customerId] = (saleCount[s.customerId]||0) + 1;
     (byCust[s.customerId] = byCust[s.customerId] || []).push(d);
-    if(d!==null && (firstDay[s.customerId]===undefined || d<firstDay[s.customerId])) firstDay[s.customerId] = d;
   });
+  /* «مشتری جدید» = اولین فاکتور کالا (نه فقط خدمات)؛ مشتری بدون آن قدیمی است و جدید شمرده نمی‌شود */
+  Object.entries(custFirstBuy()).forEach(([cid, k])=>{ const d = mkDayNum(String(Math.floor(k/10000)), MONTHS[Math.floor(k%10000/100)-1], String(k%100)); if(d!==null) firstDay[cid] = d; });
   return { src: mkSourceMap(), saleDay, firstDay, saleCount, saleCountIn:(cid,a,b)=>(byCust[cid]||[]).filter(d=>d!==null && d>=a && d<=b).length };
 }
 const mkMoney = v => v===null||v===undefined ? '—' : fmtToman(Math.round(v));

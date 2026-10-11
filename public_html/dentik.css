@@ -2064,3 +2064,10 @@ table.dt .shc-pill{ display:inline-flex; vertical-align:middle; }
 .shw-x{ color:var(--ink-faint); font-size:12px; }
 .crm-ico{ display:inline-flex; vertical-align:middle; margin-left:5px; color:var(--ink-faint); } .crm-ico svg{ width:14px; height:14px; }
 .coa-tools{ display:flex; align-items:center; gap:4px; }
+/* فرم شیفت: ساعت هر روز هفته */
+.hrsh-wk{ width:100%; border-collapse:collapse; font-size:12.5px; margin-bottom:6px; }
+.hrsh-wk th{ font-size:11.5px; color:var(--ink-faint); font-weight:700; text-align:right; padding:4px 6px; border-bottom:1px solid var(--border); }
+.hrsh-wk td{ padding:4px 6px; border-bottom:1px solid var(--border); }
+.hrsh-wk td input.num{ width:84px; height:30px; text-align:center; }
+.hrsh-wk tr.off td:not(:nth-child(2)){ opacity:.4; }
+.hrsh-wk tr.off td input.num{ pointer-events:none; }

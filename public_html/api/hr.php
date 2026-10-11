@@ -311,6 +311,19 @@ switch ($action) {
         if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_shifts SET title=?, start_time=?, end_time=?, grace_min=?, is_off=?, color=? WHERE id=?")->execute($vals); }
         else { $pdo->prepare("INSERT INTO hr_shifts (title, start_time, end_time, grace_min, is_off, color) VALUES (?,?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
         try { $pdo->prepare("UPDATE hr_shifts SET on_holiday=? WHERE id=?")->execute([!$off && !empty($in['onHoliday']) ? 1 : 0, $id]); } catch (PDOException $e) {}
+        // ساعت هر روز هفته (0031): ۷ خانه، null = تعطیل
+        if (isset($in['week']) && is_array($in['week'])) {
+            $wk = null;
+            if (!$off) { $wk = [];
+                for ($i = 0; $i < 7; $i++) { $r = $in['week'][$i] ?? null;
+                    if (!is_array($r)) { $wk[] = null; continue; }
+                    $s1 = $tm($r['s'] ?? ''); $e1 = $tm($r['e'] ?? '');
+                    if (!$s1 || !$e1) fail('ساعت شروع و پایان ' . (['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'][$i]) . ' را مثل ۰۹:۰۰ بنویسید');
+                    $wk[] = ['s' => $s1, 'e' => $e1]; }
+            }
+            try { $pdo->prepare("UPDATE hr_shifts SET week_hours=? WHERE id=?")->execute([$wk === null ? null : json_encode($wk), $id]); }
+            catch (PDOException $e) { fail('برای ساعت جدای روزهای هفته، به‌روزرسانی دیتابیس ۰۰۳۱ را از تنظیمات › دیتابیس اجرا کنید', 500); }
+        }
         reply(['ok' => true, 'id' => $id]);
     }
     case 'hr_shift_delete': {

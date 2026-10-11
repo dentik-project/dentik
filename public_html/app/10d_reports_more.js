@@ -237,7 +237,7 @@ function rptDiscountsHtml(){
 /* مشتریان جدید (اولین خرید در همان ماه) در برابر تکراری */
 function rptNewRepeatHtml(){
   const y = rptYear('rptNrYear'), yk = parseFa(y), first = {};
-  SALES.forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(first[s.customerId]===undefined || k<first[s.customerId]) first[s.customerId] = k; });
+  Object.assign(first, custFirstBuy());   /* اولین فاکتور کالا؛ مشتری بدون آن قدیمی است */
   const M = MONTHS.map((mo, i)=>({ mo, i, buyers:new Set(), nw:new Set(), revN:0, revR:0 })), yearB = new Set(), yearN = new Set();
   SALES.forEach(s=>{ if(parseFa(s.year)!==yk) return; const i = MONTHS.indexOf(s.month); if(i<0) return; const r = M[i], mk = Math.floor(first[s.customerId]/100), isNew = mk===yk*100 + i+1, v = saleTotal(s.id);
     r.buyers.add(s.customerId); yearB.add(s.customerId); if(isNew){ r.nw.add(s.customerId); yearN.add(s.customerId); r.revN += v; } else r.revR += v; });

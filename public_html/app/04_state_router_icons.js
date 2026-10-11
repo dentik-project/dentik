@@ -130,7 +130,7 @@ function nav(page, fromMenu){
 function navResetTabs(page){
   const d = typeof DOMAINS!=='undefined' && DOMAINS[page];
   if(d) state[d.key] = null;
-  if(page==='settingsHub') state.settingsHubTab = null;
+  if(page==='settingsHub'){ state.settingsHubTab = null; state.settingsSubTab = null; }
   ['docsTab','brandSegTab','repMktTab','actMainTab','tasksViewTab','siteTab','smsTab','hrShView','commTab','crmTab'].forEach(k=>{ state[k] = null; });
   if(page==='reports' && typeof RPT_GROUPS!=='undefined') Object.values(RPT_GROUPS).forEach(g=>{ state[g.key] = null; });
   state.rptDrill = null;

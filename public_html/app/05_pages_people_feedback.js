@@ -945,7 +945,7 @@ async function saveUserModal(){
     const body = { fullName, username, roleId, department, level: (isEdit && APP_USERS.find(x=>x.id===state.userModal))? APP_USERS.find(x=>x.id===state.userModal).level : 'staff' };
     if(isEdit) body.id = state.userModal;
     if(password) body.password = password;
-    await api('users_save', {method:'POST', body});
+    await api('users_save', {method:'POST', body}); setTimeout(()=>permsRefresh(true), 300);
     const activeEl = document.getElementById('nu-active');
     const cur = isEdit ? APP_USERS.find(x=>x.id===state.userModal) : null;
     if(activeEl && cur && !activeEl.disabled && (activeEl.value==='1')!==!!cur.active) await api('users_toggle_active', {method:'POST', body:{id:cur.id}});
@@ -975,7 +975,7 @@ async function saveRoleModal(){
   if(!name){ alert('نام نقش را وارد کنید.'); return; }
   try{
     const body = { name }; if(isEdit) body.id = state.roleModal;
-    await api('roles_save', {method:'POST', body});
+    await api('roles_save', {method:'POST', body}); setTimeout(()=>permsRefresh(true), 300);
     showToast(isEdit? 'نام نقش به‌روزرسانی شد' : 'نقش جدید اضافه شد');
     state.roleModal = null;
     await loadUsersAndRoles();

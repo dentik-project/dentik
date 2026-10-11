@@ -36,8 +36,23 @@ function sms_send_many(PDO $pdo, $kind, array $rows, $uid, $batch = null) {
     $log = $pdo->prepare("INSERT INTO sms_log (kind, customer_id, mobile, text, status, provider_ref, error, jyear, date_key, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)");
     $sent = 0; $failed = 0; $lastErr = '';
     foreach (array_chunk($rows, 100) as $chunk) {
-        [$ok, $data] = smsir_call($cfg, 'POST', '/send/likeToLike', ['lineNumber' => (int)($cfg['lineNumber'] ?? 0),
-            'messageTexts' => array_column($chunk, 'text'), 'mobiles' => array_column($chunk, 'mobile'), 'sendDateTime' => null]);
+        // sms.ir شماره را به شکل 9xxxxxxxxx می‌خواهد (در گزارش با صفر می‌ماند)
+        $line = (int)preg_replace('/\D/', '', fa2en((string)($cfg['lineNumber'] ?? '')));
+        if (!$line) { $ok = false; $data = 'شمارهٔ خط ارسال در تنظیمات پیامک ثبت نشده است'; }
+        else {
+            $mobs = array_map(fn($m) => substr($m, 1), array_column($chunk, 'mobile')); $texts = array_column($chunk, 'text');
+            // متن یکسان برای همه: ارسال انبوه (روی همهٔ خط‌ها کار می‌کند)؛ متن شخصی: likeToLike، و اگر خط اجازه نداد، هر نفر جدا
+            if (count(array_unique($texts)) === 1) [$ok, $data] = smsir_call($cfg, 'POST', '/send/bulk', ['lineNumber' => $line, 'messageText' => $texts[0], 'mobiles' => $mobs, 'sendDateTime' => null]);
+            else {
+                [$ok, $data] = smsir_call($cfg, 'POST', '/send/likeToLike', ['lineNumber' => $line, 'messageTexts' => $texts, 'mobiles' => $mobs, 'sendDateTime' => null]);
+                if (!$ok && count($chunk) <= 30) {   // خط بدون مجوز likeToLike: تک‌تک با ارسال انبوه
+                    $okAny = false; $ids1 = []; $err1 = $data;
+                    foreach ($chunk as $i => $r) { [$o1, $d1] = smsir_call($cfg, 'POST', '/send/bulk', ['lineNumber' => $line, 'messageText' => $texts[$i], 'mobiles' => [$mobs[$i]], 'sendDateTime' => null]);
+                        if ($o1) { $okAny = true; $ids1[$i] = is_array($d1) ? (($d1['messageIds'] ?? [])[0] ?? ($d1['packId'] ?? '')) : ''; } else $err1 = $d1; }
+                    if ($okAny) { $ok = true; $data = ['messageIds' => $ids1]; } else $data = $err1;
+                }
+            }
+        }
         $ids = $ok && is_array($data) ? ($data['messageIds'] ?? []) : [];
         foreach ($chunk as $i => $r) {
             $log->execute([$kind, $r['customer_id'] ?? null, $r['mobile'], $r['text'], $ok ? 'sent' : 'failed', $ok ? (string)($ids[$i] ?? ($data['packId'] ?? '')) : null,

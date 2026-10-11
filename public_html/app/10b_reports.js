@@ -518,7 +518,7 @@ function rptSellerFullHtml(){
   const net = sum(inv, l=>l.net), retAmt = -sum(ret, l=>l.net) || 0, disc = sum(inv, l=>l.disc), invIds = new Set(inv.map(l=>l.s.id)), custs = new Set(inv.map(l=>l.s.customerId));
   /* مشتری جدید: اولین فاکتورش (در کل) همین بازه و با همین کارشناس */
   const firstSale = {}; SALES.filter(s=>s.docType==='invoice').forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(!firstSale[s.customerId] || k < firstSale[s.customerId].k) firstSale[s.customerId] = { k, s }; });
-  const newCust = [...custs].filter(c=>firstSale[c] && firstSale[c].k>=P.a && firstSale[c].k<=P.b && String(firstSale[c].s.ownerId)===sid).length;
+  const newCust = [...custs].filter(c=>{ const k = custFirstKey(c); return k && k===(firstSale[c]||{}).k && k>=P.a && k<=P.b && String(firstSale[c].s.ownerId)===sid; }).length;
   const inP = o => { const d = finKey(o.year, o.month, o.day); return d>=P.a && d<=P.b; };
   const opps = (MK.leads||[]).filter(o=>String(o.ownerId)===sid && inP(o)), won = opps.filter(o=>o.status==='won').length, lost = opps.filter(o=>o.status==='lost').length;
   const openNow = (MK.leads||[]).filter(o=>String(o.ownerId)===sid && o.status==='open');

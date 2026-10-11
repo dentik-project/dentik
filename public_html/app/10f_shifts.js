@@ -1,7 +1,15 @@
 /* ======================= شیفت‌ها، سمت‌ها و ورود و خروج کشویی (0026، 0028) =======================
    شیفت یک کارمند در یک روز: تغییر همان روز برای همان نفر ← تقویم واحدش ← «همهٔ واحدها» ← تعطیل رسمی (بسته = تعطیل؛ باز = فقط شیفت‌هایی
    که «در تعطیلات کار می‌کند» دارند) ← الگوی هفتگی نفر (یک هفته در میان هم) ← شیفت ثابت سمت ← ساعت کاری کلی (تنظیمات). */
-const hrShiftLabel = x => x.off ? (/تعطیل/.test(x.title) ? x.title : `${x.title} (تعطیل)`) : `${x.title} · ${faDigits(x.start)}–${faDigits(x.end)}`;
+/* ساعت شیفت در هر روز هفته (0031): week[wd] = {s, e} یا null (تعطیل)؛ بی week همان شروع و پایان همهٔ روزها */
+const hrShiftDayHours = (sh, wd) => !sh || sh.off ? null : sh.week ? sh.week[wd] : { s:sh.start, e:sh.end };
+/* خلاصهٔ ساعت‌ها: روزهای پشت‌سرهم با ساعت یکسان یک گروه («شنبه تا چهارشنبه ۰۹:۰۰–۱۸:۰۰، پنجشنبه ۰۹:۰۰–۱۴:۰۰») */
+function hrShiftWeekText(sh){
+  if(!sh.week) return `${faDigits(sh.start)}–${faDigits(sh.end)}`;
+  const g = []; sh.week.forEach((h, i)=>{ const t = h ? `${faDigits(h.s)}–${faDigits(h.e)}` : ''; const last = g[g.length-1]; if(last && last.t===t && last.to===i-1) last.to = i; else g.push({ t, from:i, to:i }); });
+  return g.filter(x=>x.t).map(x=>`${HR_WD_FULL[x.from]}${x.to>x.from ? ` تا ${HR_WD_FULL[x.to]}` : ''} ${x.t}`).join('، ') || 'همهٔ روزها تعطیل';
+}
+const hrShiftLabel = x => x.off ? (/تعطیل/.test(x.title) ? x.title : `${x.title} (تعطیل)`) : `${x.title} · ${hrShiftWeekText(x)}`;
 const hrShiftById = id => (HR.shifts||[]).find(x=>x.id===+id) || null;
 const hrKeyYMD = k => [Math.floor(k/10000), Math.floor(k/100)%100, k%100];
 const hrKeyAbs = k => { const [y, m, d] = hrKeyYMD(k), [gy, gm, gd] = j2g(y, m, d); return Math.round(Date.UTC(gy, gm-1, gd) / 864e5); };
@@ -16,7 +24,8 @@ function hrWeekShiftId(empId, key){
 }
 function hrShiftFor(empId, key){
   const e = hrEmp(empId), p = e ? hrPos(e.positionId) : null, unit = p ? p.unitId||0 : 0;
-  const pack = (sh, src) => ({ id:sh.id, start:sh.start, end:sh.end, grace:sh.grace, off:sh.off, title:sh.title, color:sh.color, src });
+  const pack = (sh, src) => { const h = hrShiftDayHours(sh, hrKeyWd(key));
+    return { id:sh.id, start: h ? h.s : '', end: h ? h.e : '', grace:sh.grace, off: sh.off || !h, title:sh.title, color:sh.color, src }; };
   const day = (HR.empDays||{})[`${empId}:${key}`]; if(day && hrShiftById(day)) return pack(hrShiftById(day), 'day');
   const cal = (unit && HR.shiftDays[`${unit}:${key}`]) || HR.shiftDays[`0:${key}`]; if(cal && hrShiftById(cal)) return pack(hrShiftById(cal), 'unit');
   const wid = hrWeekShiftId(empId, key), base = (wid && hrShiftById(wid)) || (p && p.shiftId && hrShiftById(p.shiftId)) || null;
@@ -244,16 +253,28 @@ function hrShiftFormHtml(){
   const x = f.id==='new' ? null : hrShiftById(f.id);
   return stdFormHtml({ entity:'شیفت', isEdit:!!x, name: x ? x.title : '', width:460, noPrint:true, onSave:'hrShiftSave()', onClose:'hrShiftClose', onDelete: x ? `hrShiftDelete(${x.id})` : null, body:`
     <div class="field"><label>عنوان</label><input id="hrsh-title" value="${hrQ(x && x.title)}" placeholder="مثلاً شیفت فروش، شیفت اداری، تعطیل"/></div>
-    <label class="ts-row"><input type="checkbox" id="hrsh-off" ${x && x.off ? 'checked' : ''}/> روز تعطیل (بدون ساعت کاری)</label>
-    <div class="sf-row"><div class="field"><label>شروع</label><input id="hrsh-start" class="num" value="${hrQ(faDigits(x ? x.start : '09:00'))}" placeholder="۰۹:۰۰" oninput="faDigitsInput(this)"/></div>
-      <div class="field"><label>پایان</label><input id="hrsh-end" class="num" value="${hrQ(faDigits(x ? x.end : '18:00'))}" placeholder="۱۸:۰۰" oninput="faDigitsInput(this)"/></div>
-      <div class="field"><label>ارفاق (دقیقه)</label><input id="hrsh-grace" class="num" value="${hrQ(faDigits(x ? x.grace : 0))}" oninput="faDigitsInput(this)"/></div></div>
+    <label class="ts-row"><input type="checkbox" id="hrsh-off" ${x && x.off ? 'checked' : ''} onchange="document.getElementById('hrsh-week').style.display=this.checked?'none':''"/> شیفت تعطیل (بدون ساعت کاری)</label>
+    <div id="hrsh-week" ${x && x.off ? 'style="display:none"' : ''}>
+      <div class="settings-h" style="margin:4px 0 6px">روزها و ساعت کاری</div>
+      <table class="hrsh-wk"><thead><tr><th>روز</th><th>کاری</th><th>شروع</th><th>پایان</th></tr></thead><tbody>${HR_WD_FULL.map((dn, i)=>{
+        const h = x ? hrShiftDayHours(x, i) : (i===6 ? null : { s:'09:00', e:'18:00' }), on = !!h, dh = h || { s:(x && x.start) || '09:00', e:(x && x.end) || '18:00' };
+        return `<tr class="${on ? '' : 'off'}"><td>${dn}</td><td><input type="checkbox" id="hrsh-on-${i}" ${on ? 'checked' : ''} onchange="this.closest('tr').classList.toggle('off', !this.checked)"/></td>
+          <td><input id="hrsh-s-${i}" class="num" value="${hrQ(faDigits(dh.s))}" placeholder="۰۹:۰۰" oninput="faDigitsInput(this)"/></td>
+          <td><input id="hrsh-e-${i}" class="num" value="${hrQ(faDigits(dh.e))}" placeholder="۱۸:۰۰" oninput="faDigitsInput(this)"/></td></tr>`; }).join('')}</tbody></table>
+      <div class="de-hint">مثلاً شیفت اداری: شنبه تا چهارشنبه ۹ تا ۱۸، پنجشنبه ۹ تا ۱۴، جمعه تعطیل. برای یکسان کردن روزهای کاری با شنبه:
+        <a href="#" onclick="event.preventDefault();hrShWeekCopy()">همه مثل شنبه</a></div>
+    </div>
+    <div class="sf-row"><div class="field"><label>ارفاق تأخیر (دقیقه)</label><input id="hrsh-grace" class="num" value="${hrQ(faDigits(x ? x.grace : 0))}" oninput="faDigitsInput(this)"/></div></div>
     <div class="sf-row"><div class="field"><label>رنگ</label><input type="color" id="hrsh-color" value="${hrQ(hrShColor(x))}"/></div>
       <label class="ts-row"><input type="checkbox" id="hrsh-hol" ${x && x.onHoliday ? 'checked' : ''}/> در تعطیلات رسمیِ «شرکت باز» کار می‌کند</label></div>` });
 }
+function hrShWeekCopy(){ const s = hrV('hrsh-s-0'), e = hrV('hrsh-e-0'); for(let i=1; i<7; i++){ const on = document.getElementById('hrsh-on-'+i); if(on && on.checked){ document.getElementById('hrsh-s-'+i).value = s; document.getElementById('hrsh-e-'+i).value = e; } } }
 async function hrShiftSave(){
-  const f = state.hrShiftForm, v = id => toLatinDigits(hrV(id)).trim();
-  try{ await api('hr_shift_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, title:hrV('hrsh-title').trim(), start:v('hrsh-start'), end:v('hrsh-end'), grace:v('hrsh-grace'), off:(document.getElementById('hrsh-off')||{}).checked,
+  const f = state.hrShiftForm, v = id => toLatinDigits(hrV(id)).trim(), off = !!(document.getElementById('hrsh-off')||{}).checked;
+  const week = HR_WD_FULL.map((_, i)=>(document.getElementById('hrsh-on-'+i)||{}).checked ? { s:v('hrsh-s-'+i), e:v('hrsh-e-'+i) } : null);
+  const first = week.find(Boolean) || { s:'09:00', e:'18:00' };
+  if(!off && !week.some(Boolean)){ alert('دست‌کم یک روز کاری انتخاب کنید (یا «شیفت تعطیل» را بزنید).'); return false; }
+  try{ await api('hr_shift_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, title:hrV('hrsh-title').trim(), start:first.s, end:first.e, week, grace:v('hrsh-grace'), off,
       color:hrV('hrsh-color'), onHoliday:(document.getElementById('hrsh-hol')||{}).checked }});
     SF_DIRTY.hrShiftClose = false; state.hrShiftForm = null; await hrReload(); showToast('ذخیره شد'); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }

@@ -141,8 +141,12 @@ function salePrintMeta(s){
   const taxed = saleCfgOf(s).taxOn, kind = m && m.kind ? m.kind : (taxed ? 'legal' : 'personal');
   const co = (appSettings().company || {})[kind] || {};
   const c = CUSTOMERS.find(x=>x.id===s.customerId) || {};
-  const buyer = Object.assign({ name: c.company ? `${c.company}${c.name ? ' — '+c.name : ''}` : (s.customerName||c.name||''), nationalId:c.nationalId||'', economicCode:'', phone:c.phone||'', postal:'', address:c.address||'' }, (m && m.buyer) || {});
-  const seller = Object.assign({}, co, (m && m.kind===kind && m.seller) || {});
+  const addr = String(c.address||'').trim(), city = String(c.city||'').trim();
+  /* مقدارهای ذخیره‌شدهٔ چاپ قبلی فقط وقتی پر باشند جای اطلاعات شرکت/پروندهٔ مشتری را می‌گیرند (خانهٔ خالیِ چاپ قبلی، اطلاعات تازه را پاک نمی‌کند) */
+  const filled = o => Object.fromEntries(Object.entries(o||{}).filter(([, v])=>String(v||'').trim()));
+  const buyer = Object.assign({ name: c.company ? `${c.company}${c.name ? ' — '+c.name : ''}` : (s.customerName||c.name||''), nationalId:c.nationalId||'', economicCode:'', phone:c.phone||'', postal:'',
+    address: city && addr && !addr.includes(city) ? `${city}، ${addr}` : (addr || city) }, filled(m && m.buyer));
+  const seller = Object.assign({}, co, filled(m && m.kind===kind && m.seller));
   return { kind, seller, buyer, warranty: m && m.warranty===false ? false : true };
 }
 function salePrintFormHtml(){
@@ -215,7 +219,8 @@ const INVOICE_TPL2_PLACEHOLDERS = [['عنوان','عنوان فاکتور (بر 
   ['کارشناس','کارشناس فروش'],['پانویس','متن پایین فاکتور (تنظیمات شرکت)'],['گارانتی','کارت‌های گارانتی (صفحهٔ جدا)'],['لوگو','لوگو']];
 function invoiceTemplate2(){ const c = TABLE_SETTINGS[INVOICE_TPL2_KEY]; return c && c.html ? c.html : INVOICE_TPL2_DEFAULT; }
 function invPartyBox(title, list, vals){
-  const rows = list.filter(([k])=>String(vals[k]||'').trim()).map(([k, l])=>`<div style="${k==='address'?'grid-column:1/-1;':''}"><span style="color:#777">${l}:</span> <b style="font-weight:600">${coEsc(k==='name' ? vals[k] : faDigits(vals[k]))}</b></div>`).join('');
+  /* همهٔ خانه‌های استاندارد فاکتور چاپ می‌شوند (خالی‌ها با «—») تا کادر ناقص به نظر نرسد */
+  const rows = list.map(([k, l])=>{ const v = String(vals[k]||'').trim(); return `<div style="${k==='address'?'grid-column:1/-1;':''}"><span style="color:#777">${l}:</span> <b style="font-weight:600">${v ? coEsc(k==='name' ? v : faDigits(v)) : '<span style="color:#bbb">—</span>'}</b></div>`; }).join('');
   return `<div style="border:1px solid #ddd;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px">
     <div style="font-weight:800;font-size:12.5px;margin-bottom:4px">${title}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px 16px;line-height:1.9">${rows || '<span style="color:#999">—</span>'}</div></div>`;

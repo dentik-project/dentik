@@ -131,7 +131,7 @@ function meetingActionModalHtml(){
   else if(state.actionOriginType){ originType = state.actionOriginType; originId = state.actionOriginId; }
   else if(meeting){ originType = 'meeting'; originId = meeting.id; }
 
-  return stdFormHtml({ recordId: a? a.id : null, entity:'تسک', isEdit, name: a? (a.title||a.description) : '', formKey:'task',
+  return stdFormHtml({ recordId: a? a.id : null, entity:'تسک', isEdit, name: a? (a.title||a.description) : '', formKey:'task', tools: a ? taskReferBtn(a) : '',
     onSave:'saveMeetingActionModal()', onClose:'closeMeetingActionModal', onDelete: a? `deleteMeetingAction(${a.id})` : null, body:`
       <input type="hidden" id="ma2-origintype" value="${originType}"/>
       <input type="hidden" id="ma2-origintarget" value="${originId||''}"/>
@@ -251,7 +251,7 @@ function actionDetailModalHtml(){
   const readOnly = a.status==='done' || !taskCap('report');
   const doneChecks = def.checklist.filter((_,i)=>fd.checklistDone[i]).length;
   const links = def.protocol? `<button type="button" class="sf-guide" title="راهنمای انجام این کار" onclick="${def.formKey ? `openFormGuide('${def.formKey}')` : 'openTaskProtocol()'}">${ICO.protocol}<span>راهنما</span></button>` : '';
-  return stdFormHtml({ entity:'تسک', isEdit:true, name:a.title||a.description, width:600, links, stayOpen:true,
+  return stdFormHtml({ entity:'تسک', isEdit:true, name:a.title||a.description, width:600, links, stayOpen:true, tools:taskReferBtn(a),
     status:{ value:a.status, onchange:`setTaskStatus(${a.id}, this.value)` }, onEdit:`closeActionDetail();editMeetingAction(${a.id})`, onClose:'closeActionDetail',
     onSave:`saveActionDetailForm(${a.id})`, onDelete:`deleteMeetingAction(${a.id})`,
     after:`${state.taskProtocolOpen? stdFormHtml({ entity:'پروتکل', isEdit:true, name:a.title, width:520, z:1200, readOnly:true, onClose:'closeTaskProtocol', body:`<div class="tk-proto">${protocolHtml(def.protocol)}</div>` }) : ''}`, body:`<div class="tk-body-clean" style="padding:0">
@@ -473,7 +473,7 @@ function dbFunnelHtml(){
 }
 function dbChannelsHtml(){
   const P = dashPeriodMonths();
-  const inP = c=> P.cur.some(m=>m.year===c.acqYear && m.month===c.acqMonth);
+  const inP = c=> P.cur.some(m=>custNewIn(c, m.year, m.month));
   const rows = MKT_CHANNELS.map(ch=>{ const n = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && inP(c)).length; return { name:ch.name, value:n, valueLabel:`${fmtNum(n)} مشتری` }; }).filter(x=>x.value>0).sort((a,b)=>b.value-a.value);
   const total = rows.reduce((s,r)=>s+r.value,0);
   const items = dbTopWithOther(rows, 5); items.forEach(i=>{ if(i.name==='سایر') i.valueLabel = `${fmtNum(i.value)} مشتری`; });
@@ -505,7 +505,7 @@ function dbKpiMgmtHtml(){
 function dbKpiMktHtml(){
   const P = dashPeriodMonths(), inMonths = (ms, y, m)=> ms.some(x=>x.year===y && x.month===m);
   const cur = salesInMonths(P.cur), rev = cur.reduce((s,x)=>s+saleTotal(x.id),0);
-  const newCust = CUSTOMERS.filter(c=>inMonths(P.cur, c.acqYear, c.acqMonth)).length, prevCust = CUSTOMERS.filter(c=>inMonths(P.prev, c.acqYear, c.acqMonth)).length;
+  const newCust = CUSTOMERS.filter(c=>P.cur.some(m=>custNewIn(c, m.year, m.month))).length, prevCust = CUSTOMERS.filter(c=>P.prev.some(m=>custNewIn(c, m.year, m.month))).length;
   const adCost = MKT_ADS.filter(a=>inMonths(P.cur, a.year, a.month)).reduce((s,a)=>s+(a.cost||0),0), prevAd = MKT_ADS.filter(a=>inMonths(P.prev, a.year, a.month)).reduce((s,a)=>s+(a.cost||0),0);
   return dbKpiRow([dbKpi('مشتری جدید', fmtNum(newCust), dbDelta(newCust, prevCust, P.prevLabel), `کل مشتریان: ${fmtNum(CUSTOMERS.length)}`),
     ...(hasPerm('ads') || hasPerm('marketingLab') ? [dbKpi('هزینهٔ تبلیغات', fmtToman(adCost), dbDelta(adCost, prevAd, P.prevLabel)),

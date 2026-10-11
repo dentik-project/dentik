@@ -389,6 +389,26 @@ switch ($action) {
         reply(tasks_without_page_runs($pdo, $stmt->fetchAll()));
     }
 
+    // ارجاع تسک به نفر دیگر: مسئول فعلی خود تسک یا کسی که ویرایش تسک‌ها را دارد؛ مسئول عوض می‌شود و در سوابق تسک ثبت می‌شود
+    case 'meeting_action_refer': {
+        require_login();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $in = input(); $id = (int)($in['id'] ?? 0); $to = (int)($in['toUserId'] ?? 0); $note = mb_substr(trim((string)($in['note'] ?? '')), 0, 500);
+        $st = $pdo->prepare("SELECT id, owner_user_id, status FROM meeting_actions WHERE id=?"); $st->execute([$id]); $a = $st->fetch();
+        if (!$a) fail('تسک پیدا نشد', 404);
+        $me = (int)$_SESSION['user_id'];
+        if ((int)$a['owner_user_id'] !== $me && !has_cap($pdo, 'meetingActionsAdmin__edit')) fail('فقط مسئول همین تسک یا کسی که ویرایش تسک‌ها را دارد می‌تواند ارجاع دهد', 403);
+        if (($a['status'] ?? '') === 'done') fail('تسک انجام‌شده را نمی‌شود ارجاع داد');
+        $u = $pdo->prepare("SELECT id, full_name FROM users WHERE id=? AND active=1"); $u->execute([$to]); $target = $u->fetch();
+        if (!$target) fail('کاربر مقصد را انتخاب کنید');
+        if ((int)$a['owner_user_id'] === $to) fail('تسک همین الان با همین نفر است');
+        $nm = function ($uid) use ($pdo) { $q = $pdo->prepare("SELECT full_name FROM users WHERE id=?"); $q->execute([(int)$uid]); return (string)($q->fetchColumn() ?: '—'); };
+        $pdo->prepare("UPDATE meeting_actions SET owner_user_id=? WHERE id=?")->execute([$to, $id]);
+        [$y, $m, $d] = getCurrentPersianYMD_server();
+        $text = 'ارجاع از ' . $nm($a['owner_user_id']) . ' به ' . $target['full_name'] . ' (توسط ' . $nm($me) . ')' . ($note !== '' ? ' — ' . $note : '');
+        $pdo->prepare("INSERT INTO meeting_action_logs (action_id, year, month, day, note) VALUES (?,?,?,?,?)")->execute([$id, $y, $m, $d, $text]);
+        reply(['ok' => true, 'note' => $text]);
+    }
     case 'meeting_actions_save': {
         require_login();
         $in = input();

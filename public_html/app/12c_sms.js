@@ -46,7 +46,7 @@ function smsGroupHtml(){
     <div class="sms-count" id="sms-count">${smsCounterText(text, a)}</div>
     <div class="de-hint">روی خط‌های تبلیغاتی، sms.ir عبارت «لغو۱۱» را خودش ته پیام می‌گذارد. ${S.sms && S.sms.hasKey ? '' : '<b style="color:var(--red)">کلید پنل پیامک ثبت نشده — تب «تنظیمات».</b>'}</div>
     ${canSend ? `<div class="sms-foot"><input id="sms-test-mobile" class="num" placeholder="موبایل برای آزمایش" style="max-width:180px;direction:ltr"/><button class="btn secondary" onclick="smsTest(document.getElementById('sms-text').value)">ارسال آزمایشی</button>
-      <span style="flex:1"></span><button class="btn" onclick="smsGroupSend()" ${a && a.count ? '' : 'disabled'}>${a && a.count ? `ارسال به ${fmtNum(a.count)} نفر` : 'اول پیش‌نمایش گیرندگان'}</button></div><div id="sms-result" class="de-hint" style="margin-top:8px"></div>` : '<div class="de-hint">برای ارسال، دسترسی «ارسال پیامک گروهی» لازم است.</div>'}
+      <span style="flex:1"></span><button class="btn" onclick="smsGroupSend()" ${a && a.count ? '' : 'disabled'}>${a && a.count ? `ارسال به ${fmtNum(a.count)} نفر` : 'اول پیش‌نمایش گیرندگان'}</button></div><div id="sms-result" class="de-hint"${smsMsgAttr()}</div>` : '<div class="de-hint">برای ارسال، دسترسی «ارسال پیامک گروهی» لازم است.</div>'}
   </div>`;
   return pageShell({ title:'ارسال گروهی', body:`<div class="sms-grid">${filters}${msg}</div>
     <div class="tf-note">برای جشنواره‌ها و مناسبت‌ها. گیرندگان هنگام ارسال دوباره در سرور حساب می‌شوند؛ اگر بین پیش‌نمایش و ارسال تعدادشان عوض شود، ارسال انجام نمی‌شود تا دوباره ببینید. همهٔ پیام‌ها در «گزارش ارسال‌ها» می‌آیند.</div>` });

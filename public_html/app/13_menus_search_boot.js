@@ -22,7 +22,7 @@ const MENU_FORMS = {
 /* تب‌های هر بخش (برای تنظیم ترتیب/نام/پنهان‌بودن): حوزه‌ها از DOMAINS، به‌علاوهٔ تنظیمات */
 const MENU_HUB_TABS = [
   ...Object.entries(DOMAINS).map(([page, d])=>({ page, setter:d.setter, tabs:d.tabs.map(t=>[t[0], t[1]]) })),
-  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['audit','تاریخچه'],['roles','نقش‌ها'],['users','کاربرها'],['units','واحدها'],['channels','کانال‌ها'],['adTypes','روش‌های تبلیغات'],['tables','جدول‌ها'],['menus','منوها'],['calendar','تقویم‌ها'],['finance','مالی'],['company','اطلاعات شرکت'],['sms','پنل پیامک'],['database','دیتابیس']] },
+  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['general','عمومی'],['access','کاربران و دسترسی'],['goods','کالا'],['crm','CRM و بازاریابی'],['comm','ارتباطات'],['acct','حسابداری'],['hr','منابع انسانی'],['system','سیستم']] },
 ];
 function menuCfg(){ const c = TABLE_SETTINGS[MENU_KEY]; return c && typeof c==='object' ? c : {}; }
 /* فهرست کامل منو به ترتیب تنظیم‌شده؛ صفحه‌های تازه‌ای که در تنظیمات نیستند ته فهرست می‌آیند */
@@ -333,7 +333,7 @@ function render(){
   /* موقعیت اسکرول صفحه (و جدول‌های اسکرول‌دار) در رندرهای همان صفحه حفظ می‌شود؛ وگرنه رسیدن داده یا هر رندر دیگری صفحه را به بالا می‌پراند */
   const keepScroll = RENDER_SCROLL.page===pageScrollKey(), mainEl = document.querySelector('#app .main');
   const sc = keepScroll ? { main: mainEl ? mainEl.scrollTop : 0, win: window.scrollY, cards: [...document.querySelectorAll('#app .dt-card, #app .xlsx-wrap')].map(e=>[e.scrollTop, e.scrollLeft]) } : null;
-  document.getElementById('app').innerHTML = `${state.rolePreviewName? rolePreviewBannerHtml() : ''}<div style="display:flex;flex:1;min-height:0;width:100%">${sidebar()}<div class="main" style="${(state.page==='customers') ? 'background:#FBFBFA;' : ''}">${mobileTopbarHtml()}${mobileMenuHtml()}${content}</div></div>${checkinModal()}${content.indexOf('data-sf="closeMkLead"')<0 && state.mkLeadForm ? mkLeadFormHtml() : ''}${content.indexOf('data-sf="closeMkInteraction"')<0 && state.mkIntForm ? mkInteractionFormHtml() : ''}${invPurchaseFormHtml()}${retPickHtml()}${warrantyTypesHtml()}${salePrintFormHtml()}${serialViewHtml()}${supplierProfileHtml()}${invCardexFormHtml()}${invMoveFormHtml()}${finTxnFormHtml()}${finAccountFormHtml()}${finCatFormHtml()}${coaFormHtml()}${finJournalFormHtml()}${hrFormHtml()}${typeof hrShiftFormHtml==='function' ? hrShiftFormHtml() : ''}${userModalHtml()}${roleModalHtml()}${changePasswordModalHtml()}${profileModalHtml()}${activityModalHtml()}${logModalHtml()}${adModalHtml()}${saleModalHtml()}${invoiceTplFormHtml()}${customerModalHtml()}${channelMgmtModalHtml()}${mktAdModalHtml()}${meetingModalHtml()}${meetingActionModalHtml()}${actionDetailModalHtml()}${processModalHtml()}${processRunModalHtml()}${runStepProtocolModalHtml()}${stepChecklistEditorModalHtml()}${objectiveModalHtml()}${krModalHtml()}${feedbackModalHtml()}${productModalHtml()}${personHistoryModalHtml()}${content.indexOf('data-sf="closeActivityRunModal"')<0 ? activityRunModalHtml() : ''}${globalSearchModalHtml()}${simpleFormHtml()}${formGuideModalHtml()}${formsGlobalModalsHtml(content)}${formChecklistModalHtml()}${printDialogHtml()}`;
+  document.getElementById('app').innerHTML = `${state.rolePreviewName? rolePreviewBannerHtml() : ''}<div style="display:flex;flex:1;min-height:0;width:100%">${sidebar()}<div class="main" style="${(state.page==='customers') ? 'background:#FBFBFA;' : ''}">${mobileTopbarHtml()}${mobileMenuHtml()}${content}</div></div>${checkinModal()}${content.indexOf('data-sf="closeMkLead"')<0 && state.mkLeadForm ? mkLeadFormHtml() : ''}${content.indexOf('data-sf="closeMkInteraction"')<0 && state.mkIntForm ? mkInteractionFormHtml() : ''}${invPurchaseFormHtml()}${retPickHtml()}${warrantyTypesHtml()}${salePrintFormHtml()}${serialViewHtml()}${supplierProfileHtml()}${invCardexFormHtml()}${invMoveFormHtml()}${finTxnFormHtml()}${finAccountFormHtml()}${finCatFormHtml()}${coaFormHtml()}${finJournalFormHtml()}${hrFormHtml()}${typeof hrShiftFormHtml==='function' ? hrShiftFormHtml() : ''}${userModalHtml()}${roleModalHtml()}${changePasswordModalHtml()}${profileModalHtml()}${activityModalHtml()}${logModalHtml()}${adModalHtml()}${saleModalHtml()}${invoiceTplFormHtml()}${customerModalHtml()}${channelMgmtModalHtml()}${mktAdModalHtml()}${meetingModalHtml()}${meetingActionModalHtml()}${actionDetailModalHtml()}${taskReferFormHtml()}${processModalHtml()}${processRunModalHtml()}${runStepProtocolModalHtml()}${stepChecklistEditorModalHtml()}${objectiveModalHtml()}${krModalHtml()}${feedbackModalHtml()}${productModalHtml()}${personHistoryModalHtml()}${content.indexOf('data-sf="closeActivityRunModal"')<0 ? activityRunModalHtml() : ''}${globalSearchModalHtml()}${simpleFormHtml()}${formGuideModalHtml()}${formsGlobalModalsHtml(content)}${formChecklistModalHtml()}${printDialogHtml()}`;
   if(sc){ const m2 = document.querySelector('#app .main'); if(m2) m2.scrollTop = sc.main; if(window.scrollY!==sc.win) window.scrollTo(0, sc.win);
     document.querySelectorAll('#app .dt-card, #app .xlsx-wrap').forEach((e, i)=>{ const v = sc.cards[i]; if(v){ e.scrollTop = v[0]; e.scrollLeft = v[1]; } }); }
   RENDER_SCROLL.page = pageScrollKey();
@@ -363,5 +363,21 @@ installCapGuards();
   render();
   if(state.authUser){ setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); setTimeout(siteBadgeLoop, 5000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
 })();
+/* دسترسی آنلاین: هر دقیقه و با برگشتن به پنجره، نقش و دسترسی‌ها دوباره از سرور خوانده می‌شود؛ اگر عوض شده باشد منو و صفحه بی‌خروج تازه می‌شوند */
+let PERMS_LIVE_AT = 0;
+async function permsRefresh(force){
+  if(!state.authUser || state.rolePreviewName || (!force && Date.now() - PERMS_LIVE_AT < 20000)) return;
+  PERMS_LIVE_AT = Date.now();
+  try{
+    const u = await api('me'); if(!u || !state.authUser) return;
+    const sig = x => `${x.roleId}|${x.department||''}|${(x.permissions||[]).slice().sort().join(',')}`;
+    if(sig(u)===sig(state.authUser)) return;
+    Object.assign(state.authUser, { roleId:u.roleId, department:u.department, permissions:u.permissions||[] });
+    if(typeof NAV_MAIN!=='undefined' && state.page && !routeAllowed(state.page)){ const perms = state.authUser.permissions; state.page = perms.includes('myMeetingActions') ? 'myMeetingActions' : (perms[0] || 'myMeetingActions'); }
+    showToast('دسترسی‌های شما به‌روز شد'); render();
+  }catch(e){}
+}
+setInterval(()=>{ if(!document.hidden) permsRefresh(); }, 60000);
+window.addEventListener('focus', ()=>permsRefresh());
 /* میان‌بر جست‌وجو: Ctrl+K یا ⌘K */
 document.addEventListener('keydown', e=>{ if((e.ctrlKey || e.metaKey) && (e.key==='k' || e.key==='K' || e.key==='ن') && state.authUser){ e.preventDefault(); openGlobalSearch(); } });

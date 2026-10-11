@@ -128,7 +128,7 @@ function rptRfmHtml(){
 /* کوهورت ماندگاری: مشتریان هر ماه (اولین خرید) و درصدی که در ماه‌های بعد دوباره خریده‌اند */
 function rptCohortHtml(){
   const y = parseFa(rptYear('rnCohYear')), firstBy = {}, buys = {};
-  rnInvoices().forEach(s=>{ const k = rnSaleKey(s), c = s.customerId; if(!c) return; if(!firstBy[c] || k<firstBy[c]) firstBy[c] = k; (buys[c] = buys[c] || new Set()).add(Math.floor(k/10000)*12 + Math.floor(k%10000/100) - 1); });
+  Object.assign(firstBy, custFirstBuy()); rnInvoices().forEach(s=>{ const k = rnSaleKey(s), c = s.customerId; if(!c) return; (buys[c] = buys[c] || new Set()).add(Math.floor(k/10000)*12 + Math.floor(k%10000/100) - 1); });
   const rows = MONTHS.map((m, i)=>{ const idx = y*12 + i, custs = Object.keys(firstBy).filter(c=>Math.floor(firstBy[c]/10000)*12 + Math.floor(firstBy[c]%10000/100) - 1===idx);
     const r = { i, m, n:custs.length }; for(let j=1; j<=6; j++) r['m'+j] = custs.filter(c=>buys[c].has(idx + j)).length; r.any = custs.filter(c=>[...buys[c]].some(x=>x>idx)).length; return r; });
   const cols = [
