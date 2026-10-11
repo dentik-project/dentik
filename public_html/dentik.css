@@ -2117,3 +2117,35 @@ table.dt .shc-pill{ display:inline-flex; vertical-align:middle; }
 .pp-img .btn{ margin-inline-start:auto; } .pp-img .btn + .btn{ margin-inline-start:0; }
 .pp-actions{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:12px; font-size:12px; }
 .pp-actions .btn{ margin-inline-start:auto; }
+/* سوییچ روشن/خاموش مینیمال (تخفیف، مالیات، حواله، …) */
+.inv-tog{ width:32px !important; height:18px !important; border-radius:999px !important; border:0 !important; background:var(--border-strong, #D4D4CF) !important; position:relative; padding:0; cursor:pointer; transition:background .15s; flex:none; }
+.inv-tog::after{ content:'' !important; position:absolute !important; top:2px !important; right:2px; left:auto !important; inset:auto; width:14px !important; height:14px !important; border-radius:50% !important; background:#fff !important; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:right .15s; }
+.inv-tog.on{ background:var(--ink) !important; }
+.inv-tog.on::after{ right:16px; }
+/* فرم فروش: توضیحات جمع‌وجور و ردیف کارها */
+.ip-note textarea{ min-height:44px !important; height:44px; resize:vertical; }
+.sa-bar{ display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 4px; }
+.sa-btn{ display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 12px; border-radius:999px; border:1px dashed var(--border-strong, #CFCFCA); background:transparent; font:inherit; font-size:12px; color:var(--ink-soft); cursor:pointer; }
+.sa-btn svg{ width:13px; height:13px; }
+.sa-btn:hover{ border-color:var(--ink-soft); color:var(--ink); }
+.sa-btn.on{ border-style:solid; border-color:var(--ink); background:var(--ink); color:#fff; }
+.sa-btn:disabled{ opacity:.45; cursor:default; }
+.sa-panel{ display:none; margin-top:10px; border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
+.sa-panel.open{ display:block; }
+.sa-panel[data-k="receipt"]{ padding:0; border:0; }
+.sa-h{ font-weight:800; font-size:12.5px; margin-bottom:8px; }
+.sa-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12px; margin-top:4px; }
+.sa-list{ margin-top:8px; display:flex; flex-direction:column; }
+.sa-list > div{ display:flex; align-items:center; gap:10px; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border); font-size:12.5px; }
+.sa-list > div:last-child{ border-bottom:0; }
+.sa-war > div > span:first-child{ flex:1; }
+.sa-war select{ width:200px; }
+.sa-fb{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.sa-fb textarea{ min-height:56px !important; }
+@media (max-width:700px){ .sa-fb{ grid-template-columns:1fr; } .sa-war select{ width:140px; } }
+.sf-inline{ border:1px solid var(--border); border-radius:12px; background:var(--card, #fff); }
+.sf-inline .sf-ihead{ display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--border); }
+.sf-inline .sf-ihead .sf-title{ font-size:13px; font-weight:800; flex:1; }
+.sf-inline .sf-body{ padding:12px 14px; max-height:none; overflow:visible; }
+.sf-inline .sf-ifoot{ display:flex; justify-content:flex-end; gap:8px; padding:10px 14px; border-top:1px solid var(--border); }
+.sf .ip-note textarea, .sf textarea#sale-note{ min-height:44px !important; height:44px !important; }

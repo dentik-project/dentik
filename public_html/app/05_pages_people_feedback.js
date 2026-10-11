@@ -226,34 +226,35 @@ async function loadPermRegistry(){
   try{ const rows = await api('permissions_registry'); PERM_REGISTRY = Array.isArray(rows) && rows.length ? rows : null; }catch(e){ PERM_REGISTRY = null; }
 }
 function permRegRow(key){ return PERM_REGISTRY ? PERM_REGISTRY.find(r=>r.perm_key===key) : null; }
+const PERM_CAP_ORDER = ['add','record','edit','status','delete'];
+const PERM_CAP_SHORT = { add:'افزودن', record:'ثبت', edit:'ویرایش', status:'تغییر وضعیت', delete:'حذف' };
 function permCapsOf(pid){
   if(!PERM_REGISTRY) return PAGE_CAPS[pid] || [];
-  return PERM_REGISTRY.filter(r=>r.parent_key===pid).map(r=>({ k:r.perm_key.slice(pid.length+2), l:r.label }));
+  const rank = k => { const i = PERM_CAP_ORDER.findIndex(x=>k===x || k.startsWith(x)); return i<0 ? 99 : i; };
+  return PERM_REGISTRY.filter(r=>r.parent_key===pid).map((r, n)=>({ k:r.perm_key.slice(pid.length+2), l:r.label, n })).sort((a, b)=>rank(a.k)-rank(b.k) || a.n-b.n);
 }
-/* دسترسی‌ها دقیقاً به ترتیب و نام منو؛ دسترسی‌ای که دو منو را باز می‌کند (مثل «خرید» که موجودی کالا را هم می‌دهد) در هر دو گروه
-   می‌آید و هر دو تیک یکی‌اند. کلیدی که اینجا نیست (دسترسی تازه) ته فهرست در «سایر» می‌آید تا گم نشود. */
-const PERM_MENU = [
-  ['داشبورد', [['myMeetingActions','داشبورد و تسک‌های من']]],
-  ['کارها', [['meetingActionsAdmin','تسک‌ها و تقویم'],['okr','اهداف'],['meetings','جلسات'],['activities','فرایندها، اجراها و اسناد'],['activityForms','فرم‌ها (در اسناد)'],['processes','فرایندهای قدیمی']]],
-  ['شخص', [['persons','اشخاص (لید، مشتری، تأمین‌کننده، کارمند)']]],
-  ['کالا', [['products','کالا و دسته‌بندی'],['purchasing','موجودی، حواله، گردش و انبار (مشترک با «خرید»)']]],
-  ['CRM', [['marketingLab','فرصت‌ها، اقدام و یادداشت (مشترک با «بازاریابی»)'],['surveys','نظرسنجی']]],
-  ['ارتباطات', [['site','سایت (گفتگو، فرم‌ها و گزارش)'],['sms','پیامک']]],
-  ['بازاریابی', [['marketingLab','داشبورد، کمپین، تبلیغ و کانال (مشترک با CRM)'],['brandingSegmentation','برندبوک و بخش‌بندی'],['ads','تبلیغات (صفحهٔ قدیمی)'],['campaigns','کمپین‌ها (صفحهٔ قدیمی)'],['customers','کانال‌ها (صفحهٔ قدیمی)']]],
-  ['خرید', [['purchasing','خرید، برگشت از خرید و برنامهٔ خرید (مشترک با «کالا»)']]],
-  ['فروش', [['sales','فروش، پیش‌فاکتور، گارانتی و برگشت'],['services','خدمات']]],
-  ['مالی', [['finance','دریافت، پرداخت، چک و حساب‌ها (مشترک با «حسابداری»)']]],
-  ['حسابداری', [['finance','سند، درخت حساب، بودجه و تنظیمات مالی (مشترک با «مالی»)']]],
-  ['منابع انسانی', [['hr','منابع انسانی']]],
-  ['تیکت', [['feedbackAdmin','تیکت']]],
-  ['گزارش', [['customerReports','گزارش‌ها']]],
-  ['تنظیمات', [['settingsCompany','اطلاعات شرکت و پنل پیامک'],['users','کاربرها'],['roles','نقش‌ها'],['activityAudit','تاریخچه'],['businessUnits','واحدها'],['settingsCalendar','تقویم‌ها'],
-    ['mktChannelsAdmin','کانال‌ها'],['adTypesSettings','روش‌های تبلیغات'],['menuSettings','منوها'],['tablesSettings','جدول‌ها']]],
-];
+/* دسترسی‌ها = همان منو و تب‌ها: هر گزینهٔ منو یک گروه، هر تب (به ترتیب و نام «تنظیمات › منوها») یک ردیف.
+   دسترسیِ هر تب همان کلیدی است که خود تب با آن باز می‌شود (DOMAINS: ستون چهارم تب)؛ تغییر منو و تب‌ها همین‌جا هم دیده می‌شود.
+   چند تب که با یک دسترسی باز می‌شوند همان تیک‌ها را دارند (کنارشان «مشترک با …» می‌آید). کلیدی که در هیچ تبی نیست ته فهرست در «سایر». */
+const PERM_SETTINGS_TABS = [['company','اطلاعات شرکت','settingsCompany'],['units','واحدها','businessUnits'],['calendar','تقویم‌ها','settingsCalendar'],['users','کاربرها','users'],['roles','نقش‌ها','roles'],
+  ['audit','تاریخچه','activityAudit'],['channels','کانال‌ها','mktChannelsAdmin'],['adTypes','روش‌های تبلیغات','adTypesSettings'],['menus','منوها','menuSettings'],['tables','جدول‌ها','tablesSettings']];
+const PERM_PAGE_KEY = { myMeetingActions:'myMeetingActions', feedbackAdmin:'feedbackAdmin' };
 function pagesInMenuOrder(){
   if(PERM_REGISTRY){
-    const top = PERM_REGISTRY.filter(r=>!r.parent_key), has = k => top.some(r=>r.perm_key===k), used = new Set();
-    const groups = PERM_MENU.map(([group, items])=>({ group, items: items.filter(([k])=>has(k)).map(([k, l])=>{ used.add(k); return [k, l]; }) })).filter(g=>g.items.length);
+    const top = PERM_REGISTRY.filter(r=>!r.parent_key), has = k => top.some(r=>r.perm_key===k), used = new Set(), groups = [];
+    const rowsOf = (page) => {
+      const d = DOMAINS[page];
+      if(page==='settingsHub') return PERM_SETTINGS_TABS.map(([, l, k])=>[k, l]);
+      if(!d) return PERM_PAGE_KEY[page] ? [[PERM_PAGE_KEY[page], 'همهٔ بخش‌ها']] : [];
+      return menuApplyTabs(d.tabs.map(t=>[t[0], t[1]]), d.setter).map(([id, label])=>{ const t = d.tabs.find(x=>x[0]===id); return t ? [t[3], label] : null; }).filter(Boolean);
+    };
+    menuAllItems().filter(x=>x.page && !x.hidden).forEach(x=>{
+      const items = rowsOf(x.page).filter(([k])=>k && has(k));
+      if(items.length) groups.push({ group:x.label, items });
+    });
+    /* «مشترک با»: کلیدی که در چند ردیف آمده */
+    const where = {}; groups.forEach(g=>g.items.forEach(([k, l])=>{ (where[k] = where[k] || []).push(`${g.group} › ${l}`); used.add(k); }));
+    groups.forEach(g=>g.items.forEach(it=>{ const w = where[it[0]].filter(x=>x!==`${g.group} › ${it[1]}`); if(w.length) it[2] = w; }));
     const rest = top.filter(r=>!used.has(r.perm_key)).map(r=>[r.perm_key, r.label]);
     if(rest.length) groups.push({ group:'سایر', items:rest });
     return groups;
@@ -314,7 +315,7 @@ function pagePermsEditor(roleId){
   if(!role) return `<div class="page-title-top">نقش یافت نشد</div>`;
   const groups = pagesInMenuOrder();
   const sections = groups.map((g,groupIdx)=>{
-    const rows = g.items.map(([pid,label])=>{
+    const rows = g.items.map(([pid,label,shared])=>{
       const extras = permCapsOf(pid);
       const caps = [{k:null, l:'مشاهده'}, ...extras];
       const rowKeys = caps.map(cap=> cap.k===null ? pid : `${pid}__${cap.k}`);
@@ -324,7 +325,7 @@ function pagePermsEditor(roleId){
         const checked = permKeyChecked(role, key);
         return `<label style="display:inline-flex;align-items:center;gap:5px;margin-left:16px;font-size:12px;font-weight:600;white-space:nowrap">
           <input type="checkbox" ${checked?'checked':''} onchange="togglePermission('${roleId}','${key}',this.checked)" style="width:16px;height:16px;cursor:pointer"/>
-          ${cap.l}
+          <span title="${String(cap.l).replace(/"/g,'&quot;')}">${PERM_CAP_SHORT[cap.k] || cap.l}</span>
         </label>`;
       }).join('');
       return `<tr>
@@ -332,7 +333,7 @@ function pagePermsEditor(roleId){
           <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer" title="فعال/غیرفعال کردن همهٔ دسترسی‌های این ردیف">
             <input type="checkbox" ${rowAllChecked?'checked':''} onchange="toggleRowAllPerms('${roleId}','${pid}',this.checked)" style="width:18px;height:18px;cursor:pointer;accent-color:var(--blue)"/>
             ${label}
-          </label>
+          </label>${shared ? `<div class="fin-dim" style="font-size:10.5px;font-weight:500;margin-top:2px">مشترک با: ${shared.join('، ')}</div>` : ''}
         </td>
         <td style="text-align:right;padding:10px">${chips}</td>
       </tr>`;

@@ -276,7 +276,7 @@ function openFinTxn(id, kind, pre){
   render();
   if(!t) setTimeout(()=>{ const el = document.getElementById('ft-amount'); if(el && !el.value) el.focus(); }, 30);
 }
-function closeFinTxn(){ state.finTxnForm = null; state.finTxnPre = null; state.finTxnFile = null; render(); }
+function closeFinTxn(){ if(state.finTxnInline){ state.finTxnInline = false; state.saleAct = null; } state.finTxnForm = null; state.finTxnPre = null; state.finTxnFile = null; render(); }
 function finTxnHarvest(){ const el = document.getElementById('cc-fin-id'); if(el) state.finTxnPerson = +el.value||0; const s = document.getElementById('ft-sale'); if(s) state.finTxnSale = +s.value||0; const p = document.getElementById('ft-pur'); if(p) state.finTxnPurchase = +p.value||0; }
 function setFinTxnKind(k){ finTxnHarvest(); state.finTxnKind = k; if(k!=='receipt') state.finTxnSale = 0; if(k!=='payment') state.finTxnPurchase = 0; SF_DIRTY.closeFinTxn = true; render(); }
 function finTxnRefresh(){ finTxnHarvest(); render(); }
@@ -327,6 +327,8 @@ function finBudgetBarHtml(st, amount){
 }
 function finTxnFormHtml(){
   if(!state.finTxnForm) return '';
+  /* دریافتی که از ردیف کارهای فاکتور باز شده داخل خود فرم فروش نشان داده می‌شود */
+  if(state.finTxnInline && !SF_INLINE && state.saleModalOpen) return '';
   const isEdit = state.finTxnForm!=='new';
   const t = isEdit ? FIN.txns.find(x=>x.id===state.finTxnForm) : null;
   if(isEdit && !t){ state.finTxnForm = null; return ''; }
@@ -798,7 +800,7 @@ function finSalePayHtml(sale){
   const tile = (l, v, cls) => `<div class="sp-tile ${cls||''}"><span>${l}</span><b class="num">${fmtNum(v)}</b></div>`;
   return `<div class="sp-card" data-print="دریافت‌ها">
     <div class="sp-head"><div class="sp-title">${ICO.wallet||''}<span>دریافت‌ها</span>${stPill(st[0], st[1])}</div>
-      ${can ? `<button type="button" class="btn small" onclick="openFinTxn('new','receipt',{personId:${+sale.customerId}, saleId:${+sale.id}, amount:${left}})">+ ثبت دریافت <span class="num">${fmtNum(left)}</span></button>` : ''}</div>
+      ${can ? `<button type="button" class="btn small" onclick="${state.saleModalOpen ? `if(state.saleAct!=='receipt')saleAct('receipt')` : `openFinTxn('new','receipt',{personId:${+sale.customerId}, saleId:${+sale.id}, amount:${left}})`}">+ ثبت دریافت <span class="num">${fmtNum(left)}</span></button>` : ''}</div>
     <div class="sp-tiles">${tile('مبلغ فاکتور', total)}${tile('دریافت‌شده', paid, 'g')}${open ? tile('در جریان (چک و …)', open, 'a') : ''}${tile('مانده', left, left ? 'r' : '')}</div>
     <div class="sp-bar"><i class="g" style="width:${pct(paid)}%"></i><i class="a" style="width:${pct(open)}%"></i></div>
     ${recs.length ? `<div class="sp-list">${recs.map(t=>`<div class="sp-row" onclick="openFinTxn(${t.id})">

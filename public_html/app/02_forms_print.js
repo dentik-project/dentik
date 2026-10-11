@@ -17,6 +17,8 @@ function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o
    ردیف ۱: عنوان (می‌شکند، حذف نمی‌شود) + وضعیت مینیمال دقیقاً کنار عنوان · (ذخیره فقط در ثبت جدید) · بستن
    ردیف ۲ (همه از راست): پروتکل · چک‌لیست · (links دیگر) · PDF · چاپ · ویرایش · حذف · ابزارهای اضافه
    o.status = { value, onchange }  ·  o.onEdit = 'code'  ·  o.noPrint = true برای پنجره‌های کمکی */
+/* فرم درون‌فرمی (مثلاً دریافت داخل فرم فروش): همان فرم و همان فیلدها، بدون پنجرهٔ جدا */
+let SF_INLINE = false;
 function stdFormHtml(o){
   const key = o.onClose;
   const auto = stdFormAutoSave(o);
@@ -62,6 +64,11 @@ function stdFormHtml(o){
       ${hasRec ? '' : '<div class="de-hint">پس از ثبت، موارد چک‌لیست قابل تیک‌زدن‌اند.</div>'}</div>`;
   }
   const status = o.status ? `<select class="sf-status-pill st-${status3(o.status.value)}" onchange="${o.status.onchange}">${Object.entries(ACTION_STATUS_LABEL).map(([k,l])=>`<option value="${k}" ${status3(o.status.value)===k?'selected':''}>${l}</option>`).join('')}</select>` : '';
+  if(SF_INLINE) return `<div class="sf sf-inline" data-sf="${key}">
+      <div class="sf-ihead"><span class="sf-title">${title}</span>${status}<button type="button" class="sf-close" title="بستن" onclick="stdFormCancel('${key}')">${ICO.close}</button></div>
+      <div class="sf-body">${o.body}${extraHtml}</div>
+      ${o.readOnly || !o.onSave ? '' : `<div class="sf-ifoot"><button type="button" class="btn secondary small" onclick="stdFormCancel('${key}')">انصراف</button><button type="button" class="btn small sf-save" onclick="${o.onSave}">${o.saveLabel||'ثبت'}</button></div>`}
+    </div>`;
   return `<div class="modal-bg" ${o.z?`style="z-index:${o.z}"`:''} onclick="if(event.target===this)${close}">
     <div class="modal tf-clean sf" data-sf="${key}" style="${width}max-width:94vw" onclick="event.stopPropagation()">
       <div class="sf-head">
