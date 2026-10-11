@@ -1,3 +1,4 @@
+let LOADER_EPOCH = 0;
 /* ======================= API (backend at api.php) ======================= */
 const API_BASE = 'api.php';
 /* ارقام: تاریخ، تلفن و کد ملی همیشه با ارقام انگلیسی ذخیره می‌شوند و در نرم‌افزار فارسی نمایش داده می‌شوند.
@@ -21,12 +22,15 @@ const digitsOut = body => normTopLevel(body, (k,x)=> DIGIT_OUT_KEY.test(k) ? toL
 const digitsIn = data => normTopLevel(data, (k,x)=> DIGIT_IN_FA_KEY.test(k) ? faDigits(toLatinDigits(x)) : DIGIT_IN_EN_KEY.test(k) ? toLatinDigits(x) : x);
 async function api(action, opts={}) {
   const { method='GET' } = opts;
+  /* هر ذخیره/حذف (POST) دادهٔ کش‌شدهٔ فهرست‌ها را کهنه می‌کند تا بارگذاری بعدی تازه بخواند */
+  if(method!=='GET') LOADER_EPOCH++;
   const body = opts.body!==undefined ? digitsOut(opts.body) : undefined;
   const fetchOpts = { method, credentials:'include', headers:{} };
   if (body !== undefined) { fetchOpts.headers['Content-Type']='application/json'; fetchOpts.body = JSON.stringify(body); }
   let res;
   try { res = await fetch(API_BASE + '?action=' + action, fetchOpts); }
   catch(e){ throw new Error('اتصال به سرور برقرار نشد'); }
+  if(method!=='GET') LOADER_EPOCH++;   /* و بعد از پاسخ: فهرستی که هم‌زمان با ذخیره خوانده شد هم کهنه حساب شود */
   let data = null;
   try { data = await res.json(); } catch(e) {}
   if (res.status === 401 && action !== 'login' && action !== 'me') {

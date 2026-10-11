@@ -230,13 +230,32 @@ function permCapsOf(pid){
   if(!PERM_REGISTRY) return PAGE_CAPS[pid] || [];
   return PERM_REGISTRY.filter(r=>r.parent_key===pid).map(r=>({ k:r.perm_key.slice(pid.length+2), l:r.label }));
 }
+/* دسترسی‌ها دقیقاً به ترتیب و نام منو؛ دسترسی‌ای که دو منو را باز می‌کند (مثل «خرید» که موجودی کالا را هم می‌دهد) در هر دو گروه
+   می‌آید و هر دو تیک یکی‌اند. کلیدی که اینجا نیست (دسترسی تازه) ته فهرست در «سایر» می‌آید تا گم نشود. */
+const PERM_MENU = [
+  ['داشبورد', [['myMeetingActions','داشبورد و تسک‌های من']]],
+  ['کارها', [['meetingActionsAdmin','تسک‌ها و تقویم'],['okr','اهداف'],['meetings','جلسات'],['activities','فرایندها، اجراها و اسناد'],['activityForms','فرم‌ها (در اسناد)'],['processes','فرایندهای قدیمی']]],
+  ['شخص', [['persons','اشخاص (لید، مشتری، تأمین‌کننده، کارمند)']]],
+  ['کالا', [['products','کالا و دسته‌بندی'],['purchasing','موجودی، حواله، گردش و انبار (مشترک با «خرید»)']]],
+  ['CRM', [['marketingLab','فرصت‌ها، اقدام و یادداشت (مشترک با «بازاریابی»)'],['surveys','نظرسنجی']]],
+  ['ارتباطات', [['site','سایت (گفتگو، فرم‌ها و گزارش)'],['sms','پیامک']]],
+  ['بازاریابی', [['marketingLab','داشبورد، کمپین، تبلیغ و کانال (مشترک با CRM)'],['brandingSegmentation','برندبوک و بخش‌بندی'],['ads','تبلیغات (صفحهٔ قدیمی)'],['campaigns','کمپین‌ها (صفحهٔ قدیمی)'],['customers','کانال‌ها (صفحهٔ قدیمی)']]],
+  ['خرید', [['purchasing','خرید، برگشت از خرید و برنامهٔ خرید (مشترک با «کالا»)']]],
+  ['فروش', [['sales','فروش، پیش‌فاکتور، گارانتی و برگشت'],['services','خدمات']]],
+  ['مالی', [['finance','دریافت، پرداخت، چک و حساب‌ها (مشترک با «حسابداری»)']]],
+  ['حسابداری', [['finance','سند، درخت حساب، بودجه و تنظیمات مالی (مشترک با «مالی»)']]],
+  ['منابع انسانی', [['hr','منابع انسانی']]],
+  ['تیکت', [['feedbackAdmin','تیکت']]],
+  ['گزارش', [['customerReports','گزارش‌ها']]],
+  ['تنظیمات', [['settingsCompany','اطلاعات شرکت و پنل پیامک'],['users','کاربرها'],['roles','نقش‌ها'],['activityAudit','تاریخچه'],['businessUnits','واحدها'],['settingsCalendar','تقویم‌ها'],
+    ['mktChannelsAdmin','کانال‌ها'],['adTypesSettings','روش‌های تبلیغات'],['menuSettings','منوها'],['tablesSettings','جدول‌ها']]],
+];
 function pagesInMenuOrder(){
   if(PERM_REGISTRY){
-    const groups = [];
-    PERM_REGISTRY.filter(r=>!r.parent_key).forEach(r=>{
-      let g = groups.find(x=>x.group===r.grp); if(!g){ g = { group:r.grp, items:[] }; groups.push(g); }
-      g.items.push([r.perm_key, r.label]);
-    });
+    const top = PERM_REGISTRY.filter(r=>!r.parent_key), has = k => top.some(r=>r.perm_key===k), used = new Set();
+    const groups = PERM_MENU.map(([group, items])=>({ group, items: items.filter(([k])=>has(k)).map(([k, l])=>{ used.add(k); return [k, l]; }) })).filter(g=>g.items.length);
+    const rest = top.filter(r=>!used.has(r.perm_key)).map(r=>[r.perm_key, r.label]);
+    if(rest.length) groups.push({ group:'سایر', items:rest });
     return groups;
   }
   return [
@@ -1038,7 +1057,7 @@ function roleModalHtml(){
   return stdFormHtml({ recordId: ro? ro.id : null, entity:'نقش', isEdit, name: ro? ro.name : '', width:420, formKey:'role',
     onSave:'saveRoleModal()', onClose:'closeRoleModal', onDelete: ro? `deleteRole('${ro.id}')` : null, body:`
       <div class="field"><label>نام نقش</label><input id="nr-name" placeholder="مثلاً: کارشناس پشتیبانی" value="${ro? String(ro.name).replace(/"/g,'&quot;'):''}"/></div>
-      ${isEdit? `<button type="button" class="btn secondary" style="width:100%;height:40px;border-radius:12px;background:#F5F5F3;border:none" onclick="closeRoleModal();openPermsEditor('${ro.id}')">${ICO.settings} تنظیم دسترسی‌ها</button>` : `<div class="de-hint" style="margin:0">پس از ساخت، دسترسی‌ها را از همین فرم یا جدول نقش‌ها تنظیم کنید.</div>`}` });
+      ${isEdit? `<div class="field"><label>دسترسی‌ها</label><div class="tf-static" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span>${fmtNum(Object.values(ro.permissions||{}).filter(Boolean).length)} مورد فعال</span><a href="#" onclick="event.preventDefault();closeRoleModal();openPermsEditor('${ro.id}')">تنظیم دسترسی‌ها</a></div></div>` : `<div class="de-hint" style="margin:0">پس از ساخت، دسترسی‌ها را از همین فرم یا جدول نقش‌ها تنظیم کنید.</div>`}` });
 }
 function toggleSidebarUserMenu(){ state.sidebarUserMenuOpen = !state.sidebarUserMenuOpen; render(); }
 function openProfileModal(){ state.profileModal = true; state.sidebarUserMenuOpen = false; state.mobileUserMenuOpen = false; render(); }

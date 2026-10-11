@@ -346,6 +346,27 @@ function render(){
   positionRowMenuPanels();
 }
 installCapGuards();
+/* کش بارگذاری فهرست‌ها: هر منو قبلاً همهٔ فهرست‌های سنگین (اشخاص، فاکتورها، ردیف‌ها، کالاها، …) را دوباره و گاهی چند بار هم‌زمان
+   از سرور می‌گرفت و همین نرم‌افزار را کند می‌کرد. حالا: درخواست هم‌زمانِ یکسان یکی می‌شود، فهرستی که در ۹۰ ثانیهٔ اخیر گرفته شده
+   دوباره گرفته نمی‌شود، و هر ذخیره/حذف (POST در api) کش را کهنه می‌کند تا بعد از تغییرِ خود کاربر داده تازه باشد. */
+const LOADER_TTL = 90000;
+(function(){
+  const names = ['loadActivities','loadActivityLogs','loadAdTypes','loadAds','loadBranding','loadBusinessUnits','loadChannelDataFromServer','loadChannelStats','loadCustomers',
+    'loadFeedbackList','loadFinData','loadHrData','loadInvData','loadMeetingActionLogs','loadMeetingActions','loadMeetings','loadMkData','loadMktAds','loadMktChannels','loadMyFeedback',
+    'loadOkrKrs','loadOkrObjectives','loadPriceSettings','loadProcessRuns','loadProcesses','loadProductCategories','loadProducts','loadSales','loadSegmentGroups','loadSegments',
+    'loadSerials','loadSourcingDecisions','loadUsersAndRoles','loadWarehouses','loadWarranties'];
+  names.forEach(n=>{
+    const orig = window[n]; if(typeof orig!=='function') return;
+    const memo = {};
+    window[n] = function(...args){
+      const k = JSON.stringify(args), m = memo[k], now = Date.now();
+      if(m && m.p && m.epoch===LOADER_EPOCH && (m.busy || now - m.at < LOADER_TTL)) return m.p;
+      const rec = { epoch:LOADER_EPOCH, at:now, busy:true };
+      rec.p = Promise.resolve().then(()=>orig.apply(this, args)).then(v=>{ rec.busy = false; rec.at = Date.now(); return v; }, e=>{ delete memo[k]; throw e; });
+      memo[k] = rec; return rec.p;
+    };
+  });
+})();
 (async function init(){
   ['myTasksFilter'].forEach(k=>{ try{ const v = localStorage.getItem('dentik.tab.'+k); if(v) state[k] = v; }catch(e){} });
   document.addEventListener('keydown', e=>{

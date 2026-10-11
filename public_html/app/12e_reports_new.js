@@ -398,6 +398,24 @@ function rptChatPerfHtml(){
     ${dentikTable('rptChatPerf', { cols, list:Object.values(by).sort((a, b)=>b.k-a.k), totals:true, emptyText:'در این بازه گفتگویی نبوده' })}${rptNote('زمان اولین پاسخ = از اولین پیام بازدیدکننده تا اولین پاسخ کارشناس. میانه (نه میانگین) تا چند گفتگوی شبانه نتیجه را خراب نکنند.')}`);
 }
 
+/* ---------- بازاریابی: هزینه به تفکیک دستهٔ استاندارد ---------- */
+function rptMkCostCatHtml(){
+  const P = rptPeriod(), a = rnKeyDay(P.a) ?? -1e9, b = rnKeyDay(P.b) ?? 1e9, by = {};
+  MKT_ADS.forEach(ad=>{ const sh = mkAdShareIn(ad, a, b); if(!sh) return; const c = mkAdTypeCat(ad.type) || 'none';
+    const r = by[c] || (by[c] = { c, cost:0, n:0, types:{} }); const v = (+ad.cost||0)*sh; r.cost += v; r.n++; const t = ad.type || 'بدون روش'; r.types[t] = (r.types[t]||0) + v; });
+  const rows = Object.values(by), tot = rptSum(rows, r=>r.cost);
+  const top = r => Object.entries(r.types).sort((x, y)=>y[1]-x[1]).slice(0, 3).map(([k, v])=>`${k} (${rptPct(v, r.cost)})`).join('، ');
+  const cols = [
+    { id:'c', label:'دستهٔ هزینه', align:'right', strong:true, sort:r=>r.c, text:r=>mkCostCatName(r.c)||'بدون دسته', cell:r=>mkCostCatName(r.c)||'<span class="fin-dim">بدون دسته (روش تبلیغ مشخص نشده)</span>' },
+    rnNum('n', 'تبلیغ', r=>r.n), rptMoneyCol('cost', 'هزینه در بازه', r=>r.cost), rnPctCol('share', 'سهم', r=>r.cost, ()=>tot),
+    { id:'top', label:'روش‌های اصلی', align:'right', text:top, cell:top },
+  ];
+  const other = rptSum(rows.filter(r=>r.c==='6299' || r.c==='none'), r=>r.cost);
+  return rptShell('هزینه به تفکیک دسته', `${rptKpis([dbKpi('هزینهٔ بازاریابی', fmtToman(tot), 'به نسبت روزهای اجرای هر تبلیغ'), dbKpi('سایر / بی‌دسته', rptPct(other, tot), 'هرچه کمتر، گزارش دقیق‌تر')])}
+    ${dentikTable('rptMkCostCat', { cols, list:rows, totals:true, emptyText:'در این بازه تبلیغی نیست' })}
+    ${rptNote('دسته‌ها استاندارد هزینهٔ بازاریابی‌اند و هر «روش تبلیغ» زیر یکی از آن‌هاست (تنظیمات › CRM و بازاریابی › روش‌های تبلیغات). در حسابداری هم برای پرداخت‌های بازاریابی سرفصل هم‌نام گروه ۶۲ را بزنید.')}`);
+}
+
 /* ---------- ثبت در تب‌های گزارش ---------- */
 (function(){
   const add = (g, after, it) => { const G = RPT_GROUPS[g]; if(!G) return; const i = after ? G.items.findIndex(x=>x[0]===after) : -1; G.items.splice(i<0 ? G.items.length : i + 1, 0, it); };
@@ -410,6 +428,7 @@ function rptChatPerfHtml(){
   add('crm', 'newRepeat', ['cohort','کوهورت', sal, rptCohortHtml, true]);
   add('crm', 'cohort', ['clv','ارزش مشتری', ()=>sal() && mk(), rptClvHtml, true]);
   add('crm', null, ['nps','روند NPS', ()=>hasPerm('surveys'), rptNpsTrendHtml, true]);
+  add('mkt', 'mkAds', ['mkCostCat','هزینه به تفکیک دسته', mk, rptMkCostCatHtml, true]);
   add('stock', 'abc', ['dio','گردش موجودی', pur, rptDioHtml, true]);
   add('stock', 'dio', ['reorder','نقطهٔ سفارش', pur, rptReorderHtml, true]);
   add('stock', 'reorder', ['marginCat','حاشیهٔ سود دسته', ()=>invCan('cost'), rptMarginByCatHtml, true]);

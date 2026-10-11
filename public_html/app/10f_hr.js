@@ -27,7 +27,9 @@ const hrMonthIdx = (y, m) => parseFa(y)*12 + MONTHS.indexOf(m);
 const hrTime = t => t ? faDigits(t) : '—';
 const hrMin = t => { const m = String(t||'').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1]*60 + +m[2] : null; };
 const hrDur = m => m===null || m<0 ? '—' : faDigits(`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`);
-const hrDayHours = () => { const a = hrMin(HR.settings.workStart||'08:00'), b = hrMin(HR.settings.workEnd||'17:00'); return a!==null && b!==null && b>a ? (b-a)/60 : 8; };
+/* ساعت یک روز کاری (برای تبدیل مرخصی ساعتی به روز): از شیفت پیش‌فرض، وگرنه ۸ ساعت */
+const hrDayHours = () => { const sh = (HR.shifts||[]).find(x=>x.id===+HR.settings.defaultShiftId), h = sh && hrShiftDayHours(sh, 0) || (sh && sh.week ? sh.week.find(Boolean) : null);
+  const a = h ? hrMin(h.s) : null, b = h ? hrMin(h.e) : null; return a!==null && b!==null && b>a ? (b-a)/60 : 8; };
 
 async function loadHrData(){
   try{
@@ -394,8 +396,7 @@ function hrSettingsHtml(){
   return pageShell({ title:'تنظیمات منابع انسانی', body:`
     <div class="card card-pad hr-settings">
       <div class="sf-row"><div class="field"><label>مرخصی استحقاقی هر ماه (روز)</label><input id="hrs-leave" class="num" value="${hrQ(faDigits(s.leavePerMonth||'2.5'))}" oninput="faDigitsInput(this)"/></div>
-        <div class="field"><label>شروع ساعت کاری</label><input id="hrs-start" class="num" value="${hrQ(faDigits(s.workStart||'08:00'))}" placeholder="۰۸:۰۰" oninput="faDigitsInput(this)"/></div>
-        <div class="field"><label>پایان ساعت کاری</label><input id="hrs-end" class="num" value="${hrQ(faDigits(s.workEnd||'17:00'))}" placeholder="۱۷:۰۰" oninput="faDigitsInput(this)"/></div></div>
+        <div class="field"><label>شیفت پیش‌فرض (برای کسی که الگوی هفتگی و شیفت سمت ندارد)</label>${hrSel('hrs-defshift', [['', '— انتخاب شیفت —']].concat((HR.shifts||[]).filter(x=>!x.off).map(x=>[x.id, hrShiftLabel(x)])), s.defaultShiftId||'')}</div></div>
       <div class="field"><label>آی‌پی اینترنت شرکت (برای ورود و خروج)</label>
         <div style="display:flex;gap:8px;align-items:flex-start"><textarea id="hrs-ips" class="num" style="min-height:44px;direction:ltr;text-align:left" placeholder="مثلاً 5.120.33.10">${hrQ(String(s.officeIps||'').split(/[\s,،]+/).filter(Boolean).join('\n'))}</textarea>
           <button type="button" class="btn secondary small" style="white-space:nowrap" onclick="hrAddMyIp()">+ آی‌پی همین الان</button></div>
@@ -404,14 +405,14 @@ function hrSettingsHtml(){
       <div class="field"><label>وزن شاخص‌های پاداش خلق ارزش</label><div class="sf-row">${HR_METRICS.map(([k,l])=>`<div class="field"><label>${l}</label><input id="hrs-w-${k}" class="num" inputmode="numeric" value="${faDigits(w[k]||0)}" oninput="faDigitsInput(this)"/></div>`).join('')}</div></div>
       <div class="card-foot"><button class="btn" onclick="hrSettingsSave()">ذخیره</button></div>
     </div>
-    <div class="tf-note">ورود بعد از «شروع ساعت کاری» تأخیر حساب می‌شود. وزن‌ها پیش‌فرض دوره‌های تازهٔ پاداش‌اند و جمعشان لازم نیست ۱۰۰ باشد.</div>` });
+    <div class="tf-note">ساعت کاری فقط از شیفت‌ها می‌آید (تب «شیفت‌ها»)؛ ورود بعد از شروع شیفت همان روز تأخیر حساب می‌شود. وزن‌ها پیش‌فرض دوره‌های تازهٔ پاداش‌اند و جمعشان لازم نیست ۱۰۰ باشد.</div>` });
 }
 async function hrSettingsSave(){
   const v = id => toLatinDigits((document.getElementById(id)||{}).value||'').trim();
   const bonusWeights = {}; HR_METRICS.forEach(([k])=>{ bonusWeights[k] = +v('hrs-w-'+k)||0; });
   const officeIps = v('hrs-ips').split(/[\s,،]+/).filter(Boolean).join(','), ipRestrict = (document.getElementById('hrs-iprestrict')||{}).checked ? '1' : '';
   if(ipRestrict && !officeIps){ alert('برای محدود کردن ورود و خروج، اول آی‌پی اینترنت شرکت را وارد کنید.'); return; }
-  try{ await api('hr_settings_save', {method:'POST', body:{ leavePerMonth:v('hrs-leave'), workStart:v('hrs-start'), workEnd:v('hrs-end'), bonusWeights, officeIps, ipRestrict }}); await loadHrData(); showToast('ذخیره شد'); render(); }
+  try{ await api('hr_settings_save', {method:'POST', body:{ leavePerMonth:v('hrs-leave'), defaultShiftId:v('hrs-defshift'), bonusWeights, officeIps, ipRestrict }}); await loadHrData(); showToast('ذخیره شد'); render(); }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 
@@ -501,7 +502,7 @@ function hrPosForm(p, parentId){
     <div class="sf-row"><div class="field"><label>سمت بالادست (مدیر)</label>${hrSel('hrp-parent', parents, p ? p.parentId||'' : parentId||'')}</div>
       <div class="field"><label>واحد</label>${hrSel('hrp-unit', units, p ? p.unitId||'' : (parentId && hrPos(parentId) ? hrPos(parentId).unitId||'' : ''))}</div></div>
     <div class="sf-row"><div class="field"><label>نقش (دسترسی‌ها)</label>${hrSel('hrp-role', roles, p ? p.roleId : '')}</div>
-      <div class="field"><label>شیفت ثابت</label>${hrSel('hrp-shift', [['', '— ساعت کاری کلی —']].concat((HR.shifts||[]).map(x=>[x.id, hrShiftLabel(x)])), p ? p.shiftId||'' : '')}</div></div>
+      <div class="field"><label>شیفت ثابت</label>${hrSel('hrp-shift', [['', '— شیفت پیش‌فرض —']].concat((HR.shifts||[]).map(x=>[x.id, hrShiftLabel(x)])), p ? p.shiftId||'' : '')}</div></div>
     ${p ? `<div class="field"><label>کارمند این سمت</label><div class="tf-static">${holders.length ? holders.map(h=>h.name).join('، ') : '—'}</div></div>` : ''}
     <div class="tf-note">نقش کاربرِ کارمندانی که روی این سمت‌اند خودکار همین نقش می‌شود.</div>` });
 }
@@ -733,7 +734,7 @@ function hrRptPayroll(){
 function hrRptAttendance(){
   return rptShell('حضور و غیاب به تفکیک کارمند', dentikTable('hrRptAtt', { cols:[...hrNameCols(), hrNumCol('present', 'حضور (روز)', r=>r.present), hrNumCol('remote', 'دورکاری', r=>r.remote), hrNumCol('mission', 'مأموریت', r=>r.mission),
     hrNumCol('absent', 'غیبت', r=>r.absent), hrNumCol('late', 'تأخیر (بار)', r=>r.late), hrNumCol('lateMin', 'جمع تأخیر', r=>r.lateMin, hrDur), hrNumCol('workMin', 'جمع کارکرد', r=>r.workMin, hrDur)],
-    list:hrRptEmpRows(), totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote(`تأخیر = ورود بعد از ${faDigits(HR.settings.workStart||'08:00')} در روزهای «حاضر». کارکرد از ساعت ورود تا خروج.`));
+    list:hrRptEmpRows(), totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote(`تأخیر = ورود بعد از شروع شیفت همان روز در روزهای «حاضر». کارکرد از ساعت ورود تا خروج.`));
 }
 function hrRptLeaves(){
   return rptShell('مرخصی به تفکیک کارمند', dentikTable('hrRptLeave', { cols:[...hrNameCols(), hrNumCol('annual', 'استحقاقی و ساعتی (روز)', r=>r.annual, hrDays), hrNumCol('sick', 'استعلاجی', r=>r.sick, hrDays),

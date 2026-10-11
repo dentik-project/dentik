@@ -452,7 +452,7 @@ function settingsBusinessHtml(showUnits, showChannels, showAdTypes){
     body: dentikTable(key, { cols:[settingsDragHandleCol(), ...cols], list, emptyText, rowAttrs:dragAttrs(dragVar, dropFn), rowClick:x=>`openSimpleForm('${kind}',${x.id})` }) });
   if(showUnits) return block('businessUnits','unit',[nameCol('نام واحد')],BUSINESS_UNITS,'buDragId','buDrop','هنوز واحدی تعریف نشده');
   if(showChannels) return block('mktChannels','channel',[nameCol('نام'), { id:'acq', label:'کانال جذب', width:110, sort:c=>c.isAcquisition?0:1, cell:c=>c.isAcquisition? 'بله' : '—' }],MKT_CHANNELS,'chDragId','chDrop','هنوز موردی تعریف نشده');
-  if(showAdTypes) return block('adTypes','adType',[nameCol('روش تبلیغ')],AD_TYPES_LIST,'atDragId','atDrop','هنوز روشی تعریف نشده');
+  if(showAdTypes) return block('adTypes','adType',[nameCol('روش تبلیغ'), { id:'cat', label:'دستهٔ هزینه', filter:true, sort:t=>t.category, text:t=>mkCostCatName(t.category), cell:t=>mkCostCatName(t.category)||'—' }],AD_TYPES_LIST,'atDragId','atDrop','هنوز روشی تعریف نشده');
   return '';
 }
 /* ---- فرم استانداردِ موجودیت‌های ساده (فقط نام): واحد، کانال، روش تبلیغ ---- */
@@ -466,7 +466,10 @@ const SIMPLE_ENTITIES = {
   category: { entity:'دسته‌بندی', plural:'دسته‌بندی‌ها', list:()=>PRODUCT_CATEGORIES, placeholder:'مثلاً: ایمپلنت', del:'deleteProductCategory',
     save: async (id, d)=>{ await saveProductCategoryApi(id? {id, name:d.name} : {name:d.name}); await Promise.all([loadProductCategories(), loadProducts()]); } },
   adType: { entity:'روش تبلیغ', plural:'روش‌های تبلیغات', list:()=>AD_TYPES_LIST, placeholder:'مثلاً: استوری اینستاگرام', del:'deleteAdType',
-    save: async (id, d)=>{ await saveAdTypeApi(id? {id, name:d.name} : {name:d.name}); await Promise.all([loadAdTypes(), loadMktAds()]); } },
+    extra: t=>`<div class="field"><label>دستهٔ هزینهٔ بازاریابی</label><select id="sf-adcat">${MK_COST_CATS.map(([c, l])=>`<option value="${c}" ${(t ? t.category : '6299')===c ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <div class="de-hint" style="margin:0">هزینهٔ تبلیغ‌های این روش در گزارش‌ها زیر همین دسته می‌آید؛ در حسابداری هم سرفصل هم‌نام (کد ${'۶۲'}…) را بزنید.</div></div>`,
+    read: ()=>({ category: (document.getElementById('sf-adcat')||{}).value || '' }),
+    save: async (id, d)=>{ await saveAdTypeApi(Object.assign(id? {id} : {}, { name:d.name, category:d.category })); await Promise.all([loadAdTypes(), loadMktAds()]); } },
 };
 function openSimpleForm(kind, id){ state.simpleForm = { kind, id: id||null }; render(); setTimeout(()=>{ const el=document.getElementById('sf-name'); if(el) el.focus(); }, 40); }
 function closeSimpleForm(){ state.simpleForm = null; render(); }

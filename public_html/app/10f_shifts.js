@@ -28,10 +28,15 @@ function hrShiftFor(empId, key){
     return { id:sh.id, start: h ? h.s : '', end: h ? h.e : '', grace:sh.grace, off: sh.off || !h, title:sh.title, color:sh.color, src }; };
   const day = (HR.empDays||{})[`${empId}:${key}`]; if(day && hrShiftById(day)) return pack(hrShiftById(day), 'day');
   const cal = (unit && HR.shiftDays[`${unit}:${key}`]) || HR.shiftDays[`0:${key}`]; if(cal && hrShiftById(cal)) return pack(hrShiftById(cal), 'unit');
-  const wid = hrWeekShiftId(empId, key), base = (wid && hrShiftById(wid)) || (p && p.shiftId && hrShiftById(p.shiftId)) || null;
+  const wid = hrWeekShiftId(empId, key);
+  /* -1 در الگوی هفتگی = آن هفته تعطیل (مثلاً جمعه‌ها یک هفته در میان) */
+  if(wid===-1) return { id:0, start:'', end:'', grace:0, off:true, title:'تعطیل (الگوی هفتگی)', src:'week' };
+  const base = (wid>0 && hrShiftById(wid)) || (p && p.shiftId && hrShiftById(p.shiftId)) || null;
   const hol = (HR.holidays||{})[key];
   if(hol && !(hol.open && base && base.onHoliday && !base.off)) return { id:0, start:'', end:'', grace:0, off:true, title:hol.title, holiday:true, src:'holiday' };
   if(base) return pack(base, wid ? 'week' : 'pos');
+  /* ساعت کاری فقط از شیفت: شیفت پیش‌فرض تنظیمات منابع انسانی؛ اگر هنوز انتخاب نشده، ساعت قدیمی تنظیمات (یا ۸ تا ۱۷) */
+  const def = hrShiftById(HR.settings.defaultShiftId); if(def) return pack(def, 'general');
   return { id:0, start:HR.settings.workStart||'08:00', end:HR.settings.workEnd||'17:00', grace:0, off:false, title:'', src:'general' };
 }
 async function hrAddMyIp(){
@@ -48,7 +53,7 @@ function hrPositionsHtml(){
     { id:'parent', label:'سمت بالادست', filter:true, text:p=>(hrPos(p.parentId)||{}).title||'', cell:p=>(hrPos(p.parentId)||{}).title||'—' },
     { id:'unit', label:'واحد', filter:true, text:p=>unitName(p.unitId), cell:p=>unitName(p.unitId)||'—' },
     { id:'role', label:'نقش دسترسی', filter:true, text:p=>roleName(p.roleId), cell:p=>roleName(p.roleId)||'—' },
-    { id:'shift', label:'شیفت ثابت', filter:true, text:p=>(hrShiftById(p.shiftId)||{}).title||'', cell:p=>p.shiftId && hrShiftById(p.shiftId) ? hrShiftLabel(hrShiftById(p.shiftId)) : '<span class="fin-dim">ساعت کاری کلی</span>' },
+    { id:'shift', label:'شیفت ثابت', filter:true, text:p=>(hrShiftById(p.shiftId)||{}).title||'', cell:p=>p.shiftId && hrShiftById(p.shiftId) ? hrShiftLabel(hrShiftById(p.shiftId)) : '<span class="fin-dim">شیفت پیش‌فرض</span>' },
     { id:'n', label:'کارمند', sort:p=>hrPosHolders(p.id).length, text:p=>hrPosHolders(p.id).map(h=>h.name).join('، '), cell:p=>{ const h = hrPosHolders(p.id); return h.length ? h.map(x=>x.name).join('، ') : '<span class="fin-dim">خالی</span>'; } },
   ];
   return pageShell({ title:'سمت‌ها', tableKey:'hrPositions', tools:`${dtSearchBoxHtml('hrPositions', cols)}${ed ? `<button class="btn" onclick="hrOpen('pos','new',0)">+ سمت</button>` : ''}`, body:`
@@ -126,7 +131,7 @@ function hrShDayModalHtml(){
   const g = hrShDayGroups(key), hol = (HR.holidays||{})[key], ed = HR.manage;
   const order = Object.keys(g).sort((a,b)=>(g[a].sh.off?1:0) - (g[b].sh.off?1:0));
   const sec = k => { const x = g[k], c = k==='none' ? '#9AA0A6' : x.sh.holiday ? '#EB5757' : hrShColor(hrShiftById(x.sh.id));
-    const head = k==='none' ? 'بدون شیفت (ساعت کاری کلی)' : x.sh.holiday ? x.sh.title : hrShiftLabel(hrShiftById(x.sh.id)||x.sh);
+    const head = k==='none' ? 'شیفت پیش‌فرض' : x.sh.holiday ? x.sh.title : hrShiftLabel(hrShiftById(x.sh.id)||x.sh);
     return `<div class="shd-sec"><div class="shd-h"><i style="background:${c}"></i>${head} <span class="num">(${fmtNum(x.list.length)})</span></div>
       ${x.list.map(({ e, sh })=>`<div class="shd-row"><b>${e.name}</b><span class="fin-dim">${(hrPos(e.positionId)||{}).title||'بدون سمت'}${sh.src==='day' ? ' · تغییر همین روز' : ''}</span>
         ${ed ? hrSel(`shd-${e.id}`, hrShiftOpts('— طبق الگو —'), (HR.empDays||{})[`${e.id}:${key}`] || '', `onchange="hrShDaySet(${e.id},${key},this.value)"`) : ''}</div>`).join('')}</div>`; };
@@ -152,6 +157,9 @@ function hrShWeekCell(e, wd){
   if(!r) return '<span class="fin-dim">—</span>';
   const a = hrShiftById(r.shiftId), b = r.altId ? hrShiftById(r.altId) : null;
   const pill = sh => sh ? `<span class="shc-pill ${sh.off?'off':''}" style="--c:${hrShColor(sh)}"><i></i><span>${sh.title}</span></span>` : '';
+  const offPill = '<span class="shc-pill off"><i></i><span>تعطیل</span></span>';
+  if(r.shiftId===-1 && !r.altId) return offPill;
+  if(r.shiftId===-1 || r.altId===-1) return `<span class="shw-alt" title="یک هفته در میان">${r.shiftId===-1 ? offPill : pill(a)}<span class="shw-x">⇄</span>${r.altId===-1 ? offPill : pill(b)}</span>`;
   return b ? `<span class="shw-alt" title="یک هفته در میان">${pill(a)}<span class="shw-x">⇄</span>${pill(b)}</span>` : pill(a);
 }
 function hrShWeekHtml(){
@@ -161,7 +169,7 @@ function hrShWeekHtml(){
     ...HR_WD_FULL.map((w, wd)=>({ id:'d'+wd, label:w, text:e=>{ const r = ((HR.empWeek||{})[e.id]||{})[wd]; return r ? (hrShiftById(r.shiftId)||{}).title||'' : ''; }, cell:e=>hrShWeekCell(e, wd) })),
   ];
   return `${dentikTable('hrShWeek', { cols, list:hrShPeople(), emptyText:'کارمند فعالی نیست', rowClick: HR.manage ? e=>`hrWeekOpen(${e.id})` : null })}
-    <div class="tf-note">روی هر نفر بزنید تا شیفت هر روز هفته‌اش را تعیین کنید. روزی که خالی است از شیفت ثابت سمت (تب «سمت‌ها») یا ساعت کاری کلی پیروی می‌کند.</div>`;
+    <div class="tf-note">روی هر نفر بزنید تا شیفت هر روز هفته‌اش را تعیین کنید. روزی که خالی است از شیفت ثابت سمت (تب «سمت‌ها») یا شیفت پیش‌فرض (تنظیمات منابع انسانی) پیروی می‌کند.</div>`;
 }
 function hrWeekOpen(id){ state.hrWeekForm = { id }; sfForgetInputs('hrWeekClose'); render(); }
 function hrWeekClose(){ state.hrWeekForm = null; render(); }
@@ -176,9 +184,10 @@ function hrWeekFormHtml(){
   const row = wd => { const r = W[wd] || {}, alt = !!r.altId, next = hrNextOfWd(wd), anc = r.anchor || next[0];
     /* «شروع» به نزدیک‌ترین همان روز هفته در آینده برده می‌شود تا انتخاب ساده بماند */
     const ancNow = anc && next.length===2 ? (Math.floor((hrKeyAbs(next[0]) - hrKeyAbs(anc)) / 7) % 2 === 0 ? next[0] : next[1]) : next[0];
-    return `<div class="shw-row"><b>${HR_WD_FULL[wd]}</b>${hrSel(`hw-s-${wd}`, hrShiftOpts('— طبق سمت —'), r.shiftId||'')}
+    const withOff = empty => [['', empty], ['-1', 'تعطیل']].concat((HR.shifts||[]).map(x=>[x.id, hrShiftLabel(x)]));
+    return `<div class="shw-row"><b>${HR_WD_FULL[wd]}</b>${hrSel(`hw-s-${wd}`, withOff('— طبق سمت —'), r.shiftId||'')}
       <label class="ts-row"><input type="checkbox" id="hw-a-${wd}" ${alt?'checked':''} onchange="document.getElementById('hw-x-${wd}').style.display=this.checked?'':'none'"/> یک هفته در میان</label>
-      <div class="shw-x" id="hw-x-${wd}" style="${alt?'':'display:none'}">${hrSel(`hw-b-${wd}`, hrShiftOpts('—'), r.altId||'')}
+      <div class="shw-x" id="hw-x-${wd}" style="${alt?'':'display:none'}">${hrSel(`hw-b-${wd}`, withOff('— انتخاب کنید —'), r.altId||'')}
         <span class="fin-dim">شیفت اول از</span>${hrSel(`hw-k-${wd}`, next.map((k, i)=>[k, `${i ? 'هفتهٔ بعد' : 'این هفته'} (${hrKeyLabel(k)})`]), ancNow)}</div></div>`; };
   return stdFormHtml({ entity:'الگوی هفتگی', isEdit:true, name:e.name, width:640, noPrint:true, onSave:'hrWeekSave()', onClose:'hrWeekClose', body:`
     ${[0,1,2,3,4,5,6].map(row).join('')}
@@ -186,8 +195,13 @@ function hrWeekFormHtml(){
 }
 async function hrWeekSave(){
   const f = state.hrWeekForm, days = [];
-  for(let wd=0; wd<7; wd++){ const s = +hrV(`hw-s-${wd}`) || 0; if(!s) continue; const alt = (document.getElementById(`hw-a-${wd}`)||{}).checked;
-    days.push({ wd, shiftId:s, altShiftId: alt ? +hrV(`hw-b-${wd}`)||0 : 0, anchorKey: alt ? +hrV(`hw-k-${wd}`)||0 : 0 }); }
+  for(let wd=0; wd<7; wd++){ const s = +hrV(`hw-s-${wd}`) || 0, alt = (document.getElementById(`hw-a-${wd}`)||{}).checked;
+    const b = alt ? +hrV(`hw-b-${wd}`)||0 : 0, k = alt ? +hrV(`hw-k-${wd}`)||0 : 0;
+    /* «یک هفته در میان» بدون شیفت هفتهٔ اول/دوم قبلاً بی‌صدا کنار گذاشته می‌شد */
+    if(alt && (!s || !b)){ alert(`${HR_WD_FULL[wd]}: برای «یک هفته در میان» شیفت هر دو هفته را انتخاب کنید (یکی می‌تواند «تعطیل» باشد).`); return false; }
+    if(alt && !k){ alert(`${HR_WD_FULL[wd]}: هفتهٔ شروع شیفت اول را انتخاب کنید.`); return false; }
+    if(!s) continue;
+    days.push({ wd, shiftId:s, altShiftId:b, anchorKey:k }); }
   try{ await api('hr_emp_week_save', {method:'POST', body:{ employeeId:f.id, days }}); SF_DIRTY.hrWeekClose = false; state.hrWeekForm = null; await hrReload(); showToast('ذخیره شد'); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }

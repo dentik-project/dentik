@@ -181,6 +181,7 @@ switch ($action) {
             $oldName = $old->fetchColumn();
             $stmt = $pdo->prepare("UPDATE ad_types SET name=? WHERE id=?");
             $stmt->execute([$in['name'], $in['id']]);
+            if (array_key_exists('category', $in)) { try { $pdo->prepare("UPDATE ad_types SET category=? WHERE id=?")->execute([mb_substr((string)$in['category'], 0, 10) ?: null, $in['id']]); } catch (PDOException $e) {} }
             if ($oldName !== false && $oldName !== $in['name']) {
                 $upd = $pdo->prepare("UPDATE mkt_ads SET type=? WHERE type=?");
                 $upd->execute([$in['name'], $oldName]);
@@ -189,8 +190,9 @@ switch ($action) {
         } else {
             $maxRow = $pdo->query("SELECT COALESCE(MAX(sort_order),0) mx FROM ad_types")->fetch();
             $stmt = $pdo->prepare("INSERT INTO ad_types (name, sort_order) VALUES (?,?)");
-            $stmt->execute([$in['name'], (int)$maxRow['mx'] + 1]);
-            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+            $stmt->execute([$in['name'], (int)$maxRow['mx'] + 1]); $nid = (int)$pdo->lastInsertId();
+            if (!empty($in['category'])) { try { $pdo->prepare("UPDATE ad_types SET category=? WHERE id=?")->execute([mb_substr((string)$in['category'], 0, 10), $nid]); } catch (PDOException $e) {} }
+            reply(['ok' => true, 'id' => $nid]);
         }
     }
     case 'ad_types_delete': {

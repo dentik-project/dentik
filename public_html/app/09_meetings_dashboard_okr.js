@@ -506,7 +506,7 @@ function dbKpiMktHtml(){
   const P = dashPeriodMonths(), inMonths = (ms, y, m)=> ms.some(x=>x.year===y && x.month===m);
   const cur = salesInMonths(P.cur), rev = cur.reduce((s,x)=>s+saleTotal(x.id),0);
   const newCust = CUSTOMERS.filter(c=>P.cur.some(m=>custNewIn(c, m.year, m.month))).length, prevCust = CUSTOMERS.filter(c=>P.prev.some(m=>custNewIn(c, m.year, m.month))).length;
-  const adCost = MKT_ADS.filter(a=>inMonths(P.cur, a.year, a.month)).reduce((s,a)=>s+(a.cost||0),0), prevAd = MKT_ADS.filter(a=>inMonths(P.prev, a.year, a.month)).reduce((s,a)=>s+(a.cost||0),0);
+  const adCost = P.cur.reduce((t, x)=>t + mkAdsSum(()=>true, x.year, x.month), 0), prevAd = P.prev.reduce((t, x)=>t + mkAdsSum(()=>true, x.year, x.month), 0);
   return dbKpiRow([dbKpi('مشتری جدید', fmtNum(newCust), dbDelta(newCust, prevCust, P.prevLabel), `کل مشتریان: ${fmtNum(CUSTOMERS.length)}`),
     ...(hasPerm('ads') || hasPerm('marketingLab') ? [dbKpi('هزینهٔ تبلیغات', fmtToman(adCost), dbDelta(adCost, prevAd, P.prevLabel)),
       dbKpi('هزینهٔ جذب هر مشتری', newCust && adCost ? fmtToman(adCost/newCust) : '—', 'هزینهٔ تبلیغات ÷ مشتری جدید'),

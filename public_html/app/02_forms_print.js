@@ -626,8 +626,20 @@ async function loadMktAds(){
   }catch(e){ showToast('خطا در دریافت تبلیغات'); }
 }
 let AD_TYPES_LIST = [];
+/* دسته‌های استاندارد هزینهٔ بازاریابی (0033): هر روش تبلیغ زیر یکی از این‌هاست؛ همان کدِ سرفصل هزینه در حسابداری (62xx) */
+const MK_COST_CATS = [['6210','تبلیغات دیجیتال پولی'],['6220','اینفلوئنسر و بلاگر'],['6230','سئو و رپورتاژ'],['6240','تولید محتوا'],['6250','تبلیغات محیطی و چاپی'],
+  ['6260','رویداد، نمایشگاه و حمایت مالی'],['6270','پیامک، ایمیل و بازاریابی مستقیم'],['6280','وب‌سایت و ابزارهای بازاریابی'],['6290','پروموشن، هدیه و وفاداری'],['6295','تحقیقات بازار و برندینگ'],['6299','سایر']];
+const mkCostCatName = code => (MK_COST_CATS.find(c=>c[0]===String(code))||[])[1] || '';
+const mkAdTypeCat = typeName => { const t = AD_TYPES_LIST.find(x=>x.name===typeName); return t ? t.category : ''; };
+/* انتخاب روش تبلیغ گروه‌بندی‌شده با دسته‌ها (optgroup) */
+function mkAdTypeOptionsHtml(cur){
+  const opt = t => `<option value="${String(t.name).replace(/"/g,'&quot;')}" ${cur===t.name?'selected':''}>${t.name}</option>`;
+  const groups = MK_COST_CATS.map(([c, l])=>{ const L = AD_TYPES_LIST.filter(t=>t.category===c); return L.length ? `<optgroup label="${l}">${L.map(opt).join('')}</optgroup>` : ''; }).join('');
+  const rest = AD_TYPES_LIST.filter(t=>!MK_COST_CATS.some(c=>c[0]===t.category));
+  return groups + (rest.length ? `<optgroup label="بدون دسته">${rest.map(opt).join('')}</optgroup>` : '');
+}
 async function loadAdTypes(){
-  try{ AD_TYPES_LIST = (await api('ad_types_list')).map(t=>({ id:t.id, name:t.name, sortOrder:+t.sort_order||0 })); }
+  try{ AD_TYPES_LIST = (await api('ad_types_list')).map(t=>({ id:t.id, name:t.name, sortOrder:+t.sort_order||0, category:t.category||'' })); }
   catch(e){ showToast('خطا در دریافت روش‌های تبلیغات'); }
 }
 async function saveAdTypeApi(body){ return api('ad_types_save', {method:'POST', body}); }

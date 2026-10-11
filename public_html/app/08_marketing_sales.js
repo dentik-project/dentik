@@ -95,7 +95,7 @@ function downloadCustomerReportExcel(){
         const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && custNewIn(c, year, m));
         const won = custs.filter(c=>customerPurchases(c.id).length>0);
         const revenue = won.reduce((sum,c)=>sum+customerPurchaseTotal(c.id),0);
-        const adCost = MKT_ADS.filter(a=>a.channelId===String(ch.id) && a.year===year && a.month===m).reduce((s2,a)=>s2+a.cost,0);
+        const adCost = mkAdsSum(a=>a.channelId===String(ch.id), year, m);
         const roi = adCost>0 ? Math.round(((revenue-adCost)/adCost)*1000)/10 : '';
         chTotals[ch.id].visitors += s.visitors; chTotals[ch.id].leads += s.leads;
         chTotals[ch.id].customers += won.length; chTotals[ch.id].revenue += revenue; chTotals[ch.id].adCost += adCost;
@@ -117,7 +117,7 @@ function downloadCustomerReportExcel(){
         const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && custNewIn(c, year, m));
         const won = custs.filter(c=>customerPurchases(c.id).length>0);
         const revenue = won.reduce((sum,c)=>sum+customerPurchaseTotal(c.id),0);
-        const adCost = MKT_ADS.filter(a=>a.channelId===String(ch.id) && a.year===year && a.month===m).reduce((s2,a)=>s2+a.cost,0);
+        const adCost = mkAdsSum(a=>a.channelId===String(ch.id), year, m);
         const roi = adCost>0 ? Math.round(((revenue-adCost)/adCost)*1000)/10 : '';
         ty.visitors+=s.visitors; ty.leads+=s.leads; ty.customers+=won.length; ty.revenue+=revenue; ty.adCost+=adCost;
         return [m, s.visitors, s.leads, won.length, rate(won.length,s.visitors), revenue, roi];
@@ -142,9 +142,8 @@ function downloadCustomerReportExcel(){
 
     const chHeader = ['کانال','هزینه تبلیغات','بازدیدکننده','خروجی','هزینه هر سرنخ','هزینه هر مشتری'];
     const chRows = MKT_CHANNELS.map(ch=>{
-      const adsForCh = MKT_ADS.filter(a=>a.channelId===String(ch.id) && a.year===year);
-      const cost = adsForCh.reduce((s,a)=>s+a.cost,0);
-      const output = adsForCh.reduce((s,a)=>s+a.output,0);
+      const cost = mkAdsSum(a=>a.channelId===String(ch.id), year);
+      const output = mkAdsSum(a=>a.channelId===String(ch.id), year, null, 'output');
       const visitors = MONTHS.reduce((sum,m)=>sum+channelStatFor(ch.id,year,m).visitors,0);
       const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && custNewIn(c, year));
       const won = custs.filter(c=>customerPurchases(c.id).length>0);
@@ -222,8 +221,8 @@ function purchasesIndex(){
 function customerPurchases(customerId){ return purchasesIndex().get(customerId) || []; }
 function customerPurchaseTotal(customerId){ return customerPurchases(customerId).reduce((s,p)=>s+p.amount,0); }
 function mktAdsMonthTotals(channelId, year, month){
-  const rows = MKT_ADS.filter(a=> (!channelId || a.channelId===String(channelId)) && a.year===year && (month===null || a.month===month));
-  return { cost: rows.reduce((s,a)=>s+a.cost,0), output: rows.reduce((s,a)=>s+a.output,0) };
+  const f = a => !channelId || a.channelId===String(channelId);
+  return { cost: mkAdsSum(f, year, month||null), output: mkAdsSum(f, year, month||null, 'output') };
 }
 
 
@@ -1075,7 +1074,7 @@ function mktAdModalHtml(){
       <div class="field"><label>روش تبلیغ</label><select id="ma-type" onchange="onAdTypeSelectChange(this.value)">
         <option value="">— انتخاب روش تبلیغ —</option>
         <option value="__manage__">+ مدیریت روش‌های تبلیغات</option>
-        ${AD_TYPES_LIST.map(t=>`<option value="${t.name}" ${a&&a.type===t.name?'selected':''}>${t.name}</option>`).join('')}
+        ${mkAdTypeOptionsHtml(a ? a.type : '')}
       </select></div>
       <div class="field">
         <div style="display:flex;gap:10px">
@@ -1331,7 +1330,7 @@ function pageCustomerReports(kind){
       const purchasesThisMonth = PURCHASES.filter(p=>p.year===year && p.month===m);
       const revenue = purchasesThisMonth.reduce((s,p)=>s+p.amount,0);
       const avg = purchasesThisMonth.length? Math.round(revenue/purchasesThisMonth.length) : 0;
-      const adCost = MKT_ADS.filter(a=>a.year===year && a.month===m).reduce((s,a)=>s+a.cost,0);
+      const adCost = mkAdsSum(()=>true, year, m);
       const cpl = leadCount>0? Math.round(adCost/leadCount) : 0;
       const cpc = won.length>0? Math.round(adCost/won.length) : 0;
       totalLeads+=leadCount; totalWon+=won.length; totalRevenue+=revenue; totalPurchases+=purchasesThisMonth.length; totalAdCost+=adCost;
@@ -1379,7 +1378,7 @@ function pageCustomerReports(kind){
         const custs = CUSTOMERS.filter(c=>c.channelId===String(ch.id) && custNewIn(c, year, m));
         const won = custs.filter(c=>customerPurchases(c.id).length>0);
         const revenue = won.reduce((sum,c)=>sum+customerPurchaseTotal(c.id),0);
-        const adCost = MKT_ADS.filter(a=>a.channelId===String(ch.id) && a.year===year && a.month===m).reduce((s2,a)=>s2+a.cost,0);
+        const adCost = mkAdsSum(a=>a.channelId===String(ch.id), year, m);
         const convRate = rate(won.length, s.visitors);
         const roi = revenue>0 ? Math.round((adCost/revenue)*1000)/10 : null;
         chYearTotals[ch.id].visitors += s.visitors; chYearTotals[ch.id].leads += s.leads;
@@ -1429,8 +1428,8 @@ function pageCustomerReports(kind){
 
   else if(state.customerReportsTab==='ads'){
     const rows = MONTHS.map(m=>{
-      const adsThisMonth = MKT_ADS.filter(a=>a.year===year && a.month===m);
-      const cost = adsThisMonth.reduce((s,a)=>s+a.cost,0);
+      const adsThisMonth = mkAdsInMonth(()=>true, year, m);
+      const cost = mkAdsSum(()=>true, year, m);
       const channelIdsWithAds = [...new Set(adsThisMonth.map(a=>a.channelId))];
       const leadCount = channelIdsWithAds.reduce((sum,chId)=> sum + channelStatFor(chId, year, m).leads, 0);
       const cpl = leadCount>0? Math.round(cost/leadCount) : 0;
@@ -1452,8 +1451,7 @@ function pageCustomerReports(kind){
     acqChannels.forEach(ch=> chYearTotals[ch.id] = {cost:0, leads:0, revenue:0});
     const channelBodyRows = MONTHS.map(m=>{
       return acqChannels.map((ch,idx)=>{
-        const adsForChMonth = MKT_ADS.filter(a=>a.channelId===String(ch.id) && a.year===year && a.month===m);
-        const cost = adsForChMonth.reduce((s,a)=>s+a.cost,0);
+        const cost = mkAdsSum(a=>a.channelId===String(ch.id), year, m);
         const leadCount = channelStatFor(ch.id, year, m).leads;
         const cpl = leadCount>0? Math.round(cost/leadCount) : 0;
         const custIdsForCh = CUSTOMERS.filter(c=>c.channelId===String(ch.id)).map(c=>c.id);

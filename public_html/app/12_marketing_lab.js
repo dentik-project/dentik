@@ -80,7 +80,22 @@ function mkDayNum(y, m, d){
 }
 function mkMonthSpan(y, m){ const s = mkDayNum(y, m, '۱'); return s===null ? null : [s, s + calendarMonthLength(m) - 1]; }
 function mkFrac(s, e, a, b){ if(s===null || e===null) return 0; if(e<s) e = s; const o = Math.min(e,b) - Math.max(s,a) + 1; return o>0 ? o/(e-s+1) : 0; }
-function mkAdSpan(ad){ const s = mkDayNum(ad.year, ad.month, ad.day); const e = ad.dayTo ? mkDayNum(ad.yearTo||ad.year, ad.monthTo||ad.month, ad.dayTo) : s; return [s, e===null? s : e]; }
+/* هزینهٔ تبلیغی که چند روز/چند ماه اجرا شده به نسبت روزها بین ماه‌ها پخش می‌شود (همهٔ گزارش‌ها و داشبوردها از همین‌ها می‌خوانند) */
+function mkMonthBounds(y, m){ const i = MONTHS.indexOf(m), a = mkDayNum(y, m, '1'); if(a===null) return [null, null];
+  const n = i===11 ? mkDayNum(String(parseFa(y)+1), MONTHS[0], '1') : mkDayNum(y, MONTHS[i+1], '1'); return [a, n - 1]; }
+const mkAdShareIn = (ad, a, b) => { const [s, e] = mkAdSpan(ad); return a===null ? 0 : mkFrac(s, e, a, b); };
+/* جمع هزینه (یا خروجی) تبلیغ‌هایی که filter را دارند در یک ماه، یا در کل سال اگر ماه ندهید */
+function mkAdsSum(filter, y, m, field){ const [a, b] = m ? mkMonthBounds(y, m) : [mkMonthBounds(y, MONTHS[0])[0], mkMonthBounds(y, MONTHS[11])[1]];
+  return MKT_ADS.filter(filter).reduce((t, ad)=>t + (+ad[field||'cost']||0) * mkAdShareIn(ad, a, b), 0); }
+const mkAdsInMonth = (filter, y, m) => MKT_ADS.filter(ad=>filter(ad) && mkAdShareIn(ad, ...mkMonthBounds(y, m)) > 0);
+/* بازهٔ اجرای تبلیغ؛ تبلیغِ بی‌تاریخ پایان که در کمپینی با تاریخ پایان است تا پایان همان کمپین حساب می‌شود */
+function mkAdSpan(ad){
+  let s = mkDayNum(ad.year, ad.month, ad.day), e = ad.dayTo ? mkDayNum(ad.yearTo||ad.year, ad.monthTo||ad.month, ad.dayTo) : null;
+  if(e===null){ const cm = (MK.campaignMeta||{})[mkAdCampaign(ad)];
+    if(cm && cm.end_year){ const ce = mkDayNum(cm.end_year, cm.end_month, cm.end_day||'1'); if(ce!==null && (s===null || ce>=s)) e = ce;
+      if(s===null && cm.start_year) s = mkDayNum(cm.start_year, cm.start_month, cm.start_day||'1'); } }
+  return [s, e===null ? s : e];
+}
 /* دورهٔ انتخابی صفحه (پیش‌فرض: سال جاری) و دورهٔ قبلِ هم‌طول */
 function mkPeriod(){
   if(!state.mkRangeMode){
@@ -730,6 +745,7 @@ function mkAdsHtml(rpt){
     { id:'title', label:'عنوان', align:'right', strong:true, keepDigits:true, sort:r=>r.ad.title, filter:true, text:r=>r.ad.title||'', cell:r=>r.ad.title||'—' },
     { id:'channel', label:'کانال', filter:true, text:r=>mktChannelName(r.ad.channelId), cell:r=>mktChannelName(r.ad.channelId) },
     { id:'campaign', label:'کمپین', keepDigits:true, filter:true, text:r=>campaignName(r.campaignId), cell:r=>campaignName(r.campaignId)||'—' },
+    { id:'cat', label:'دستهٔ هزینه', filter:true, text:r=>mkCostCatName(mkAdTypeCat(r.ad.type)), cell:r=>mkCostCatName(mkAdTypeCat(r.ad.type))||'—' },
     { id:'type', label:'روش', filter:true, text:r=>r.ad.type||'', cell:r=>r.ad.type||'—' },
     { id:'cost', label:'هزینه', sort:r=>r.cost, cell:r=>fmtNum(r.cost), total:l=>fmtNum(l.reduce((s,r)=>s+r.cost,0)) },
     { id:'imp', label:'نمایش', sort:r=>r.n.impressions, cell:r=>r.n.impressions? fmtNum(r.n.impressions) : '—' },
@@ -769,7 +785,7 @@ function mkAdFormHtml(){
     <div class="field"><label>عنوان</label><input id="mka-title" value="${(ad? ad.title||'' : nextSeqTitle('تبلیغات', MKT_ADS.map(x=>x.title))).replace(/"/g,'&quot;')}" ${ro?'disabled':''}/></div>
     <div class="sf-row"><div class="field"><label>کانال</label>${mkSelectHtml('mka-channel', MKT_CHANNELS.map(c=>[c.id, c.name]), ad? ad.channelId : '', null, ro?'disabled':'')}</div>
       <div class="field"><label>کمپین</label>${mkSelectHtml('mka-campaign', campaignRunsList().map(c=>[c.id, c.name]), ad? mkAdCampaign(ad) : '', 'بدون کمپین', ro?'disabled':'')}</div></div>
-    <div class="sf-row"><div class="field"><label>روش تبلیغ</label>${mkSelectHtml('mka-type', AD_TYPES_LIST.map(t=>[t.name, t.name]), ad? ad.type : '', null, ro?'disabled':'')}</div>
+    <div class="sf-row"><div class="field"><label>روش تبلیغ</label><select id="mka-type" ${ro?'disabled':''}><option value="">—</option>${mkAdTypeOptionsHtml(ad? ad.type : '')}</select></div>
       <div class="field"><label>هزینه (تومان)</label>${num('mka-cost', ad? ad.cost : 0)}</div></div>
     <div class="sf-row"><div class="field"><label>نمایش (Impressions)</label>${num('mka-imp', n.impressions)}</div>
       <div class="field"><label>کلیک / بازدید</label>${num('mka-clicks', n.clicks)}</div></div>

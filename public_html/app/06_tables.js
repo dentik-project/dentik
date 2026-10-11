@@ -952,14 +952,20 @@ async function persistActivityRun(statusOverride){
   const d = state.activityRunStartDate || getCurrentPersianYMD();
   const doneCount = computeRunDoneCount(ACTIVITY_RUN_STEPS);
   try{
-    await logActivityApi({
+    const body = {
       id: state.activityRunLogId, activityId: state.activityRunModal,
       date: `${d.year}-${d.month}-${d.day}`,
       note: `اجرای فرایند — ${fmtNum(doneCount)} از ${fmtNum(ACTIVITY_RUN_STEPS.length)} مرحله انجام شد`,
       result: JSON.stringify({ status, campaignId: state.activityRunCampaignId||null, title: state.activityRunTitle||'', steps: ACTIVITY_RUN_STEPS }),
-    });
-    ACTIVITY_LOGS = await loadActivityLogs();
-  }catch(e){ showToast('خطا در ذخیرهٔ اجرا'); }
+    };
+    const r = await logActivityApi(body);
+    /* فقط همین اجرا در فهرست به‌روز می‌شود (قبلاً بعد از هر ذخیره کل سوابق فرایندها دوباره گرفته می‌شد و فرم کند می‌شد) */
+    const id = r && r.id ? +r.id : state.activityRunLogId, row = { id, activityId:state.activityRunModal, date:body.date, userId: state.authUser ? String(state.authUser.id) : '', note:body.note, result:body.result };
+    const i = ACTIVITY_LOGS.findIndex(l=>+l.id===+id);
+    if(i>=0) ACTIVITY_LOGS[i] = Object.assign({}, ACTIVITY_LOGS[i], row); else ACTIVITY_LOGS = [row, ...ACTIVITY_LOGS];
+    if(!state.activityRunLogId && id) state.activityRunLogId = id;
+    return true;
+  }catch(e){ showToast('ذخیره نشد: ' + (e.message||'خطا در ذخیرهٔ اجرا')); throw e; }
 }
 /* تسکی که برای این مرحله ساخته شده (ارجاع یا خودکار) هم‌زمان با تیک مرحله بسته / باز می‌شود تا در تسک‌ها نماند */
 async function runStepTaskSync(s){
@@ -971,6 +977,7 @@ async function runStepTaskSync(s){
 /* ذخیره‌های پشت‌سرهم اجرا به ترتیب انجام می‌شوند (تیکِ سریع چند مرحله یکدیگر را پاک نمی‌کنند) */
 let RUN_SAVE_CHAIN = Promise.resolve();
 function queueRunSave(){ RUN_SAVE_CHAIN = RUN_SAVE_CHAIN.then(()=>persistActivityRun()).catch(()=>{}); return RUN_SAVE_CHAIN; }
+const persistRunQuiet = () => persistActivityRun().catch(()=>{});
 async function toggleUnifiedRunStep(idx){
   const s = ACTIVITY_RUN_STEPS[idx];
   if(!s) return;
@@ -985,14 +992,14 @@ async function toggleUnifiedRunStep(idx){
 function setActivityRunStepNote(idx, value){
   if(runReadOnly()) return;
   ACTIVITY_RUN_STEPS[idx].note = value;
-  persistActivityRun();
+  persistRunQuiet();
 }
 function toggleRunAssigneeMenu(idx){ state.runAssigneeOpenIdx = state.runAssigneeOpenIdx===idx ? null : idx; render(); }
 function setRunStepAssigneeUser(idx, userId){
   const s = ACTIVITY_RUN_STEPS[idx]; if(!s) return;
   s.assignedUserId = String(userId);
   state.runAssigneeOpenIdx = null;
-  if(!state.activityRunIsDraft) persistActivityRun();
+  if(!state.activityRunIsDraft) persistRunQuiet();
   render();
 }
 /* ارجاع فقط همین مرحله به‌صورت یک تسک برای مسئولش؛ از آن به بعد انجام‌شدن مرحله از وضعیت همان تسک خوانده می‌شود */
@@ -1078,7 +1085,7 @@ function fieldCtx(scope, ref){
   if(!s) return null;
   if(!s.fieldValues) s.fieldValues = {};
   if(!Array.isArray(s.checklistDone)) s.checklistDone = [];
-  return { values:s.fieldValues, checks:s.checklistDone, readOnly:runReadOnly(), save:()=> state.activityRunIsDraft ? Promise.resolve() : persistActivityRun() };
+  return { values:s.fieldValues, checks:s.checklistDone, readOnly:runReadOnly(), save:()=> state.activityRunIsDraft ? Promise.resolve() : persistRunQuiet() };
 }
 function setFieldVal(scope, ref, fid, v, rerender){
   const c = fieldCtx(scope, ref); if(!c || c.readOnly) return;
@@ -1318,7 +1325,7 @@ function setRunStepDueDate(idx, from){
   const s = ACTIVITY_RUN_STEPS[idx];
   if(!s) return;
   s.dueYear = from?from.year:''; s.dueMonth = from?from.month:''; s.dueDay = from?from.day:'';
-  if(!state.activityRunIsDraft) persistActivityRun();
+  if(!state.activityRunIsDraft) persistRunQuiet();
   render();
 }
 function openActRunStepProtocol(idx){ state.actRunProtocolIdx = idx; render(); }
