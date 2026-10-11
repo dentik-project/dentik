@@ -50,9 +50,9 @@ function rptSaleLines(a, b){
   SALES.forEach(s=>{
     const k = finKey(s.year, s.month, s.day); if(k<a || k>b) return;
     const cfg = saleCfgOf(s);
-    saleItemsFor(s.id).forEach(si=>{ const c = saleLineCalc(si, cfg); const pr = invProduct(si.productId);
+    saleItemsFor(s.id).forEach(si=>{ const c = saleLineCalc(si, cfg); const pr = invProductForItem(si);
       out.push({ s, si, k, qty:+si.qty||0, gross:c.base, disc:c.disc, net:c.base - c.disc, tax:c.tax, total:c.total, cost:cogs[si.id]||0, stock: !!(pr && pr.isStock!==false),
-        pkey: si.productId ? 'p'+si.productId : 'n'+(si.productName||''), pname: (pr||{}).name || si.productName || '—' }); });
+        pkey: pr ? 'p'+pr.id : si.productId ? 'p'+si.productId : 'n'+(si.productName||''), pname: (pr||{}).name || si.productName || '—' }); });
   });
   return out;
 }

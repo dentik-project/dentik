@@ -63,6 +63,12 @@ function invAllUnits(){ return INV.allUnits || FIN.allUnits; }
 function invMyUnit(){ return INV.myUnit || finMyUnitId(); }
 function invPurchasesInScope(){ if(invAllUnits()) return INV.purchases; const u = invMyUnit(); return INV.purchases.filter(p=>p.unitId===u); }
 const invProduct = id => PRODUCTS.find(p=>+p.id===+id);
+/* ردیف فروشی که کالایش حذف یا ادغام شده: با نام (بدون فاصله و حروف کوچک/بزرگ) به کالای موجود وصل می‌شود */
+const invNameKey = n => toLatinDigits(String(n||'')).toLowerCase().replace(/[\s\u200c\-_]+/g, '');
+function invProductForItem(si){
+  const p = invProduct(si.productId); if(p || !si.productName) return p;
+  const k = invNameKey(si.productName); return k ? PRODUCTS.find(x=>invNameKey(x.name)===k) || null : null;
+}
 const invStockProducts = () => PRODUCTS.filter(p=>p.isStock!==false);
 function invQtyFmt(q){ return (Math.round(q*100)/100).toLocaleString('fa-IR'); }
 
@@ -79,8 +85,8 @@ function invCompute(){
     ev.push({ pid:a.productId, key:a.key, ord: a.kind==='count' ? 4 : a.qty>0 ? 0 : 2, qty:a.qty, cost:a.unitCost, wh:whOf(a.whId), type:a.kind, ref:a });
   });
   INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p) return; ev.push({ pid:i.productId, key:p.key, ord:1, qty:i.qty, cost: i.qty ? invLineNet(i)/i.qty : 0, wh:whOf(p.whId), type:'purchase', ref:p, item:i }); });
-  SALE_ITEMS.forEach(si=>{ const pr = invProduct(si.productId); if(!pr || pr.isStock===false) return; const s = SALES.find(x=>+x.id===+si.saleId); if(!s || s.stockMove===false) return;   /* فروش بدون حواله موجودی را تکان نمی‌دهد */
-    ev.push({ pid:+si.productId, key:finKey(s.year, s.month, s.day), ord:3, qty:-(+si.qty||0), wh:whOf(s.warehouseId), type:'sale', ref:s, item:si }); });
+  SALE_ITEMS.forEach(si=>{ const pr = invProductForItem(si); if(!pr || pr.isStock===false) return; const s = SALES.find(x=>+x.id===+si.saleId); if(!s || s.stockMove===false) return;   /* فروش بدون حواله موجودی را تکان نمی‌دهد */
+    ev.push({ pid:+pr.id, key:finKey(s.year, s.month, s.day), ord:3, qty:-(+si.qty||0), wh:whOf(s.warehouseId), type:'sale', ref:s, item:si }); });
   ev.sort((a,b)=>a.key-b.key || a.ord-b.ord || (a.ref.id||0)-(b.ref.id||0) || (a.toSide?1:0)-(b.toSide?1:0));
   /* روش بهای تمام‌شده (حسابداری › تنظیمات): «last» = آخرین قیمت خرید (پیش‌فرض، به خاطر تورم)، «avg» = میانگین موزون.
      s.avg همیشه میانگین موزون است (برای نمایش)؛ s.unit بهایی است که خروج‌ها و ارزش موجودی با آن حساب می‌شوند. */

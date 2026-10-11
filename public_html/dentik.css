@@ -2163,3 +2163,11 @@ table.dt .shc-pill{ display:inline-flex; vertical-align:middle; }
 .rt-unit{ font-size:11px; color:var(--ink-faint); font-weight:500; }
 .rt-tools{ display:flex; gap:4px; }
 .rt-chev{ transform:none; } .rt-chev.open{ transform:rotate(-90deg); }
+/* پنل فیلتر: ردیف‌ها جدا، گزینه‌ها چندتایی با تیک */
+.dt-filterpanel{ max-height:calc(100vh - 24px); overflow-y:auto; }
+.dt-filterpanel .dt-fp-l{ border-top:1px solid var(--border); padding-top:8px; margin-top:8px; }
+.dt-filterpanel .dt-fp-l:first-of-type{ border-top:0; margin-top:0; padding-top:0; }
+.pg-multi-menu{ max-height:min(360px, calc(100vh - 24px)); overflow-y:auto; min-width:180px; }
+.pg-select-item.pg-multi{ display:flex !important; align-items:center; gap:8px; cursor:pointer; }
+.pg-select-item.pg-multi input{ width:15px; height:15px; margin:0; flex:none; accent-color:var(--ink); }
+.pg-multi-clear{ color:var(--ink-faint) !important; border-bottom:1px solid var(--border) !important; }

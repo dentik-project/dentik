@@ -147,10 +147,10 @@ function dtFilterSelectsHtml(key, cols){
   if(!tableCfg(key, 'filter', true)) return '';
   const st = getTableState(key);
   return cols.map(c=>{
-    const cur = st.filters[c.id]||'all';
-    if(c.filter==='select') return pgSelectHtml('dtf_'+key+'_'+c.id, c.options, cur, `dtSetFilter('${key}','${c.id}','%V%')`);
+    const cur = dtFilterVals(st.filters[c.id]);
+    if(c.filter==='select') return pgMultiHtml('dtf_'+key+'_'+c.id, c.options.filter(o=>o[0]!=='all' && o[0]!==null), cur, key, c.id);
     if(c.filter===true){ const vals = dtTextFilterValues(key, c); if(!vals) return '';
-      return pgSelectHtml('dtf_'+key+'_'+c.id, [['all','همه'], ...vals.map((v,i)=>[String(i), v])], cur, `dtSetFilter('${key}','${c.id}','%V%')`); }
+      return pgMultiHtml('dtf_'+key+'_'+c.id, vals.map((v,i)=>[String(i), v]), cur, key, c.id); }
     return '';
   }).join('');
 }
@@ -172,6 +172,26 @@ function dtToolsHtml(key, cols){
   const st = getTableState(key);
   return dtFilterSelectsHtml(key, cols) + dtSearchBoxHtml(key, cols);
 }
+/* فیلتر ستونی چندگزینه‌ای: مقدار ذخیره‌شده = گزینه‌ها با «|» (یک گزینه یا «all» مثل قبل) */
+const dtFilterVals = raw => !raw || raw==='all' ? [] : String(raw).split('|').filter(Boolean);
+function dtFilterTick(key, col, val){
+  const st = getTableState(key), cur = dtFilterVals(st.filters[col]), i = cur.indexOf(String(val));
+  if(i>=0) cur.splice(i, 1); else cur.push(String(val));
+  st.filters[col] = cur.length ? cur.join('|') : 'all'; st.page = 1; render();
+}
+/* انتخابگر چندتایی (همان ظاهر pgSelect): کنار هر گزینه تیک؛ منو با هر تیک باز می‌ماند */
+function pgMultiHtml(id, options, cur, key, col){
+  const btnId = 'pgsel-'+id, open = state.pgSelectOpen===id, names = options.filter(o=>cur.includes(String(o[0]))).map(o=>o[1]);
+  const label = !names.length ? 'همه' : names.length===1 ? names[0] : `${fmtNum(names.length)} گزینه`;
+  const q = v => String(v).replace(/'/g, "\\'");
+  const items = options.map(([v, l])=>`<label class="pg-select-item pg-multi ${cur.includes(String(v)) ? 'active' : ''}"><input type="checkbox" ${cur.includes(String(v)) ? 'checked' : ''} onchange="dtFilterTick('${key}','${col}','${q(v)}')"/><span>${l}</span></label>`).join('');
+  return `<div style="position:relative;display:inline-block">
+    <button type="button" id="${btnId}" class="pg-ctl" title="${names.join('، ').replace(/"/g,'&quot;')}" onclick="event.stopPropagation();togglePgSelect('${id}')"><span>${label}</span>
+      <svg viewBox="0 0 10 6" width="9" height="6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M1 1l4 4 4-4"/></svg></button>
+    ${open ? `<div class="row-menu-panel pg-select-menu pg-multi-menu" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
+      ${cur.length ? `<button type="button" class="pg-select-item pg-multi-clear" onclick="dtSetFilter('${key}','${col}','all')">همه (پاک کردن انتخاب‌ها)</button>` : ''}${items}</div>` : ''}
+  </div>`;
+}
 function dtSetFilter(key, col, val){
   const st = getTableState(key); st.filters[col] = val; st.page = 1; render();
   const el = document.getElementById(`dtf-${key}-${col}`);
@@ -183,17 +203,15 @@ function dtFilterList(key, cols, src){
   const qs = tableCfg(key, 'search', true) ? toLatinDigits((st.search||'').trim().toLowerCase()) : '';
   /* جست‌وجو در همهٔ ستون‌ها: متن ستون (text) یا متن قابل‌مشاهدهٔ سلول؛ ارقام فارسی و انگلیسی یکسان */
   const searchText = (c, r) => { try{ return toLatinDigits(String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g,' ').replace(/&[a-z]+;/g,' ')).toLowerCase(); }catch(e){ return ''; } };
+  /* فیلترهای فعال یک بار برای کل جدول آماده می‌شوند (قبلاً فهرست مقدارهای ستون برای هر ردیف دوباره ساخته می‌شد و جدول‌های بزرگ کند بودند) */
+  const active = canFilter ? cols.map(c=>{ const sel = dtFilterVals(st.filters[c.id]); if(!sel.length) return null;
+    if(c.filter==='select') return c.match ? { c, test:r=>sel.some(v=>c.match(r, v)) } : null;
+    if(c.filter===true){ const vals = dtTextFilterValues(key, c); if(!vals) return null; const want = new Set(sel.map(v=>vals[+v]).filter(x=>x!==undefined)); return { c, test:r=>want.has(dtCellText(c, r)) }; }
+    return null; }).filter(Boolean) : [];
   return src.filter(r=>{
     if(qs && !cols.some(c=>searchText(c, r).includes(qs))) return false;
-    return cols.every(c=>{
-      if(!canFilter) return true;
-      const raw = st.filters[c.id]||'';
-      if(!raw || raw==='all') return true;
-      if(c.filter==='select') return c.match ? c.match(r, raw) : true;
-      /* ستون متنی با مقدارهای محدود (مثل «دسته»): فیلتر خودکار از مقدارهای خود جدول */
-      if(c.filter===true){ const vals = dtTextFilterValues(key, c); const want = vals ? vals[+raw] : undefined; return want===undefined || dtCellText(c, r)===want; }
-      return true;
-    });
+    /* چند گزینه در یک فیلتر = هر کدام (یا)؛ چند فیلتر با هم = همه (و) */
+    return active.every(f=>f.test(r));
   });
 }
 /* نوار ابزار جدول برای نمای کانبان: همان جست‌وجو، پنل فیلتر و برچسب‌های فیلتر فعال؛ برمی‌گرداند { bar, list } */
