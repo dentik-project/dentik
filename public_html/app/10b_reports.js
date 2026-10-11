@@ -327,18 +327,21 @@ function rptCostCenterHtml(){
 
 /* ======================= گزارش‌های محصول ======================= */
 function rptProductProfitHtml(){
-  const P = rptPeriod(), list = rptByProduct(P.a, P.b);
+  /* فقط کالا (خدمات و کالای غیرانباری در این گزارش نمی‌آیند) */
+  const P = rptPeriod(), list = rptByProduct(P.a, P.b).filter(r=>r.stock), noCost = list.filter(r=>r.qty>0 && !(r.cost>0)).length, zeroOpen = invZeroOpening().length;
   const tot = { rev:rptSum(list, r=>r.net), cost:rptSum(list, r=>r.cost) };
   const cols = [
     rptCatCol(r=>r.name),
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.name, filter:true, text:r=>r.name, cell:r=>r.name },
     rptQtyCol('qty', 'تعداد فروش', r=>r.qty), rptMoneyCol('net', 'فروش خالص', r=>r.net),
-    rptMoneyCol('cost', 'بهای تمام‌شده', r=>r.cost, { cell:r=>r.stock ? rptMoney(r.cost) : '<span class="fin-dim">خدمت</span>' }),
+    rptMoneyCol('cost', 'بهای تمام‌شده', r=>r.cost, { cell:r=>r.cost>0 ? rptMoney(r.cost) : stPill('بدون بها','a') }),
     rptMoneyCol('gp', 'سود ناخالص', r=>r.gp), { id:'margin', label:'حاشیهٔ سود', sort:r=>r.net ? r.gp/r.net : 0, text:r=>r.net ? Math.round(r.gp/r.net*100) : '', cell:r=>r.net ? `${Math.round(r.gp/r.net*100).toLocaleString('fa-IR')}٪` : '—' },
   ];
   return rptShell('سود و زیان کالا', `<div class="db-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px">
       ${dbKpi('فروش خالص', fmtToman(tot.rev), 'پس از تخفیف، بدون مالیات')}${dbKpi('بهای تمام‌شده', fmtToman(tot.cost), 'میانگین موزون')}${dbKpi('سود ناخالص', fmtToman(tot.rev - tot.cost), tot.rev ? `حاشیهٔ سود ${Math.round((tot.rev-tot.cost)/tot.rev*100).toLocaleString('fa-IR')}٪` : '')}</div>
-    ${dentikTable('rptProductProfit', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست' })}`);
+    ${dentikTable('rptProductProfit', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست' })}
+    ${noCost ? `<div class="tf-note tf-keep">${fmtNum(noCost)} کالا بهای تمام‌شده ندارند: موجودی اول دورهٔ آن‌ها از نرم‌افزار قبلی بدون قیمت منتقل شده و از آن زمان خریدی هم برایشان ثبت نشده، پس قیمت سال قبلشان در داده‌ها نیست.
+      ${zeroOpen && invCan('cost') ? `<a href="#" onclick="event.preventDefault();openInvOpeningCost()">ثبت بهای اول دورهٔ ${fmtNum(zeroOpen)} کالا</a>` : ''}</div>` : ''}`);
 }
 /* ۲۰٪ برتر: کالاهایی که بیشترین سهم را دارند (به تعداد ۲۰٪ کالاهای فروش‌رفته) */
 function rptStockFlowHtml(){
@@ -555,3 +558,24 @@ function rptSellerFullHtml(){
 }
 /* گزارش «فروشنده» (ادغام «به تفکیک کارشناس» و «گزارش کامل فروشنده»): جدول همهٔ فروشنده‌ها؛ کلیک روی هر نفر = گزارش کامل همان نفر */
 function rptSellersHtml(){ return state.rptSellerOpen ? rptSellerFullHtml() : rptSalesByExpertHtml(); }
+
+/* ---- بهای اول دوره: موجودی اول دوره‌ای که بدون قیمت از نرم‌افزار قبلی آمده ----
+   پیشنهاد هر ردیف = اولین قیمت خرید بعدی همان کالا (اگر هست)، وگرنه خالی. فقط بهای واحد همان ردیف اول دوره عوض می‌شود. */
+const invZeroOpening = () => (INV.adjust||[]).filter(a=>a.kind==='opening' && !(a.unitCost>0) && a.qty>0);
+function openInvOpeningCost(){ sfForgetInputs('closeInvOpeningCost'); state.invOpenCost = true; render(); }
+function closeInvOpeningCost(){ state.invOpenCost = false; render(); }
+function invOpeningCostHtml(){
+  if(!state.invOpenCost) return '';
+  const rows = invZeroOpening().map(a=>{ const p = invProduct(a.productId) || {}, nx = (INV.items||[]).filter(i=>+i.productId===+a.productId && i.qty).map(i=>({ i, p:invPurchase(i.purchaseId) })).filter(x=>x.p).sort((x, y)=>x.p.key-y.p.key)[0];
+    return { a, name:p.name||'—', sug: nx ? Math.round(invLineNet(nx.i)/nx.i.qty) : 0 }; }).sort((x, y)=>x.name.localeCompare(y.name, 'fa'));
+  return stdFormHtml({ entity:'بهای اول دوره', isEdit:false, name:'', width:620, noPrint:true, saveLabel:'ذخیره', onSave:'saveInvOpeningCost()', onClose:'closeInvOpeningCost', body:`
+    <div class="de-hint" style="margin-bottom:8px">بهای واحد موجودی اول دورهٔ هر کالا را بنویسید (تومان). «پیشنهاد» = اولین قیمت خرید ثبت‌شدهٔ بعدی همان کالا؛ خالی بماند یعنی تغییر نکند.</div>
+    <div class="sa-list">${rows.map(r=>`<div><span>${mkEsc(r.name)} <span class="fin-dim num">(${invQtyFmt(r.a.qty)})</span></span>
+      <input id="ioc-${r.a.id}" class="num" inputmode="numeric" style="width:150px" value="${r.sug ? fmtNum(r.sug) : ''}" placeholder="${r.sug ? '' : 'قیمت سال قبل'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>`).join('') || '<div>همهٔ موجودی‌های اول دوره بها دارند.</div>'}</div>` });
+}
+async function saveInvOpeningCost(){
+  const rows = invZeroOpening().map(a=>({ id:a.id, unitCost: parseFa((document.getElementById('ioc-'+a.id)||{}).value||'') })).filter(r=>r.unitCost>0);
+  if(!rows.length){ closeInvOpeningCost(); return true; }
+  try{ await api('inv_opening_cost_save', {method:'POST', body:{ rows }}); state.invOpenCost = false; await loadInvData(); INV_MEMO = null; RPT_MEMO = null; showToast(`بهای اول دورهٔ ${fmtNum(rows.length)} کالا ثبت شد`); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ذخیره'); return false; }
+}

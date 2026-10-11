@@ -260,6 +260,14 @@ switch ($action) {
         reply($out);
     }
     // موجودی هر کالا (برای هشدار فروش بیش از موجودی؛ کاربر فروش هم می‌خواند)
+    // بهای واحد موجودی اول دوره‌ای که بدون قیمت از نرم‌افزار قبلی آمده (فقط ردیف‌های opening با بهای صفر)
+    case 'inv_opening_cost_save': {
+        require_cap($pdo, ['purchasing__cost', 'purchasing__adjust']);
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $st = $pdo->prepare("UPDATE fin_stock_adjust SET unit_cost=? WHERE id=? AND kind='opening' AND (unit_cost IS NULL OR unit_cost=0)"); $n = 0;
+        foreach ((array)(input()['rows'] ?? []) as $r) { $c = (float)fa2en((string)($r['unitCost'] ?? 0)); if ($c > 0) { $st->execute([$c, (int)($r['id'] ?? 0)]); $n += $st->rowCount(); } }
+        reply(['ok' => true, 'updated' => $n]);
+    }
     case 'stock_levels': {
         require_login();
         try {

@@ -2149,3 +2149,17 @@ table.dt .shc-pill{ display:inline-flex; vertical-align:middle; }
 .sf-inline .sf-body{ padding:12px 14px; max-height:none; overflow:visible; }
 .sf-inline .sf-ifoot{ display:flex; justify-content:flex-end; gap:8px; padding:10px 14px; border-top:1px solid var(--border); }
 .sf .ip-note textarea, .sf textarea#sale-note{ min-height:44px !important; height:44px !important; }
+/* گزارش‌های مالی درختی */
+.rt-table tr.rt-click{ cursor:pointer; }
+.rt-table tr.rt-click:hover td{ background:var(--hover, #F6F6F3); }
+.rt-table .rt-in{ display:inline-flex; align-items:center; gap:6px; }
+.rt-chev{ display:inline-flex; width:14px; justify-content:center; color:var(--ink-faint); transform:rotate(-90deg); transition:transform .15s; font-size:14px; }
+.rt-chev.open{ transform:rotate(90deg); color:var(--ink); }
+.rt-chev.rt-none{ visibility:hidden; }
+.rt-table tr.rt-main td{ font-weight:700; }
+.rt-table tr.rt-net td{ font-weight:800; background:var(--hover, #F5F5F2); }
+.rt-table tr.rt-final td{ border-top:1.5px solid var(--ink); }
+.rt-table tr.rt-d1 td{ font-size:12.5px; } .rt-table tr.rt-d2 td, .rt-table tr.rt-d3 td{ font-size:12px; color:var(--ink-soft); }
+.rt-unit{ font-size:11px; color:var(--ink-faint); font-weight:500; }
+.rt-tools{ display:flex; gap:4px; }
+.rt-chev{ transform:none; } .rt-chev.open{ transform:rotate(-90deg); }
