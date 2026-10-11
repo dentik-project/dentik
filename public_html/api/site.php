@@ -78,6 +78,21 @@ switch ($action) {
             ]);
         } catch (PDOException $e) { reply(['ready' => false]); }
     }
+    // گزارش عملکرد گفتگو: هر گفتگو با زمان اولین پیام بازدیدکننده و اولین پاسخ کارشناس (بازهٔ میلادی from..to)
+    case 'site_chat_stats': {
+        require_cap($pdo, 'site');
+        $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['from'] ?? '')) ? $_GET['from'] : '2000-01-01';
+        $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['to'] ?? '')) ? $_GET['to'] : '2100-01-01';
+        try {
+            $st = $pdo->prepare("SELECT c.id, c.created_at, c.lead_id, c.mobile IS NOT NULL AND c.mobile<>'' AS has_contact, c.assigned_user_id, c.device, c.status,
+                  (SELECT MIN(created_at) FROM site_chat_messages m WHERE m.chat_id=c.id AND m.sender='visitor') AS first_visitor,
+                  (SELECT MIN(created_at) FROM site_chat_messages m WHERE m.chat_id=c.id AND m.sender='agent') AS first_agent,
+                  (SELECT COUNT(*) FROM site_chat_messages m WHERE m.chat_id=c.id) AS n
+                FROM site_chats c WHERE c.created_at BETWEEN ? AND ? ORDER BY c.id DESC LIMIT 5000");
+            $st->execute([$from . ' 00:00:00', $to . ' 23:59:59']);
+            reply($st->fetchAll());
+        } catch (PDOException $e) { reply([]); }
+    }
     case 'site_settings_save': {
         require_cap($pdo, 'site__settings');
         $in = input(); $cur = site_cfg($pdo);

@@ -238,11 +238,11 @@ function mkOverviewHtml(){
   const cpTable = cpRows.length ? `<table class="db-table"><thead><tr><th>کمپین</th><th>هزینه</th><th>لید</th><th>فروش</th><th>ROAS</th></tr></thead><tbody>
     ${cpRows.map(r=>`<tr class="db-li-row" onclick="openMkCampaign(${r.c.id})"><td class="db-strong">${r.c.name}</td><td class="num">${mkMoney(r.m.cost)}</td><td class="num">${mkInt(r.m.leads)}</td><td class="num">${mkMoney(r.m.revenue)}</td><td class="num">${mkRoas(r.m.roas)}</td></tr>`).join('')}
   </tbody></table>` : dbEmpty('هنوز تبلیغ یا لیدی به کمپینی وصل نشده');
-  return pageShell({ title:'بازاریابی (آزمایشی)', tools: mkPeriodTool(), body:`${mkNotReadyHtml()}
+  void funnel;   /* قیف کامل در گزارش › CRM › قیف فروش */
+  return pageShell({ title:'داشبورد بازاریابی', tools: mkPeriodTool(), body:`${mkNotReadyHtml()}
     <div class="db-kpis mk-kpis">${tiles.join('')}</div>
     <div class="db-grid" style="margin-top:14px">
-      <div class="db-cell" style="grid-column:span 5">${dbCard(`قیف — ${P.label}`, funnel)}</div>
-      <div class="db-cell" style="grid-column:span 7">${dbCard('کانال‌ها', chTable)}</div>
+      <div class="db-cell" style="grid-column:span 12">${dbCard('کانال‌ها', chTable)}</div>
       <div class="db-cell" style="grid-column:span 12">${dbCard('کمپین‌ها (کل دوره)', cpTable)}</div>
     </div>` });
 }

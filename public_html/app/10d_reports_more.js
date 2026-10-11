@@ -387,12 +387,12 @@ Object.assign(RPT_ITEM, {
 /* نام‌های کوتاه در زیرتب‌ها (عنوان تب اصلی موضوع را می‌گوید) */
 const RPT_LABELS = {
   tasks:'تسک', okr:'هدف', runs:'فرایند', bottleneck:'گلوگاه',
-  stockAt:'موجودی', stock:'گردش', dead:'کالای راکد', countDiff:'انبارگردانی', abc:'تحلیل ABC',
+  stockAt:'موجودی', stock:'گردش کالا', dead:'کالای راکد', countDiff:'انبارگردانی', abc:'تحلیل ABC',
   funnel:'قیف فروش', surveys:'نظرسنجی', newRepeat:'تکرار خرید',
   mkOverall:'خلاصه', mkCampaigns:'کمپین', mkAds:'تبلیغات', mkChannels:'کانال',
   purInvoice:'فاکتور', purProduct:'کالا', purSupplier:'تأمین‌کننده',
-  overall:'خلاصه', byInvoice:'فاکتور', byProduct:'کالا', profit:'سود کالا', byCustomer:'مشتری', byExpert:'کارشناس', seller:'فروشنده', discounts:'تخفیف',
-  cash:'گردش', debtors:'بدهکار و بستانکار', forecast:'پیش‌بینی نقدینگی', wcTurn:'گردش سرمایه',
+  overall:'خلاصه', byInvoice:'فاکتور', byProduct:'کالا', profit:'سود کالا', byCustomer:'مشتری', byExpert:'کارشناس', seller:'فروشنده', byExpert:'فروشنده', discounts:'تخفیف',
+  cash:'گردش وجه', debtors:'بدهکار و بستانکار', forecast:'پیش‌بینی نقدینگی', wcTurn:'گردش سرمایه',
   pl:'سود و زیان', balance:'ترازنامه', cashStmt:'جریان وجوه نقد', trial:'تراز آزمایشی', journal:'دفتر روزنامه', accounts:'دفتر کل',
   expenses:'هزینه', units:'واحد', budget:'بودجه', incomeTax:'مالیات عملکرد', vat:'ارزش افزوده' };
 /* تب اصلی: [id, عنوان, گزارش‌ها, شرط تب, صفحهٔ دادهٔ آن] — بقیهٔ گزارش‌های قبلی فعلاً برداشته شده‌اند */
@@ -403,9 +403,9 @@ const RPT_TABS = [
   ['crm','CRM', ['funnel','newRepeat','surveys'], null, 'marketingLab'],
   ['mkt','بازاریابی', ['mkDash','mkOverall','mkCampaigns','mkAds','mkChannels'], null, 'marketingLab'],
   ['purchase','خرید', ['purInvoice','purProduct','purSupplier']],
-  ['sales','فروش', ['overall','byInvoice','byProduct','profit','byCustomer','byExpert','seller','discounts']],
+  ['sales','فروش', ['byInvoice','byProduct','byCustomer','seller','discounts']],
   ['treasury','مالی', ['cash','debtors','forecast','wcTurn'], finRpt, 'finance'],
-  ['statements','حسابداری', ['pl','balance','cashStmt','trial','journal','accounts','expenses','units','budget','incomeTax','vat'], finRpt, 'finance'],
+  ['statements','حسابداری', ['pl','profit','balance','cashStmt','trial','journal','accounts','expenses','units','budget','vat'], finRpt, 'finance'],
 ];
 (function(){
   RPT_TABS.forEach(([id, , ids])=>{ RPT_GROUPS[id] = { key:'rep'+id[0].toUpperCase()+id.slice(1)+'Tab', items: ids.map(x=>RPT_ITEM[x]).filter(Boolean).map(it=>{ const c = it.slice(); if(RPT_LABELS[c[0]]) c[1] = RPT_LABELS[c[0]]; return c; }) }; });

@@ -8,8 +8,8 @@ const DOMAINS = {
   perf: { title:'کارها', key:'perfTab', setter:'setPerfTab', tabs:[
     ['tasks','تسک', ()=>hasPerm('meetingActionsAdmin'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'list'; return pageMeetingActionsAdmin(); }, 'hide'],
     ['calendar','تقویم', ()=>hasPerm('meetingActionsAdmin'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'calendar'; return pageMeetingActionsAdmin(); }, 'hide'],
-    ['meetings','جلسه', ()=>hasPerm('meetings'), 'meetings', ()=>pageMeetings()],
     ['okr','هدف', ()=>hasPerm('okr'), 'okr', ()=>pageOkr()],
+    ['meetings','جلسه', ()=>hasPerm('meetings'), 'meetings', ()=>pageMeetings()],
     /* فرایند و اسناد آن (پروتکل، فرم، چک‌لیست) در زیرتب‌ها؛ تب «اجرا» فعلاً از منو برداشته شده (pageRunsTab) */
     ['processes','فرایند', ()=>hasPerm('activities'), 'activities', ()=>pageDocsTab(true) + activitiesModalsHtml()],
   ]},
@@ -32,19 +32,18 @@ const DOMAINS = {
     ['categories','دسته', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
     ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
   ]},
-  /* خرید: برنامهٔ خرید (در 10h اول فهرست می‌آید) ← خرید ← برگشتی ← تأمین‌کننده */
+  /* خرید: خرید ← برگشت از خرید ← برنامهٔ خرید (در 10h)؛ تأمین‌کننده‌ها در «شخص» */
   product: { title:'خرید', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); if(!SALES.length && hasPerm('sales')) loadSales().then(render); }, tabs:[
     ['purchases','خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPurchasesHtml)],
-    ['returns','برگشتی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(()=>pageReturnsTab('purchase'))],
-    ['suppliers','تأمین‌کننده', ()=>hasPerm('purchasing') || hasPerm('persons'), 'purchasing', ()=>invReady(pageSuppliersTab)],
+    ['returns','برگشت از خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(()=>pageReturnsTab('purchase'))],
   ]},
   /* معامله: همهٔ اسناد تجاری — پیش‌فاکتور، فاکتور فروش، فاکتور خرید، خدمات و برگشت‌ها */
   sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); if(hasPerm('marketingLab') && !MK.loaded) loadMkData().then(render); }, tabs:[
-    ['proforma','پیش‌فاکتور', ()=>hasPerm('sales'), 'sales', ()=>pageSales('proforma')],
     ['sales','فروش', ()=>hasPerm('sales'), 'sales', ()=>pageSales('invoice')],
-    ['returns','برگشتی', ()=>hasPerm('sales'), 'sales', ()=>pageReturnsTab('sale')],
     ['services','خدمات', ()=>hasPerm('services'), 'services', ()=>pageServicesTab()],
     ['warranties','گارانتی', ()=>hasPerm('sales'), 'sales', ()=>pageWarrantiesTab()],
+    ['proforma','پیش‌فاکتور', ()=>hasPerm('sales'), 'sales', ()=>pageSales('proforma')],
+    ['returns','برگشت از فروش', ()=>hasPerm('sales'), 'sales', ()=>pageReturnsTab('sale')],
   ]},
   /* CRM: فرصت ← اقدام ← یادداشت ← نظرسنجی (بعد از فروش) */
   crm: { title:'CRM', key:'crmTab', setter:'setCrmTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
@@ -69,8 +68,9 @@ const DOMAINS = {
     ['accounts','حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finAccountsHtml)],
   ]},
   /* حسابداری: درخت حساب‌ها (کدینگ سه‌سطحی)، اسناد حسابداری، بودجه و تنظیمات مالی */
-  acct: { title:'حسابداری', key:'acctTab', setter:'setAcctTab', pre:()=>{ finEnsure(); invEnsure(); }, tabs:[
+  acct: { title:'حسابداری', key:'acctTab', setter:'setAcctTab', pre:()=>{ finEnsure(); invEnsure(); if(hasPerm('hr__payroll')) hrEnsure(); }, tabs:[
     ['journal','سند حسابداری', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>finReady(()=>{ RPT_MEMO = null; return rptJournalHtml(true); })],
+    ['payroll','حقوق', ()=>hasPerm('hr__payroll'), 'hr', ()=>{ hrPre(); return hrReady(hrPayrollHtml); }],
     ['coa','درخت حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finCoaHtml)],
     ['approve','تطبیق اسناد', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finApproveHtml)],
     ['budget','بودجه', ()=>hasPerm('finance'), 'finance', ()=>finReady(finBudgetHtml)],
@@ -97,9 +97,10 @@ const LEGACY_PAGES = {
 const LEGACY_TABS = {
   mkt:{ notes:['crm','notes'], leads:['crm','leads'], surveys:['crm','surveys'], attribution:['reports','mkt'], overview:['reports','mkt'], reports:['reports','mkt'] },
   perf:{ runs:['perf','processes'], docs:['perf','processes'] },
-  product:{ profit:['reports','product'], products:['goods','products'], categories:['goods','categories'], stock:['goods','stock'], adjust:['goods','adjust'], warehouses:['goods','warehouses'], docs:['goods','docs'] },
+  product:{ suppliers:['person','supplier'], profit:['reports','product'], products:['goods','products'], categories:['goods','categories'], stock:['goods','stock'], adjust:['goods','adjust'], warehouses:['goods','warehouses'], docs:['goods','docs'] },
   reports:{ costs:['reports','statements'], product:['reports','stock'], sale:['reports','sales'], finance:['reports','statements'], customers:['reports','sales'], books:['reports','statements'], arap:['reports','statements'] },
   finance:{ reports:['reports','finance'], settings:['acct','settings'], txns:['finance','receipts'], categories:['acct','coa'], budget:['acct','budget'] },
+  hr:{ payroll:['acct','payroll'] },
   sale:{ purchases:['product','purchases'], leads:['crm','leads'], products:['goods','products'], persons:['person','customer'], surveys:['crm','surveys'] },
   settingsHub:{ finance:['acct','settings'], warehouses:['goods','warehouses'] },
 };
@@ -131,7 +132,9 @@ function pageDomain(id){
   if(d.pre) d.pre();
   const tabs = domainTabs(id);
   let tab = state[d.key];
-  if(!tabs.find(t=>t[0]===tab)) tab = tabs[0] ? tabs[0][0] : null;
+  /* تب پیش‌فرض = اولین تبی که در نوار دیده می‌شود (با ترتیب و پنهان‌بودنِ تنظیمات منو) */
+  const shown = tabs.length ? menuApplyTabs(tabs.map(t=>[t[0], t[1]]), d.setter) : [];
+  if(!shown.find(t=>t[0]===tab)) tab = shown[0] ? shown[0][0] : (tabs[0] ? tabs[0][0] : null);
   const cur = tabs.find(t=>t[0]===tab);
   state.leaf = cur ? cur[3] : null;
   /* حوزهٔ تک‌تب (مثل «خرید») نوار تب ندارد */

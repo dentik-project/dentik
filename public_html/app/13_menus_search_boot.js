@@ -4,7 +4,7 @@
    دسترسی‌ها همچنان معتبرند: موردی که کاربر دسترسی‌اش را ندارد در منوی او نمی‌آید. */
 const MENU_KEY = 'menu:main';
 /* با هر تغییر ترتیب پیش‌فرض منو بالا می‌رود: ترتیب ذخیره‌شدهٔ قدیمی کنار گذاشته می‌شود (نام‌ها و پنهان‌بودن می‌مانند) */
-const MENU_ORDER_VER = 5;
+const MENU_ORDER_VER = 6;
 /* فرم‌هایی که می‌شود به منو اضافه کرد (باز کردن فرم ثبتِ رکورد جدید) */
 const MENU_FORMS = {
   sale:     { label:'ثبت فروش', ok:()=>hasPerm('sales'), load:()=>Promise.all([loadCustomers(), loadProducts(), loadSales(), loadUsersAndRoles()]), open:()=>openSaleModal() },
@@ -60,8 +60,10 @@ async function openMenuForm(k){
 }
 /* تب‌های یک بخش با تنظیمات منو: ترتیب، نام و پنهان‌بودن (فقط روی تب‌هایی که کاربر دسترسی‌شان را دارد) */
 function menuApplyTabs(tabs, setter){
-  const conf = (menuCfg().tabs||{})[setter];
+  const cfg = menuCfg(), conf = (cfg.tabs||{})[setter];
   if(!Array.isArray(conf) || !conf.length) return tabs;
+  /* ترتیبی که پیش از آخرین تغییر ترتیب نرم‌افزار ذخیره شده کنار گذاشته می‌شود (فقط نام و پنهان‌بودن می‌ماند) */
+  if((cfg.orderVer||0) < MENU_ORDER_VER){ const out = []; tabs.forEach(t=>{ const c = conf.find(x=>x.id===t[0]); if(!c || !c.hidden) out.push(c && c.label ? [t[0], c.label] : t); }); return out.length ? out : tabs; }
   /* تنظیمِ ذخیره‌شدهٔ قدیمی (تبی دارد که دیگر وجود ندارد) کنار گذاشته می‌شود تا ترتیب تازهٔ نرم‌افزار دیده شود */
   const d = typeof DOMAINS!=='undefined' && Object.values(DOMAINS).find(x=>x.setter===setter);
   if(d && (conf.some(c=>!d.tabs.some(t=>t[0]===c.id)) || d.tabs.some(t=>!conf.some(c=>c.id===t[0])))) return tabs;   /* تب تازه‌ای اضافه شده: ترتیب پیش‌فرض */

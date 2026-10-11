@@ -70,5 +70,5 @@ function invPlanHtml(){
 }
 (function(){
   /* آخرین تب محصول */
-  DOMAINS.product.tabs.unshift(['plan','برنامهٔ خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPlanHtml)]);
+  DOMAINS.product.tabs.push(['plan','برنامهٔ خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPlanHtml)]);
 })();

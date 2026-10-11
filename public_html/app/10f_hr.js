@@ -709,13 +709,14 @@ function hrRptDash(){
   const days = R.reduce((s,r)=>s + r.present + r.remote + r.mission, 0), abs = R.reduce((s,r)=>s + r.absent, 0);
   const byU = {}; R.forEach(r=>{ byU[r.unit] = (byU[r.unit]||0) + r.cost; });
   const pend = HR.leaves.filter(l=>l.status==='pending').length + HR.advances.filter(a=>a.status==='pending').length;
-  return rptDash('داشبورد منابع انسانی', [dbKpi('کارکنان فعال', fmtNum(act.length), `${fmtNum(HR.positions.length)} سمت در چارت`), dbKpi('هزینهٔ نیروی انسانی', fmtToman(R.reduce((s,r)=>s+r.cost, 0)), `${fmtNum(new Set(D.pay.map(p=>p.year+p.month)).size)} ماه تأییدشده`),
+  const payOk = hasPerm('hr__payroll');
+  return rptDash('داشبورد منابع انسانی', [dbKpi('کارکنان فعال', fmtNum(act.length), `${fmtNum(HR.positions.length)} سمت در چارت`), ...(payOk ? [dbKpi('هزینهٔ نیروی انسانی', fmtToman(R.reduce((s,r)=>s+r.cost, 0)), `${fmtNum(new Set(D.pay.map(p=>p.year+p.month)).size)} ماه تأییدشده`)] : []),
       dbKpi('حضور', days + abs ? rptPct(days, days + abs) : '—', `${fmtNum(days)} روز حضور، ${fmtNum(abs)} غیبت`), dbKpi('تأخیر', `${fmtNum(R.reduce((s,r)=>s+r.late, 0))} بار`, `${hrDur(R.reduce((s,r)=>s+r.lateMin, 0))} ساعت`),
       dbKpi('مرخصی', `${hrDays(R.reduce((s,r)=>s+r.annual+r.sick+r.unpaid, 0))} روز`, ''), dbKpi('درخواست در انتظار', fmtNum(pend), 'مرخصی و مساعده')],
-    [rdList('هزینهٔ نیروی انسانی به تفکیک واحد', rdTop(byU, 8).map(([k, v])=>[k, fmtToman(v), v]), 'حقوق تأییدشده‌ای در این بازه نیست'),
+    [...(payOk ? [rdList('هزینهٔ نیروی انسانی به تفکیک واحد', rdTop(byU, 8).map(([k, v])=>[k, fmtToman(v), v]), 'حقوق تأییدشده‌ای در این بازه نیست')] : []),
      rdList('بیشترین تأخیر', R.filter(r=>r.lateMin).sort((a,b)=>b.lateMin-a.lateMin).slice(0, 6).map(r=>[r.e.name, `${fmtNum(r.late)} بار — ${hrDur(r.lateMin)}`, r.lateMin]), 'تأخیری ثبت نشده'),
      rdList('بیشترین مرخصی', R.filter(r=>r.annual+r.sick+r.unpaid).sort((a,b)=>(b.annual+b.sick+b.unpaid)-(a.annual+a.sick+a.unpaid)).slice(0, 6).map(r=>[r.e.name, `${hrDays(r.annual+r.sick+r.unpaid)} روز`, r.annual+r.sick+r.unpaid]), 'مرخصی تأییدشده‌ای نیست'),
-     rdList('بیشترین پورسانت', R.filter(r=>r.commission).sort((a,b)=>b.commission-a.commission).slice(0, 6).map(r=>[r.e.name, fmtToman(r.commission), r.commission]), 'پورسانتی نیست')]);
+     ...(payOk ? [rdList('بیشترین پورسانت', R.filter(r=>r.commission).sort((a,b)=>b.commission-a.commission).slice(0, 6).map(r=>[r.e.name, fmtToman(r.commission), r.commission]), 'پورسانتی نیست')] : [])]);
 }
 function hrRptUnits(){
   const by = {}; hrRptEmpRows().forEach(r=>{ const u = by[r.unit] || (by[r.unit] = { unit:r.unit, n:0, salary:0, commission:0, bonus:0, cost:0 }); if(r.e.active) u.n++; ['salary','commission','bonus','cost'].forEach(k=>{ u[k] += r[k]; }); });
@@ -755,16 +756,15 @@ RPT_GROUPS.hr = { key:'repHrTab', items:[
   ['leaves','مرخصی', ()=>true, ()=>hrReady(hrRptLeaves)],
   ['payroll','حقوق', ()=>true, ()=>hrReady(hrRptPayroll)],
   ['bonus','پاداش', ()=>true, ()=>hrReady(hrRptBonus)],
-  ['units','هزینهٔ واحد', ()=>true, ()=>hrReady(hrRptUnits)],
 ]};
 /* ======================= ثبت در منو ======================= */
 DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', pre:hrPre, tabs:[
-  /* ترتیب: کار روزانه (حضور و شیفت، مرخصی، مساعده) ← پرداخت (حقوق، پاداش) ← ساختار (کارکنان، سمت، چارت) ← پروندهٔ من ← تنظیمات */
+  /* داشبورد اول؛ کار روزانه (حضور، شیفت، مرخصی، مساعده، پاداش) ← ساختار (کارمند، سمت، چارت) ← پروندهٔ من ← تنظیمات. حقوق در منوی حسابداری است */
+  ['dash','داشبورد', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrRptDash)],
   ['attendance','حضور و غیاب', ()=>hasPerm('hr') || (HR.loaded && hrMySubordinates().length>0), 'hr', ()=>hrReady(hrAttendanceHtml)],
   ['shifts','شیفت', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrShiftsHtml)],
   ['leaves','مرخصی', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrLeavesHtml)],
   ['advances','مساعده', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrAdvancesHtml)],
-  ['payroll','حقوق', ()=>hasPerm('hr__payroll'), 'hr', ()=>hrReady(hrPayrollHtml)],
   ['bonus','پاداش خلق ارزش', ()=>hasPerm('hr__payroll'), 'hr', ()=>hrReady(hrBonusHtml)],
   ['employees','کارمند', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrEmployeesHtml)],
   ['positions','سمت', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrPositionsHtml)],
