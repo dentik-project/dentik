@@ -546,6 +546,19 @@ function tasks_without_page_runs($pdo, $rows) {
     $hide = array_flip(run_page_step_ids($pdo)); if (!$hide) return $rows;
     return array_values(array_filter($rows, fn($r) => !(($r['case_type'] ?? '') === 'run' && isset($hide[(int)$r['source_activity_id']]))));
 }
+// اجرای فرایند (0032): نتیجهٔ بزرگ‌تر از ~۶۰KB در result_big، و در result فقط خلاصه (وضعیت) تا جست‌وجوها کار کنند
+function act_result($row) { return !empty($row['result_big']) ? $row['result_big'] : ($row['result'] ?? ''); }
+function act_result_write($pdo, $id, $json) {
+    $json = (string)$json;
+    if (strlen($json) > 60000) {
+        $d = json_decode($json, true);
+        $stub = json_encode(['status' => is_array($d) ? ($d['status'] ?? '') : '', 'title' => is_array($d) ? ($d['title'] ?? '') : '', 'big' => 1], JSON_UNESCAPED_UNICODE);
+        try { $pdo->prepare("UPDATE activity_logs SET result=?, result_big=? WHERE id=?")->execute([$stub, $json, (int)$id]); return; }
+        catch (PDOException $e) { fail('اطلاعات این اجرا خیلی بزرگ است — به‌روزرسانی دیتابیس ۰۰۳۲ را از تنظیمات › سیستم › دیتابیس اجرا کنید', 500); }
+    }
+    $pdo->prepare("UPDATE activity_logs SET result=? WHERE id=?")->execute([$json, (int)$id]);
+    try { $pdo->prepare("UPDATE activity_logs SET result_big=NULL WHERE id=? AND result_big IS NOT NULL")->execute([(int)$id]); } catch (PDOException $e) {}
+}
 function runs_advance($pdo) {
     try { $logs = $pdo->query("SELECT * FROM activity_logs WHERE result LIKE '%\"status\":\"in_progress\"%'")->fetchAll(); } catch (PDOException $e) { return; }
     $now = new DateTime('now', new DateTimeZone('Asia/Tehran')); [$ty, $tm, $td] = jalali_of($now);
@@ -556,7 +569,7 @@ function runs_advance($pdo) {
             VALUES (?, 'activity_process', ?, ?, '', '', '', ?, ?, ?, ?, ?, 'run', ?, 'on', ?, ?, ?, 'pending', ?)");
     } catch (PDOException $e) { return; }
     foreach ($logs as $log) {
-        $data = json_decode($log['result'] ?? '', true);
+        $data = json_decode(act_result($log), true);
         if (!is_array($data) || ($data['status'] ?? '') !== 'in_progress' || !is_array($data['steps'] ?? null)) continue;
         $defs = process_stages($pdo, $log['activity_id']); if (!$defs) continue;   // فرایند تک‌مرحله‌ای: دستی
         $st = $pdo->prepare("SELECT * FROM activities WHERE id=?"); $st->execute([(int)$log['activity_id']]); $proc = $st->fetch() ?: ['title' => '', 'department' => null];
@@ -599,6 +612,6 @@ function runs_advance($pdo) {
                 unset($s);
             }
         }
-        if ($changed) $pdo->prepare("UPDATE activity_logs SET result=? WHERE id=?")->execute([json_encode($data, JSON_UNESCAPED_UNICODE), (int)$log['id']]);
+        if ($changed) act_result_write($pdo, (int)$log['id'], json_encode($data, JSON_UNESCAPED_UNICODE));
     }
 }

@@ -255,20 +255,25 @@ switch ($action) {
 
     case 'activity_logs_list': {
         require_login();
-        reply($pdo->query("SELECT * FROM activity_logs ORDER BY id")->fetchAll());
+        $rows = $pdo->query("SELECT * FROM activity_logs ORDER BY id")->fetchAll();
+        foreach ($rows as &$r) { $r['result'] = act_result($r); unset($r['result_big']); } unset($r);
+        reply($rows);
     }
 
     case 'activity_logs_save': {
         require_login();
         $in = input();
         if (!empty($in['id'])) {
-            $stmt = $pdo->prepare("UPDATE activity_logs SET activity_id=?, log_date=?, note=?, result=? WHERE id=?");
-            $stmt->execute([$in['activityId'], $in['date'], $in['note'] ?? '', $in['result'] ?? '', $in['id']]);
+            $stmt = $pdo->prepare("UPDATE activity_logs SET activity_id=?, log_date=?, note=? WHERE id=?");
+            $stmt->execute([$in['activityId'], $in['date'], $in['note'] ?? '', $in['id']]);
+            act_result_write($pdo, (int)$in['id'], $in['result'] ?? '');
             reply(['ok' => true, 'id' => (int)$in['id']]);
         } else {
             $stmt = $pdo->prepare("INSERT INTO activity_logs (activity_id, log_date, user_id, note, result) VALUES (?,?,?,?,?)");
-            $stmt->execute([$in['activityId'], $in['date'], $_SESSION['user_id'], $in['note'] ?? '', $in['result'] ?? '']);
-            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+            $stmt->execute([$in['activityId'], $in['date'], $_SESSION['user_id'], $in['note'] ?? '', '']);
+            $nid = (int)$pdo->lastInsertId();
+            act_result_write($pdo, $nid, $in['result'] ?? '');
+            reply(['ok' => true, 'id' => $nid]);
         }
     }
 
@@ -355,7 +360,7 @@ switch ($action) {
         if (!$t || $t['case_type'] !== 'run') fail('این کار مرحلهٔ فرایند نیست');
         if ((int)$t['owner_user_id'] !== (int)$_SESSION['user_id'] && !has_cap($pdo, 'meetingActionsAdmin__viewall')) fail('فقط مسئول کار می‌تواند آن را برگرداند', 403);
         $st = $pdo->prepare("SELECT * FROM activity_logs WHERE id=?"); $st->execute([(int)$t['case_id']]); $log = $st->fetch();
-        $data = $log ? json_decode($log['result'] ?? '', true) : null; if (!is_array($data)) fail('اجرای فرایند یافت نشد');
+        $data = $log ? json_decode(act_result($log), true) : null; if (!is_array($data)) fail('اجرای فرایند یافت نشد');
         $defs = process_stages($pdo, $log['activity_id']); $sid = (int)$t['source_activity_id'];
         $stage = $defs[$sid]['stage'] ?? 1; if ($stage <= 1) fail('این کار در گام اول است و گام قبلی ندارد');
         foreach ($data['steps'] as &$s) {
@@ -365,7 +370,7 @@ switch ($action) {
         }
         unset($s);
         $data['status'] = 'in_progress';
-        $pdo->prepare("UPDATE activity_logs SET result=? WHERE id=?")->execute([json_encode($data, JSON_UNESCAPED_UNICODE), (int)$log['id']]);
+        act_result_write($pdo, (int)$log['id'], json_encode($data, JSON_UNESCAPED_UNICODE));
         $pdo->prepare("UPDATE meeting_actions SET status='done', done_at=NOW(), reject_reason=? WHERE id=?")->execute(['برگشت به گام قبل: ' . mb_substr($reason, 0, 900), $id]);
         runs_advance($pdo);
         reply(['ok' => true]);

@@ -1,4 +1,5 @@
 -- Standard marketing cost categories (0033). New rows and one new column only; nothing existing is changed or removed.
+-- @allow-update (only fills the new ad_types.category column of existing rows)
 --  Accounting: a new general account «62 هزینه‌های فروش و بازاریابی» with standard sub-accounts (paid digital, influencer, SEO,
 --  content, outdoor & print, events, direct/SMS, website & martech, promotions & loyalty, research & brand, other).
 --  Old documents keep their old accounts (6132 «هزینه آگهی و تبلیغات», 6133 …); new marketing payments use the 62xx accounts.
