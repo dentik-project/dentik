@@ -125,7 +125,7 @@ async function deleteWarrantyType(id){
 function saleWarrantySelectHtml(idx, it){
   warrantiesEnsure();
   const opts = WARRANTIES.filter(w=>w.active || String(w.id)===String(it.warrantyId||''));
-  return `<select id="sale-item-${idx}-war" class="inv-in ip-war" data-no-value-restore title="گارانتی"><option value="">—</option>${opts.map(w=>`<option value="${w.id}" ${String(w.id)===String(it.warrantyId||'')?'selected':''}>${coEsc(w.title)}</option>`).join('')}</select>`;
+  return `<select id="sale-item-${idx}-war" class="inv-in ip-war" data-no-value-restore title="گارانتی" onchange="saleWarrantyPicked(this)"><option value="">—</option>${opts.map(w=>`<option value="${w.id}" ${String(w.id)===String(it.warrantyId||'')?'selected':''}>${coEsc(w.title)}</option>`).join('')}</select>`;
 }
 
 /* ---- چاپ فاکتور: پنجرهٔ پیش از چاپ (نوع، فروشنده، خریدار) ---- */
@@ -264,11 +264,12 @@ const INVOICE_TPL2_PLACEHOLDERS = [['عنوان','عنوان فاکتور (بر 
   ['کارشناس','کارشناس فروش'],['کارشناس فروش','سطر «کارشناس فروش: …» (اگر در تنظیمات چاپ روشن باشد)'],['پانویس','متن پایین فاکتور (تنظیمات شرکت)'],['مهر و امضا','تصویر مهر و امضا (تنظیمات چاپ)'],['گارانتی','کارت‌های گارانتی (صفحهٔ جدا)'],['لوگو','لوگو']];
 function invoiceTemplate2(){ const c = TABLE_SETTINGS[INVOICE_TPL2_KEY]; return c && c.html ? c.html : INVOICE_TPL2_DEFAULT; }
 function invPartyBox(title, list, vals){
-  /* همهٔ خانه‌های استاندارد فاکتور چاپ می‌شوند (خالی‌ها با «—») تا کادر ناقص به نظر نرسد */
-  const rows = list.map(([k, l])=>{ const v = String(vals[k]||'').trim(); return `<div style="${k==='address'?'grid-column:1/-1;':''}"><span style="color:#777">${l}:</span> <b style="font-weight:600">${v ? coEsc(k==='name' ? v : faDigits(v)) : '<span style="color:#bbb">—</span>'}</b></div>`; }).join('');
+  /* فقط خانه‌هایی که مقدار دارند چاپ می‌شوند؛ کادری که هیچ مقداری ندارد اصلاً نمی‌آید */
+  const rows = list.map(([k, l])=>{ const v = String(vals[k]||'').trim(); if(!v) return ''; return `<div style="${k==='address'?'grid-column:1/-1;':''}"><span style="color:#777">${l}:</span> <b style="font-weight:600">${coEsc(k==='name' ? v : faDigits(v))}</b></div>`; }).join('');
+  if(!rows) return '';
   return `<div style="border:1px solid #ddd;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px">
     <div style="font-weight:800;font-size:12.5px;margin-bottom:4px">${title}</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px 16px;line-height:1.9">${rows || '<span style="color:#999">—</span>'}</div></div>`;
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px 16px;line-height:1.9">${rows}</div></div>`;
 }
 /* m: جزئیات چاپ (salePrintMeta)؛ بی آن، همان پیش‌فرض‌ها */
 function saleInvoiceHtml(id, m){
@@ -292,9 +293,8 @@ function saleInvoiceHtml(id, m){
     return `<div style="border:1px solid #ccc;border-radius:10px;padding:12px 14px;margin-bottom:12px;page-break-inside:avoid">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:14px">کارت گارانتی — ${coEsc(w.title)}</b><span style="font-size:11.5px;color:#666">فاکتور ${faDigits(saleNo(s))}</span></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;font-size:12px;line-height:1.9;margin:6px 0">
-        <div><span style="color:#777">کالا:</span> <b>${coEsc(i.productName)}</b></div><div><span style="color:#777">سریال:</span> <b>${coEsc(i.serial)||'—'}</b></div>
-        <div><span style="color:#777">خریدار:</span> <b>${coEsc(m.buyer.name)}</b></div><div><span style="color:#777">تلفن:</span> <b>${faDigits(m.buyer.phone||'—')}</b></div>
-        <div><span style="color:#777">شروع:</span> <b>${fmtDateShort(s.day, s.month, s.year)}</b></div><div><span style="color:#777">پایان:</span> <b>${end ? fmtDateShort(end.day, end.month, end.year) : '—'}</b> (${fmtNum(w.months)} ماه)</div></div>
+        ${[['کالا', coEsc(i.productName)], ['سریال', coEsc(i.serial||'')], ['خریدار', coEsc(m.buyer.name||'')], ['تلفن', faDigits(m.buyer.phone||'')], ['شروع', fmtDateShort(s.day, s.month, s.year)],
+          ['پایان', end ? `${fmtDateShort(end.day, end.month, end.year)}</b> (${fmtNum(w.months)} ماه)<b>` : '']].filter(x=>String(x[1]).trim()).map(([l, v])=>`<div><span style="color:#777">${l}:</span> <b>${v}</b></div>`).join('')}</div>
       ${w.terms ? `<div style="font-size:11.5px;line-height:2;color:#333;white-space:pre-line;border-top:1px solid #eee;padding-top:6px">${coEsc(w.terms)}</div>` : ''}</div>`; }).join('');
   const co = appSettings().company || {};
   const signImgs = sh.sign && (pc.sign || pc.stamp) ? `<div style="height:78px;display:flex;justify-content:center;align-items:center;gap:12px">${pc.stamp ? `<img src="${pc.stamp}" alt="" style="max-height:76px;max-width:110px"/>` : ''}${pc.sign ? `<img src="${pc.sign}" alt="" style="max-height:60px;max-width:130px"/>` : ''}</div>` : '';
@@ -309,6 +309,9 @@ function saleInvoiceHtml(id, m){
   if(!tpl.includes('{{مهر و امضا}}') && signImgs) tpl = tpl.replace('مهر و امضای فروشنده', '{{مهر و امضا}}مهر و امضای فروشنده');
   let out = tpl.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (x, k)=> vals[k]!==undefined ? vals[k] : x);
   if(!sh.words) out = out.replace(/<div[^>]*>\s*مبلغ به حروف:[\s\S]*?<\/div>/, '');
+  if(!Math.abs(sum.payable)) out = out.replace(/<div[^>]*>\s*مبلغ به حروف:[\s\S]*?<\/div>/, '');
+  /* خانه‌ای که مقدارش خالی مانده (توضیحات، پانویس، …) در چاپ نمی‌آید؛ فاصله‌گذارها و شکست صفحه دست نمی‌خورند */
+  out = out.replace(/<div(?![^>]*(?:height|page-break))[^>]*>\s*<\/div>/g, '').replace(/<br>\s*[^<>{}\n]{1,30}:\s*<b>\s*<\/b>/g, '');
   if(!sh.sign) out = out.replace(/<table[^>]*>\s*<tr>\s*<td[^>]*>\s*مهر و امضای فروشنده[\s\S]*?<\/table>/, '');
   return `<style>@page{ size:${pc.paper==='A5' ? 'A5' : 'A4'} portrait; margin:10mm; }</style>` + out;
 }

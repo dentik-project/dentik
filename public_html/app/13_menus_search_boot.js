@@ -320,7 +320,7 @@ function render(){
   SALE_SYNCED = false;
   let content;
   normalizeLegacyPage();
-  state.leaf = null;
+  state.leaf = null; state.permTab = null;
   /* صفحه‌های قدیمی (نام‌شان در لینک‌ها و کد) را normalizeLegacyPage به تب حوزه‌شان برده است */
   if(DOMAINS[state.page]) content = pageDomain(state.page);
   else if(state.page==='settingsHub') content = pageSettingsHub();
@@ -382,6 +382,7 @@ const LOADER_TTL = 90000;
   if(state.authUser) applyRolePreviewFromUrl();
   if(state.authUser){ const r = parseRouteHash(location.hash); if(r && routeAllowed(r.page)){ const k = HUB_TAB_KEY[r.page]; if(k && r.tab) state[k] = r.tab; if(r.page!==state.page) nav(r.page); } }
   render();
+  if(state.authUser && (state.authUser.permissions||[]).includes('@tabs')){ state.permRegAsked = true; loadPermRegistry().then(render); }
   if(state.authUser){ setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); setTimeout(siteBadgeLoop, 5000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
 })();
 /* دسترسی آنلاین: هر دقیقه و با برگشتن به پنجره، نقش و دسترسی‌ها دوباره از سرور خوانده می‌شود؛ اگر عوض شده باشد منو و صفحه بی‌خروج تازه می‌شوند */

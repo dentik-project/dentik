@@ -827,7 +827,24 @@ async function checkSession(){
 function hasPerm(pageId){
   if(!state.authUser) return false;
   if(state.authUser.roleId === 'admin') return true;
-  return !!(state.authUser.permissions && state.authUser.permissions.includes(pageId));
+  const P = state.authUser.permissions; if(!(P && P.includes(pageId))) return false;
+  /* دسترسی جدای هر تب: امکانِ (افزودن/ویرایش/حذف/…) صفحه‌ای که تبِ باز از آن است، تیک همان امکان در همین تب را هم می‌خواهد */
+  const T = state.permTab, i = pageId.indexOf('__');
+  if(T && i>0 && pageId.slice(0, i)===T.base && P.includes('@tabs')){
+    /* فقط امکان‌های ثبت‌شده در فهرست دسترسی‌ها تب‌به‌تب‌اند (فهرست یک بار خوانده می‌شود) */
+    if(!PERM_REGISTRY){ if(!state.permRegAsked){ state.permRegAsked = true; loadPermRegistry().then(()=>{ if(PERM_REGISTRY) render(); }); } return true; }
+    if(permRegRow(pageId)) return P.includes(tabCapKey(T.key, pageId.slice(i+2)));
+  }
+  return true;
+}
+/* کلید دسترسی هر تب: «@حوزه.تب» (مشاهده) و «@حوزه.تب:امکان»؛ ستون page_id سی نویسه است، کلید بلندتر کوتاه (هش) می‌شود */
+function permShortKey(k){ if(k.length<=30) return k; let h = 0; for(const ch of k) h = (h*31 + ch.charCodeAt(0)) >>> 0; return k.slice(0, 21) + '~' + h.toString(36); }
+function tabKey(domain, tab){ return permShortKey(`@${domain}.${tab}`); }
+function tabCapKey(tk, cap){ return permShortKey(`${tk}:${cap}`); }
+/* نقشی که دسترسی‌هایش تب‌به‌تب ذخیره شده («@tabs»): هر تب فقط با تیک خودش دیده می‌شود */
+function tabPermOk(domain, tab){
+  const u = state.authUser; if(!u || u.roleId==='admin') return true;
+  const P = u.permissions || []; return !P.includes('@tabs') || P.includes(tabKey(domain, tab));
 }
 function hasAnyPerm(ids){ return ids.some(id=>hasPerm(id)); }
 /* ---- دسترسی‌های جزئی (افزودن/ویرایش/حذف/...) — کلیدها همان PAGE_CAPS هستند: «page__cap» ---- */
@@ -930,6 +947,7 @@ const CAP_GUARDS = {
   togglePermission: ()=> can('users','permissions'),
   toggleRowAllPerms: ()=> can('users','permissions'),
   toggleGroupPerms: ()=> can('users','permissions'),
+  togglePermKey: ()=> can('users','permissions'),
   // توسعه نرم‌افزار
   setFeedbackStatus: ()=> can('feedbackAdmin','status'),
   openResolveFeedbackModal: ()=> can('feedbackAdmin','status'),

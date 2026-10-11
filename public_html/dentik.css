@@ -2119,11 +2119,13 @@ table.dt .shc-pill{ display:inline-flex; vertical-align:middle; }
 .pp-actions .btn{ margin-inline-start:auto; }
 /* سوییچ روشن/خاموش مینیمال (تخفیف، مالیات، حواله، …) */
 .inv-tog{ width:32px !important; height:18px !important; border-radius:999px !important; border:0 !important; background:var(--border-strong, #D4D4CF) !important; position:relative; padding:0; cursor:pointer; transition:background .15s; flex:none; }
-.inv-tog::after{ content:'' !important; position:absolute !important; top:2px !important; right:2px; left:auto !important; inset:auto; width:14px !important; height:14px !important; border-radius:50% !important; background:#fff !important; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:right .15s; }
+.inv-tog::after{ content:'' !important; position:absolute !important; top:2px !important; bottom:auto !important; right:2px !important; left:auto !important; width:14px !important; height:14px !important; border-radius:50% !important; background:#fff !important; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:right .15s; }
 .inv-tog.on{ background:var(--ink) !important; }
-.inv-tog.on::after{ right:16px; }
+.inv-tog.on::after{ right:16px !important; }   /* خاموش: دکمه سمت راست؛ روشن: سمت چپ */
 /* فرم فروش: توضیحات جمع‌وجور و ردیف کارها */
-.ip-note textarea{ min-height:44px !important; height:44px; resize:vertical; }
+.ip-note{ max-width:620px; }
+.ip-note textarea{ min-height:60px !important; height:60px; resize:vertical; }
+.sa-wh{ max-width:260px; margin-bottom:8px; }
 .sa-bar{ display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 4px; }
 .sa-btn{ display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 12px; border-radius:999px; border:1px dashed var(--border-strong, #CFCFCA); background:transparent; font:inherit; font-size:12px; color:var(--ink-soft); cursor:pointer; }
 .sa-btn svg{ width:13px; height:13px; }
@@ -2148,7 +2150,7 @@ table.dt .shc-pill{ display:inline-flex; vertical-align:middle; }
 .sf-inline .sf-ihead .sf-title{ font-size:13px; font-weight:800; flex:1; }
 .sf-inline .sf-body{ padding:12px 14px; max-height:none; overflow:visible; }
 .sf-inline .sf-ifoot{ display:flex; justify-content:flex-end; gap:8px; padding:10px 14px; border-top:1px solid var(--border); }
-.sf .ip-note textarea, .sf textarea#sale-note{ min-height:44px !important; height:44px !important; }
+.sf .ip-note textarea, .sf textarea#sale-note{ min-height:60px !important; height:60px !important; }
 /* گزارش‌های مالی درختی */
 .rt-table tr.rt-click{ cursor:pointer; }
 .rt-table tr.rt-click:hover td{ background:var(--hover, #F6F6F3); }

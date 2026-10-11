@@ -225,7 +225,8 @@ let PERM_REGISTRY = null;
 async function loadPermRegistry(){
   try{ const rows = await api('permissions_registry'); PERM_REGISTRY = Array.isArray(rows) && rows.length ? rows : null; }catch(e){ PERM_REGISTRY = null; }
 }
-function permRegRow(key){ return PERM_REGISTRY ? PERM_REGISTRY.find(r=>r.perm_key===key) : null; }
+let PERM_REG_MAP = null, PERM_REG_SRC = null;
+function permRegRow(key){ if(!PERM_REGISTRY) return null; if(PERM_REG_SRC!==PERM_REGISTRY){ PERM_REG_SRC = PERM_REGISTRY; PERM_REG_MAP = new Map(PERM_REGISTRY.map(r=>[r.perm_key, r])); } return PERM_REG_MAP.get(key) || null; }
 const PERM_CAP_ORDER = ['add','record','edit','status','delete'];
 const PERM_CAP_SHORT = { add:'افزودن', record:'ثبت', edit:'ویرایش', status:'تغییر وضعیت', delete:'حذف' };
 function permCapsOf(pid){
@@ -233,47 +234,41 @@ function permCapsOf(pid){
   const rank = k => { const i = PERM_CAP_ORDER.findIndex(x=>k===x || k.startsWith(x)); return i<0 ? 99 : i; };
   return PERM_REGISTRY.filter(r=>r.parent_key===pid).map((r, n)=>({ k:r.perm_key.slice(pid.length+2), l:r.label, n })).sort((a, b)=>rank(a.k)-rank(b.k) || a.n-b.n);
 }
-/* دسترسی‌ها = همان منو و تب‌ها: هر گزینهٔ منو یک گروه، هر تب (به ترتیب و نام «تنظیمات › منوها») یک ردیف.
-   دسترسیِ هر تب همان کلیدی است که خود تب با آن باز می‌شود (DOMAINS: ستون چهارم تب)؛ تغییر منو و تب‌ها همین‌جا هم دیده می‌شود.
-   چند تب که با یک دسترسی باز می‌شوند همان تیک‌ها را دارند (کنارشان «مشترک با …» می‌آید). کلیدی که در هیچ تبی نیست ته فهرست در «سایر». */
+/* دسترسی‌ها = همان منو و تب‌ها: هر گزینهٔ منو یک گروه، هر تب (به ترتیب و نام «تنظیمات › منوها») یک ردیف با دسترسی جدای خودش.
+   کلید هر تب «@حوزه.تب» است و امکان‌هایش «@حوزه.تب:امکان» (tabKey/tabCapKey)؛ کلید صفحه‌ای که تب از آن است (مثل «sales» یا «finance»)
+   خودکار = «یا»ی همهٔ تب‌هایش می‌شود تا سرور همان را بپذیرد. نقشی که یک بار این‌جا ذخیره شود «@tabs» می‌گیرد و از آن پس
+   هر تب فقط با تیک خودش دیده می‌شود. کلیدی که در هیچ تبی نیست ته فهرست در «سایر». */
 const PERM_SETTINGS_TABS = [['company','اطلاعات شرکت','settingsCompany'],['units','واحدها','businessUnits'],['calendar','تقویم‌ها','settingsCalendar'],['users','کاربرها','users'],['roles','نقش‌ها','roles'],
   ['audit','تاریخچه','activityAudit'],['channels','کانال‌ها','mktChannelsAdmin'],['adTypes','روش‌های تبلیغات','adTypesSettings'],['menus','منوها','menuSettings'],['tables','جدول‌ها','tablesSettings']];
 const PERM_PAGE_KEY = { myMeetingActions:'myMeetingActions', feedbackAdmin:'feedbackAdmin' };
+/* ردیف دسترسی: { key, label, base (کلید صفحهٔ تب؛ برای ردیف مستقیم null), caps:[{k,l,key}] } */
+function permRow(key, label, base, caps){ return { key, label, base, caps }; }
 function pagesInMenuOrder(){
-  if(PERM_REGISTRY){
-    const top = PERM_REGISTRY.filter(r=>!r.parent_key), has = k => top.some(r=>r.perm_key===k), used = new Set(), groups = [];
-    const rowsOf = (page) => {
-      const d = DOMAINS[page];
-      if(page==='settingsHub') return PERM_SETTINGS_TABS.map(([, l, k])=>[k, l]);
-      if(!d) return PERM_PAGE_KEY[page] ? [[PERM_PAGE_KEY[page], 'همهٔ بخش‌ها']] : [];
-      return menuApplyTabs(d.tabs.map(t=>[t[0], t[1]]), d.setter).map(([id, label])=>{ const t = d.tabs.find(x=>x[0]===id); return t ? [t[3], label] : null; }).filter(Boolean);
-    };
-    menuAllItems().filter(x=>x.page && !x.hidden).forEach(x=>{
-      const items = rowsOf(x.page).filter(([k])=>k && has(k));
-      if(items.length) groups.push({ group:x.label, items });
-    });
-    /* «مشترک با»: کلیدی که در چند ردیف آمده */
-    const where = {}; groups.forEach(g=>g.items.forEach(([k, l])=>{ (where[k] = where[k] || []).push(`${g.group} › ${l}`); used.add(k); }));
-    groups.forEach(g=>g.items.forEach(it=>{ const w = where[it[0]].filter(x=>x!==`${g.group} › ${it[1]}`); if(w.length) it[2] = w; }));
-    const rest = top.filter(r=>!used.has(r.perm_key)).map(r=>[r.perm_key, r.label]);
-    if(rest.length) groups.push({ group:'سایر', items:rest });
-    return groups;
+  if(!PERM_REGISTRY){
+    return [{ group:'همه', items:Object.keys(PAGE_CAPS).map(k=>permRow(k, k, null, (PAGE_CAPS[k]||[]).map(c=>({ ...c, key:`${k}__${c.k}` })))) }];
   }
-  return [
-    {group:'داشبورد', items:[['myMeetingActions','داشبورد']]},
-    {group:'جلسات', items:[['meetings','جلسات']]},
-    {group:'فرایندها', items:[['activities','فرایندها'],['activityForms','فرم‌ها']]},
-    {group:'اهداف', items:[['okr','اهداف']]},
-    {group:'تسک‌ها', items:[['meetingActionsAdmin','تسک‌ها']]},
-    {group:'برندینگ', items:[['brandingSegmentation','برندینگ']]},
-    {group:'بازاریابی', items:[['ads','تبلیغات'],['campaigns','کمپین‌ها'],['customers','کانال‌ها'],['customerReports','گزارش‌ها'],['marketingLab','بازاریابی (آزمایشی)']]},
-    {group:'فروش', items:[['persons','مشتریان'],['products','محصولات'],['sales','فروش‌ها']]},
-    {group:'خدمات', items:[['services','خدمات'],['surveys','نظرسنجی‌ها']]},
-    {group:'مالی', items:[['finance','مالی']]},
-    {group:'خرید و انبار', items:[['purchasing','خرید و انبار']]},
-    {group:'نرم‌افزار', items:[['feedbackAdmin','نرم‌افزار']]},
-    {group:'تنظیمات', items:[['activityAudit','تاریخچه'],['roles','نقش‌ها'],['users','کاربرها'],['businessUnits','واحدها'],['mktChannelsAdmin','کانال‌ها'],['adTypesSettings','روش‌های تبلیغات'],['tablesSettings','جدول‌ها'],['menuSettings','منوها'],['settingsCalendar','تقویم‌ها']]},
-  ];
+  const top = PERM_REGISTRY.filter(r=>!r.parent_key), has = k => top.some(r=>r.perm_key===k), used = new Set(), groups = [];
+  const direct = (k, l) => permRow(k, l, null, permCapsOf(k).map(c=>({ ...c, key:`${k}__${c.k}` })));
+  const rowsOf = (page) => {
+    const d = DOMAINS[page];
+    if(page==='settingsHub') return PERM_SETTINGS_TABS.filter(([, , k])=>has(k)).map(([, l, k])=>direct(k, l));
+    if(!d) return PERM_PAGE_KEY[page] && has(PERM_PAGE_KEY[page]) ? [direct(PERM_PAGE_KEY[page], 'همهٔ بخش‌ها')] : [];
+    return menuApplyTabs(d.tabs.map(t=>[t[0], t[1]]), d.setter).map(([id, label])=>{
+      const t = d.tabs.find(x=>x[0]===id); if(!t || !t[3] || !has(t[3])) return null;
+      const tk = tabKey(page, id);
+      /* تب‌های گزارش فقط «مشاهده» دارند و کلید صفحه را عوض نمی‌کنند */
+      const caps = page==='reports' ? [] : permCapsOf(t[3]).map(c=>({ ...c, key:tabCapKey(tk, c.k), baseKey:`${t[3]}__${c.k}` }));
+      const r = permRow(tk, label, page==='reports' ? null : t[3], caps); r.gate = t[2]; return r;
+    }).filter(Boolean);
+  };
+  menuAllItems().filter(x=>x.page && !x.hidden).forEach(x=>{
+    const items = rowsOf(x.page);
+    items.forEach(it=>used.add(it.base || it.key));
+    if(items.length) groups.push({ group:x.label, items });
+  });
+  const rest = top.filter(r=>!used.has(r.perm_key)).map(r=>direct(r.perm_key, r.label));
+  if(rest.length) groups.push({ group:'سایر', items:rest });
+  return groups;
 }
 function openPermsEditor(roleId){ state.permsEditorRoleId = roleId; render(); loadPermRegistry().then(render); }
 function closePermsEditor(){ state.permsEditorRoleId = null; render(); }
@@ -285,66 +280,73 @@ function permKeyChecked(role, key){
   const r = permRegRow(key);
   return !!(r && r.default_mode==='inherit' && r.parent_key && permKeyChecked(role, r.parent_key));
 }
-function toggleGroupPerms(roleId, groupIdx, checked){
-  const role = roleById(roleId);
-  if(!role) return;
-  const groups = pagesInMenuOrder();
-  const group = groups[groupIdx];
-  if(!group) return;
-  const keys = [];
-  group.items.forEach(([pid])=>{
-    const extras = permCapsOf(pid);
-    keys.push(pid);
-    extras.forEach(cap=>keys.push(`${pid}__${cap.k}`));
-  });
-  keys.forEach(k=>{ role.permissions[k] = checked; });
-  render();
-  Promise.all(keys.map(k=>api('permission_toggle', {method:'POST', body:{roleId, pageId:k, allowed:checked}}))).catch(()=>showToast('خطا در ذخیرهٔ دسترسی'));
+/* کلیدهای یک ردیف: [مشاهده, ...امکان‌ها] */
+function permRowKeys(row){ return [{ key:row.key, baseKey:row.base, tab:row.key[0]==='@', gate:row.gate }, ...row.caps.map(c=>({ key:c.key, baseKey:c.baseKey, tab:true }))]; }
+/* شرط خود تب (مثلاً «سریال» با دسترسی کالا یا فروش هم باز می‌شود) برای این نقش: با دسترسی‌های همین نقش سنجیده می‌شود */
+function permGateFor(role, fn){
+  if(role.id==='admin') return true;
+  const list = Object.keys(role.permissions).filter(k=>permKeyChecked(role, k));
+  (PERM_REGISTRY||[]).forEach(r=>{ if(role.permissions[r.perm_key]===undefined && permKeyChecked(role, r.perm_key)) list.push(r.perm_key); });
+  const keepU = state.authUser, keepT = state.permTab;
+  state.authUser = { ...keepU, roleId:role.id, permissions:list.filter(k=>k[0]!=='@') }; state.permTab = null;
+  try{ return !!fn(); }catch(e){ return false; } finally { state.authUser = keepU; state.permTab = keepT; }
 }
-function toggleRowAllPerms(roleId, pid, checked){
-  const role = roleById(roleId);
-  if(!role) return;
-  const extras = permCapsOf(pid);
-  const keys = [pid, ...extras.map(cap=>`${pid}__${cap.k}`)];
-  keys.forEach(k=>{ role.permissions[k] = checked; });
+/* مقدار مؤثر: تیک خود تب (تا جدا ذخیره نشده: روشن) و آنچه تب بدون آن هم لازم دارد (شرط تب / دسترسی صفحه برای امکان‌ها)؛
+   پس ذخیرهٔ تب‌به‌تب در بار اول همان دسترسی قبلی را عیناً نگه می‌دارد. */
+function permVal(role, k){
+  if(!k.tab) return permKeyChecked(role, k.key);
+  const own = role.permissions[k.key]; if(own===false || own===0) return false;
+  if(role.id==='admin') return true;
+  return k.gate ? permGateFor(role, k.gate) : (!k.baseKey || permKeyChecked(role, k.baseKey));
+}
+/* ذخیرهٔ چند تیک با هم: هر تبی که هنوز جدا ذخیره نشده با مقدار مؤثر فعلی‌اش ذخیره می‌شود («@tabs» = نقش تب‌به‌تب است).
+   روشن کردن تب یا امکانی که صفحه‌اش برای این نقش بسته است، کلید صفحه را هم روشن می‌کند (سرور با همان کنترل می‌کند)؛ خاموش کردن، فقط همان تب. */
+function permWrite(roleId, pairs){
+  const role = roleById(roleId); if(!role) return;
+  if(!PERM_REGISTRY){ showToast('فهرست دسترسی‌ها هنوز بارگذاری نشده؛ چند لحظه بعد دوباره امتحان کنید'); loadPermRegistry().then(render); return; }
+  const keys = pagesInMenuOrder().flatMap(g=>g.items).flatMap(permRowKeys), writes = {};
+  keys.forEach(k=>{ if(k.tab && role.permissions[k.key]===undefined) writes[k.key] = permVal(role, k); });
+  if(!role.permissions['@tabs']) writes['@tabs'] = true;
+  Object.assign(role.permissions, writes);
+  pairs.forEach(([key, v])=>{ writes[key] = !!v; role.permissions[key] = !!v;
+    const k = keys.find(x=>x.key===key);
+    if(v && k && k.tab && k.baseKey && !permVal(role, k) && !permKeyChecked(role, k.baseKey)){ writes[k.baseKey] = true; role.permissions[k.baseKey] = true; } });
   render();
-  Promise.all(keys.map(k=>api('permission_toggle', {method:'POST', body:{roleId, pageId:k, allowed:checked}}))).catch(()=>showToast('خطا در ذخیرهٔ دسترسی'));
+  Promise.all(Object.entries(writes).map(([pageId, allowed])=>api('permission_toggle', {method:'POST', body:{roleId, pageId, allowed}}))).catch(()=>showToast('خطا در ذخیرهٔ دسترسی'));
+}
+function permRowByKey(key){ for(const g of pagesInMenuOrder()) for(const r of g.items) if(r.key===key) return r; return null; }
+function togglePermKey(roleId, key, checked){ permWrite(roleId, [[key, checked]]); }
+function toggleRowAllPerms(roleId, key, checked){ const r = permRowByKey(key); if(r) permWrite(roleId, permRowKeys(r).map(k=>[k.key, checked])); }
+function toggleGroupPerms(roleId, groupIdx, checked){
+  const g = pagesInMenuOrder()[groupIdx]; if(!g) return;
+  permWrite(roleId, g.items.flatMap(r=>permRowKeys(r).map(k=>[k.key, checked])));
 }
 function pagePermsEditor(roleId){
   const role = roleById(roleId);
   if(!role) return `<div class="page-title-top">نقش یافت نشد</div>`;
   const groups = pagesInMenuOrder();
   const sections = groups.map((g,groupIdx)=>{
-    const rows = g.items.map(([pid,label,shared])=>{
-      const extras = permCapsOf(pid);
-      const caps = [{k:null, l:'مشاهده'}, ...extras];
-      const rowKeys = caps.map(cap=> cap.k===null ? pid : `${pid}__${cap.k}`);
-      const rowAllChecked = rowKeys.every(k=>permKeyChecked(role, k));
-      const chips = caps.map(cap=>{
-        const key = cap.k===null ? pid : `${pid}__${cap.k}`;
-        const checked = permKeyChecked(role, key);
+    const rows = g.items.map(row=>{
+      const keys = permRowKeys(row), caps = [{k:null, l:'مشاهده'}, ...row.caps];
+      const rowAllChecked = keys.every(k=>permVal(role, k));
+      const chips = caps.map((cap, n)=>{
+        const checked = permVal(role, keys[n]);
         return `<label style="display:inline-flex;align-items:center;gap:5px;margin-left:16px;font-size:12px;font-weight:600;white-space:nowrap">
-          <input type="checkbox" ${checked?'checked':''} onchange="togglePermission('${roleId}','${key}',this.checked)" style="width:16px;height:16px;cursor:pointer"/>
+          <input type="checkbox" ${checked?'checked':''} onchange="togglePermKey('${roleId}','${keys[n].key}',this.checked)" style="width:16px;height:16px;cursor:pointer"/>
           <span title="${String(cap.l).replace(/"/g,'&quot;')}">${PERM_CAP_SHORT[cap.k] || cap.l}</span>
         </label>`;
       }).join('');
       return `<tr>
         <td style="text-align:right;padding-right:10px;font-weight:700;white-space:nowrap">
           <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer" title="فعال/غیرفعال کردن همهٔ دسترسی‌های این ردیف">
-            <input type="checkbox" ${rowAllChecked?'checked':''} onchange="toggleRowAllPerms('${roleId}','${pid}',this.checked)" style="width:18px;height:18px;cursor:pointer;accent-color:var(--blue)"/>
-            ${label}
-          </label>${shared ? `<div class="fin-dim" style="font-size:10.5px;font-weight:500;margin-top:2px">مشترک با: ${shared.join('، ')}</div>` : ''}
+            <input type="checkbox" ${rowAllChecked?'checked':''} onchange="toggleRowAllPerms('${roleId}','${row.key}',this.checked)" style="width:18px;height:18px;cursor:pointer;accent-color:var(--blue)"/>
+            ${row.label}
+          </label>
         </td>
         <td style="text-align:right;padding:10px">${chips}</td>
       </tr>`;
     }).join('');
-    const groupKeys = [];
-    g.items.forEach(([pid])=>{
-      const extras = permCapsOf(pid);
-      groupKeys.push(pid);
-      extras.forEach(cap=>groupKeys.push(`${pid}__${cap.k}`));
-    });
-    const groupAllChecked = groupKeys.length>0 && groupKeys.every(k=>permKeyChecked(role, k));
+    const groupAllChecked = g.items.length>0 && g.items.every(r=>permRowKeys(r).every(k=>permVal(role, k)));
     return `
     <div class="card" style="overflow:hidden;margin-top:16px">
       <div style="padding:14px 18px;font-size:16px;font-weight:800;display:flex;align-items:center;gap:8px">
@@ -362,7 +364,7 @@ function pagePermsEditor(roleId){
   return `
   <a class="back-link" href="#" onclick="event.preventDefault();closePermsEditor()">‹ بازگشت به نقش‌ها</a>
   <div class="page-title-top">دسترسی‌های نقش «${role.name}»</div>
-  <div class="de-hint" style="margin-bottom:0">اگر «مشاهده» یک صفحه غیرفعال باشد، آن صفحه اصلاً در منوی این نقش نمایش داده نمی‌شود. برای «مدیر سیستم»، هر امکان جدیدی که به اپ اضافه شود به‌صورت پیش‌فرض فعال است.</div>
+  <div class="de-hint" style="margin-bottom:0">هر تب دسترسی جدای خودش را دارد؛ اگر «مشاهده»ی تبی خاموش باشد آن تب برای این نقش نمایش داده نمی‌شود (و منویی که هیچ تبِ دیدنی ندارد هم پنهان می‌شود). برای «مدیر سیستم»، هر امکان جدیدی که به اپ اضافه شود به‌صورت پیش‌فرض فعال است.</div>
   ${sections}
   `;
 }

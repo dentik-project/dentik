@@ -803,12 +803,23 @@ function filterProductCombo(idx, query){
   const list = document.getElementById(`sale-item-${idx}-combo-list`);
   if(list) list.innerHTML = productComboListHtml(idx, query);
 }
+/* گارانتی که روی ردیفی روشن می‌شود، توضیح پیش‌فرضش (شرایط گارانتی) یک بار به توضیحات فاکتور اضافه می‌شود */
+function saleWarrantyNote(w){ return String(w.terms || `گارانتی ${w.title}${w.months ? ` — ${fmtNum(w.months)} ماه` : ''}`).trim(); }
+function saleNoteAddWarranty(w){
+  if(!w) return; const txt = saleWarrantyNote(w); if(!txt) return;
+  const n = document.getElementById('sale-note'), cur = n ? n.value : (state.saleModalNoteOverride || '');
+  if(cur.includes(txt)) return;
+  const v = (cur.trim() ? cur.trim() + '\n' : '') + txt;
+  if(n) n.value = v; state.saleModalNoteOverride = v;
+}
+function saleWarrantyPicked(sel){ saleNoteAddWarranty(warrantyById(sel.value)); }
 function selectProductForLine(idx, productId){
   syncSaleItemsFromDom();
   const p = PRODUCTS.find(x=>String(x.id)===String(productId));
   const old = state.saleLineItems[idx] || emptySaleLine();
   const dw = warrantyForProduct(productId);   /* گارانتی پیش‌فرض دستهٔ کالا */
   state.saleLineItems[idx] = { ...old, productId:String(productId), productName: p? p.name : '', price: p? p.price : 0, qty: old.qty||1, warrantyId: old.productId===String(productId) ? old.warrantyId : (dw ? String(dw.id) : '') };
+  if(dw && old.productId!==String(productId)) saleNoteAddWarranty(dw);
   state.saleLineItems = padSaleLines(state.saleLineItems);
   render();
   setTimeout(()=>{ const n = document.getElementById(`sale-item-${idx}-serial`); if(n) n.focus(); }, 0);
@@ -877,25 +888,30 @@ function saleAct(k){
   if(!document.querySelector('.sa-panel.open') && cur) render();
 }
 function saleActionsHtml(sale, dt, items){
-  if(dt==='proforma') return `<div class="sa-panel open" data-k="feedback" style="display:none">${saleFeedbackFieldsHtml(sale)}</div>`;
+  /* انبار داخل بخش «حواله» است (همیشه در DOM تا ذخیره آن را بخواند) */
+  const whVal = (document.getElementById('sale-wh')||{}).value || (sale ? whOf(sale.warehouseId) : whLast());
+  const whSel = WAREHOUSES.length ? `<div class="field sa-wh"><label>انبار</label>${whSelectHtml('sale-wh', whVal, state.saleModalViewOnly ? 'disabled' : '')}</div>` : '';
+  if(dt==='proforma') return `<div class="sa-panel open" data-k="feedback" style="display:none">${saleFeedbackFieldsHtml(sale)}${whSel}</div>`;
   const a = state.saleAct, fin = hasPerm('finance') && typeof finCan==='function' && finCan('record');
   const btn = (k, l, dis, hint) => `<button type="button" class="sa-btn ${a===k?'on':''}" data-k="${k}" ${dis ? `disabled title="${hint}"` : ''} onclick="saleAct('${k}')">${ICO.plus}<span>${l}</span></button>`;
   const lines = (items||[]).map((it, idx)=>({ it, idx })).filter(x=>x.it.productId || x.it.productName);
   const stockOn = state.saleStockMove!==false, stockLines = lines.filter(x=>{ const p = invProduct(x.it.productId); return p && p.isStock!==false; });
-  const wName = whName((document.getElementById('sale-wh')||{}).value || (sale ? whOf(sale.warehouseId) : whLast()));
-  const voucher = `<div class="sa-row"><span class="ip-adj"><span class="ip-adj-l">${dt==='return' ? 'صدور حوالهٔ ورود به انبار' : 'صدور حوالهٔ خروج از انبار'}</span>${invTogHtml(stockOn, 'toggleSaleStock()')}</span>
+  const wName = whName(whVal);
+  const voucher = `${whSel}<div class="sa-row"><span class="ip-adj"><span class="ip-adj-l">${dt==='return' ? 'صدور حوالهٔ ورود به انبار' : 'صدور حوالهٔ خروج از انبار'}</span>${invTogHtml(stockOn, 'toggleSaleStock()')}</span>
       <span class="fin-dim">${stockOn ? `${wName ? 'انبار ' + wName + ' · ' : ''}${fmtNum(stockLines.length)} ردیف کالا` : 'این فاکتور موجودی را تغییر نمی‌دهد'}</span></div>
     ${stockOn && stockLines.length ? `<div class="sa-list">${stockLines.map(x=>`<div><span>${mkEsc((invProduct(x.it.productId)||{}).name || x.it.productName)}</span><b class="num">${invQtyFmt(x.it.qty||1)}</b></div>`).join('')}</div>` : ''}`;
   const war = lines.length ? `<div class="sa-list sa-war">${lines.map(x=>{ const w = warrantyById(x.it.warrantyId);
       return `<div><span>${mkEsc((invProduct(x.it.productId)||{}).name || x.it.productName)}</span>${saleWarrantySelectHtml(x.idx, x.it)}<span class="fin-dim">${w ? `${fmtNum(w.months)} ماه` : ''}</span></div>`; }).join('')}</div>
       <div class="de-hint">گارانتی از تاریخ فاکتور شروع می‌شود و کارتش با فاکتور چاپ می‌شود.</div>` : '<div class="sp-empty">اول کالاها را وارد کنید.</div>';
+  /* نظرسنجی و برگشت از فروش: دکمه‌های همین ردیف (برگشت آخرین دکمه) */
+  const survey = sale && dt==='invoice' && hasPerm('surveys') && typeof surveyProc==='function' && surveyProc() ? `<button type="button" class="sa-btn" onclick="startSurveyForSale(${sale.id})">${ICO.plus}<span>نظرسنجی</span></button>` : '';
+  const ret = sale && dt==='invoice' ? `<button type="button" class="sa-btn" onclick="startSaleReturn(${sale.id})">${ICO.plus}<span>برگشت از فروش</span></button>` : '';
   const inlineRec = a==='receipt' && state.finTxnForm ? (()=>{ SF_INLINE = true; try{ return finTxnFormHtml(); } finally { SF_INLINE = false; } })() : '';
-  return `<div class="sa-bar">${btn('receipt', 'دریافت', !sale || dt!=='invoice' || !fin, !sale ? 'اول فاکتور را ذخیره کنید' : 'دسترسی ثبت دریافت ندارید')}${btn('stock', dt==='return' ? 'حوالهٔ ورود' : 'حواله')}${dt==='return' ? '' : btn('warranty', 'گارانتی')}${btn('feedback', 'بازخورد')}</div>
+  return `<div class="sa-bar">${btn('receipt', 'دریافت', !sale || dt!=='invoice' || !fin, !sale ? 'اول فاکتور را ذخیره کنید' : 'دسترسی ثبت دریافت ندارید')}${btn('stock', dt==='return' ? 'حوالهٔ ورود' : 'حواله')}${dt==='return' ? '' : btn('warranty', 'گارانتی')}${btn('feedback', 'بازخورد')}${survey}${ret}</div>
     <div class="sa-panel ${a==='receipt'?'open':''}" data-k="receipt">${inlineRec}</div>
     <div class="sa-panel ${a==='stock'?'open':''}" data-k="stock"><div class="sa-h">حواله</div>${voucher}</div>
     <div class="sa-panel ${a==='warranty'?'open':''}" data-k="warranty"><div class="sa-h">گارانتی کالاها</div>${war}</div>
-    <div class="sa-panel ${a==='feedback'?'open':''}" data-k="feedback"><div class="sa-h">بازخورد مشتری</div>${saleFeedbackFieldsHtml(sale)}
-      ${sale && dt==='invoice' && hasPerm('surveys') && typeof surveyProc==='function' && surveyProc() ? `<div class="sa-row"><a href="#" onclick="event.preventDefault();startSurveyForSale(${sale.id})">+ ثبت نظرسنجی رضایت برای این فاکتور</a></div>` : ''}</div>`;
+    <div class="sa-panel ${a==='feedback'?'open':''}" data-k="feedback"><div class="sa-h">بازخورد مشتری</div>${saleFeedbackFieldsHtml(sale)}</div>`;
 }
 /* بازخورد = دلیل انتخاب محصول و دلیل انتخاب ما (Purchase drivers)؛ همیشه در DOM تا ذخیرهٔ فاکتور آن‌ها را بخواند */
 function saleFeedbackFieldsHtml(sale){
@@ -921,7 +937,7 @@ function saleInvoiceTableHtml(items, head){
           <tr class="ip-grand"><td>مبلغ کل (تومان)</td><td class="num" id="sale-sum-payable">${fmtNum(sum.payable)}</td></tr>
           <tr class="ip-words"><td colspan="2" id="sale-sum-words">${sum.payable? `${faNumWords(sum.payable)} تومان` : ''}</td></tr></table>
       </div></div>
-    <div class="field ip-note"><label>توضیحات</label><textarea id="sale-note" rows="1">${String(head.note || '').replace(/</g,'&lt;')}</textarea></div>
+    <div class="field ip-note"><label>توضیحات</label><textarea id="sale-note" rows="2">${String(head.note || '').replace(/</g,'&lt;')}</textarea></div>
     ${head.actions||''}`;
 }
 /* ===== انتخابگر استاندارد مشتری؛ جست‌وجوپذیر، فقط نام — هر جا فیلد مشتری لازم باشد از همین استفاده شود ===== */
@@ -984,19 +1000,16 @@ function saleModalHtml(){
     : dt==='proforma' ? `<button type="button" class="btn secondary" onclick="saveSaleModal('invoice')">تبدیل به فاکتور</button>` : '';
   return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity, isEdit:!!editSaleObj, footExtra, saveLabel: editSaleObj ? null : dt==='return' ? 'ثبت برگشت' : 'ذخیرهٔ فاکتور', name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true,
     onPrint: editSaleObj? `saleFormPrint('print')` : null, onPdf: editSaleObj? `saleFormPrint('pdf')` : null,
-    tools: (editSaleObj && dt==='invoice' && hasPerm('surveys') && surveyProc() ? `<button type="button" class="sf-ico" title="ثبت نظرسنجی" onclick="startSurveyForSale(${editSaleObj.id})">${ICO.checklist}</button>` : '')
-      + (editSaleObj && dt==='invoice' ? `<button type="button" class="sf-ico" title="برگشت از فروش" onclick="startSaleReturn(${editSaleObj.id})">${ICO.refresh||'↺'}</button>` : ''), onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj? `deleteSale(${editSaleObj.id})` : null, body:`
+    onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj? `deleteSale(${editSaleObj.id})` : null, body:`
 
       ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openSaleDetailModal(${ref.id})">فاکتور ${faDigits(saleNo(ref))}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها به انبار برمی‌گردند و مبلغ از حساب مشتری کم می‌شود.</div>` : ''}
       ${saleInvoiceTableHtml(items, {
         date: `<label>تاریخ</label>${calendarPopupHtml('sale', saleDate.year, saleDate.month, saleDate.day)}`,
         customer: `<label>مشتری</label>${preselected ? `<div class="tf-static" style="font-weight:700"><a class="cust-link" title="پروفایل مشتری" onclick="event.stopPropagation();openCustomerProfile(${preselected.id})">${preselected.name}</a>${preselected.phone?' — '+faDigits(preselected.phone):''}</div>` : customerComboHtml('sale', state.saleModalCustomerOverride||'')}`,
-        warehouse: WAREHOUSES.length ? `<label>انبار</label>${whSelectHtml('sale-wh', (document.getElementById('sale-wh')||{}).value || (editSaleObj ? whOf(editSaleObj.warehouseId) : whLast()), state.saleModalViewOnly ? 'disabled' : '')}` : '',
-        owner: `<label>کارشناس</label><select id="sale-owner"><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${defaultOwnerId===u.id?'selected':''}>${u.fullName}</option>`).join('')}</select>`,
+        owner: `<label>کارشناس</label><select id="sale-owner"><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(defaultOwnerId)===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select>`,
         note: state.saleModalNoteOverride!==null && state.saleModalNoteOverride!==undefined ? state.saleModalNoteOverride : (editSaleObj ? editSaleObj.note||'' : ''),
         actions: saleActionsHtml(editSaleObj, dt, items),
       })}
-      ${editSaleObj && dt==='invoice' ? finSalePayHtml(editSaleObj) : ''}
       <div data-print="محصولات" style="display:none">${spread.filter(it=>it.productId||it.productName).map((it,n)=>{ const p = PRODUCTS.find(x=>String(x.id)===String(it.productId)); const c = saleLineCalc(it, cfg); return `${faDigits(n+1)}. ${(p&&p.name)||it.productName||'—'}${it.serial? ' — '+it.serial : ''} — ${fmtNum(it.qty||1)} × ${fmtNum(it.price||0)}${c.disc? ' — تخفیف '+fmtNum(c.disc) : ''}${c.tax? ' — مالیات '+fmtNum(c.tax) : ''} = ${fmtNum(c.total)}`; }).join('<br>')}<br>مجموع: ${fmtNum(sum.gross)}${cfg.discOn? '<br>تخفیف: '+fmtNum(sum.disc) : ''}${cfg.taxOn? '<br>مالیات: '+fmtNum(sum.tax) : ''}<br><b>مبلغ نهایی: ${fmtNum(sum.payable)}</b>${(state.saleModalNoteOverride||(editSaleObj&&editSaleObj.note))? '<br>توضیحات: '+String(state.saleModalNoteOverride||editSaleObj.note).replace(/</g,'&lt;') : ''}</div>` });
 }
 async function saveSaleModal(asType){

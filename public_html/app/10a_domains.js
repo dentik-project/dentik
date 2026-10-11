@@ -107,7 +107,7 @@ const LEGACY_TABS = {
 /* قیف فروش قبلاً تب «بازاریابی» قدیمی بود: همان دو شرط (دیدن بازاریابی قدیمی + دیدن قیف) */
 function funnelReportAllowed(){ return hasAnyPerm(['ads','campaigns','customers','customerReports']) && hasAnyPerm(['ads','customers','sales']); }
 function pageIs(p){ return state.page===p || state.leaf===p; }
-function domainTabs(id){ return DOMAINS[id].tabs.filter(t=>t[2]()); }
+function domainTabs(id){ const keep = state.permTab; state.permTab = null; try{ return DOMAINS[id].tabs.filter(t=>t[2]() && tabPermOk(id, t[0])); } finally { state.permTab = keep; } }
 function domainVisible(id){ return domainTabs(id).length > 0; }
 /* صفحه یا تب قدیمی را به جای تازه‌اش می‌برد؛ true یعنی state.page عوض شد */
 function normalizeLegacyPage(){
@@ -137,6 +137,7 @@ function pageDomain(id){
   if(!shown.find(t=>t[0]===tab)) tab = shown[0] ? shown[0][0] : (tabs[0] ? tabs[0][0] : null);
   const cur = tabs.find(t=>t[0]===tab);
   state.leaf = cur ? cur[3] : null;
+  state.permTab = cur && id!=='reports' ? { base:cur[3], key:tabKey(id, cur[0]) } : null;
   /* حوزهٔ تک‌تب (مثل «خرید») نوار تب ندارد */
   const tabsHtml = tabs.length > 1 ? stdTabsHtml(tabs.map(t=>[t[0], t[1]]), tab, d.setter) : '';
   const title = d.title + (d.titleSuffix ? d.titleSuffix() : '');
