@@ -1517,7 +1517,7 @@ body > .row-menu-panel{ z-index:6000 !important; }
 .pg-subtabs .pg-tabs .chip-filter{ height:36px; padding:0 12px; border:0; border-radius:0; border-bottom:2px solid transparent; margin-bottom:-1px; font-size:12.5px; font-weight:600; color:var(--ink-faint); background:transparent; box-shadow:none; white-space:nowrap; }
 .pg-subtabs .pg-tabs .chip-filter:hover{ color:var(--ink); background:transparent; }
 .pg-subtabs .pg-tabs .chip-filter.active{ color:var(--ink); border-bottom-color:var(--ink); font-weight:800; background:transparent; }
-.pg-subtools{ display:flex; align-items:center; gap:8px; flex:0 0 auto; padding-bottom:4px; }
+.pg-subtools{ display:flex; align-items:center; gap:8px; flex:0 0 auto; height:35px; max-height:35px; }
 /* ترازنامه: دو ستونه، نام حساب‌ها می‌شکنند تا مبلغ‌ها بیرون از کادر نروند */
 table.xlsx.fin-bt.rpt-bs{ width:100%; min-width:0; }
 .rpt-bs .fin-bt-name{ position:static; min-width:0; white-space:normal; }
@@ -2063,3 +2063,4 @@ table.dt .shc-pill{ display:inline-flex; vertical-align:middle; }
 .shw-alt{ display:inline-flex; flex-direction:row; align-items:center; gap:4px; white-space:nowrap; }
 .shw-x{ color:var(--ink-faint); font-size:12px; }
 .crm-ico{ display:inline-flex; vertical-align:middle; margin-left:5px; color:var(--ink-faint); } .crm-ico svg{ width:14px; height:14px; }
+.coa-tools{ display:flex; align-items:center; gap:4px; }

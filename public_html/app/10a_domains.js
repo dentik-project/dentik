@@ -24,8 +24,8 @@ const DOMAINS = {
   /* محصول: کالا و انبار (بعد از شخص)؛ تأمین فقط خرید و برنامهٔ تأمین */
   /* کالا (کالا و انبار در یک منو): اول کار روزانهٔ انبار، بعد اطلاعات پایه */
   goods: { title:'کالا', key:'goodsTab', setter:'setGoodsTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
-    ['stock','موجودی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
     ['docs','حواله', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invDocsHtml)],
+    ['stock','موجودی', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
     ['adjust','گردش', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
     ['serials','سریال', ()=>hasPerm('products') || hasPerm('purchasing') || hasPerm('sales'), 'products', ()=>pageSerialsTab()],
     ['products','کالا', ()=>hasPerm('products'), 'products', ()=>pageProducts()],

@@ -352,9 +352,9 @@ function mkLeadBoardHtml(list){
     return `<div class="mk-col" ${can? `ondragover="mkColOver(event)" ondragleave="this.classList.remove('dnd-over')" ondrop="mkColDrop(event,'${st}')"` : ''}><div class="mk-col-h"><span>${label}</span><span class="num mk-col-n">${fmtNum(items.length)}</span></div>
       ${items.map(o=>{ const nx = oppNextInteraction(o), prods = oppProducts(o), what = prods.length ? prods.join('، ') : mkEsc(o.interest||'');
         return `<div class="mk-card" ${can? `draggable="true" ondragstart="mkCardDrag(event,${o.id})" ondragend="dndEnd()"` : ''} onclick="openMkLead(${o.id})">
-          <div class="mk-card-t">${oppName(o)}${o.stage==='follow' && (o.followN || o.followLong) ? ` <span class="mk-card-n">${[o.followN? fmtNum(o.followN)+' بار' : '', o.followLong? 'بلندمدت' : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
+          <div class="mk-card-t">${faDigits(mkEsc(oppName(o)))}${o.stage==='follow' && (o.followN || o.followLong) ? ` <span class="mk-card-n">${[o.followN? fmtNum(o.followN)+' بار' : '', o.followLong? 'بلندمدت' : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>
           ${nx ? `<div class="mk-card-a"><span class="opp-next ${intOverdue(nx)?'late':''}" onclick="event.stopPropagation();openMkInteraction(${nx.id})">⏰ ${nx.kind} · ${mkShortDue(nx)}</span></div>`
-               : `<div class="mk-card-a mk-card-s">${what || 'بدون اقدام بعدی'}</div>`}
+               : `<div class="mk-card-a mk-card-s">${what ? faDigits(what) : 'بدون اقدام بعدی'}</div>`}
         </div>`; }).join('') || '<div class="mk-col-empty">—</div>'}
     </div>`; }).join('')}</div></div>`;
 }

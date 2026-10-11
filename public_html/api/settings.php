@@ -37,6 +37,7 @@ switch ($action) {
             }
         }
         if ($tabs) $clean['tabs'] = $tabs;
+        if (!empty($cfg['orderVer'])) $clean['orderVer'] = (int)$cfg['orderVer'];
         try { $pdo->prepare("INSERT INTO table_settings (table_key, config) VALUES (?,?) ON DUPLICATE KEY UPDATE config=VALUES(config)")->execute(['menu:main', json_encode($clean, JSON_UNESCAPED_UNICODE)]); }
         catch (PDOException $e) { fail('جدول table_settings ساخته نشده — add_table_settings.sql را اجرا کنید', 500); }
         reply(['ok' => true]);

@@ -526,7 +526,7 @@ function dbKpiHrHtml(){
   const t = getCurrentPersianYMD(), tk = finKey(t.year, t.month, t.day), act = HR.employees.filter(e=>e.active && !e.limited);
   const today = HR.attendance.filter(a=>a.key===tk && ['present','remote','mission'].includes(a.kind));
   const me = hrMe(), bal = me ? hrLeaveBalance(me) : null, inbox = hrInbox().length;
-  return dbKpiRow([...(HR.all || hasPerm('hr') ? [dbKpi('کارکنان فعال', fmtNum(act.length), ''), dbKpi('حاضر امروز', fmtNum(today.length), `${fmtNum(today.filter(a=>hrLate(a)>0).length)} با تأخیر`)] : []),
+  return dbKpiRow([...(HR.all || hasPerm('hr') ? [dbKpi('کارمندان فعال', fmtNum(act.length), ''), dbKpi('حاضر امروز', fmtNum(today.length), `${fmtNum(today.filter(a=>hrLate(a)>0).length)} با تأخیر`)] : []),
     dbKpi('کارتابل تأیید', fmtNum(inbox), 'درخواست مرخصی و مساعده'), ...(bal ? [dbKpi('مانده مرخصی من', `${hrDays(bal.left)} روز`, '')] : [])]);
 }
 /* بخش‌های داشبورد به ترتیب: مدیریت و تسک‌ها › مارکتینگ › فروش › منابع انسانی › مالی؛ span = عرض در شبکهٔ ۱۲ ستونی */

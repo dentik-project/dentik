@@ -125,7 +125,7 @@ const hrSubTabs = (tabs, cur, setter) => { if(HUB_CTX && tabs.length > 1) HUB_CT
 function hrMeHtml(){
   const me = hrMe(), inbox = hrInbox();
   const tabs = [...(me ? [['requests','درخواست‌ها'],['attendance','حضور'],['payslips','فیش حقوقی'],['bonus','پاداش']] : []), ...(inbox.length || hrMySubordinates().length || HR.approveAll ? [['inbox','کارتابل تأیید']] : [])];
-  if(!tabs.length) return pageShell({ body:'<div class="tf-note tf-keep">پروندهٔ کارمندی شما هنوز ثبت نشده است؛ مدیر منابع انسانی باید در «کارکنان» کاربر شما را به پرونده‌تان وصل کند.</div>' });
+  if(!tabs.length) return pageShell({ body:'<div class="tf-note tf-keep">پروندهٔ کارمندی شما هنوز ثبت نشده است؛ مدیر منابع انسانی باید در «کارمندان» کاربر شما را به پرونده‌تان وصل کند.</div>' });
   let tab = state.hrMeTab; if(!tabs.some(t=>t[0]===tab)) tab = tabs[0][0];
   hrSubTabs(tabs, tab, 'setHrMeTab');
   const t = getCurrentPersianYMD(), today = me ? HR.attendance.find(a=>a.employeeId===me.id && a.key===finKey(t.year, t.month, t.day)) : null;
@@ -220,7 +220,7 @@ function hrEmployeesHtml(){
   ];
   const st = getTableState('hrEmployees'); if(st.filters.status===undefined) st.filters.status = 'current';
   const list = HR.employees.filter(e=>!e.limited);
-  return pageShell({ title:'کارکنان', tableKey:'hrEmployees', tools:`${dtSearchBoxHtml('hrEmployees', cols)}${HR.manage ? `<button class="btn" onclick="hrOpen('emp','new')">+ کارمند</button>` : ''}`,
+  return pageShell({ title:'کارمندان', tableKey:'hrEmployees', tools:`${dtSearchBoxHtml('hrEmployees', cols)}${HR.manage ? `<button class="btn" onclick="hrOpen('emp','new')">+ کارمند</button>` : ''}`,
     body: dentikTable('hrEmployees', { cols, list, totals:pay, emptyText:'کارمندی با این فیلتر نیست', rowClick: HR.manage ? e=>`hrOpen('emp',${e.id})` : null }) });
 }
 
@@ -241,7 +241,7 @@ function hrChartHtml(){
   const roots = HR.positions.filter(p=>!p.parentId || !hrPos(p.parentId)).sort((a, b)=>a.sort-b.sort || a.id-b.id), seen = new Set();
   return pageShell({ title:'چارت سازمانی', tools: ed ? `<button class="btn" onclick="hrOpen('pos','new',0)">+ سمت</button>` : '', body:`
     ${roots.length ? `<div class="card oc-wrap"><ul class="oc">${roots.map(r=>node(r, seen)).join('')}</ul></div>` : '<div class="tf-note tf-keep">هنوز سمتی تعریف نشده — با «+ سمت» از بالاترین سمت (مثلاً مدیرعامل) شروع کنید.</div>'}
-    <div class="tf-note">هر سمت زیر سمت مدیرش می‌آید. کارمندِ هر سمت نقش (دسترسی‌های) همان سمت را می‌گیرد و درخواست‌هایش برای دارندهٔ سمت بالادست می‌رود؛ هر مدیر کارکنان زیرمجموعهٔ خود را می‌بیند.</div>` });
+    <div class="tf-note">هر سمت زیر سمت مدیرش می‌آید. کارمندِ هر سمت نقش (دسترسی‌های) همان سمت را می‌گیرد و درخواست‌هایش برای دارندهٔ سمت بالادست می‌رود؛ هر مدیر کارمندان زیرمجموعهٔ خود را می‌بیند.</div>` });
 }
 
 /* ---- حضور و غیاب ---- */
@@ -287,7 +287,7 @@ function hrLeavesHtml(){
   const list = hrRequestsOf(ids).filter(x=>x.type==='leave');
   const bal = HR.employees.filter(e=>!e.limited && e.active);
   return pageShell({ title:'مرخصی', tools:`<button class="btn" onclick="hrOpen('leave','new')">+ مرخصی</button>`, body: hrRequestsTable('hrLeaves', list, true) +
-    `<div class="tf-note">استحقاق مرخصی ماهی ${hrDays(+(HR.settings.leavePerMonth||2.5))} روز است و مانده به سال بعد منتقل نمی‌شود. مانده هر نفر در «کارکنان» آمده است (${fmtNum(bal.length)} نفر فعال).</div>` });
+    `<div class="tf-note">استحقاق مرخصی ماهی ${hrDays(+(HR.settings.leavePerMonth||2.5))} روز است و مانده به سال بعد منتقل نمی‌شود. مانده هر نفر در «کارمندان» آمده است (${fmtNum(bal.length)} نفر فعال).</div>` });
 }
 function hrAdvancesHtml(){
   const ids = HR.employees.filter(e=>!e.limited).map(e=>e.id);
@@ -710,7 +710,7 @@ function hrRptDash(){
   const byU = {}; R.forEach(r=>{ byU[r.unit] = (byU[r.unit]||0) + r.cost; });
   const pend = HR.leaves.filter(l=>l.status==='pending').length + HR.advances.filter(a=>a.status==='pending').length;
   const payOk = hasPerm('hr__payroll');
-  return rptDash('داشبورد منابع انسانی', [dbKpi('کارکنان فعال', fmtNum(act.length), `${fmtNum(HR.positions.length)} سمت در چارت`), ...(payOk ? [dbKpi('هزینهٔ نیروی انسانی', fmtToman(R.reduce((s,r)=>s+r.cost, 0)), `${fmtNum(new Set(D.pay.map(p=>p.year+p.month)).size)} ماه تأییدشده`)] : []),
+  return rptDash('داشبورد منابع انسانی', [dbKpi('کارمندان فعال', fmtNum(act.length), `${fmtNum(HR.positions.length)} سمت در چارت`), ...(payOk ? [dbKpi('هزینهٔ نیروی انسانی', fmtToman(R.reduce((s,r)=>s+r.cost, 0)), `${fmtNum(new Set(D.pay.map(p=>p.year+p.month)).size)} ماه تأییدشده`)] : []),
       dbKpi('حضور', days + abs ? rptPct(days, days + abs) : '—', `${fmtNum(days)} روز حضور، ${fmtNum(abs)} غیبت`), dbKpi('تأخیر', `${fmtNum(R.reduce((s,r)=>s+r.late, 0))} بار`, `${hrDur(R.reduce((s,r)=>s+r.lateMin, 0))} ساعت`),
       dbKpi('مرخصی', `${hrDays(R.reduce((s,r)=>s+r.annual+r.sick+r.unpaid, 0))} روز`, ''), dbKpi('درخواست در انتظار', fmtNum(pend), 'مرخصی و مساعده')],
     [...(payOk ? [rdList('هزینهٔ نیروی انسانی به تفکیک واحد', rdTop(byU, 8).map(([k, v])=>[k, fmtToman(v), v]), 'حقوق تأییدشده‌ای در این بازه نیست')] : []),

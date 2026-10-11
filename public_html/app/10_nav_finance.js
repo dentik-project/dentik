@@ -506,8 +506,8 @@ function setFinBudMode(m){ state.finBudMode = m; render(); }
 function finBudgetHtml(){
   const year = state.finBudYear || fiscalYear();
   const mode = state.finBudMode || 'plan';
-  /* بودجهٔ هزینه برای هر واحد است: در «بودجه‌ریزی» اگر واحدی انتخاب نشده، اولین واحد انتخاب می‌شود تا خانه‌ها قابل ورود باشند */
-  if(mode==='plan' && FIN.allUnits && !(+state.finUnit) && BUSINESS_UNITS.length) state.finUnit = String(BUSINESS_UNITS[0].id);
+  /* بودجهٔ هزینه برای هر واحد است؛ واحد پیش‌فرض گذاشته نمی‌شود (این انتخاب در همهٔ صفحه‌های مالی و گزارش‌ها مشترک است):
+     با «همهٔ واحدها» جمع واحدها دیده می‌شود و برای ورود بودجهٔ هزینه باید یک واحد را از بالا انتخاب کرد */
   const unit = finScopeUnit();
   /* بودجهٔ درآمد در سطح کل شرکت (unitId = 0) است و با هر واحد انتخاب‌شده هم دیده و ویرایش می‌شود */
   const showIncome = FIN.allUnits || !unit;
@@ -553,7 +553,7 @@ function finBudgetHtml(){
     ${mode==='plan' && (canEditExp || canEditInc) ? `<button class="btn secondary small" onclick="finBudCopyPrev()">کپی از سال قبل</button>` : ''}`;
   const hint = mode==='plan'
     ? (unit ? `بودجهٔ هزینهٔ واحد «${finUnitName(unit)}» (واحد دیگر را از بالا انتخاب کنید) و بودجهٔ درآمد کل شرکت، به تومان. هر خانه یا «جمع سال» را وارد کنید؛ جمع سال به‌طور مساوی بین ماه‌ها پخش می‌شود. با تغییر هر خانه ذخیره می‌شود.${finCan('budget') ? '' : ' (دسترسی ویرایش بودجه ندارید.)'}`
-      : `ابتدا در «واحدها» یک واحد تعریف کنید؛ بودجهٔ هزینه برای هر واحد جداست.`)
+      : BUSINESS_UNITS.length ? `جمع بودجهٔ همهٔ واحدها. برای ورود یا تغییر بودجهٔ هزینه، واحد را از بالا انتخاب کنید (بودجهٔ هزینهٔ هر واحد جداست)؛ بودجهٔ درآمد کل شرکت همین‌جا ویرایش می‌شود.` : `ابتدا در «واحدها» یک واحد تعریف کنید؛ بودجهٔ هزینه برای هر واحد جداست.`)
     : `هر خانه: هزینهٔ انجام‌شده (${mUnit.word}) و نوار مصرف بودجه (با تعهدشده‌ها). برای جزئیات، نشانگر را روی خانه نگه دارید. درآمد فروش = مبلغ فاکتورها پس از تخفیف و بدون مالیات.`;
   return pageShell({ title:'بودجه', tools, body:`${finNotes()}
     <div class="tf-note" style="margin-bottom:10px">${hint}</div>

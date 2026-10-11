@@ -107,8 +107,12 @@ function rptLedger(){
     E.push({ key:e.key, doc:`${INV_KINDS[a.kind]||'اصلاح موجودی'}${a.docNo ? ' '+faDigits(a.docNo) : ''}`, desc:name, kind:e.type, lines:L });
   });
   /* سندهای حسابداری دستی (0012) */
+  /* سطرهای «موجودی نقد و بانک — نام حساب» اسناد دستی و نرم‌افزار قبلی به همان حساب بانک/صندوق وصل می‌شوند (برای گردش حساب‌ها) */
+  const accNorm = x => toLatinDigits(String(x||'')).replace(/\s+/g, ' ').trim();
+  const accByName = {}; (FIN.accounts||[]).forEach(a=>{ accByName[accNorm(a.name)] = a.id; });
+  const accOfLine = l => { if(l.code!==RPT_ACC.cash[0]) return null; const n = accNorm(l.name), i = n.indexOf(' — '); return accByName[i>=0 ? n.slice(i + 3) : n] || accByName[n] || null; };
   (FIN.journals||[]).forEach(j=>E.push({ key:j.key, doc: j.legacy ? `سند ${faDigits(j.legacyRef||j.docNo)}` : `سند دستی ${faDigits(j.docNo)}`, desc:j.description, kind:'manual', ref:j,
-    lines: j.lines.map(l=>Object.assign({ code:l.code, name:l.name, debit:l.debit, credit:l.credit }, l.personId ? { pid:l.personId } : {}, l.unitId ? { unitId:l.unitId } : {})) }));
+    lines: j.lines.map(l=>Object.assign({ code:l.code, name:l.name, debit:l.debit, credit:l.credit }, l.personId ? { pid:l.personId } : {}, l.unitId ? { unitId:l.unitId } : {}, accOfLine(l) ? { accId:accOfLine(l) } : {})) }));
   /* حقوق ماهانهٔ تأییدشده (منابع انسانی): هزینهٔ حقوق، پورسانت و پاداش در برابر حقوق پرداختنی و کسر قسط مساعده */
   const hrM = {};
   (FIN.payroll||[]).forEach(p=>{ (hrM[p.key] = hrM[p.key] || []).push(p); });
@@ -120,13 +124,41 @@ function rptLedger(){
       if(p.advance) L.push(ln(RPT_ACC.advance, RPT_ACC.advance[1] + who, 0, p.advance, { pid:p.personId }));
       L.push(ln(RPT_ACC.payroll, RPT_ACC.payroll[1] + who, 0, p.net, { pid:p.personId })); });
     E.push({ key:+k, doc:`حقوق ${R[0].month} ${faDigits(R[0].year)}`, desc:`${fmtNum(R.length)} نفر`, kind:'payroll', lines:L }); });
-  E.forEach(e=>{ e.lines = e.lines.map(jrNorm).filter(l=>l.debit || l.credit); });
+  E.forEach(e=>{ e.lines = e.lines.map(jrNorm).filter(l=>l.debit || l.credit); jrTitle(e, salesAcc[0]); });
   E.sort((x, y)=>x.key-y.key);
   E.forEach((e, i)=>{ e.no = i+1; e.lines.forEach(l=>{ l.entry = e; }); });
   RPT_MEMO = { entries:E, lines:E.flatMap(e=>e.lines) };
   return RPT_MEMO;
 }
 let RPT_MEMO = null;
+/* عنوان استاندارد هر سند (نوع سند) + شماره؛ شرح جدا. سندهای نرم‌افزار قبلی از روی شرح و سطرها دسته‌بندی می‌شوند
+   و شرح‌های تکراری/بی‌معنی (مثل «سند حسابداری» یا متن گارانتی پای فاکتور) با نام طرف حساب عوض می‌شوند */
+const JR_TITLES = { sale:'سند فروش', saleReturn:'سند برگشت از فروش', purchase:'سند خرید', purReturn:'سند برگشت از خرید', receipt:'سند دریافت', payment:'سند پرداخت',
+  transfer:'سند انتقال وجه', payroll:'سند حقوق', opening:'سند افتتاحیه', stock:'سند انبار', manual:'سند حسابداری' };
+function jrTitle(e, salesCode){
+  const r = e.ref || {}, L = e.lines, has = (code, side) => L.some(l=>l.code===code && l[side]);
+  const party = () => [...new Set(L.filter(l=>l.pid && l.name.includes(' — ')).map(l=>l.name.split(' — ').slice(1).join(' — ')))].join('، ');
+  let t = 'manual', num = '';
+  if(e.kind==='sale'){ t = r.docType==='return' ? 'saleReturn' : 'sale'; num = saleNo(r); }
+  else if(e.kind==='purchase'){ t = r.docType==='return' ? 'purReturn' : 'purchase'; num = r.docNo; }
+  else if(['receipt','payment','transfer'].includes(e.kind)){ t = e.kind; num = r.docNo; }
+  else if(e.kind==='payroll'){ t = 'payroll'; num = e.doc.replace(/^حقوق /, ''); }
+  else if(e.kind==='opening' && !e.ref){ t = 'opening'; }
+  else if(['opening','adjust','count','in','out'].includes(e.kind)){ t = 'stock'; num = (e.doc.match(/[\d۰-۹]+$/)||[''])[0]; }
+  else if(e.kind==='manual'){
+    num = r.legacy ? (r.legacyRef || r.docNo) : r.docNo;
+    if(r.legacy){ const d = toLatinDigits(e.desc||'');
+      t = /افتتاحیه/.test(d) ? 'opening' : /برگشت از فروش|مرجوعی فروش/.test(d) ? 'saleReturn' : /برگشت از خرید|مرجوعی خرید/.test(d) ? 'purReturn'
+        : /^سند دریافت|دریافت وجه/.test(d) ? 'receipt' : /^سند پرداخت|پرداخت وجه|هزینه وجه/.test(d) ? 'payment' : /انتقال وجه/.test(d) ? 'transfer'
+        : /فاکتور خرید/.test(d) ? 'purchase' : /گارانتی|تحویل کالا|فاکتور فروش/.test(d) || has(salesCode, 'credit') || has(RPT_ACC.sales[0], 'credit') ? 'sale'
+        : has(RPT_ACC.ap[0], 'credit') && has(RPT_ACC.stock[0], 'debit') ? 'purchase' : 'manual';
+      if(!d.trim() || d.length > 70 || /^(سند ?حساب|سند حسابدا|سند دریافت|سند پرداخت|هزینه وجه|پرداخت وجه|دریافت وجه|انتقال وجه|فاکتور خرید|فاکتور فروش|سند ?افتتاحیه|افتتاحیه)|undefined|NaN|گارانتی|تحویل کالا/.test(d) || /^\d+$/.test(d.trim()))
+        e.desc = party() || (/^سند (دریافت|پرداخت) فاکتور شماره( های)? \d+/.test(d) ? d.replace(/#/g, '') : '');
+    }
+  }
+  e.title = JR_TITLES[t]; e.type = t; e.num = num ? faDigits(String(num)) : '';
+  e.doc = e.title + (e.num ? ' ' + e.num : '');
+}
 /* حساب‌ها: کد + نام (زیرحساب‌ها مثل «نقد و بانک — بانک ملت» جدا) */
 function rptAccounts(a, b){
   const by = {};
@@ -145,7 +177,8 @@ function rptJournalHtml(inAcct){
   const cols = [
     { id:'no', label:'ردیف سند', sort:l=>l.entry.no, cell:l=>`<span class="num">${faDigits(l.entry.no)}</span>`, text:l=>l.entry.no },
     { id:'date', label:'تاریخ', sort:l=>l.entry.key, cell:l=>`<span class="num">${rptDate(l.entry.key)}</span>`, text:l=>rptDate(l.entry.key) },
-    { id:'doc', label:'سند', keepDigits:true, sort:l=>l.entry.doc, filter:true, text:l=>l.entry.doc, cell:l=>l.entry.doc },
+    { id:'num', label:'شماره سند', keepDigits:true, sort:l=>parseFa(l.entry.num)||0, text:l=>l.entry.num, cell:l=>l.entry.num ? `<span class="num">${l.entry.num}</span>` : '—' },
+    { id:'doc', label:'نوع سند', sort:l=>l.entry.title, filter:'select', options:[['all','همه'], ...Object.values(JR_TITLES).map(t=>[t, t])], match:(l, v)=>l.entry.title===v, text:l=>l.entry.title, cell:l=>l.entry.title },
     { id:'desc', label:'شرح', align:'right', keepDigits:true, filter:true, text:l=>l.entry.desc, cell:l=>l.entry.desc||'—' },
     { id:'code', label:'کد حساب', sort:l=>l.code, text:l=>l.code, cell:l=>`<span class="num">${faDigits(l.code)}</span>` },
     { id:'acc', label:'حساب', align:'right', keepDigits:true, filter:true, sort:l=>l.name, text:l=>l.name, cell:l=>l.name },
@@ -286,7 +319,7 @@ function rptCostCenterHtml(){
   const cols = [
     { id:'name', label:'واحد', align:'right', strong:true, keepDigits:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
     rptMoneyCol('inc', 'درآمد', r=>r.inc), rptMoneyCol('exp', 'هزینه و بهای تمام‌شده', r=>r.exp), rptMoneyCol('net', 'خالص', r=>r.inc - r.exp),
-    ...(hrOk ? [{ id:'n', label:'کارکنان', sort:r=>heads[r.name]||0, text:r=>heads[r.name]||0, cell:r=>fmtNum(heads[r.name]||0) }, rptMoneyCol('staff', 'هزینهٔ نیروی انسانی', r=>staff[r.name]||0)] : []),
+    ...(hrOk ? [{ id:'n', label:'کارمندان', sort:r=>heads[r.name]||0, text:r=>heads[r.name]||0, cell:r=>fmtNum(heads[r.name]||0) }, rptMoneyCol('staff', 'هزینهٔ نیروی انسانی', r=>staff[r.name]||0)] : []),
   ];
   return rptShell('گردش مرکز هزینه', `${rptNote('هر واحد کسب‌وکار یک مرکز هزینه است. فروش‌ها واحد ندارند و در «بدون واحد» می‌آیند. روی هر واحد بزنید تا به تفکیک سرفصل باز شود.')}
     ${dentikTable('rptCostCenter', { cols, list:Object.values(by), totals:true, emptyText:'در این بازه درآمد یا هزینه‌ای نیست', rowClick:r=>r.hrOnly ? null : `rptDrill('unit',${r.id})` })}`);
