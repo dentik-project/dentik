@@ -3,7 +3,7 @@
    o = { entity:'فروش', isEdit, name:'نام رکورد (حالت ویرایش)', formKey:'sale' (برای آیکون پروتکل/چک‌لیست),
          body:'…فیلدها…', onSave:'saveX()', onClose:'closeX' (نام تابع), onDelete:'deleteX(1)' (اختیاری، فقط ویرایش),
          tools:'آیکون‌های اضافهٔ سربرگ', width:480, after:'مودال‌های تو در تو', saveLabel, readOnly, z,
-         onPrint / onPdf: جایگزین پنجرهٔ چاپ عمومی برای فرم‌هایی که قالب چاپ اختصاصی دارند (مثل فاکتور فروش) } */
+         onPrint / onPdf: جایگزین پنجرهٔ پرینت عمومی برای فرم‌هایی که قالب پرینت اختصاصی دارند (مثل فاکتور فروش) } */
 /* چک‌لیست هر فرم (form_links) — داخل خود فرم نمایش داده می‌شود */
 function formChecklists(key){ const l = key && FORM_LINKS[key]; const c = l && l.checklist ? checklistById(l.checklist) : null; return c ? [c] : []; }
 function stdFormTitle(o){ return o.isEdit ? `${o.entity}${o.name? ` — ${String(o.name).replace(/</g,'&lt;')}` : ''}` : `ثبت ${o.entity}`; }
@@ -15,7 +15,7 @@ let SF_OPEN = [];
 function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o.saveLabel); }
 /* سربرگ استاندارد:
    ردیف ۱: عنوان (می‌شکند، حذف نمی‌شود) + وضعیت مینیمال دقیقاً کنار عنوان · (ذخیره فقط در ثبت جدید) · بستن
-   ردیف ۲ (همه از راست): پروتکل · چک‌لیست · (links دیگر) · PDF · چاپ · ویرایش · حذف · ابزارهای اضافه
+   ردیف ۲ (همه از راست): پروتکل · چک‌لیست · (links دیگر) · PDF · پرینت · ویرایش · حذف · ابزارهای اضافه
    o.status = { value, onchange }  ·  o.onEdit = 'code'  ·  o.noPrint = true برای پنجره‌های کمکی */
 /* فرم درون‌فرمی (مثلاً دریافت داخل فرم فروش): همان فرم و همان فیلدها، بدون پنجرهٔ جدا */
 let SF_INLINE = false;
@@ -37,7 +37,7 @@ function stdFormHtml(o){
     o.isEdit && o.formKey && typeof FORM_ENTITY!=='undefined' && FORM_ENTITY[o.formKey] && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? `<button type="button" class="sf-ico" title="تاریخچهٔ تغییرات" onclick="openRecordHistory('${FORM_ENTITY[o.formKey]}','${o.recordId}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>` : '',
     o.links||'',
     canPrint? `<button type="button" class="sf-ico" title="دانلود PDF" onclick="${o.onPdf || `openPrintDialog('form','${key}','pdf')`}">${ICO.pdf}</button>` : '',
-    canPrint? `<button type="button" class="sf-ico" title="چاپ" onclick="${o.onPrint || `openPrintDialog('form','${key}','print')`}">${ICO.print}</button>` : '',
+    canPrint? `<button type="button" class="sf-ico" title="پرینت" onclick="${o.onPrint || `openPrintDialog('form','${key}','print')`}">${ICO.print}</button>` : '',
     o.onEdit? `<button type="button" class="sf-ico" title="ویرایش" onclick="${o.onEdit}">${ICO.edit}</button>` : '',
     o.isEdit && o.onDelete? `<button type="button" class="sf-ico sf-del" title="حذف" onclick="${o.onDelete}">${ICO.trash}</button>` : '',
     o.tools||'',
@@ -87,7 +87,7 @@ function stdFormHtml(o){
   </div>`;
 }
 
-/* ======================= چاپ و PDF استاندارد (فرم‌ها و جدول‌ها) =======================
+/* ======================= پرینت و PDF استاندارد (فرم‌ها و جدول‌ها) =======================
    یک پنجرهٔ مشترک: همهٔ فیلدهای فرم (یا ستون‌های جدول) با کلید روشن/خاموش؛ انتخاب‌ها برای خودِ فرم/جدول
    (نه برای هر کاربر) در دیتابیس ذخیره می‌شود. فیلدهای فرم خودکار از روی خودِ فرمِ باز خوانده می‌شوند. */
 function printCfgKey(k){ return 'print:'+k; }
@@ -137,17 +137,17 @@ async function togglePrintField(fkey){
   const i = hidden.indexOf(fkey); if(i>=0) hidden.splice(i,1); else hidden.push(fkey);
   TABLE_SETTINGS[k] = { hidden };
   render();
-  try{ await api('print_settings_save', {method:'POST', body:{key:k, config:{hidden}}}); }catch(e){ showToast('خطا در ذخیرهٔ تنظیمات چاپ'); }
+  try{ await api('print_settings_save', {method:'POST', body:{key:k, config:{hidden}}}); }catch(e){ showToast('خطا در ذخیرهٔ تنظیمات پرینت'); }
 }
 function printDialogHtml(){
   const d = state.printDlg; if(!d) return '';
   const hidden = printHidden(d.pkey);
   const rows = d.fields.map(f=>`<div class="pr-row" onclick="togglePrintField('${String(f.key).replace(/'/g,"\\'")}')"><span>${f.shown}</span><button type="button" class="dt-switch ${hidden.includes(f.key)?'':'on'}"></button></div>`).join('')
-    || '<div style="color:var(--ink-faint);font-size:13px">فیلدی برای چاپ پیدا نشد</div>';
-  return stdFormHtml({ entity: d.mode==='pdf' ? 'دانلود PDF' : 'چاپ', isEdit:true, name:d.title, width:420, z:1500, noPrint:true,
-    onSave:'runPrint()', saveLabel: d.mode==='pdf' ? 'دانلود' : 'چاپ', onClose:'closePrintDialog',
-    tools: d.mode==='pdf' ? `<button type="button" class="sf-ico" title="چاپ" onclick="state.printDlg.mode='print';runPrint()">${ICO.print}</button>` : `<button type="button" class="sf-ico" title="دانلود PDF" onclick="state.printDlg.mode='pdf';runPrint()">${ICO.pdf}</button>`,
-    body:`<div class="tf-note" style="margin-top:0">فیلدهایی که روشن باشند چاپ می‌شوند — انتخاب‌ها برای همین ${d.kind==='form'?'فرم':'جدول'} ذخیره می‌شود.</div><div class="pr-list">${rows}</div>` });
+    || '<div style="color:var(--ink-faint);font-size:13px">فیلدی برای پرینت پیدا نشد</div>';
+  return stdFormHtml({ entity: d.mode==='pdf' ? 'دانلود PDF' : 'پرینت', isEdit:true, name:d.title, width:420, z:1500, noPrint:true,
+    onSave:'runPrint()', saveLabel: d.mode==='pdf' ? 'دانلود' : 'پرینت', onClose:'closePrintDialog',
+    tools: d.mode==='pdf' ? `<button type="button" class="sf-ico" title="پرینت" onclick="state.printDlg.mode='print';runPrint()">${ICO.print}</button>` : `<button type="button" class="sf-ico" title="دانلود PDF" onclick="state.printDlg.mode='pdf';runPrint()">${ICO.pdf}</button>`,
+    body:`<div class="tf-note" style="margin-top:0">فیلدهایی که روشن باشند پرینت می‌شوند — انتخاب‌ها برای همین ${d.kind==='form'?'فرم':'جدول'} ذخیره می‌شود.</div><div class="pr-list">${rows}</div>` });
 }
 function printDocHtml(d){
   const hidden = printHidden(d.pkey);
@@ -584,7 +584,7 @@ function pdfWrapWords(root){
     n.parentNode.replaceChild(frag, n);
   });
 }
-/* چاپ استاندارد: همان برگه داخل خود صفحه چاپ می‌شود (فونت و حاشیه‌ها همان نرم‌افزار؛ بقیهٔ صفحه در چاپ پنهان است) */
+/* پرینت استاندارد: همان برگه داخل خود صفحه پرینت می‌شود (فونت و حاشیه‌ها همان نرم‌افزار؛ بقیهٔ صفحه در پرینت پنهان است) */
 function printHtmlInPage(html){
   let root = document.getElementById('print-root');
   if(!root){ root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
@@ -646,7 +646,7 @@ async function loadMktAds(){
 }
 let AD_TYPES_LIST = [];
 /* دسته‌های استاندارد هزینهٔ بازاریابی (0033): هر روش تبلیغ زیر یکی از این‌هاست؛ همان کدِ سرفصل هزینه در حسابداری (62xx) */
-const MK_COST_CATS = [['6210','تبلیغات دیجیتال پولی'],['6220','اینفلوئنسر و بلاگر'],['6230','سئو و رپورتاژ'],['6240','تولید محتوا'],['6250','تبلیغات محیطی و چاپی'],
+const MK_COST_CATS = [['6210','تبلیغات دیجیتال پولی'],['6220','اینفلوئنسر و بلاگر'],['6230','سئو و رپورتاژ'],['6240','تولید محتوا'],['6250','تبلیغات محیطی و پرینتی'],
   ['6260','رویداد، نمایشگاه و حمایت مالی'],['6270','پیامک، ایمیل و بازاریابی مستقیم'],['6280','وب‌سایت و ابزارهای بازاریابی'],['6290','پروموشن، هدیه و وفاداری'],['6295','تحقیقات بازار و برندینگ'],['6299','سایر']];
 const mkCostCatName = code => (MK_COST_CATS.find(c=>c[0]===String(code))||[])[1] || '';
 const mkAdTypeCat = typeName => { const t = AD_TYPES_LIST.find(x=>x.name===typeName); return t ? t.category : ''; };
@@ -1034,8 +1034,23 @@ function pageShell(o){
   /* خط ۱: عنوان (راست) و دکمهٔ «+» (منتهی‌الیه چپ) — خط ۲: تب‌ها — بقیهٔ ابزارها (تاریخ، فیلتر، جست‌وجو، حالت نمایش) در نوار اولین جدول صفحه؛
      صفحه‌ای که جدول ندارد همان نوار ابزار جدا را بالای محتوا می‌گیرد */
   const ADD_RE = /<button class="btn-add"[^>]*>[\s\S]*?<\/button>/g;
-  const adds = (tools.match(ADD_RE)||[]).join('');
+  const addList = tools.match(ADD_RE)||[];
   tools = tools.replace(ADD_RE, '').trim();
+  /* ردیف دوم: راست = تب‌ها؛ چپ = تقویم (بازهٔ تاریخ) و دکمهٔ ثبتِ تبِ انتخاب‌شده («+ دریافت»، «+ حواله»، …) */
+  let dates = '';
+  if(tools.includes('dt-datefilter')){
+    const T = document.createElement('template'); T.innerHTML = tools;
+    [...T.content.children].filter(n=>n.classList.contains('dt-datefilter') || n.querySelector('.dt-datefilter')).forEach(n=>{ dates += n.outerHTML; n.remove(); });
+    tools = T.innerHTML.trim();
+  }
+  const tabLabel = (()=>{ const m = String(tabs).match(/class="chip-filter active"[^>]*>([^<]+)</); return m ? m[1].replace(/\s*\(.*$/, '').trim() : ''; })();
+  const adds = addList.map(b=>{
+    const t = (b.match(/title="([^"]*)"/)||[])[1] || '';
+    /* نام دکمه: موضوع خود دکمه (مثلاً «تسک» در تب تقویم)، وگرنه نام تب */
+    const own = t.replace(/^\+\s*/, '').replace(/^(افزودن|ثبت|ایجاد)\s*/, '').replace(/\s*(جدید|تازه)$/, '').trim();
+    const label = own && own!=='افزودن' && own!=='ردیف' ? own : (tabLabel || 'افزودن');
+    return b.replace(/^<button class="btn-add"/, '<button class="btn pg-addbtn"').replace(/title="[^"]*"/, `title="ثبت ${label}"`).replace(/>[\s\S]*<\/button>$/, `>${ICO.plus}<span>${label}</span></button>`);
+  }).join('');
   let body = o.body||'';
   const slot = '<!--DT_PAGE_TOOLS-->', inTable = body.includes(slot);
   let inPivot = false;
@@ -1045,23 +1060,20 @@ function pageShell(o){
   /* توضیحات صفحه (tf-note) مثل پیش‌نمایش: ریز و کم‌رنگ، زیر اولین جدول */
   if(/class="(tf-note|de-hint)/.test(body)) body = dtNotesUnder(body);
   /* «+» و عنوان صفحه به ردیف اول اولین جدول می‌روند (کنار عنوان جدول)؛ صفحه‌ای که جدول ندارد همان + بالای صفحه را نگه می‌دارد */
-  let headAdds = adds;
-  if((inTable || inPivot) && body.includes('<!--DT_ADD-->')){
-    body = body.replace('<!--DT_PAGE_TITLE-->', ()=>h ? (o.tableTitle || o.title || '') : (o.tableTitle || '')).replace('<!--DT_ADD-->', ()=>adds);
-    headAdds = '';
-  }
-  body = body.replace(/<!--DT_PAGE_TITLE-->/g, '');
+  if(inTable || inPivot) body = body.replace('<!--DT_PAGE_TITLE-->', ()=>dtPluralTitle(h ? (o.tableTitle || o.title || '') : (o.tableTitle || '')));
+  body = body.replace(/<!--DT_PAGE_TITLE-->|<!--DT_ADD-->/g, '');
   /* صفحهٔ بی‌جدول با زیرتب (مثل داشبوردها): ابزارها (تاریخ، …) در سمت چپ همان ردیف زیرتب‌ها */
   const subTools = subTabs && tools && !inTable && !inPivot ? tools : '';
-  return `<div class="pg-head"><div class="pg-title">${title}</div>${headAdds}</div>
-  ${tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : ''}
+  const tabTools = dates || adds ? `<div class="pg-tabtools">${dates}${adds}</div>` : '';
+  return `<div class="pg-head"><div class="pg-title">${title}</div></div>
+  ${tabs || tabTools ? `<div class="pg-tabsbar ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div>${tabTools}</div>` : ''}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
   ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;
 }
 /* ابزارهای صفحه در نوار جدول، مثل پیش‌نمایش:
    راست: بازهٔ تاریخ، حالت نمایش (لیست/کانبان) و انتخاب‌گرهایی که «کدام داده» را عوض می‌کنند (فرایند، سال)
-   چپ: جست‌وجو · فیلتر (همهٔ فیلترهای صفحه و ستون‌ها در یک پنل، با شمارهٔ فیلترهای فعال و برچسب زیر نوار) · ستون‌ها · ⋯ (چاپ و خروجی + بقیهٔ دکمه‌های صفحه) · صفحه‌بندی */
+   چپ: جست‌وجو · فیلتر (همهٔ فیلترهای صفحه و ستون‌ها در یک پنل، با شمارهٔ فیلترهای فعال و برچسب زیر نوار) · ستون‌ها · ⋯ (پرینت و خروجی + بقیهٔ دکمه‌های صفحه) · صفحه‌بندی */
 const DT_RIGHT_SELECTS = ['runsProc','rptSeller','calView','finBudYear','finRepYear','mkChYear','mkRepYear','cuRepYear'];
 /* عنوان فیلترهای صفحه در پنل فیلتر (فیلترهای ستونی عنوان ستون را می‌گیرند) */
 const DT_FILTER_LABELS = { tasksScope:'تسک‌های', calScope:'تسک‌های', finUnit:'واحد', invWh:'انبار', rptWh:'انبار', actDept:'واحد', actOwner:'مسئول', meetDept:'واحد', auditUser:'کاربر' };
@@ -1103,7 +1115,7 @@ function dtPlaceTools(body, tools, key){
   const fTitle = active.length ? 'فیلتر: ' + active.join('، ').replace(/"/g, '&quot;') : 'فیلتر';
   const fOpen = state.dtFilterMenu===key, fid = `dt-filt-${key}`;
   const fIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
-  const fBtn = filters.length ? `<button type="button" id="${fid}" class="dt-colbtn ${fOpen||active.length?'on':''}" title="${fTitle}" onclick="event.stopPropagation();dtToggleFilter('${key}')">${fIcon}${active.length ? `<b class="dt-badge">${fmtNum(active.length)}</b>` : ''}</button>
+  const fBtn = filters.length ? `<button type="button" id="${fid}" class="dt-colbtn dt-filtbtn ${fOpen||active.length?'on':''}" title="${fTitle}" onclick="event.stopPropagation();dtToggleFilter('${key}')">${fIcon}${active.length ? `<b class="dt-badge">${fmtNum(active.length)}</b>` : ''}</button>
     ${fOpen ? `<div class="row-menu-panel dt-filterpanel" data-btn-id="${fid}" data-align-start="1" style="visibility:hidden" onclick="event.stopPropagation()"><div class="dt-colmenu-title"><span>فیلترها</span>${key && DT_COLS[key] && Object.keys(getTableState(key).filters||{}).some(k=>getTableState(key).filters[k] && getTableState(key).filters[k]!=='all') ? `<button type="button" class="dt-fp-clear" onclick="dtClearFilters('${key}')">پاک کردن فیلترها</button>` : ''}</div>${filters.map(f=>`<div class="dt-fp-row">${f}</div>`).join('')}</div>` : ''}` : '';
   return body.replace('<!--DT_PAGE_TOOLS-->', ()=>right.join('') + hidden.join(''))
     .replace('<!--DT_TOOLS_SEP-->', ()=>right.length ? '<span class="dt-bar-sep"></span>' : '')
@@ -1123,17 +1135,17 @@ function dtNotesUnder(body){
   kids.slice(0, kids.indexOf(tbl)).filter(k=>k.matches('.tf-note, .de-hint') && !k.matches('.tf-keep')).forEach(n=>{ n.removeAttribute('style'); n.classList.add('tf-note', 'tf-note-under'); after.after(n); after = n; });
   return t.innerHTML;
 }
-/* نوار جدول برای اولین جدول چندستونی صفحه: همان جای‌نگهدارهای dentikTable، با چاپ و خروجی Excel همان جدول در منوی ⋯ */
+/* نوار جدول برای اولین جدول چندستونی صفحه: همان جای‌نگهدارهای dentikTable، با پرینت و خروجی Excel همان جدول در منوی ⋯ */
 function pvPlaceBar(body){
   const t = document.createElement('template'); t.innerHTML = body;
   const x = t.content.querySelector('.xlsx-wrap'); if(!x || x.closest('.dt-card, .pv-card, .modal')) return body;
   const open = state.dtMoreMenu==='pivot';
   const card = document.createElement('div'); card.className = 'pv-card';
-  card.innerHTML = `<div class="dt-bar">${dtTitleHtml(undefined, null)}<div class="dt-bar-r"><!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP--><!--DT_SEARCH--><!--DT_FILTER-->
-      <button type="button" id="dt-more-pivot" class="dt-colbtn" title="بیشتر" onclick="event.stopPropagation();state.dtMoreMenu=state.dtMoreMenu==='pivot'?null:'pivot';render()">⋯</button>
+  card.innerHTML = `<div class="dt-bar">${dtTitleHtml(undefined, null)}<div class="dt-bar-r"><!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP-->
+      <button type="button" id="dt-more-pivot" class="dt-colbtn" title="اشتراک‌گذاری: پرینت، اکسل" onclick="event.stopPropagation();state.dtMoreMenu=state.dtMoreMenu==='pivot'?null:'pivot';render()">${ICO.share}</button>
       ${open ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-end="1" data-btn-id="dt-more-pivot" style="visibility:hidden" onclick="event.stopPropagation()">
-        <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;pvPrint()">${ICO.print}<span>چاپ</span></button>
-        <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;pvExcel()">${ICO.download||ICO.print}<span>خروجی Excel</span></button><!--DT_MORE_ITEMS--></div>` : ''}</div></div>`;
+        <button type="button" class="pg-select-item" title="پرینت جدول" onclick="state.dtMoreMenu=null;pvPrint()">${ICO.print}<span>پرینت</span></button>
+        <button type="button" class="pg-select-item" title="دانلود اکسل" onclick="state.dtMoreMenu=null;pvExcel()">${ICO.excelMin}<span>اکسل</span></button><!--DT_MORE_ITEMS--></div>` : ''}</div></div>`;
   x.before(card); card.appendChild(x);
   return t.innerHTML;
 }

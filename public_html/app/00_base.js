@@ -598,7 +598,7 @@ function dateFilterDropdownHtml(prefix, opts){
   if(opts.time && t) label += ` — ${faDigits(t)}`;
   const btnId = 'datebtn-'+prefix;
   const compact = !!opts.compact;
-  return `<div style="position:relative;display:inline-flex;align-items:center;gap:2px">
+  return `<div class="dt-datefilter" style="position:relative;display:inline-flex;align-items:center;gap:2px">
     <button type="button" id="${btnId}" class="${compact?'icon-only-btn':'pg-ctl'}" title="${compact?(opts.title||''):''}" style="${compact?`width:${hasValue?'auto':'24px'};height:24px;border-radius:${hasValue?'12px':'50%'};padding:${hasValue?'0 8px':'0'};gap:5px;font-size:11px`:''}" onclick="event.stopPropagation();toggleDateMenu('${prefix}')">
       <span style="display:inline-flex;width:${compact?14:15}px;height:${compact?14:15}px;flex:none">${ICO.calendar||''}</span>
       ${(!compact || hasValue)? `<span>${label}</span>` : ''}

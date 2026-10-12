@@ -1,6 +1,6 @@
 /* ======================= ارجاع تسک به نفر دیگر =======================
    مسئول هر تسک (یا کسی که ویرایش تسک‌ها را دارد) تسک باز را با یک توضیح به همکار دیگری می‌سپارد؛ مسئول عوض می‌شود و
-   «ارجاع از … به …» در سوابق همان تسک می‌ماند. دکمه: آیکون ارجاع در سربرگ فرم تسک (همان جای چاپ و حذف). */
+   «ارجاع از … به …» در سوابق همان تسک می‌ماند. دکمه: آیکون ارجاع در سربرگ فرم تسک (همان جای پرینت و حذف). */
 const canReferTask = a => !!a && !!state.authUser && a.status!=='done' && (String(a.ownerId)===String(state.authUser.id) || hasPerm('meetingActionsAdmin__edit') || state.authUser.roleId==='admin');
 const taskReferBtn = a => canReferTask(a) ? `<button type="button" class="sf-ico" title="ارجاع به نفر دیگر" onclick="openTaskRefer(${a.id})">${ICO.refer}</button>` : '';
 function openTaskRefer(id){ sfForgetInputs('closeTaskRefer'); state.taskRefer = { id:+id }; render(); }

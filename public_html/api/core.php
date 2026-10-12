@@ -112,6 +112,40 @@ function perm_inherit_rows($pdo, $roleId) {
         return $stmt->fetchAll();
     } catch (PDOException $e) { return []; }   // before migration 0004: no registry, behave as before
 }
+// ---- ماندن در حساب روی یک دستگاه (0037) ----
+const REMEMBER_COOKIE = 'dk_rem';
+function remember_cookie_set($value, $expires) {
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    setcookie(REMEMBER_COOKIE, $value, ['expires' => $expires, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
+}
+function remember_issue($pdo, $uid) {
+    try {
+        $sel = bin2hex(random_bytes(9)); $val = bin2hex(random_bytes(32)); $exp = time() + 365 * 86400;
+        $pdo->prepare("INSERT INTO user_remember_tokens (user_id, selector, token_hash, expires_at) VALUES (?,?,?,FROM_UNIXTIME(?))")->execute([(int)$uid, $sel, hash('sha256', $val), $exp]);
+        remember_cookie_set("$sel:$val", $exp);
+    } catch (PDOException $e) {}   // before migration 0037: ordinary session only
+}
+// نشستی نیست ولی کوکی معتبر هست: همان کاربر دوباره وارد می‌شود (کاربر غیرفعال نه)
+function remember_restore($pdo) {
+    $c = (string)($_COOKIE[REMEMBER_COOKIE] ?? ''); if (!preg_match('/^([0-9a-f]{18}):([0-9a-f]{64})$/', $c, $m)) return false;
+    try {
+        $st = $pdo->prepare("SELECT t.id, t.user_id, t.token_hash, u.role_id, u.active FROM user_remember_tokens t JOIN users u ON u.id=t.user_id WHERE t.selector=? AND t.expires_at > NOW()");
+        $st->execute([$m[1]]); $t = $st->fetch();
+        if (!$t || !hash_equals($t['token_hash'], hash('sha256', $m[2])) || (isset($t['active']) && (int)$t['active'] === 0)) { remember_cookie_set('', time() - 3600); return false; }
+        $_SESSION['user_id'] = (int)$t['user_id']; $_SESSION['role_id'] = $t['role_id'];
+        $pdo->prepare("UPDATE user_remember_tokens SET last_used_at=NOW(), expires_at=DATE_ADD(NOW(), INTERVAL 365 DAY) WHERE id=?")->execute([(int)$t['id']]);
+        remember_cookie_set($c, time() + 365 * 86400);
+        return true;
+    } catch (PDOException $e) { return false; }
+}
+function remember_clear($pdo, $allOfUser = null) {
+    $c = (string)($_COOKIE[REMEMBER_COOKIE] ?? '');
+    try {
+        if ($allOfUser) $pdo->prepare("DELETE FROM user_remember_tokens WHERE user_id=?")->execute([(int)$allOfUser]);
+        elseif (preg_match('/^([0-9a-f]{18}):/', $c, $m)) $pdo->prepare("DELETE FROM user_remember_tokens WHERE selector=?")->execute([$m[1]]);
+    } catch (PDOException $e) {}
+    if (!$allOfUser) remember_cookie_set('', time() - 3600);
+}
 function is_admin_session() { return ($_SESSION['role_id'] ?? null) === 'admin'; }
 // non-admins with user-management caps cannot touch admin accounts or hand out the admin role
 function users_guard_admin_target($pdo, $userId, $newRoleId) {

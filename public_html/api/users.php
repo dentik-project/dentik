@@ -14,9 +14,11 @@ switch ($action) {
         if (!$user || !password_verify($password, $user['password_hash'])) {
             fail('نام کاربری یا رمز عبور اشتباه است', 401);
         }
+        session_regenerate_id(true);
         $_SESSION['user_id'] = $user['id'];
         $_SESSION['role_id'] = $user['role_id'];
         $AUDIT_USER_ID = $user['id'];
+        remember_issue($pdo, $user['id']);   // تا خروج یا تغییر رمز روی همین دستگاه وارد می‌ماند
         reply([
             'id' => $user['id'], 'fullName' => $user['full_name'], 'username' => $user['username'],
             'roleId' => $user['role_id'], 'permissions' => user_permissions($pdo, $user['role_id']),
@@ -25,6 +27,7 @@ switch ($action) {
     }
 
     case 'logout':
+        remember_clear($pdo);
         session_destroy();
         reply(['ok' => true]);
 
@@ -76,6 +79,7 @@ switch ($action) {
         }
         $stmt = $pdo->prepare("UPDATE users SET password_hash=? WHERE id=?");
         $stmt->execute([password_hash($next, PASSWORD_DEFAULT), $user['id']]);
+        remember_clear($pdo, $user['id']); remember_issue($pdo, $user['id']);   // دستگاه‌های دیگر باید دوباره وارد شوند
         reply(['ok' => true]);
     }
 
@@ -106,6 +110,7 @@ switch ($action) {
             if (!empty($in['password'])) {
                 $stmt = $pdo->prepare("UPDATE users SET full_name=?, username=?, role_id=?, password_hash=?, department=?, level=? WHERE id=?");
                 $stmt->execute([$in['fullName'], $in['username'], $in['roleId'], password_hash($in['password'], PASSWORD_DEFAULT), $department, $level, $in['id']]);
+                remember_clear($pdo, (int)$in['id']);
             } else {
                 $stmt = $pdo->prepare("UPDATE users SET full_name=?, username=?, role_id=?, department=?, level=? WHERE id=?");
                 $stmt->execute([$in['fullName'], $in['username'], $in['roleId'], $department, $level, $in['id']]);
@@ -124,6 +129,7 @@ switch ($action) {
         users_guard_admin_target($pdo, $in['id'] ?? null, null);
         $stmt = $pdo->prepare("UPDATE users SET active = NOT active WHERE id=?");
         $stmt->execute([$in['id']]);
+        remember_clear($pdo, (int)$in['id']);
         reply(['ok' => true]);
     }
 

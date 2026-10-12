@@ -788,7 +788,7 @@ function fieldBuilderModalHtml(){
         </select>
         <div style="width:50px;text-align:center"><input type="checkbox" id="ff-required-${k}" ${f.required?'checked':''} style="width:auto"/></div>
         <button class="icon-only-btn" style="width:28px;height:28px;flex:none" onclick="removeFieldBuilderField(${si},${i})">${ICO.trash}</button>
-      </div>${optionsNeeded(f.type)? `<div style="padding:8px 4px 10px 4px;margin-right:38px;border-bottom:1px solid var(--border);background:#FBFBFA">
+      </div>${optionsNeeded(f.type)? `<div style="padding:8px 4px 10px 4px;margin-right:38px;border-bottom:1px solid var(--border);background:#FBFBFB">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
           <span style="font-size:11px;color:var(--ink-faint);font-weight:700;flex:none">منبع گزینه‌ها</span>
           <select id="ff-src-${k}" onchange="changeFieldOptionsSource(${si},${i},this.value)" style="flex:1;min-width:0;${inp}">

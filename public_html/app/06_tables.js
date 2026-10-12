@@ -54,6 +54,21 @@ function dtSavePrefs(key, p){ try{ localStorage.setItem(dtPrefsKey(key), JSON.st
 function dtToggleMenu(key){ state.dtMoreMenu = null; state.dtFilterMenu = null; state.dtColMenu = state.dtColMenu===key ? null : key; render(); }
 function dtToggleMore(key){ state.dtColMenu = null; state.dtFilterMenu = null; state.dtMoreMenu = state.dtMoreMenu===key ? null : key; render(); }
 /* خروجی Excel همان ردیف‌ها و ستون‌هایی که کاربر الان می‌بیند (بعد از جست‌وجو، فیلتر و مرتب‌سازی) */
+/* خروجی ورد: همان ستون‌های دیده‌شده و ردیف‌های فیلترشدهٔ جدول، به‌صورت سند Word (راست‌به‌چپ) */
+function dtExportWord(key){
+  state.dtMoreMenu = null;
+  const cols = DT_COLS[key]||[], prefs = dtPrefs(key, cols);
+  const vis = prefs.order.filter(id=>!prefs.hidden.includes(id)).map(id=>cols.find(c=>c.id===id)).filter(c=>c && (c.label||c.menuLabel));
+  const esc = t => String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const plain = (c, r)=>{ try{ return String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim(); }catch(e){ return ''; } };
+  const title = dtRegTitle(key) || (document.querySelector('.pg-title')||{}).textContent || 'جدول';
+  const rows = (DT_FILTERED_LISTS[key]||[]).map(r=>`<tr>${vis.map(c=>`<td>${esc(plain(c, r))}</td>`).join('')}</tr>`).join('');
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(title)}</title>
+    <style>body{direction:rtl;font-family:Tahoma,Vazirmatn,sans-serif;font-size:10pt} table{border-collapse:collapse;width:100%} th,td{border:1px solid #bbb;padding:4px 6px;text-align:right} th{background:#eee}</style></head>
+    <body dir="rtl"><h3>${esc(title)}</h3><table><thead><tr>${vis.map(c=>`<th>${esc(c.label||c.menuLabel)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></body></html>`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff', html], { type:'application/msword' }));
+  a.download = `dentik-${String(title).trim().replace(/[\\/:*?"<>|]+/g,' ')}.doc`; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); render(); }, 0);
+}
 function dtExportExcel(key){
   state.dtMoreMenu = null;
   const cols = DT_COLS[key]||[], prefs = dtPrefs(key, cols);
@@ -80,8 +95,15 @@ function dtPagerBarHtml(key, info){
     <button type="button" class="dt-colbtn" title="صفحهٔ بعد" ${page>=totalPages?'disabled':`onclick="tableSetPage('${key}',${page+1})"`}>${chev(1)}</button></span>`;
 }
 /* عنوان جدول + تعداد ردیف‌ها (+ «+» صفحه): عنوان خود جدول، وگرنه عنوان صفحه (اولین جدول صفحه) */
+/* عنوان جدول همیشه جمع و با نیم‌فاصله (جدولی که نام تبش مفرد است: «حواله» ← «حواله‌ها») */
+const DT_PLURAL = { 'حواله':'حواله‌ها', 'انبار':'انبارها', 'پیش‌فاکتور':'پیش‌فاکتورها', 'فاکتور خدمات':'فاکتورهای خدمات', 'گارانتی':'گارانتی‌ها', 'اقدام':'اقدام‌ها',
+  'یادداشت':'یادداشت‌ها', 'هپی کال':'هپی‌کال‌ها', 'سند حسابداری':'اسناد حسابداری', 'مرخصی':'مرخصی‌ها', 'مساعده':'مساعده‌ها', 'برگشت از فروش':'برگشت‌های از فروش',
+  'برگشت از خرید':'برگشت‌های از خرید', 'فرم خدمات':'فرم‌های خدمات', 'سمت':'سمت‌ها', 'کالا':'کالاها', 'تسک':'تسک‌ها', 'جلسه':'جلسات', 'هدف':'اهداف', 'فرصت':'فرصت‌ها',
+  'دریافت':'دریافت‌ها', 'پرداخت':'پرداخت‌ها', 'انتقال':'انتقال‌ها', 'چک':'چک‌ها', 'حساب':'حساب‌ها', 'کمپین':'کمپین‌ها', 'کانال':'کانال‌ها', 'سریال':'سریال‌ها', 'دسته':'دسته‌بندی‌ها' };
+const dtPluralTitle = t => DT_PLURAL[String(t||'').trim()] || t;
 function dtTitleHtml(title, count){
-  return `<div class="dt-bar-l"><span class="dt-title">${title!==undefined && title!==null ? title : '<!--DT_PAGE_TITLE-->'}</span>${count!==null && count!==undefined ? `<span class="dt-count num">${fmtNum(count)}</span>` : ''}<!--DT_ADD--></div>`;
+  /* راست: عنوان، تعداد ردیف، فیلتر، جست‌وجو */
+  return `<div class="dt-bar-l"><span class="dt-title">${title!==undefined && title!==null ? dtPluralTitle(title) : '<!--DT_PAGE_TITLE-->'}</span>${count!==null && count!==undefined ? `<span class="dt-count num" title="تعداد ردیف‌ها">${fmtNum(count)}</span>` : ''}<!--DT_FILTER--><!--DT_SEARCH--><!--DT_ADD--></div>`;
 }
 /* عنوان پیش‌فرض هر جدول: نام خودش (نه نام منو)؛ جدولی که اینجا نیست عنوان صفحه را می‌گیرد */
 const DT_TITLES = { sales:'فاکتورهای فروش', invPurchases:'فاکتورهای خرید', finTxns_receipt:'دریافت‌ها', finTxns_payment:'پرداخت‌ها', finTxns_transfer:'انتقال‌ها',
@@ -166,7 +188,7 @@ function dtSearchBoxHtml(key, cols){
   if(!tableCfg(key, 'search', true)) return '';
   const st = getTableState(key);
   if(!cols.length) return '';
-  return `<label class="pg-search ${st.search?'has-val':''}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="dts-${key}" type="text" placeholder="جستجو" value="${(st.search||'').replace(/"/g,'&quot;')}" oninput="dtSetSearch('${key}',this.value)"/></label>`;
+  return `<label class="pg-search ${st.search?'has-val':''}" title="جست‌وجو"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="dts-${key}" type="text" placeholder="جستجو" value="${(st.search||'').replace(/"/g,'&quot;')}" oninput="dtSetSearch('${key}',this.value)"/></label>`;
 }
 function dtToolsHtml(key, cols){
   const st = getTableState(key);
@@ -219,7 +241,7 @@ function dtBoardBar(key, cols, src, unit){
   DT_COLS[key] = cols; DT_LISTS[key] = src;
   const list = dtFilterList(key, cols, src);
   const bar = `<div class="dt-wrap dt-boardbar" id="dt-src-${key}"><div class="dt-card"><div class="dt-bar">${dtTitleHtml(undefined, list.length)}<div class="dt-bar-r">
-      <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP--><!--DT_SEARCH--><!--DT_FILTER--></div></div></div></div>`;
+      <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP--></div></div></div></div>`;
   return { bar, list };
 }
 function dentikTable(key, o){
@@ -245,9 +267,10 @@ function dentikTable(key, o){
   const menuOpen = showMenu && state.dtColMenu===key;
   const showMore = tableCfg(key, 'export', !o.noPrint), moreId = `dt-more-${key}`;
   const moreMenu = showMore && state.dtMoreMenu===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-end="1" data-btn-id="${moreId}" style="visibility:hidden" onclick="event.stopPropagation()">
-      <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','print')">${ICO.print}<span>چاپ</span></button>
-      <button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','pdf')">${ICO.print}<span>خروجی PDF</span></button>
-      <button type="button" class="pg-select-item" onclick="dtExportExcel('${key}')">${ICO.download||ICO.print}<span>خروجی Excel</span></button>
+      <button type="button" class="pg-select-item" title="پرینت جدول" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','print')">${ICO.print}<span>پرینت</span></button>
+      <button type="button" class="pg-select-item" title="دانلود PDF" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','pdf')">${ICO.pdfMin}<span>PDF</span></button>
+      <button type="button" class="pg-select-item" title="دانلود اکسل" onclick="dtExportExcel('${key}')">${ICO.excelMin}<span>اکسل</span></button>
+      <button type="button" class="pg-select-item" title="دانلود ورد" onclick="dtExportWord('${key}')">${ICO.wordMin}<span>ورد</span></button>
       <!--DT_MORE_ITEMS-->
     </div>` : '';
   const menu = menuOpen ? `<div class="row-menu-panel dt-colmenu" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
@@ -295,14 +318,15 @@ function dentikTable(key, o){
   const aw = o.actionsWidth ? `${o.actionsWidth}px` : 'var(--dt-row-actions-width)';
   const spacerCol = o.compact ? `<col class="dt-spacer" style="width:100%">` : '';
   const clipW = tableCfg(key, 'clipWidth', 0);
-  /* نوار استاندارد بالای هر جدول: سمت راست ابزارهای صفحه (pageShell در <!--DT_PAGE_TOOLS--> می‌گذارد)، سمت چپ ستون‌ها، چاپ و خروجی، صفحه‌بندی */
-  const moreIcon = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>';
+  /* نوار استاندارد بالای هر جدول: سمت راست ابزارهای صفحه (pageShell در <!--DT_PAGE_TOOLS--> می‌گذارد)، سمت چپ ستون‌ها، پرینت و خروجی، صفحه‌بندی */
+  const moreIcon = ICO.share;
   /* ردیف اول: راست = عنوان جدول، تعداد و «+» (pageShell در <!--DT_PAGE_TITLE--> و <!--DT_ADD--> می‌گذارد)؛
      چپ = ابزارهای صفحه (بازهٔ زمانی، حالت نمایش، …) | جست‌وجو، فیلتر، ستون‌ها، ⋯ — همه در یک ردیف. صفحه‌بندی پایین جدول. */
+  /* چپ: ابزارهای دیگر صفحه، تنظیم ستون‌ها و آخر از همه اشتراک‌گذاری (پرینت، PDF، اکسل، ورد) */
   const bar = `<div class="dt-bar">${dtTitleHtml(o.title!==undefined ? o.title : dtRegTitle(key), paging ? pageInfo.total : list.length)}<div class="dt-bar-r">
-      <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP--><!--DT_SEARCH--><!--DT_FILTER-->
-      ${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn ${menuOpen?'on':''}" title="ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}
-      ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="بیشتر: چاپ، PDF، Excel و …" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
+      <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP-->
+      ${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn ${menuOpen?'on':''}" title="تنظیم ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}
+      ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="اشتراک‌گذاری: پرینت، PDF، اکسل، ورد" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
     </div></div>`;
   const pager = paging && pageInfo.total > Math.min(pageInfo.pageSize, 10) ? `<div class="dt-foot dt-pagefoot">${dtPagerBarHtml(key, pageInfo)}</div>` : '';
   return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}<!--DT_CHIPS-->
@@ -365,7 +389,7 @@ const TABLE_REGISTRY = [
 ];
 /* [کلید، عنوان کامل در فرم، عنوان کوتاه ستون در فهرست جدول‌ها] */
 const TABLE_FEATURES = [ ['add','دکمهٔ افزودن','افزودن'], ['views','انتخاب حالت نمایش (لیست / کانبان / تقویم)','حالت نمایش'], ['search','جست‌وجو','جست‌وجو'],
-  ['sort','مرتب‌سازی با کلیک روی سرستون','مرتب‌سازی'], ['filter','فیلترهای ستونی','فیلتر'], ['columns','تنظیم ستون‌ها (نمایش/ترتیب)','ستون‌ها'], ['export','چاپ و خروجی (PDF / Excel)','خروجی'],
+  ['sort','مرتب‌سازی با کلیک روی سرستون','مرتب‌سازی'], ['filter','فیلترهای ستونی','فیلتر'], ['columns','تنظیم ستون‌ها (نمایش/ترتیب)','ستون‌ها'], ['export','پرینت و خروجی (PDF / Excel)','خروجی'],
   ['paging','صفحه‌بندی','صفحه‌بندی'], ['clip','سه‌نقطه برای متن بلند','سه‌نقطه'] ];
 function tableCfg(key, name, dflt){ const c = TABLE_SETTINGS[key]; return (c && c[name]!==undefined && c[name]!==null && c[name]!=='') ? c[name] : dflt; }
 async function loadTableSettings(){
@@ -766,7 +790,7 @@ function downloadProtocolPdf(){
 function richTextToolbarHtml(){
   const tb = 'width:34px;height:34px';
   const sep = '<span style="width:1px;height:22px;background:rgba(0,0,0,.14)"></span>';
-  return `<div class="rt-toolbar" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:8px;background:#FBFBFA;margin-bottom:14px">
+  return `<div class="rt-toolbar" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:8px;background:#FBFBFB;margin-bottom:14px">
       <select onchange="richTextExec('fontSize', this.value);this.value='3'" title="اندازهٔ متن انتخاب‌شده" style="font-family:inherit;font-size:12px;padding:5px 6px;border:1px solid rgba(0,0,0,.16);border-radius:4px">
         <option value="2">کوچک</option><option value="3" selected>معمولی</option><option value="5">بزرگ</option><option value="7">خیلی بزرگ</option>
       </select>

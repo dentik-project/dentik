@@ -12,6 +12,9 @@ $pdo = get_db();
 $action = $_GET['action'] ?? '';
 $AUDIT_USER_ID = $_SESSION['user_id'] ?? null;
 
+// ماندن در حساب: نشست تمام شده ولی کوکی «مرا به خاطر بسپار» معتبر است (وب‌اپ روی گوشی بسته نمی‌شود)
+if (empty($_SESSION['user_id']) && !empty($_COOKIE[REMEMBER_COOKIE]) && $action !== 'login') remember_restore($pdo);
+
 // دسترسی «آنلاین»: نقش و فعال‌بودن کاربر در هر درخواست از دیتابیس خوانده می‌شود؛ تغییر نقش یا غیرفعال‌شدن بدون خروج و ورود دوباره اعمال می‌شود
 if (!empty($_SESSION['user_id'])) {
     try {

@@ -1078,7 +1078,7 @@ function pageMeetingActionsAdmin(){
   return pageShell({ title:'تسک‌ها', tabs:viewTabs, viewTabs, tableKey:'tasks',
     tools:`${dateFilterDropdownHtml('tasks', {time:true})}
       ${taskScopeSelectHtml('tasksScope')}${dtFilterSelectsHtml('tasks', cols)}
-      <label class="pg-search ${state.tasksSearchQ?'has-val':''}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="text" placeholder="جستجو" value="${(state.tasksSearchQ||'').replace(/"/g,'&quot;')}" oninput="setTasksSearchQ(this.value)"/></label>
+      <label class="pg-search ${state.tasksSearchQ?'has-val':''}" title="جست‌وجو"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="text" placeholder="جستجو" value="${(state.tasksSearchQ||'').replace(/"/g,'&quot;')}" oninput="setTasksSearchQ(this.value)"/></label>
       <button class="btn" onclick="openMeetingActionModal()">+ تسک جدید</button>`, body:`
     ${dentikTable('tasks', { cols, list:rows, emptyText:'تسک بازی برای این فیلتر نیست', rowClick:a=>`openActionDetail(${a.id})` })}
     <button type="button" class="tk-done-h ${dOpen?'open':''}" onclick="toggleDoneTasksOpen()"><span class="tk-done-arr">${dOpen?'▾':'◂'}</span>انجام‌شده <span class="num fin-dim">${fmtNum(done.length)}</span></button>

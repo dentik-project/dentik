@@ -657,15 +657,15 @@ function closeSaleModal(){
 }
 function editSale(id){ toggleRowMenu('salesMenuOpenId', id); openSaleModal(null, id); }
 function openSaleDetailModal(id){ state.salesMenuOpenId = null; openSaleModal(null, id); }
-/* ===== قالب چاپ فاکتور (قابل ویرایش) =====
+/* ===== قالب پرینت فاکتور (قابل ویرایش) =====
    قالب HTML با جای‌نگهدارها؛ نسخهٔ ۲ (مینیمال، فروشنده و خریدار از اطلاعات شرکت) در table_settings با کلید tpl:saleInvoice2 ذخیره می‌شود؛
    خود قالب و پر کردنش در app/10j_company_warranty.js است. */
 function canEditInvoiceTpl(){ return hasPerm('sales__invoicetpl') || (state.authUser && state.authUser.roleId==='admin'); }
 function printSale(id){ openSalePrint(id, 'print'); }
-/* از داخل فرم: اگر تغییری ذخیره نشده، اول ذخیره و بعد چاپ/PDF */
+/* از داخل فرم: اگر تغییری ذخیره نشده، اول ذخیره و بعد پرینت/PDF */
 async function saleFormPrint(mode){
   const cur = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
-  /* سند نرم‌افزار قبلی ذخیره نمی‌شود (فقط مشاهده)؛ چاپش بدون ذخیره */
+  /* سند نرم‌افزار قبلی ذخیره نمی‌شود (فقط مشاهده)؛ پرینتش بدون ذخیره */
   if(SF_DIRTY['closeSaleModal'] && !(cur && cur.legacy)){ const ok = await saveSaleModal(); if(ok!==true) return; }
   SF_DIRTY['closeSaleModal'] = false;
   const id = state.saleModalEditId; if(!id) return;
@@ -679,9 +679,9 @@ function invoiceTplInsert(k){
 }
 function invoiceTplFormHtml(){
   if(!state.invoiceTplOpen) return '';
-  return stdFormHtml({ entity:'قالب چاپ فاکتور', isEdit:true, name:'', width:760, z:1250, noPrint:true, saveLabel:'ذخیره', onSave:'saveInvoiceTpl()', onClose:'closeInvoiceTpl',
+  return stdFormHtml({ entity:'قالب پرینت فاکتور', isEdit:true, name:'', width:760, z:1250, noPrint:true, saveLabel:'ذخیره', onSave:'saveInvoiceTpl()', onClose:'closeInvoiceTpl',
     tools:`<button type="button" class="sf-ico" title="برگرداندن قالب پیش‌فرض" onclick="resetInvoiceTpl()">${ICO.refresh||'↺'}</button>`, body:`
-    <div class="tf-note">متن، جدول‌ها و چیدمان را آزادانه ویرایش کنید؛ هر جای‌نگهدار مثل <b>{{شماره}}</b> هنگام چاپ با اطلاعات همان فاکتور پر می‌شود.</div>
+    <div class="tf-note">متن، جدول‌ها و چیدمان را آزادانه ویرایش کنید؛ هر جای‌نگهدار مثل <b>{{شماره}}</b> هنگام پرینت با اطلاعات همان فاکتور پر می‌شود.</div>
     <div class="field"><label>درج اطلاعات فاکتور</label><div class="inv-tpl-chips">${INVOICE_TPL2_PLACEHOLDERS.map(([k,l])=>`<button type="button" class="chip-filter" title="${l}" onmousedown="event.preventDefault()" onclick="invoiceTplInsert('${k}')">${k}</button>`).join('')}</div></div>
     <div class="field"><label>قالب</label>${richTextToolbarHtml()}<div id="inv-tpl-ed" class="proto-ed inv-tpl-ed" contenteditable="true" dir="rtl">${invoiceTemplate2()}</div></div>` });
 }
@@ -716,7 +716,7 @@ function readSaleLine(idx){
   };
 }
 /* تخفیف و مالیات فاکتور فروش: state.saleAdj = {disc, tax, taxPct}. هر ردیف مبلغ تخفیف خودش را دارد (دستی، یا پخش‌شده از درصد/مبلغ کل)؛
-   مالیات هر ردیف = درصد × (مبلغ − تخفیف). فاکتور در دیتابیس همان حالت «مبلغ» (amount) را دارد، پس چاپ، گزارش‌ها و سند حسابداری تغییری نمی‌کنند.
+   مالیات هر ردیف = درصد × (مبلغ − تخفیف). فاکتور در دیتابیس همان حالت «مبلغ» (amount) را دارد، پس پرینت، گزارش‌ها و سند حسابداری تغییری نمی‌کنند.
    نرخ پیش‌فرض مالیات از تنظیمات مالی. */
 const saleGross = it => Math.max(0, Math.round((+it.price||0) * (+it.qty||0)));
 const saleTaxPct = () => { const a = state.saleAdj || {}; return a.taxPct===null || a.taxPct===undefined ? (FIN_VAT||0) : +a.taxPct; };
@@ -915,7 +915,7 @@ function saleActionsHtml(sale, dt, items){
     ${stockOn && stockLines.length ? `<div class="sa-list">${stockLines.map(x=>`<div><span>${mkEsc((invProduct(x.it.productId)||{}).name || x.it.productName)}</span><b class="num">${invQtyFmt(x.it.qty||1)}</b></div>`).join('')}</div>` : ''}`;
   const war = lines.length ? `<div class="sa-list sa-war">${lines.map(x=>{ const w = warrantyById(x.it.warrantyId);
       return `<div><span>${mkEsc((invProduct(x.it.productId)||{}).name || x.it.productName)}</span>${saleWarrantySelectHtml(x.idx, x.it)}<span class="fin-dim">${w ? `${fmtNum(w.months)} ماه` : ''}</span></div>`; }).join('')}</div>
-      <div class="de-hint">گارانتی از تاریخ فاکتور شروع می‌شود و کارتش با فاکتور چاپ می‌شود.</div>` : '<div class="sp-empty">اول کالاها را وارد کنید.</div>';
+      <div class="de-hint">گارانتی از تاریخ فاکتور شروع می‌شود و کارتش با فاکتور پرینت می‌شود.</div>` : '<div class="sp-empty">اول کالاها را وارد کنید.</div>';
   /* نظرسنجی و برگشت از فروش: دکمه‌های همین ردیف (برگشت آخرین دکمه) */
   const survey = sale && dt==='invoice' && hasPerm('surveys') && typeof surveyProc==='function' && surveyProc() ? `<button type="button" class="sa-btn" onclick="startSurveyForSale(${sale.id})">${ICO.plus}<span>نظرسنجی</span></button>` : '';
   const ret = sale && dt==='invoice' ? `<button type="button" class="sa-btn" onclick="startSaleReturn(${sale.id})">${ICO.plus}<span>برگشت از فروش</span></button>` : '';
@@ -980,7 +980,7 @@ function selectCustomerForCombo(prefix, customerId){
 }
 function customerComboHtml(prefix, selectedCustomerId){
   const c = selectedCustomerId ? CUSTOMERS.find(x=>String(x.id)===String(selectedCustomerId)) : null;
-  const fieldStyle = "font-family:inherit;font-size:13.5px;padding:12px 14px;border:none;border-radius:12px;background:#F5F5F3;box-sizing:border-box";
+  const fieldStyle = "font-family:inherit;font-size:13.5px;padding:12px 14px;border:none;border-radius:12px;background:#F7F7F7;box-sizing:border-box";
   return `<div style="position:relative" onclick="event.stopPropagation()">
     <input type="hidden" id="cc-${prefix}-id" value="${selectedCustomerId||''}"/>
     <input type="text" id="cc-${prefix}-search" data-no-value-restore placeholder="جست‌وجو یا انتخاب مشتری…" value="${c? String(personLabel(c)).replace(/"/g,'&quot;') : ''}"
@@ -988,7 +988,7 @@ function customerComboHtml(prefix, selectedCustomerId){
       autocomplete="off" style="width:100%;${fieldStyle};padding-left:${c?'40px':'14px'}"/>
     <button type="button" class="cc-profile" id="cc-${prefix}-profile" title="پروفایل مشتری" style="display:${c?'flex':'none'}" onclick="event.stopPropagation();openCustomerProfile(+document.getElementById('cc-${prefix}-id').value)">${ICO.people}</button>
     <div id="cc-${prefix}-combo" style="display:none;position:absolute;top:100%;right:0;left:0;margin-top:2px;background:#fff;border:1px solid rgba(0,0,0,.16);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.14);z-index:50;max-height:220px;overflow-y:auto">
-      <button type="button" onclick="openCustomerModal(${prefix==='sale'?'true':'false'})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:#FBFBFA;border:none;border-bottom:1px solid var(--border);cursor:pointer;font-family:inherit;font-size:12px;font-weight:700">+ افزودن مشتری</button>
+      <button type="button" onclick="openCustomerModal(${prefix==='sale'?'true':'false'})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:#FBFBFB;border:none;border-bottom:1px solid var(--border);cursor:pointer;font-family:inherit;font-size:12px;font-weight:700">+ افزودن مشتری</button>
       <div id="cc-${prefix}-combo-list">${customerComboListHtml(prefix, '')}</div>
     </div>
   </div>`;
@@ -1027,7 +1027,7 @@ function saleModalHtml(){
       <div data-print="محصولات" style="display:none">${spread.filter(it=>it.productId||it.productName).map((it,n)=>{ const p = PRODUCTS.find(x=>String(x.id)===String(it.productId)); const c = saleLineCalc(it, cfg); return `${faDigits(n+1)}. ${(p&&p.name)||it.productName||'—'}${it.serial? ' — '+it.serial : ''} — ${fmtNum(it.qty||1)} × ${fmtNum(it.price||0)}${c.disc? ' — تخفیف '+fmtNum(c.disc) : ''}${c.tax? ' — مالیات '+fmtNum(c.tax) : ''} = ${fmtNum(c.total)}`; }).join('<br>')}<br>مجموع: ${fmtNum(sum.gross)}${cfg.discOn? '<br>تخفیف: '+fmtNum(sum.disc) : ''}${cfg.taxOn? '<br>مالیات: '+fmtNum(sum.tax) : ''}<br><b>مبلغ نهایی: ${fmtNum(sum.payable)}</b>${(state.saleModalNoteOverride||(editSaleObj&&editSaleObj.note))? '<br>توضیحات: '+String(state.saleModalNoteOverride||editSaleObj.note).replace(/</g,'&lt;') : ''}</div>` });
 }
 async function saveSaleModal(asType){
-  { const cur = state.saleModalEditId ? saleById(state.saleModalEditId) : null; if(cur && cur.legacy){ showToast('این فاکتور از نرم‌افزار قبلی است و فقط قابل مشاهده و چاپ است؛ تغییرات ذخیره نمی‌شود'); SF_DIRTY.closeSaleModal = false; return true; } }
+  { const cur = state.saleModalEditId ? saleById(state.saleModalEditId) : null; if(cur && cur.legacy){ showToast('این فاکتور از نرم‌افزار قبلی است و فقط قابل مشاهده و پرینت است؛ تغییرات ذخیره نمی‌شود'); SF_DIRTY.closeSaleModal = false; return true; } }
   const docType = asType || state.saleDocType || 'invoice';
   const day = document.getElementById('cal-date-day-sale').value;
   if(!day){ alert('تاریخ فروش را انتخاب کنید.'); return; }

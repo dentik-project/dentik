@@ -2,7 +2,7 @@
    هر فرم — فرم‌های خود نرم‌افزار (فروش، تسک، خرید، …) و فرم‌های ساخته‌شده — سه جزء دارد: فیلدها، راهنما (پروتکل) و چک‌لیست.
    - راهنما با دکمهٔ «راهنما» در سربرگ همان فرم باز می‌شود (بار اول خودکار)؛ چک‌لیست داخل خود فرم است.
    - مدیر سیستم (دسترسی «پروتکل») با آیکون ⚙ سربرگ هر فرم، همان‌جا راهنما، چک‌لیست و فیلدها را عوض می‌کند.
-   - «بانک فرم‌ها» همهٔ فرم‌ها را یک‌جا دارد: برای آموزش (نمای فقط‌خواندنی و چاپی) و برای اصلاح، با نسخه و تاریخ بازبینی. */
+   - «بانک فرم‌ها» همهٔ فرم‌ها را یک‌جا دارد: برای آموزش (نمای فقط‌خواندنی و پرینتی) و برای اصلاح، با نسخه و تاریخ بازبینی. */
 function formCanDesign(){ return hasPerm('activities__protocol'); }
 const formFieldCount = f => f.kind==='custom' ? ((CUSTOM_FORMS.find(x=>x.id===f.formId)||{fields:[]}).fields||[]).length : (APP_FORM_FIXED[f.key]||[]).length + (APP_FORM_EXTRA[f.key]||[]).length;
 const formFieldLabels = f => f.kind==='custom' ? ((CUSTOM_FORMS.find(x=>x.id===f.formId)||{fields:[]}).fields||[]).map(x=>x.label).filter(Boolean)
@@ -53,7 +53,7 @@ async function formReview(key){
   catch(e){ alert(e.message||'خطا'); }
 }
 
-/* ---- نمای آموزشی فرم (فقط‌خواندنی، قابل چاپ) ---- */
+/* ---- نمای آموزشی فرم (فقط‌خواندنی، قابل پرینت) ---- */
 function openFormDoc(key){ state.formDocKey = key; render(); }
 function closeFormDoc(){ state.formDocKey = null; render(); }
 function formDocHtml(){
@@ -85,7 +85,7 @@ function pageFormsBank(){
   ];
   return pageShell({ title:'بانک فرم‌ها', tableKey:'formsBank', tools:`${dtSearchBoxHtml('formsBank', cols)}${ed ? `<button class="btn" onclick="openCustomFormBuilder(null)">+ فرم</button>` : ''}`, body:`
     ${dentikTable('formsBank', { cols, list:allForms(), emptyText:'فرمی نیست', rowClick:f=>`openFormDoc('${f.key}')` })}
-    <div class="tf-note">همهٔ فرم‌های نرم‌افزار و فرم‌های ساخته‌شده با راهنما و چک‌لیستشان. روی هر فرم بزنید تا نمای آموزشی (قابل چاپ) باز شود${ed ? '؛ از آیکون ⚙ همان‌جا یا در سربرگ خود فرم، راهنما، چک‌لیست و فیلدها را اصلاح کنید' : ''}.</div>` });
+    <div class="tf-note">همهٔ فرم‌های نرم‌افزار و فرم‌های ساخته‌شده با راهنما و چک‌لیستشان. روی هر فرم بزنید تا نمای آموزشی (قابل پرینت) باز شود${ed ? '؛ از آیکون ⚙ همان‌جا یا در سربرگ خود فرم، راهنما، چک‌لیست و فیلدها را اصلاح کنید' : ''}.</div>` });
 }
 
 /* مودال‌های مشترک فرم‌ها در همهٔ صفحه‌ها (اگر صفحه خودش نکشیده باشد) */

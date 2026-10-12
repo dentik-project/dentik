@@ -46,7 +46,7 @@ function calendarMonthViewHtml(){
   const day1Weekday = persianDateWeekdayIndex(year, month, '۱');
   const today = getCurrentPersianYMD();
   let cells = '';
-  for(let i=0;i<day1Weekday;i++) cells += `<div style="background:#FAFAF8;border:1px solid var(--border);min-height:96px"></div>`;
+  for(let i=0;i<day1Weekday;i++) cells += `<div style="background:#FAFAFA;border:1px solid var(--border);min-height:96px"></div>`;
   for(let d=1; d<=len; d++){
     const dayActions = actionsForDate(year, month, fmtNum(d));
     const isToday = today.year===year && today.month===month && parseFa(today.day)===d;
@@ -119,7 +119,7 @@ function calendarWeekViewHtml(){
 
   return `<div style="overflow-x:auto">
     <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;min-width:680px">
-      <div style="display:flex;background:#FAFAF8;border-bottom:1px solid var(--border)">${headerCells}</div>
+      <div style="display:flex;background:#FAFAFA;border-bottom:1px solid var(--border)">${headerCells}</div>
       <div style="display:flex;border-bottom:2px solid var(--border)">${allDayCells}</div>
       <div style="max-height:480px;overflow-y:auto">${hourRows}</div>
     </div>
@@ -142,7 +142,7 @@ function calendarDayViewHtml(){
     </div>`;
   }
   return `<div>
-    <div style="border:1px solid var(--border);border-radius:8px 8px 0 0;background:#FAFAF8;padding:10px 12px">
+    <div style="border:1px solid var(--border);border-radius:8px 8px 0 0;background:#FAFAFA;padding:10px 12px">
       <div style="font-size:10.5px;color:var(--ink-faint);font-weight:700;margin-bottom:6px">کارهای بدون ساعت مشخص</div>
       <div style="display:flex;flex-direction:column;gap:5px">
         ${allDay.map(a=>`<div onclick="openActionDetail(${a.id})" style="background:#fff;border:1px solid var(--border);border-radius:5px;padding:7px 10px;font-size:12px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px">
@@ -183,7 +183,7 @@ const PAGE_CAPS = {
   okr: [ {k:'addobj', l:'افزودن هدف'}, {k:'editobj', l:'ویرایش هدف'}, {k:'deleteobj', l:'حذف هدف'}, {k:'addkr', l:'افزودن KR'}, {k:'editkr', l:'ویرایش KR'}, {k:'deletekr', l:'حذف KR'}, {k:'addaction', l:'افزودن تسک'} ],
   persons: [ {k:'add', l:'افزودن شخص'}, {k:'edit', l:'ویرایش شخص'}, {k:'delete', l:'حذف شخص'}, {k:'purchase', l:'ثبت فروش'} ],
   products: [ {k:'add', l:'افزودن محصول'}, {k:'edit', l:'ویرایش محصول'}, {k:'delete', l:'حذف محصول'} ],
-  sales: [ {k:'add', l:'ثبت فروش'}, {k:'edit', l:'ویرایش فروش'}, {k:'delete', l:'حذف فروش'}, {k:'invoicetpl', l:'ویرایش قالب چاپ فاکتور'} ],
+  sales: [ {k:'add', l:'ثبت فروش'}, {k:'edit', l:'ویرایش فروش'}, {k:'delete', l:'حذف فروش'}, {k:'invoicetpl', l:'ویرایش قالب پرینت فاکتور'} ],
   services: [],
   campaigns: [],
   purchasing: [ {k:'record', l:'ثبت و ویرایش خرید'}, {k:'adjust', l:'ثبت گردش انبار (موجودی اول دوره، ورود، خروج، انبارگردانی)'}, {k:'transfer', l:'انتقال بین انبارها'}, {k:'cost', l:'مشاهدهٔ بهای تمام‌شده، ارزش موجودی و سود کالاها'} ],
