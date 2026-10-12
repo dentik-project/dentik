@@ -52,7 +52,7 @@ async function loadHrData(){
       workMode:e.work_mode||'onsite', status: e.status || (+e.active!==0 ? 'active' : 'terminated'), leftYear:e.left_year||'', leftMonth:e.left_month||'', leftDay:e.left_day||'', leftReason:e.left_reason||'' }));
     HR.attendance = digitsIn(d.attendance||[]).map(a=>({ id:+a.id, employeeId:+a.employee_id, year:a.year, month:a.month, day:a.day, key:+a.date_key||0, timeIn:a.time_in||'', timeOut:a.time_out||'', kind:a.kind||'present', note:a.note||'', ipIn:a.ip_in||'', ipOut:a.ip_out||'' }));
     HR.leaves = digitsIn(d.leaves||[]).map(l=>({ id:+l.id, employeeId:+l.employee_id, kind:l.kind||'annual', fromYear:l.from_year, fromMonth:l.from_month, fromDay:l.from_day, fromKey:+l.from_key||0,
-      toYear:l.to_year, toMonth:l.to_month, toDay:l.to_day, toKey:+l.to_key||0, days:+l.days||0, hours:+l.hours||0, status:l.status||'pending', note:l.note||'' }));
+      toYear:l.to_year, toMonth:l.to_month, toDay:l.to_day, toKey:+l.to_key||0, days:+l.days||0, hours:+l.hours||0, fromTime:l.from_time||'', toTime:l.to_time||'', status:l.status||'pending', note:l.note||'' }));
     HR.advances = digitsIn(d.advances||[]).map(a=>({ id:+a.id, employeeId:+a.employee_id, amount:+a.amount||0, installments:+a.installments||1, year:a.year, month:a.month, status:a.status||'pending', note:a.note||'' }));
     HR.payroll = digitsIn(d.payroll||[]).map(p=>({ year:p.year, month:p.month, employeeId:+p.employee_id, salary:+p.salary||0, commission:+p.commission||0, bonus:+p.bonus||0, advance:+p.advance||0, net:+p.net||0, approved:+p.approved===1, note:p.note||'' }));
     HR.bonusPeriods = digitsIn(d.bonusPeriods||[]).map(b=>({ id:+b.id, title:b.title||'', year:b.year, fromMonth:b.from_month||'', toMonth:b.to_month||'', pool:+b.pool||0, weights:hrJson(b.weights, {}), approved:+b.approved===1 }));
@@ -161,7 +161,7 @@ function hrReqDesc(x){
   const r = x.r;
   if(x.type==='advance') return `${fmtNum(r.amount)} تومان در ${fmtNum(r.installments)} قسط از ${r.month} ${r.year}`;
   const d = fmtDateShort(r.fromDay, r.fromMonth, r.fromYear), d2 = r.toKey!==r.fromKey ? ` تا ${fmtDateShort(r.toDay, r.toMonth, r.toYear)}` : '';
-  return `${d}${d2} — ${r.kind==='hourly' ? `${hrDays(r.hours)} ساعت` : `${hrDays(r.days)} روز`}`;
+  return `${d}${d2} — ${r.kind==='hourly' ? `${r.fromTime && r.toTime ? `${faDigits(r.fromTime)} تا ${faDigits(r.toTime)} — ` : ''}${hrDays(r.hours)} ساعت` : `${hrDays(r.days)} روز`}`;
 }
 const hrDecideBtns = x => `<span class="hr-acts"><button type="button" class="btn small" onclick="event.stopPropagation();hrDecide('${x.type}',${x.r.id},'approved')">تأیید</button><button type="button" class="btn secondary small" onclick="event.stopPropagation();hrDecide('${x.type}',${x.r.id},'rejected')">رد</button></span>`;
 function hrRequestsTable(key, list, decide){
@@ -563,23 +563,30 @@ function hrLeaveForm(l){
   return stdFormHtml({ formKey:'hrLeave', recordId: l ? l.id : null, entity:'مرخصی', isEdit:!!l, name: l ? hrName(l.employeeId) : '', width:560, noPrint:true, readOnly:ro, onSave: ro ? null : 'hrSaveLeave()', onClose:'hrClose', onDelete: l && !ro ? `hrDeleteReq('leave',${l.id})` : null, body:`
     <div class="sf-row"><div class="field"><label>کارمند</label>${hrSel('hrl-emp', hrReqEmpOptions(emp), emp, ro ? 'disabled' : '')}</div>
       <div class="field"><label>نوع مرخصی</label>${hrSel('hrl-kind', HR_LEAVE_KINDS, l ? l.kind : 'annual', ro ? 'disabled' : 'onchange="hrLeaveKind()"')}</div></div>
-    <div class="sf-row"><div class="field"><label>از تاریخ</label>${calendarPopupHtml('hrff', l ? l.fromYear : t.year, l ? l.fromMonth : t.month, l ? l.fromDay : t.day)}</div>
-      <div class="field"><label>تا تاریخ</label>${calendarPopupHtml('hrft', l ? l.toYear : t.year, l ? l.toMonth : t.month, l ? l.toDay : t.day)}</div></div>
-    <div class="sf-row"><div class="field hrl-days" ${l && l.kind==='hourly' ? 'style="display:none"' : ''}><label>تعداد روز</label><input id="hrl-days" class="num" value="${l && l.days ? faDigits(l.days) : ''}" placeholder="خودکار از تاریخ‌ها" oninput="faDigitsInput(this)" ${ro ? 'disabled' : ''}/></div>
-      <div class="field hrl-hours" ${!l || l.kind!=='hourly' ? 'style="display:none"' : ''}><label>تعداد ساعت</label><input id="hrl-hours" class="num" value="${l && l.hours ? faDigits(l.hours) : ''}" oninput="faDigitsInput(this)" ${ro ? 'disabled' : ''}/></div>
-      <div class="field"><label>مانده مرخصی استحقاقی</label><div class="tf-static">${bal ? `${hrDays(bal.left)} روز` : '—'}</div></div></div>
+    ${(()=>{ const hourly = !!(l && l.kind==='hourly'), hid = 'style="display:none"';
+      /* مرخصی ساعتی: یک تاریخ و بازهٔ ساعت (از … تا …)؛ تعداد ساعت خودکار. روزانه: از تاریخ تا تاریخ */
+      return `<div class="sf-row"><div class="field"><label class="hrl-days-l" ${hourly ? hid : ''}>از تاریخ</label><label class="hrl-hours-l" ${hourly ? '' : hid}>تاریخ</label>${calendarPopupHtml('hrff', l ? l.fromYear : t.year, l ? l.fromMonth : t.month, l ? l.fromDay : t.day)}</div>
+        <div class="field hrl-days" ${hourly ? hid : ''}><label>تا تاریخ</label>${calendarPopupHtml('hrft', l ? l.toYear : t.year, l ? l.toMonth : t.month, l ? l.toDay : t.day)}</div></div>
+      <div class="sf-row hrl-hours" ${hourly ? '' : hid}><div class="field"><label>از ساعت</label><input id="hrl-from" type="time" value="${hrQ(l && l.fromTime)}" oninput="hrLeaveHours()" ${ro ? 'disabled' : ''}/></div>
+        <div class="field"><label>تا ساعت</label><input id="hrl-to" type="time" value="${hrQ(l && l.toTime)}" oninput="hrLeaveHours()" ${ro ? 'disabled' : ''}/></div>
+        <div class="field"><label>مدت</label><div class="tf-static" id="hrl-dur">${l && l.hours ? `${hrDays(l.hours)} ساعت` : '—'}</div></div></div>
+      <div class="sf-row"><div class="field hrl-days" ${hourly ? hid : ''}><label>تعداد روز</label><input id="hrl-days" class="num" value="${l && l.days ? faDigits(l.days) : ''}" placeholder="خودکار از تاریخ‌ها" oninput="faDigitsInput(this)" ${ro ? 'disabled' : ''}/></div>
+        <div class="field"><label>مانده مرخصی استحقاقی</label><div class="tf-static">${bal ? `${hrDays(bal.left)} روز` : '—'}</div></div></div>`; })()}
     <div class="field"><label>توضیح</label><input id="hrl-note" value="${hrQ(l && l.note)}" ${ro ? 'disabled' : ''}/></div>
     ${hrReqDecideHtml('leave', l)}` });
 }
-function hrLeaveKind(){ const h = hrV('hrl-kind')==='hourly'; document.querySelectorAll('.hrl-hours').forEach(x=>x.style.display = h ? '' : 'none'); document.querySelectorAll('.hrl-days').forEach(x=>x.style.display = h ? 'none' : ''); }
+function hrLeaveKind(){ const h = hrV('hrl-kind')==='hourly'; document.querySelectorAll('.hrl-hours, .hrl-hours-l').forEach(x=>x.style.display = h ? '' : 'none'); document.querySelectorAll('.hrl-days, .hrl-days-l').forEach(x=>x.style.display = h ? 'none' : ''); }
+const hrLvMin = t => { const m = String(toLatinDigits(t||'')).match(/^(\d{1,2}):(\d{2})/); return m ? +m[1]*60 + +m[2] : null; };
+function hrLeaveSpan(){ const a = hrLvMin(hrV('hrl-from')), b = hrLvMin(hrV('hrl-to')); return a===null || b===null || b<=a ? 0 : Math.round((b - a) / 60 * 100) / 100; }
+function hrLeaveHours(){ const h = hrLeaveSpan(), el = document.getElementById('hrl-dur'); if(el) el.textContent = h ? `${hrDays(h)} ساعت` : '—'; }
 async function hrSaveLeave(){
   const f = state.hrForm, a = hrCal('hrff'), b = hrCal('hrft'); if(!a.day){ alert('تاریخ شروع را انتخاب کنید.'); return; }
-  const to = b.day ? b : a, kind = hrV('hrl-kind');
+  const kind = hrV('hrl-kind'), to = kind==='hourly' ? a : (b.day ? b : a);
   let days = +toLatinDigits(hrV('hrl-days'))||0;
   if(kind!=='hourly' && !days) days = Math.max(1, hrDayIndex(to.year, to.month, to.day) - hrDayIndex(a.year, a.month, a.day) + 1);
-  const hours = kind==='hourly' ? +toLatinDigits(hrV('hrl-hours'))||0 : 0;
-  if(kind==='hourly' && !hours){ alert('تعداد ساعت را وارد کنید.'); return; }
-  try{ await api('hr_leave_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, employeeId:hrV('hrl-emp'), kind, fromYear:a.year, fromMonth:a.month, fromDay:a.day, toYear:to.year, toMonth:to.month, toDay:to.day, days, hours, note:hrV('hrl-note') }});
+  const hours = kind==='hourly' ? hrLeaveSpan() : 0;
+  if(kind==='hourly' && !hours){ alert('ساعت شروع و پایان مرخصی را انتخاب کنید (پایان بعد از شروع).'); return; }
+  try{ await api('hr_leave_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, employeeId:hrV('hrl-emp'), kind, fromYear:a.year, fromMonth:a.month, fromDay:a.day, toYear:to.year, toMonth:to.month, toDay:to.day, days, hours, fromTime: kind==='hourly' ? toLatinDigits(hrV('hrl-from')) : '', toTime: kind==='hourly' ? toLatinDigits(hrV('hrl-to')) : '', note:hrV('hrl-note') }});
     SF_DIRTY.hrClose = false; state.hrForm = null; await loadHrData(); showToast(f.id==='new' ? 'درخواست ثبت شد' : 'ذخیره شد'); render(); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }

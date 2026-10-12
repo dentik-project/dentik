@@ -298,10 +298,14 @@ function permGateFor(role, fn){
    پس ذخیرهٔ تب‌به‌تب در بار اول همان دسترسی قبلی را عیناً نگه می‌دارد. */
 function permVal(role, k){
   if(!k.tab) return permKeyChecked(role, k.key);
-  const own = role.permissions[k.key]; if(own===false || own===0) return false;
+  const own = role.permissions[k.key];
+  /* تیکی که ذخیره شده همان است که نشان داده می‌شود (قبلاً با شرط تب «و» می‌شد و تیکِ ذخیره‌شده خاموش به نظر می‌رسید) */
+  if(own!==undefined) return own===true || own===1;
   if(role.id==='admin') return true;
   return k.gate ? permGateFor(role, k.gate) : (!k.baseKey || permKeyChecked(role, k.baseKey));
 }
+/* تب روشن است ولی برای این نقش باز نمی‌شود چون دسترسی پایه‌اش را ندارد (مثلاً گزارش فروش بی دسترسی فروش) */
+function permNeedsMore(role, row){ return row.gate && role.id!=='admin' && role.permissions[row.key]===true && !permGateFor(role, row.gate); }
 /* ذخیرهٔ چند تیک با هم: هر تبی که هنوز جدا ذخیره نشده با مقدار مؤثر فعلی‌اش ذخیره می‌شود («@tabs» = نقش تب‌به‌تب است).
    روشن کردن تب یا امکانی که صفحه‌اش برای این نقش بسته است، کلید صفحه را هم روشن می‌کند (سرور با همان کنترل می‌کند)؛ خاموش کردن، فقط همان تب. */
 function permWrite(roleId, pairs){
@@ -311,9 +315,16 @@ function permWrite(roleId, pairs){
   keys.forEach(k=>{ if(k.tab && role.permissions[k.key]===undefined) writes[k.key] = permVal(role, k); });
   if(!role.permissions['@tabs']) writes['@tabs'] = true;
   Object.assign(role.permissions, writes);
-  pairs.forEach(([key, v])=>{ writes[key] = !!v; role.permissions[key] = !!v;
+  /* کسی که مدیر سیستم نیست فقط چیزی را می‌دهد که خودش دارد؛ بقیهٔ تیک‌های یک ردیف یا گروه رد می‌شوند (قبلاً کل ذخیره رد می‌شد) */
+  const mine = state.authUser && state.authUser.roleId==='admin' ? null : new Set(state.authUser ? state.authUser.permissions||[] : []);
+  const may = key => !mine || key[0]==='@' || mine.has(key);
+  let skipped = 0;
+  pairs.forEach(([key, v])=>{
+    if(v && !may(key)){ skipped++; return; }
+    writes[key] = !!v; role.permissions[key] = !!v;
     const k = keys.find(x=>x.key===key);
-    if(v && k && k.tab && k.baseKey && !permVal(role, k) && !permKeyChecked(role, k.baseKey)){ writes[k.baseKey] = true; role.permissions[k.baseKey] = true; } });
+    if(v && k && k.tab && k.baseKey && !permKeyChecked(role, k.baseKey)){ if(may(k.baseKey)){ writes[k.baseKey] = true; role.permissions[k.baseKey] = true; } else skipped++; } });
+  if(skipped) showToast(`${fmtNum(skipped)} دسترسی را خودتان ندارید و داده نشد`);
   render();
   /* همه با هم در یک درخواست و یک تراکنش؛ اگر سرور نپذیرفت، دلیلش نشان داده و وضعیت واقعی دوباره خوانده می‌شود */
   api('permissions_save', {method:'POST', body:{ roleId, perms:writes }})
@@ -354,7 +365,8 @@ function pagePermsEditor(roleId){
       const td = col => `<td class="pm-c ${col==='other'?'pm-other':''}">${cells[col].map(x=>{
         const cb = box(x.k.key, permVal(role, x.k), `togglePermKey('${roleId}','${x.k.key}',this.checked)`, String(x.l).replace(/"/g,'&quot;'));
         return col==='other' || cells[col].length>1 ? `<label class="pm-chip">${cb}<span>${x.l}</span></label>` : cb; }).join('') || '<span class="pm-na">—</span>'}</td>`;
-      return `<tr><td class="pm-name"><label>${box(row.key, allOn, `toggleRowAllPerms('${roleId}','${row.key}',this.checked)`, 'همهٔ دسترسی‌های این ردیف')}<span>${row.label}</span></label></td>${PERM_COLS.map(([c])=>td(c)).join('')}</tr>`;
+      const more = permNeedsMore(role, row);
+      return `<tr><td class="pm-name"><label>${box(row.key, allOn, `toggleRowAllPerms('${roleId}','${row.key}',this.checked)`, 'همهٔ دسترسی‌های این ردیف')}<span>${row.label}</span></label>${more ? `<div class="pm-more" title="این تب برای نقش روشن است ولی باز نمی‌شود تا دسترسی بخش اصلی‌اش (مثلاً فروش یا مالی) هم داده شود">نیاز به دسترسی بخش اصلی</div>` : ''}</td>${PERM_COLS.map(([c])=>td(c)).join('')}</tr>`;
     }).join('');
     const groupAll = g.items.length>0 && g.items.every(r=>permRowKeys(r).every(k=>permVal(role, k)));
     return `<div class="card pm-card">

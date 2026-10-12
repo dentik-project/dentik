@@ -108,6 +108,8 @@ function menuAddForm(k){
 function menuToggleTabs(setter){ menuHarvest(); state.menuDraft.open = state.menuDraft.open===setter ? null : setter; render(); }
 function menuTabToggle(setter, i){ menuHarvest(); const t = state.menuDraft.tabs[setter][i]; t.hidden = !t.hidden; state.menuDraft.dirty = true; render(); }
 function menuReset(){ if(!confirm('منو و تب‌ها به حالت پیش‌فرض برگردند؟ (تا «ذخیره» نزنید ذخیره نمی‌شود)')) return; const saved = TABLE_SETTINGS[MENU_KEY]; TABLE_SETTINGS[MENU_KEY] = {}; state.menuDraft = null; menuDraftInit(); TABLE_SETTINGS[MENU_KEY] = saved; state.menuDraft.dirty = true; render(); }
+/* تایپ نام تازه دکمهٔ ذخیره را همان لحظه فعال می‌کند (قبلاً تا رندر بعدی غیرفعال می‌ماند و ذخیره کار نمی‌کرد) */
+function menuDirty(){ state.menuDraft.dirty = true; document.querySelectorAll('.mn-save').forEach(b=>{ b.disabled = false; }); }
 async function menuSave(){
   menuHarvest();
   const d = state.menuDraft;
@@ -131,7 +133,7 @@ function settingsMenusHtml(){
     return `<div class="mn-row ${it.hidden?'off':''}" ${dndRow('mn', i)}>
       ${dndGrip('mn', i)}
       <span class="mn-kind">${it.isForm? 'فرم' : 'صفحه'}</span>
-      <input id="mn-lbl-${i}" class="mn-input" value="${q(it.label||it.base)}" placeholder="${q(it.base)}" oninput="state.menuDraft.dirty=true"/>
+      <input id="mn-lbl-${i}" class="mn-input" value="${q(it.label||it.base)}" placeholder="${q(it.base)}" oninput="menuDirty()"/>
       ${hub? `<button type="button" class="btn secondary small mn-tabs-btn ${tabsOpen?'on':''}" onclick="menuToggleTabs('${hub.setter}')">تب‌ها (${fmtNum(d.tabs[hub.setter].length)})</button>` : '<span class="mn-tabs-btn"></span>'}
       <button type="button" class="icon-only-btn" title="${it.hidden?'نمایش در منو':'پنهان در منو'}" onclick="menuToggle(${i})">${eye(!it.hidden)}</button>
       ${it.isForm? `<button type="button" class="icon-only-btn" title="حذف از منو" onclick="menuRemove(${i})">${ICO.trash}</button>` : '<span style="width:30px"></span>'}
@@ -139,7 +141,7 @@ function settingsMenusHtml(){
     ${tabsOpen? `<div class="mn-tabs">${d.tabs[hub.setter].map((t,j,arr)=>`<div class="mn-row mn-sub ${t.hidden?'off':''}" ${dndRow('mnt:'+hub.setter, j)}>
         ${dndGrip('mnt:'+hub.setter, j)}
         <span class="mn-kind">تب</span>
-        <input id="mn-tab-${hub.setter}-${j}" class="mn-input" value="${q(t.label||t.base)}" placeholder="${q(t.base)}" oninput="state.menuDraft.dirty=true"/>
+        <input id="mn-tab-${hub.setter}-${j}" class="mn-input" value="${q(t.label||t.base)}" placeholder="${q(t.base)}" oninput="menuDirty()"/>
         <span class="mn-tabs-btn"></span>
         <button type="button" class="icon-only-btn" title="${t.hidden?'نمایش تب':'پنهان کردن تب'}" onclick="menuTabToggle('${hub.setter}',${j})">${eye(!t.hidden)}</button><span style="width:30px"></span>
       </div>`).join('')}</div>` : ''}`;
@@ -153,7 +155,7 @@ function settingsMenusHtml(){
       ${addable.length? `<select class="mn-add" onchange="menuAddForm(this.value)"><option value="">+ افزودن فرم ثبت به منو…</option>${addable.map(([k,f])=>`<option value="${k}">${f.label}</option>`).join('')}</select>` : ''}
       <span style="flex:1"></span>
       <button type="button" class="btn secondary small" onclick="menuReset()">پیش‌فرض</button>
-      <button type="button" class="btn small" ${d.dirty?'':'disabled'} onclick="menuSave()">ذخیره</button>
+      <button type="button" class="btn small mn-save" ${d.dirty?'':'disabled'} onclick="menuSave()">ذخیره</button>
     </div>
   </div>`;
 }
@@ -306,14 +308,20 @@ let SALE_SYNCED = false;
 const RENDER_SCROLL = { page:null };
 /* صفحه و تب فعلی؛ با عوض شدنشان اسکرول از بالا شروع می‌شود */
 function pageScrollKey(){ const d = typeof DOMAINS!=='undefined' && DOMAINS[state.page]; return state.page + '|' + (d ? state[d.key]||'' : '') + '|' + (state.settingsHubTab||''); }
+/* render از «.then(render)» (پایان بارگذاری‌ها) یک آرگومان می‌گیرد: آن‌ها با هم یک رندر می‌شوند، نه چند رندر پشت‌سرهم.
+   فراخوانی مستقیم render() مثل قبل همان لحظه است. */
+let RENDER_SOON = 0;
+function renderSoon(){ if(RENDER_SOON) return; RENDER_SOON = setTimeout(()=>{ RENDER_SOON = 0; render(); }, 30); }
 function render(){
+  if(arguments.length){ renderSoon(); return; }
+  if(RENDER_SOON){ clearTimeout(RENDER_SOON); RENDER_SOON = 0; }
   if(!state.authUser){
     document.getElementById('app').innerHTML = pageLogin();
     return;
   }
   /* ردیف‌های فاکتور از state ساخته می‌شوند؛ هر رندری که خودِ فرم فروش آغاز نکرده، اول مقدارهای تایپ‌شده را به state می‌برد */
   if(state.saleModalOpen && !SALE_SYNCED && document.getElementById('sale-items-wrap')) syncSaleItemsFromDom();
-  INV_MEMO = null;
+  /* محاسبهٔ موجودی (invCompute) دیگر در هر رندر از نو ساخته نمی‌شود؛ با تغییر داده‌ها خودش تازه می‌شود */
   /* ردیف‌های فاکتور خرید از state ساخته می‌شوند؛ قبل از هر رندر مقدارهای تایپ‌شده به state می‌روند */
   if(state.invPurForm && !INV_SYNCED && document.getElementById('ip-0-qty')) invReadDom();
   INV_SYNCED = false;

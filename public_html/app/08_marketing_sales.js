@@ -348,7 +348,7 @@ function saleIsService(s){
   }
   return !!SALE_SVC.by[s.id];
 }
-function saleItemsFor(saleId){ return SALE_ITEMS_ALL.filter(i=>i.saleId===saleId); }
+function saleItemsFor(saleId){ const L = saleIdx().items.get(+saleId); return L ? L.slice() : []; }
 /* ===== محاسبهٔ فاکتور فروش =====
    cfg = { discOn, discPct, taxOn, taxPct } — تخفیف/مالیات خاموش = صفر؛ حالت «٪» = درصد، وگرنه مبلغ ردیف.
    هر ردیف: مبلغ = تعداد × مبلغ واحد؛ تخفیف از مبلغ کم می‌شود؛ مالیات روی مبلغِ پس از تخفیف؛ مبلغ کل ردیف = مبلغ − تخفیف + مالیات.
@@ -372,7 +372,7 @@ function saleSums(items, cfg){
   items.forEach(it=>{ const c = saleLineCalc(it, cfg); r.gross += c.base; r.disc += c.disc; r.tax += c.tax; r.payable += c.total; });
   return r;
 }
-function saleTotal(saleId){ return saleSums(saleItemsFor(saleId), saleCfgOf(saleById(saleId))).payable; }
+function saleTotal(saleId){ const X = saleIdx(), k = +saleId; let v = X.totals.get(k); if(v===undefined){ v = saleSums(saleItemsFor(saleId), saleCfgOf(saleById(saleId))).payable; X.totals.set(k, v); } return v; }
 /* تراکنش‌های یک مشتری: فروش‌ها، اجرای فرایندها (خدمات، کمپین، …) و تسک‌هایی که مشتری در فیلدهایشان انتخاب شده */
 function valueHasName(v, name){
   if(v===null || v===undefined || !name) return false;

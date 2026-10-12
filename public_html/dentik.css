@@ -2194,3 +2194,4 @@ table.dt .shc-pill{ display:inline-flex; vertical-align:middle; }
 .pm-table tbody tr:hover td{ background:var(--hover, #F6F6F3); }
 .pm-pv{ display:inline-flex; align-items:center; gap:6px; }
 .pm-pv svg{ width:15px; height:15px; flex:none; }
+.pm-more{ font-size:10.5px; font-weight:500; color:var(--amber, #b7791f); margin-top:2px; }

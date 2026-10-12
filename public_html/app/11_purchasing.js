@@ -74,7 +74,9 @@ function invQtyFmt(q){ return (Math.round(q*100)/100).toLocaleString('fa-IR'); }
 
 /* موجودی، میانگین و بهای تمام‌شده — یک بار در هر رندر */
 function invCompute(){
-  if(INV_MEMO) return INV_MEMO;
+  /* فقط وقتی داده‌ها عوض شده باشد دوباره حساب می‌شود (قبلاً هر رندر ~۱ ثانیه) */
+  const sig = `${LOADER_EPOCH}|${INV.adjust.length}|${(INV.items||[]).length}|${(INV.purchases||[]).length}|${SALE_ITEMS_ALL.length}|${SALES.length}|${PRODUCTS.length}|${JSON.stringify((typeof FIN!=='undefined' && FIN.settings) ? FIN.settings.costMethod||'' : '')}`;
+  if(INV_MEMO && INV_MEMO.sig===sig) return INV_MEMO;
   const ev = [];
   INV.adjust.forEach(a=>{
     if(a.kind==='transfer'){   /* انتقال: ورود به مقصد و خروج از مبدأ در همان لحظه؛ موجودی کل و میانگین تغییر نمی‌کند */
@@ -85,7 +87,7 @@ function invCompute(){
     ev.push({ pid:a.productId, key:a.key, ord: a.kind==='count' ? 4 : a.qty>0 ? 0 : 2, qty:a.qty, cost:a.unitCost, wh:whOf(a.whId), type:a.kind, ref:a });
   });
   INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p) return; ev.push({ pid:i.productId, key:p.key, ord:1, qty:i.qty, cost: i.qty ? invLineNet(i)/i.qty : 0, wh:whOf(p.whId), type:'purchase', ref:p, item:i }); });
-  SALE_ITEMS.forEach(si=>{ const pr = invProductForItem(si); if(!pr || pr.isStock===false) return; const s = SALES.find(x=>+x.id===+si.saleId); if(!s || s.stockMove===false) return;   /* فروش بدون حواله موجودی را تکان نمی‌دهد */
+  SALE_ITEMS.forEach(si=>{ const pr = invProductForItem(si); if(!pr || pr.isStock===false) return; const s = saleById(si.saleId); if(!s || s.docType==='proforma' || s.stockMove===false) return;   /* فروش بدون حواله موجودی را تکان نمی‌دهد */
     ev.push({ pid:+pr.id, key:finKey(s.year, s.month, s.day), ord:3, qty:-(+si.qty||0), wh:whOf(s.warehouseId), type:'sale', ref:s, item:si }); });
   ev.sort((a,b)=>a.key-b.key || a.ord-b.ord || (a.ref.id||0)-(b.ref.id||0) || (a.toSide?1:0)-(b.toSide?1:0));
   /* روش بهای تمام‌شده (حسابداری › تنظیمات): «last» = آخرین قیمت خرید (پیش‌فرض، به خاطر تورم)، «avg» = میانگین موزون.
@@ -109,7 +111,7 @@ function invCompute(){
     s.qty += e.qty; s.wh[e.wh] = (s.wh[e.wh]||0) + e.qty;
     e.balance = s.qty; e.whBalance = s.wh[e.wh]; e.avg = s.avg; e.unit = s.unit; e.last = s.last; s.rows.push(e);
   });
-  INV_MEMO = { st, cogs, ev };
+  INV_MEMO = { st, cogs, ev, sig };
   return INV_MEMO;
 }
 function invStockOf(pid){ return (invCompute().st[+pid] || { qty:0, avg:0, rows:[], wh:{} }); }

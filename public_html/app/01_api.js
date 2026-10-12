@@ -1,4 +1,5 @@
 let LOADER_EPOCH = 0;
+const CACHE_KEEP_ACTIONS = new Set(['db_daily_backup','birthday_run','dashboard_layout_save','table_settings_save','site_badge','sale_print_meta_save','activity_audit_log','update_my_profile','change_password']);
 /* ======================= API (backend at api.php) ======================= */
 const API_BASE = 'api.php';
 /* ارقام: تاریخ، تلفن و کد ملی همیشه با ارقام انگلیسی ذخیره می‌شوند و در نرم‌افزار فارسی نمایش داده می‌شوند.
@@ -24,7 +25,9 @@ const PREVIEW_UID = +(new URLSearchParams(location.search).get('previewUser') ||
 async function api(action, opts={}) {
   const { method='GET' } = opts;
   /* هر ذخیره/حذف (POST) دادهٔ کش‌شدهٔ فهرست‌ها را کهنه می‌کند تا بارگذاری بعدی تازه بخواند */
-  if(method!=='GET') LOADER_EPOCH++;
+  /* ذخیره‌های پس‌زمینه که داده‌ای از فهرست‌ها را عوض نمی‌کنند کش را خالی نمی‌کنند (قبلاً بعد از ورود همه‌چیز دوباره خوانده می‌شد) */
+  const keep = method==='GET' || CACHE_KEEP_ACTIONS.has(action);
+  if(!keep) LOADER_EPOCH++;
   const body = opts.body!==undefined ? digitsOut(opts.body) : undefined;
   const fetchOpts = { method, credentials:'include', headers:{} };
   /* تب پیش‌نمایش: همه‌چیز با کاربرِ پیش‌نمایش خوانده می‌شود و چیزی ذخیره نمی‌شود */
@@ -33,7 +36,7 @@ async function api(action, opts={}) {
   let res;
   try { res = await fetch(API_BASE + '?action=' + action, fetchOpts); }
   catch(e){ throw new Error('اتصال به سرور برقرار نشد'); }
-  if(method!=='GET') LOADER_EPOCH++;   /* و بعد از پاسخ: فهرستی که هم‌زمان با ذخیره خوانده شد هم کهنه حساب شود */
+  if(!keep) LOADER_EPOCH++;   /* و بعد از پاسخ: فهرستی که هم‌زمان با ذخیره خوانده شد هم کهنه حساب شود */
   let data = null;
   try { data = await res.json(); } catch(e) {}
   if (res.status === 401 && action !== 'login' && action !== 'me') {

@@ -1,4 +1,13 @@
-<?php header('Cache-Control: no-cache, no-store, must-revalidate'); header('Pragma: no-cache'); $cssv = fn($f) => @filemtime(__DIR__ . "/$f") ?: 1; ?>
+<?php
+// برنامه (~۱.۶ مگابایت) فشرده فرستاده می‌شود و اگر از بار قبل عوض نشده باشد اصلاً دوباره فرستاده نمی‌شود (ETag → 304)
+header('Cache-Control: no-cache'); header('Vary: Accept-Encoding');
+ob_start(function ($buf) {
+    $etag = '"' . md5($buf) . '"'; header('ETag: ' . $etag);
+    if (trim($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) { http_response_code(304); return ''; }
+    if (function_exists('gzencode') && strpos($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '', 'gzip') !== false && !ini_get('zlib.output_compression')) { header('Content-Encoding: gzip'); return gzencode($buf, 6); }
+    return $buf;
+});
+$cssv = fn($f) => @filemtime(__DIR__ . "/$f") ?: 1; ?>
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>

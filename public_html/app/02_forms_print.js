@@ -373,7 +373,18 @@ let SALE_ITEMS = [];
 /* پیش‌فاکتورها و همهٔ ردیف‌ها (با ردیف پیش‌فاکتورها) — فقط برای فرم و فهرست فروش؛ محاسبه‌ها SALES و SALE_ITEMS را می‌خوانند */
 let PROFORMAS = [], SALE_ITEMS_ALL = [];
 const SALE_DOC_LABEL = { invoice:'فاکتور', proforma:'پیش‌فاکتور', return:'برگشت از فروش' };
-const saleById = id => SALES.find(s=>s.id===+id) || PROFORMAS.find(s=>s.id===+id) || null;
+/* نمایهٔ فاکتورها و ردیف‌هایشان: پیدا کردن فاکتور و ردیف‌های یک فاکتور قبلاً هر بار کل فهرست را می‌گشت (با هزاران فاکتور،
+   میلیون‌ها مقایسه در هر رندر). نمایه با تغییر فهرست‌ها (آرایهٔ تازه یا طول تازه) یا هر ذخیره (LOADER_EPOCH) دوباره ساخته می‌شود. */
+let SALE_IDX = null;
+function saleIdx(){
+  const X = SALE_IDX;
+  if(X && X.s===SALES && X.p===PROFORMAS && X.i===SALE_ITEMS_ALL && X.ns===SALES.length && X.np===PROFORMAS.length && X.ni===SALE_ITEMS_ALL.length && X.e===LOADER_EPOCH) return X;
+  const byId = new Map(), items = new Map();
+  PROFORMAS.forEach(s=>byId.set(+s.id, s)); SALES.forEach(s=>byId.set(+s.id, s));
+  SALE_ITEMS_ALL.forEach(i=>{ const k = +i.saleId; let L = items.get(k); if(!L) items.set(k, L = []); L.push(i); });
+  return SALE_IDX = { s:SALES, p:PROFORMAS, i:SALE_ITEMS_ALL, ns:SALES.length, np:PROFORMAS.length, ni:SALE_ITEMS_ALL.length, e:LOADER_EPOCH, byId, items, totals:new Map() };
+}
+const saleById = id => saleIdx().byId.get(+id) || null;
 let SALES_LOADED = false;
 /* هر فاکتور فروش یک «خرید» مشتری: مبلغ پس از تخفیف و مالیات (saleTotal)، نام کالاها */
 function purchasesFromSales(){

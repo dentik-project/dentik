@@ -222,6 +222,9 @@ switch ($action) {
         $vals = [$emp, $kind, $fy, $fm, $fd, $fk, $ty, $tm, $td, $tk, $days, $hours, mb_substr((string)($in['note'] ?? ''), 0, 255) ?: null];
         if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_leaves SET employee_id=?, kind=?, from_year=?, from_month=?, from_day=?, from_key=?, to_year=?, to_month=?, to_day=?, to_key=?, days=?, hours=?, note=? WHERE id=?")->execute($vals); }
         else { $vals[] = $_SESSION['user_id']; $pdo->prepare("INSERT INTO hr_leaves (employee_id, kind, from_year, from_month, from_day, from_key, to_year, to_month, to_day, to_key, days, hours, note, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        // مرخصی ساعتی (0036): بازهٔ ساعت در همان روز
+        $tm = fn($v) => preg_match('/^\d{1,2}:\d{2}$/', fa2en((string)$v)) ? str_pad(fa2en((string)$v), 5, '0', STR_PAD_LEFT) : null;
+        try { $pdo->prepare("UPDATE hr_leaves SET from_time=?, to_time=? WHERE id=?")->execute([$kind === 'hourly' ? $tm($in['fromTime'] ?? '') : null, $kind === 'hourly' ? $tm($in['toTime'] ?? '') : null, $id]); } catch (PDOException $e) {}
         reply(['ok' => true, 'id' => $id]);
     }
     case 'hr_advance_save': {
