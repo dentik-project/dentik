@@ -306,7 +306,7 @@ function didar_sales_verify(PDO $pdo) {
         $tot = 0; foreach ($d['lines'] as $l) $tot += $l['price'] * $l['qty'] - $l['discount'];
         $why = [];
         if ($d['k'] !== $k) $why[] = 'تاریخ';
-        if ($d['p'] !== legacy_norm_name($s['person']) && legacy_norm_name($s['person']) !== '') $why[] = 'شخص';
+        if (legacy_norm_name($s['person']) !== '' && !didar_name_sim($d['p'], $s['person'])) $why[] = 'شخص (' . $d['p'] . ')';
         if (count($d['lines']) !== count($s['items'])) $why[] = 'تعداد ردیف';
         if (abs($tot - (int)$s['total']) > max(10, abs((int)$s['total']) * 0.002)) $why[] = 'مبلغ (' . number_format($tot) . ' به جای ' . number_format($s['total']) . ')';
         if ($why) { $Y($y, 'sales_bad'); if (count($R['sales_bad']) < 100) $R['sales_bad'][] = "{$s['ref']}: " . implode('، ', $why); }
@@ -329,7 +329,7 @@ function didar_sales_verify(PDO $pdo) {
         $why = [];
         if ($d['k'] !== $k) $why[] = 'تاریخ';
         if ($d['t'] !== (int)$t['amount']) $why[] = 'مبلغ';
-        if ($d['p'] !== legacy_norm_name($t['person']) && legacy_norm_name($t['person']) !== '') $why[] = 'شخص';
+        if (legacy_norm_name($t['person']) !== '' && !didar_name_sim($d['p'], $t['person'])) $why[] = 'شخص (' . $d['p'] . ')';
         if ($why) { $Y($y, 'receipts_bad'); if (count($R['receipts_bad']) < 100) $R['receipts_bad'][] = "{$t['ref']}: " . implode('، ', $why); }
         else { $Y($y, 'receipts_ok'); $Y($y, 'db_receipts_amount', $d['t']); }
     }
@@ -337,7 +337,117 @@ function didar_sales_verify(PDO $pdo) {
     return $R;
 }
 
+// ======================= تکمیل اطلاعات مشتریان از دیدار =======================
+// tools/didar_customers_convert.py → database/import/didar_customers/customers.json. هر مشتری دیدار با موبایل (وگرنه نام) به شخص DENTIK
+// می‌رسد و فقط خانه‌های خالی او پر می‌شود (تاریخ تولد، کد ملی، آدرس، شهر، نحوهٔ آشنایی، شرکت، تاریخ مشتری شدن، مسئول، تلفن)؛ چیزی
+// بازنویسی یا پاک نمی‌شود و یادداشت‌های تازه به انتهای یادداشت اضافه می‌شود. فاکتورها و دریافت‌های دیدار هم با «شماره مشتری» به همان
+// شخص منتقل می‌شوند (قبلاً با نام وصل شده بودند و هم‌نام‌ها ممکن بود جابه‌جا شوند).
+// هم‌نامی تقریبی: «مهرداد علیپور» = «مهرداد علی پور»، «خانم باباخانی» = «باباخانی» (عنوان‌ها و فاصله‌ها حساب نمی‌شوند)
+function didar_name_key($s) {
+    $s = legacy_norm_name($s);
+    $s = preg_replace('/(^|\s)(آقای|اقای|آقا|اقا|خانم|سید|سیده|سیدحسین|دکتر|مهندس|جناب|سرکار)(?=\s|$)/u', ' ', $s);
+    return preg_replace('/[\s\x{200C}\.\-]+/u', '', $s);
+}
+function didar_name_sim($a, $b) {
+    $a = didar_name_key($a); $b = didar_name_key($b);
+    if ($a === '' || $b === '') return false;
+    if ($a === $b) return true;
+    return mb_strlen($a) >= 4 && mb_strlen($b) >= 4 && (mb_strpos($a, $b) !== false || mb_strpos($b, $a) !== false);
+}
+function didar_customers_dir() { return dirname(__DIR__) . '/database/import/didar_customers'; }
+function didar_customers_run(PDO $pdo) {
+    $q = function ($sql, $a = []) use ($pdo) { $st = $pdo->prepare($sql); $st->execute($a); return $st; };
+    $f = didar_customers_dir() . '/customers.json';
+    if (!is_file($f)) fail('فایل customers.json در database/import/didar_customers نیست');
+    $D = json_decode(file_get_contents($f), true); if (!is_array($D)) fail('فایل customers.json خوانا نیست');
+    $R = ['by_mobile' => 0, 'by_name' => 0, 'created' => 0, 'shared_mobile' => 0, 'filled' => [], 'sales_relinked' => 0, 'receipts_relinked' => 0, 'relink_doubtful' => [], 'warnings' => []];
+    $nsale = []; foreach ($q("SELECT customer_id, COUNT(*) n FROM sales GROUP BY customer_id")->fetchAll() as $r) $nsale[(int)$r['customer_id']] = (int)$r['n'];
+    $C = []; $byPh = []; $byName = [];
+    foreach ($q("SELECT id, name, phone, city, address, national_id, channel_id, owner_user_id, birth_year, birth_month, birth_day, acq_year, company, note FROM customers WHERE merged_into IS NULL ORDER BY id")->fetchAll() as $c) {
+        $id = (int)$c['id']; $C[$id] = $c;
+        if ($p = didar_phone($c['phone'])) $byPh[$p][] = $id;
+        $byName[legacy_norm_name($c['name'])][] = $id;
+    }
+    $best = function ($ids) use ($nsale) { usort($ids, fn($a, $b) => (($nsale[$b] ?? 0) <=> ($nsale[$a] ?? 0)) ?: ($a <=> $b)); return $ids[0]; };
+    $chan = []; foreach ($q("SELECT id, name FROM mkt_channels")->fetchAll() as $c) $chan[trim($c['name'])] = (int)$c['id'];
+    $chanId = function ($n) use (&$chan, $q, $pdo, &$R) { $n = trim((string)$n); if ($n === '') return null;
+        if (!isset($chan[$n])) { $q("INSERT INTO mkt_channels (name, is_acquisition, sort_order) VALUES (?,1,?)", [$n, count($chan) + 1]); $chan[$n] = (int)$pdo->lastInsertId(); $R['filled']['new_channels'] = ($R['filled']['new_channels'] ?? 0) + 1; }
+        return $chan[$n]; };
+    $user = []; foreach ($q("SELECT id, full_name FROM users")->fetchAll() as $u) $user[legacy_norm_name($u['full_name'])] = (int)$u['id'];
+    $fillN = function ($k) use (&$R) { $R['filled'][$k] = ($R['filled'][$k] ?? 0) + 1; };
+    $code = [];
+    foreach ($D['customers'] as $p) {
+        $mob = didar_phone($p['mobile']); $nm = legacy_norm_name($p['name']);
+        $id = null;
+        // موبایل فقط وقتی کافی است که نام هم شبیه باشد (موبایل مشترک خانواده‌ها: اطلاعات یکی روی دیگری نرود)
+        $sim = $mob && !empty($byPh[$mob]) ? array_values(array_filter($byPh[$mob], fn($i) => didar_name_sim($C[$i]['name'], $p['name']))) : [];
+        if ($mob && !empty($byPh[$mob]) && !$sim) $R['shared_mobile']++;
+        if ($sim) { $id = $best($sim); $R['by_mobile']++; }
+        elseif ($nm !== '' && !empty($byName[$nm])) { $id = $best($byName[$nm]); $R['by_name']++; }
+        else {
+            $q("INSERT INTO customers (name, phone, person_type, note) VALUES (?,?, 'customer', 'از مشتریان دیدار')", [mb_substr($nm ?: 'بی‌نام (دیدار)', 0, 150), $p['mobile']]);
+            $id = (int)$pdo->lastInsertId(); $C[$id] = ['id' => $id, 'name' => $nm, 'phone' => $p['mobile'], 'city' => '', 'address' => '', 'national_id' => '', 'channel_id' => null, 'owner_user_id' => null,
+                'birth_year' => '', 'birth_month' => '', 'birth_day' => '', 'acq_year' => '', 'company' => '', 'note' => 'از مشتریان دیدار'];
+            if ($mob) $byPh[$mob][] = $id; $byName[$nm][] = $id; $R['created']++;
+        }
+        if ($p['code'] !== '') $code[$p['code']] = $id;
+        $c = $C[$id]; $set = [];
+        $empty = fn($v) => $v === null || trim((string)$v) === '' || $v === '0';
+        if ($p['birth'] && $empty($c['birth_month'])) { $set['birth_year'] = $p['birth']['y']; $set['birth_month'] = $p['birth']['m']; $set['birth_day'] = $p['birth']['d']; $fillN('birth'); }
+        if ($p['national_id'] !== '' && $empty($c['national_id'])) { $set['national_id'] = $p['national_id']; $fillN('national_id'); }
+        if ($p['address'] !== '' && $empty($c['address'])) { $set['address'] = $p['address']; $fillN('address'); }
+        if ($p['city'] !== '' && $empty($c['city'])) { $set['city'] = mb_substr($p['city'], 0, 100); $fillN('city'); }
+        if ($p['mobile'] !== '' && $empty($c['phone'])) { $set['phone'] = $p['mobile']; $fillN('phone'); }
+        if ($p['channel'] !== '' && $empty($c['channel_id'])) { $set['channel_id'] = $chanId($p['channel']); $fillN('channel'); }
+        if ($p['company'] !== '' && $empty($c['company'])) { $set['company'] = mb_substr($p['company'], 0, 150); $fillN('company'); }
+        if ($p['since'] && $empty($c['acq_year'])) { $set['acq_year'] = $p['since']['y']; $set['acq_month'] = $p['since']['m']; $set['acq_day'] = $p['since']['d']; $fillN('customer_since'); }
+        if ($p['owner'] !== '' && $empty($c['owner_user_id']) && ($u = $user[legacy_norm_name($p['owner'])] ?? null)) { $set['owner_user_id'] = $u; $fillN('owner'); }
+        $lines = array_filter(explode("\n", (string)$p['note']), fn($l) => trim($l) !== '' && mb_strpos((string)$c['note'], trim($l)) === false);
+        if ($lines) { $set['note'] = trim((string)$c['note'] . "\n" . implode("\n", $lines)); $fillN('note'); }
+        if ($set) {
+            $q("UPDATE customers SET " . implode(', ', array_map(fn($k) => "$k=?", array_keys($set))) . " WHERE id=?", array_merge(array_values($set), [$id]));
+            $C[$id] = array_merge($c, $set);
+        }
+    }
+    // فاکتورها و دریافت‌های دیدار روی همان مشتریِ «شماره مشتری»
+    $sale = []; foreach ($q("SELECT id, customer_id, legacy_ref FROM sales WHERE legacy_ref LIKE 'D%'")->fetchAll() as $s) $sale[substr($s['legacy_ref'], 1)] = $s;
+    $upS = $pdo->prepare("UPDATE sales SET customer_id=? WHERE id=?");
+    // فقط وقتی جابه‌جا می‌شود که نام روی سند با نام مشتریِ آن شماره یکی (یا شبیه) باشد؛ بقیه دست نمی‌خورد و گزارش می‌شود
+    $link = function ($kind, $ref, $L, $curId) use ($code, &$C, &$R) { [$cc, $pn] = is_array($L) ? $L : [$L, ''];
+        $to = $code[$cc] ?? null; if (!$to || $to === $curId) return null;
+        if ($pn !== '' && !didar_name_sim($C[$to]['name'] ?? '', $pn)) { if (count($R['relink_doubtful']) < 60) $R['relink_doubtful'][] = "$kind $ref: «{$pn}» ← مشتری {$cc} «" . ($C[$to]['name'] ?? '') . "» (جابه‌جا نشد)"; return null; }
+        return $to; };
+    foreach ($D['links']['sales'] ?? [] as $ref => $L) { $s = $sale[$ref] ?? null; if (!$s) continue;
+        if ($to = $link('فاکتور', $ref, $L, (int)$s['customer_id'])) { $upS->execute([$to, (int)$s['id']]); $R['sales_relinked']++; } }
+    $rec = []; foreach ($q("SELECT id, person_id, legacy_ref FROM fin_transactions WHERE legacy_ref LIKE 'D%'")->fetchAll() as $t) $rec[substr($t['legacy_ref'], 1)] = $t;
+    $upR = $pdo->prepare("UPDATE fin_transactions SET person_id=? WHERE id=?");
+    foreach ($D['links']['receipts'] ?? [] as $ref => $L) { $t = $rec[$ref] ?? null; if (!$t) continue;
+        if ($to = $link('دریافت', $ref, $L, (int)$t['person_id'])) { $upR->execute([$to, (int)$t['id']]); $R['receipts_relinked']++; } }
+    if (!$sale) $R['warnings'][] = 'فاکتورهای دیدار هنوز وارد نشده‌اند؛ بعد از ورود آن‌ها این ورود را دوباره اجرا کنید تا فاکتورها روی مشتری درست بنشینند.';
+    return $R;
+}
+
 switch ($action) {
+    case 'didar_customers_status': {
+        require_role('admin');
+        $m = didar_customers_dir() . '/meta.json';
+        reply(['file' => is_file($m), 'meta' => is_file($m) ? json_decode(file_get_contents($m), true) : null]);
+    }
+    case 'didar_customers_import': {
+        require_role('admin');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $in = input(); $apply = ($in['mode'] ?? '') === 'apply';
+        session_write_close(); @set_time_limit(600); @ini_set('memory_limit', '512M');
+        require_once dirname(__DIR__) . '/database/lib.php';
+        $backup = null;
+        if ($apply) { try { $b = dk_backup($pdo, 'predidarcust'); $backup = $b['file'] ?? basename($b['path'] ?? ''); } catch (Throwable $e) { fail('بکاپ گرفته نشد؛ چیزی تغییر نکرد: ' . $e->getMessage(), 500); } }
+        $pdo->beginTransaction();
+        try { $R = didar_customers_run($pdo); }
+        catch (Throwable $e) { $pdo->rollBack(); fail('انجام نشد و چیزی ذخیره نشد: ' . $e->getMessage(), 500); }
+        if ($apply) $pdo->commit(); else $pdo->rollBack();
+        $R['applied'] = $apply; $R['backup'] = $backup;
+        reply($R);
+    }
     case 'didar_sales_verify': {
         require_role('admin');
         if (!is_file(didar_sales_dir() . '/sales.json')) fail('فایل‌های دیدار (database/import/didar_sales) روی سرور نیست؛ برای تطبیق دوباره بارگذاری‌شان کنید');

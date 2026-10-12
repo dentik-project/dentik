@@ -524,6 +524,7 @@ async function loadDbStatus(){
   try{ DB_STATUS.legacy = await api('legacy_import_status'); }catch(e){}
   try{ DB_STATUS.didar = await api('didar_import_status'); }catch(e){}
   try{ DB_STATUS.didarSales = await api('didar_sales_status'); }catch(e){}
+  try{ DB_STATUS.didarCust = await api('didar_customers_status'); }catch(e){}
   render();
 }
 /* بکاپ آفلاین: فایل بکاپ روی کامپیوتر مدیر ذخیره می‌شود */
@@ -651,6 +652,31 @@ function didarVerifyHtml(){
     ${list('فاکتورهای با مغایرت', r.sales_bad)}${list('فاکتورهای جاافتاده', r.sales_missing)}${list('دریافت‌های با مغایرت', r.receipts_bad)}${list('دریافت‌های جاافتاده', r.receipts_missing)}
     <div class="fin-dim">«از قبل در DENTIK» = همان سند (همان شخص و مبلغ، با فاصلهٔ کمتر از ۱۵ روز) که از نرم‌افزار حسابداری آمده بود و دوباره وارد نشد. مبلغ‌ها به تومان‌اند (فایل دیدار به ریال است و ÷۱۰ شده).</div></div>`;
 }
+/* تکمیل اطلاعات مشتریان از دیدار: فقط خانه‌های خالی پر می‌شود؛ فاکتورها و دریافت‌های دیدار با «شماره مشتری» روی همان شخص می‌روند */
+const DC_LABELS = { birth:'تاریخ تولد', national_id:'کد ملی', address:'آدرس', city:'شهر', phone:'موبایل', channel:'نحوهٔ آشنایی', company:'شرکت', customer_since:'تاریخ مشتری شدن', owner:'مسئول', note:'یادداشت (تلفن، کد پستی، ایمیل، توضیح)', new_channels:'شیوهٔ آشنایی تازه' };
+async function didarCustRun(apply){
+  if(state.dbBusy) return;
+  if(apply && !confirm('اطلاعات مشتریان دیدار ثبت شود؟ اول بکاپ کامل گرفته می‌شود؛ فقط خانه‌های خالی پر می‌شود.')) return;
+  state.dbBusy = apply ? 'dcust' : 'dcustCheck'; state.dcReport = null; render();
+  try{ state.dcReport = await api('didar_customers_import', {method:'POST', body:{ mode: apply ? 'apply' : 'check' }}); }catch(e){ state.dcReport = { error:e.message }; }
+  state.dbBusy = null; await loadDbStatus();
+}
+function didarCustHtml(){
+  const L = DB_STATUS.didarCust; if(!L || (!L.file && !state.dcReport)) return '';
+  const busy = state.dbBusy, r = state.dcReport, m = L.meta || {};
+  const out = !r ? '' : r.error ? `<div style="color:var(--red);font-size:12.5px">${mkEsc(r.error)}</div>` : `<div style="font-size:12.5px;line-height:2;margin-top:6px">
+    <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `ثبت شد${r.backup ? ' — بکاپ قبل از ثبت: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ذخیره نشد):'}</div>
+    <ul style="margin:4px 18px 8px"><li>${fmtNum(r.by_mobile)} مشتری با موبایل و ${fmtNum(r.by_name)} با نام پیدا شد؛ ${fmtNum(r.created)} مشتری تازه</li>
+      ${Object.entries(r.filled||{}).map(([k, v])=>`<li>${fmtNum(v)} ${DC_LABELS[k]||k}${k==='note'||k==='new_channels' ? '' : ' پر شد'}</li>`).join('')}
+      <li>${fmtNum(r.sales_relinked)} فاکتور و ${fmtNum(r.receipts_relinked)} دریافتِ دیدار روی مشتریِ درست (با شماره مشتری) رفت</li></ul>
+    ${(r.warnings||[]).map(w=>`<div style="color:var(--amber, #b7791f)">• ${mkEsc(w)}</div>`).join('')}</div>`;
+  return `<div class="settings-h" style="margin-bottom:6px">تکمیل اطلاعات مشتریان از دیدار</div>
+    <div style="font-size:13px;color:var(--ink-soft);line-height:2;margin-bottom:10px">فایل ${fmtNum(m.customers||0)} مشتری دیدار آماده است. هر مشتری با موبایل (وگرنه نام) پیدا و فقط خانه‌های خالی‌اش پر می‌شود؛ هیچ اطلاعات موجودی عوض یا پاک نمی‌شود. اول «بررسی» را بزنید.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn secondary" ${busy?'disabled':''} onclick="didarCustRun(false)">${busy==='dcustCheck' ? 'در حال بررسی…' : 'بررسی'}</button>
+      <button class="btn" ${busy || !r || r.error || r.applied ? 'disabled style="opacity:.45;cursor:default"' : ''} onclick="didarCustRun(true)">${busy==='dcust' ? 'در حال ثبت…' : 'بکاپ و ثبت اطلاعات مشتریان'}</button></div>
+    ${out}<div style="height:22px"></div>`;
+}
 function didarSalesHtml(){
   const L = DB_STATUS.didarSales; if(!L || (!L.file && !L.imported && !state.dsReport)) return '';
   const busy = state.dbBusy, r = state.dsReport, c = (L.meta||{}).counts || {};
@@ -694,7 +720,7 @@ function settingsDatabaseHtml(){
     </div>
     ${res ? `<div style="font-size:12.5px;line-height:2;margin-bottom:14px;color:${res.ok?'var(--green)':'var(--red)'}">${res.text}</div>` : ''}
     <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:22px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">شماره</th><th style="padding:8px 10px">تغییر</th><th style="padding:8px 10px">وضعیت</th></tr></thead><tbody>${rows || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">فایل تغییری پیدا نشد</td></tr>'}</tbody></table>
-    ${legacyImportHtml()}${didarImportHtml()}${didarSalesHtml()}
+    ${legacyImportHtml()}${didarImportHtml()}${didarSalesHtml()}${didarCustHtml()}
     <div class="settings-h" style="margin-bottom:6px">بکاپ‌ها</div>
     <div style="font-size:12.5px;color:var(--ink-soft);line-height:2;margin-bottom:8px">بکاپ‌ها بیرون از public_html (پوشهٔ backups در هاست) نگه داشته می‌شوند و از اینترنت در دسترس نیستند. ${fmtNum(10)} بکاپ آخر نگه داشته می‌شود.</div>
     <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">فایل</th><th style="padding:8px 10px">زمان</th><th style="padding:8px 10px">حجم</th><th style="padding:8px 10px"></th></tr></thead><tbody>${backups || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">هنوز بکاپی گرفته نشده</td></tr>'}</tbody></table>
