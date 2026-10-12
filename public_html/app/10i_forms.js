@@ -116,8 +116,12 @@ function taskWorkBarHtml(a){
     parts.push(`<select class="pg-ctl" onchange="if(this.value!=='')taskAssign(${a.id}, this.value)"><option value="">ارجاع به…</option>${a.queuePositionId && !inQueue ? `<option value="0">برگرداندن به صف ${taskQueueName(a)}</option>` : ''}${users.map(u=>`<option value="${u.id}">${formEsc(u.fullName)}${holders.includes(u.id) ? ' ✓' : ''}</option>`).join('')}</select>`);
   }
   if((taskIsMine(a) || hasPerm('meetingActionsAdmin__viewall')) && a.caseType==='run' && taskRunStage(a) > 1) parts.push(`<button type="button" class="btn secondary small" onclick="taskReturn(${a.id})">برگرداندن به گام قبل</button>`);
-  if(taskIsMine(a) || hasPerm('meetingActionsAdmin__viewall')) parts.push(`<button type="button" class="btn secondary small" onclick="taskReject(${a.id})">رد کار</button>`);
   return parts.length ? `<div class="tk-workbar">${parts.join('')}</div>` : '';
+}
+/* «رد کردن» کار: دکمهٔ طوسی پایین فرم تسک، کنار ذخیره */
+function taskRejectBtnHtml(a){
+  if(a.rejectReason || a.status==='done' || !(taskIsMine(a) || hasPerm('meetingActionsAdmin__viewall'))) return '';
+  return `<button type="button" class="btn gray" onclick="taskReject(${a.id})">رد کردن</button>`;
 }
 async function taskClaim(id){
   try{ await api('task_claim', {method:'POST', body:{id}}); await loadMeetingActions(); showToast('کار به نام شما شد'); render(); }

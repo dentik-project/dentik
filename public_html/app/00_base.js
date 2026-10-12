@@ -605,7 +605,7 @@ function dateFilterDropdownHtml(prefix, opts){
     </button>
     ${hasValue? `<button type="button" title="پاک‌کردن تاریخ" onclick="event.stopPropagation();clearDateFilterDropdown('${prefix}')" style="width:18px;height:18px;border-radius:50%;border:none;background:transparent;color:var(--ink-faint);cursor:pointer;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;flex:none;padding:0">×</button>` : ''}
     ${state[prefix+'DateMenuOpen'] ? `
-    <div class="row-menu-panel dt-datepop" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
+    <div class="row-menu-panel dt-datepop" data-align-start="1" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
       ${opts.single ? '' : `<div class="cal-quick">
         <button type="button" class="cal-quick-btn ${mode==='year'?'active':''}" onclick="setRangeMode('${prefix}','year')">${fiscalYear()===getCurrentPersianYMD().year ? 'سال جاری' : `سال ${fiscalYear()}`}</button>
         <button type="button" class="cal-quick-btn ${mode==='month'?'active':''}" onclick="setRangeMode('${prefix}','month')">ماه جاری</button>

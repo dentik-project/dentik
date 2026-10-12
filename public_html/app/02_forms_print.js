@@ -19,6 +19,7 @@ function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o
    o.status = { value, onchange }  ·  o.onEdit = 'code'  ·  o.noPrint = true برای پنجره‌های کمکی */
 /* فرم درون‌فرمی (مثلاً دریافت داخل فرم فروش): همان فرم و همان فیلدها، بدون پنجرهٔ جدا */
 let SF_INLINE = false;
+function sfToggleShare(key){ state.sfShare = state.sfShare===key ? null : key; render(); }
 function stdFormHtml(o){
   const key = o.onClose;
   const auto = stdFormAutoSave(o);
@@ -36,11 +37,14 @@ function stdFormHtml(o){
     canDesign? `<button type="button" class="sf-ico" title="ویرایش فرم: راهنما، چک‌لیست و فیلدها" onclick="openFormDesigner('${o.formKey}')">${ICO.settings}</button>` : '',
     o.isEdit && o.formKey && typeof FORM_ENTITY!=='undefined' && FORM_ENTITY[o.formKey] && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? `<button type="button" class="sf-ico" title="تاریخچهٔ تغییرات" onclick="openRecordHistory('${FORM_ENTITY[o.formKey]}','${o.recordId}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>` : '',
     o.links||'',
-    canPrint? `<button type="button" class="sf-ico" title="دانلود PDF" onclick="${o.onPdf || `openPrintDialog('form','${key}','pdf')`}">${ICO.pdf}</button>` : '',
-    canPrint? `<button type="button" class="sf-ico" title="پرینت" onclick="${o.onPrint || `openPrintDialog('form','${key}','print')`}">${ICO.print}</button>` : '',
     o.onEdit? `<button type="button" class="sf-ico" title="ویرایش" onclick="${o.onEdit}">${ICO.edit}</button>` : '',
     o.isEdit && o.onDelete? `<button type="button" class="sf-ico sf-del" title="حذف" onclick="${o.onDelete}">${ICO.trash}</button>` : '',
     o.tools||'',
+    /* پرینت و PDF در منوی اشتراک‌گذاری، همیشه آخرین (چپ‌ترین) دکمهٔ سربرگ */
+    canPrint? `<button type="button" id="sf-share-${key}" class="sf-ico ${state.sfShare===key?'on':''}" title="اشتراک‌گذاری: پرینت، PDF" onclick="event.stopPropagation();sfToggleShare('${key}')">${ICO.share}</button>
+      ${state.sfShare===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-start="1" data-btn-id="sf-share-${key}" style="visibility:hidden;z-index:${Math.max(2000, (o.z||0)+10)}" onclick="event.stopPropagation()">
+        <button type="button" class="pg-select-item" onclick="state.sfShare=null;${(o.onPrint || `openPrintDialog('form','${key}','print')`).replace(/"/g,'&quot;')}">${ICO.print}<span>پرینت</span></button>
+        <button type="button" class="pg-select-item" onclick="state.sfShare=null;${(o.onPdf || `openPrintDialog('form','${key}','pdf')`).replace(/"/g,'&quot;')}">${ICO.pdfMin}<span>PDF</span></button></div>` : ''}` : '',
   ].join('').trim();
   /* فیلدهای اضافهٔ فرم‌های نرم‌افزار (از تب فرم‌ها) خودکار پایین فرم می‌آیند؛ مقدارها در حالت ویرایش با بستن فرم ذخیره می‌شوند */
   const xfFields = o.formKey ? (APP_FORM_EXTRA[o.formKey]||[]) : [];
@@ -74,13 +78,13 @@ function stdFormHtml(o){
       <div class="sf-head">
         <div class="sf-row1">
           <div class="sf-titlewrap"><span class="sf-title">${title}</span>${status}</div>
-          <div class="sf-row2">${row2}<button type="button" class="sf-close" title="${auto?'بستن (تغییرات خودکار ذخیره می‌شود)':'بستن'}" onclick="${close}">${ICO.close}</button></div>
+          <div class="sf-row2">${row2}</div>
         </div>
       </div>
       <div class="sf-body">${o.body}${extraHtml}</div>
-      <div class="sf-foot"><span class="sf-foot-hint">${auto ? 'تغییرات با «ذخیره» یا بستن فرم ثبت می‌شود' : ''}</span>
-        ${o.readOnly || !o.onSave ? `<button type="button" class="btn secondary" onclick="${close}">بستن</button>`
-          : `<button type="button" class="btn secondary" onclick="stdFormCancel('${key}')">انصراف</button>${o.footExtra||''}<button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ذخیره' : (o.saveLabel||'ثبت')}</button>`}
+      <div class="sf-foot"><span class="sf-foot-hint"></span>
+        <button type="button" class="btn secondary" title="${auto ? 'بستن (تغییرات ذخیره می‌شود)' : 'بستن'}" onclick="${close}">بستن</button>${o.footExtra||''}
+        ${o.readOnly || !o.onSave ? '' : `<button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ذخیره' : (o.saveLabel||'ثبت')}</button>`}
       </div>
     </div>
     ${o.after||''}
@@ -1078,6 +1082,7 @@ const DT_RIGHT_SELECTS = ['runsProc','rptSeller','calView','finBudYear','finRepY
 /* عنوان فیلترهای صفحه در پنل فیلتر (فیلترهای ستونی عنوان ستون را می‌گیرند) */
 const DT_FILTER_LABELS = { tasksScope:'تسک‌های', calScope:'تسک‌های', finUnit:'واحد', invWh:'انبار', rptWh:'انبار', actDept:'واحد', actOwner:'مسئول', meetDept:'واحد', auditUser:'کاربر' };
 function dtPlaceTools(body, tools, key){
+  const fkey = key || 'page';   /* جدول بی‌کلید (مثل تقویم): پنل فیلتر با کلید «page» باز و بسته می‌شود */
   /* فیلترهای ستونی جدول اگر صفحه خودش در ابزارها نگذاشته */
   const t = document.createElement('template'); t.innerHTML = tools;
   /* فیلترهای ستونی همیشه از دادهٔ همین رندر ساخته می‌شوند (نسخهٔ صفحه، اگر داده، کنار گذاشته می‌شود) */
@@ -1115,9 +1120,9 @@ function dtPlaceTools(body, tools, key){
   });
   /* فیلترهای فعال در ردیف دوم نمی‌آیند (همه در یک ردیف): عددشان روی دکمهٔ فیلتر و فهرستشان در راهنمای همان دکمه */
   const fTitle = active.length ? 'فیلتر: ' + active.join('، ').replace(/"/g, '&quot;') : 'فیلتر';
-  const fOpen = state.dtFilterMenu===key, fid = `dt-filt-${key}`;
+  const fOpen = state.dtFilterMenu===fkey, fid = `dt-filt-${fkey}`;
   const fIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
-  const fBtn = filters.length ? `<button type="button" id="${fid}" class="dt-colbtn dt-filtbtn ${fOpen||active.length?'on':''}" title="${fTitle}" onclick="event.stopPropagation();dtToggleFilter('${key}')">${fIcon}${active.length ? `<b class="dt-badge">${fmtNum(active.length)}</b>` : ''}</button>
+  const fBtn = filters.length ? `<button type="button" id="${fid}" class="dt-colbtn dt-filtbtn ${fOpen||active.length?'on':''}" title="${fTitle}" onclick="event.stopPropagation();dtToggleFilter('${fkey}')">${fIcon}${active.length ? `<b class="dt-badge">${fmtNum(active.length)}</b>` : ''}</button>
     ${fOpen ? `<div class="row-menu-panel dt-filterpanel" data-btn-id="${fid}" data-align-table="right" style="visibility:hidden" onclick="event.stopPropagation()"><div class="dt-colmenu-title"><span>فیلترها</span>${key && DT_COLS[key] && Object.keys(getTableState(key).filters||{}).some(k=>getTableState(key).filters[k] && getTableState(key).filters[k]!=='all') ? `<button type="button" class="dt-fp-clear" onclick="dtClearFilters('${key}')">پاک کردن فیلترها</button>` : ''}</div>${filters.map(f=>`<div class="dt-fp-row">${f}</div>`).join('')}</div>` : ''}` : '';
   if(pageExcel){ const gen = key ? `onclick="dtExportExcel('${key}')"` : null;
     if(gen && body.includes(gen)) body = body.replace(gen, ()=>`onclick="state.dtMoreMenu=null;${pageExcel.replace(/"/g,'&quot;')}"`);

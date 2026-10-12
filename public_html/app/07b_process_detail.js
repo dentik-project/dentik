@@ -15,116 +15,104 @@ function pdWrap(a, spec){
   const boxes = ['protocol','form','checklist'].map(k=>pdBoxHtml(a, k)).join('');
   return `<div class="pd-stack"><section class="pd-box"><div class="pd-head"><span class="pd-ico">${ICO.edit}</span><span>مشخصات</span></div>${spec}</section>${boxes}</div>`;
 }
+/* هر باکس: بالا دو فیلد — راست «بانک» (جست‌وجو و انتخاب مورد موجود؛ ✕ ظریف برای جدا کردن)، چپ عنوان مورد جدید
+   (خودکار «پروتکل/فرم/چک‌لیست + عنوان فعالیت»؛ با انتخاب از بانک غیرفعال). اگر از بانک چیزی انتخاب نشده باشد،
+   با اولین محتوایی که اینجا نوشته شود (متن، فیلد، مورد) مورد جدید با همین عنوان در بانک ساخته و وصل می‌شود؛ دکمهٔ ذخیره ندارد. */
+const PD_PREFIX = { protocol:'پروتکل', form:'فرم', checklist:'چک‌لیست' };
+function pdNewTitle(a, kind){ const el = document.getElementById(`pd-t-${kind}-${a.id}`); return ((el && el.value) || `${PD_PREFIX[kind]} ${a.title}`).trim(); }
 function pdBoxHtml(a, kind){
   const K = PD_KINDS[kind];
-  const head = extra => `<div class="pd-head"><span class="pd-ico">${K.icon()}</span><span>${K.label}</span>${extra||''}</div>`;
+  const head = `<div class="pd-head"><span class="pd-ico">${K.icon()}</span><span>${K.label}</span></div>`;
   if(isMultiStageProcess(a)){
     const rows = sortedSteps(a.id).map(st=>{ const c = K.cur(st);
-      return `<button type="button" class="pd-steprow" onclick="pdOpenStep(${st.id})"><span>${pdEsc(st.title)}</span><i>${c? pdEsc(c.title) : '—'}</i></button>`; }).join('');
-    return `<section class="pd-box">${head()}<div class="pd-steps">${rows}</div></section>`;
+      return `<button type="button" class="pd-steprow" onclick="pdSelectStep(${st.id})"><span>${pdEsc(st.title)}</span><i>${c? pdEsc(c.title) : '—'}</i></button>`; }).join('');
+    return `<section class="pd-box">${head}<div class="pd-steps">${rows}</div></section>`;
   }
   const cur = K.cur(a);
-  const unlink = cur ? `<span class="pd-linked" title="${K.bank} متصل">${pdEsc(cur.title)}</span><button type="button" class="pd-unlink" title="جدا کردن ${K.bank}" onclick="pdUnlink('${kind}',${a.id})">جدا کردن</button>` : '';
-  const pick = `<div class="pd-opts">
-      <div class="pd-pick"><input class="pd-search" id="pd-q-${kind}-${a.id}" autocomplete="off" data-no-value-restore placeholder="جست‌وجو در ${K.bank}‌های موجود…"
-        onfocus="pdSearch('${kind}',${a.id},this)" oninput="pdSearch('${kind}',${a.id},this)" onkeydown="if(event.key==='Escape')this.blur()"/><div class="pd-list" id="pd-l-${kind}-${a.id}"></div></div>
-      <div class="pd-new"><input id="pd-t-${kind}-${a.id}" value="${pdEsc(a.title)}" placeholder="عنوان ${K.bank} جدید"/>
-        <button type="button" class="btn small" title="ذخیره به‌عنوان ${K.bank} جدید در بانک و اتصال به همین ${a.parentId? 'مرحله' : 'فرایند'}" onclick="pdCreate('${kind}',${a.id})">ذخیره در بانک</button></div>
-    </div>`;
-  return `<section class="pd-box">${head(unlink)}${pick}${pdContentHtml(a, kind, cur)}</section>`;
+  const opts = K.list().slice().sort((x,y)=>(x.title||'').localeCompare(y.title||'', 'fa')).map(x=>`<option value="${x.id}" ${cur && cur.id===x.id ? 'selected' : ''}>${pdEsc(x.title)}</option>`).join('');
+  return `<section class="pd-box">${head}
+    <div class="pd-opts">
+      <div class="pd-bank ${cur?'on':''}"><select id="pd-b-${kind}-${a.id}" data-no-value-restore title="انتخاب از بانک ${K.bank}‌ها" onchange="pdPick('${kind}',${a.id},this.value)"><option value="">بانک ${K.bank}‌ها…</option>${opts}</select>
+        ${cur ? `<button type="button" class="pd-x" title="جدا کردن از این ${a.parentId?'مرحله':'فرایند'}" onclick="pdUnlink('${kind}',${a.id})">${ICO.close}</button>` : ''}</div>
+      <input id="pd-t-${kind}-${a.id}" data-no-value-restore value="${pdEsc(cur ? cur.title : `${PD_PREFIX[kind]} ${a.title}`)}" ${cur?'disabled':''} title="${cur ? `متصل به ${K.bank} بانک` : `عنوان ${K.bank} جدید — با نوشتن محتوا خودکار در بانک ذخیره می‌شود`}"/>
+    </div>
+    ${pdContentHtml(a, kind, cur)}</section>`;
 }
 function pdContentHtml(a, kind, cur){
   if(kind==='protocol'){
     const body = cur ? cur.body : (a.protocol||'');
-    if(!body.replace(/<[^>]+>/g,'').trim()) return cur ? `<div class="pd-empty">متن پروتکل خالی است — <button type="button" class="pd-link" onclick="pdEditProtocol(${a.id})">نوشتن متن</button></div>` : '';
-    return `<div class="pd-content pd-proto">${protocolHtml(body)}</div>${cur? `<div class="pd-foot"><button type="button" class="pd-link" onclick="pdEditProtocol(${a.id})">ویرایش متن</button></div>` : ''}`;
+    return `<div class="pd-proto-ed" id="pd-pe-${a.id}" contenteditable="true" dir="rtl" data-ph="متن دستورالعمل…" onblur="pdSaveProtocolText(${a.id})">${body||''}</div>`;
   }
   if(kind==='form'){
     const fields = activityFormFields(a);
     const types = Object.entries(FIELD_TYPE_LABEL).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
-    return `${fields.length? `<div class="pd-content pd-fields">${fields.map(f=>`<div class="pd-field"><span>${pdEsc(f.label)}${f.required?'<b>*</b>':''}</span><i>${FIELD_TYPE_LABEL[f.type]||f.type}</i></div>`).join('')}</div>` : ''}
-      <div class="pd-add"><input id="pd-fl-${a.id}" placeholder="فیلد جدید…" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddField(${a.id});}"/>
-        <select id="pd-ft-${a.id}">${types}</select>
-        <button type="button" class="btn small" onclick="pdAddField(${a.id})">افزودن</button>
-        <button type="button" class="pd-link" onclick="pdDesignForm(${a.id})">طراحی فرم</button></div>`;
+    return `${fields.map((f,i)=>`<div class="pd-item-row"><span>${pdEsc(f.label)}${f.required?'<b>*</b>':''}</span><i>${FIELD_TYPE_LABEL[f.type]||f.type}</i><button type="button" class="pd-x" title="حذف فیلد" onclick="pdRemoveField(${a.id},${i})">${ICO.close}</button></div>`).join('')}
+      <div class="pd-add"><input id="pd-fl-${a.id}" placeholder="+ فیلد جدید" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddField(${a.id});}"/>
+        <select id="pd-ft-${a.id}" title="نوع فیلد">${types}</select>
+        <button type="button" class="pd-plus" title="افزودن فیلد" onclick="pdAddField(${a.id})">+</button>
+        <button type="button" class="pd-plus" title="طراحی کامل فرم (گزینه‌ها، اجباری، ترتیب)" onclick="pdDesignForm(${a.id})">${ICO.settings}</button></div>`;
   }
   const items = checklistItems(a);
-  return `${items.length? `<div class="pd-content pd-checks">${items.map(it=>`<div class="pd-check"><span class="pd-dot"></span>${pdEsc(it.text)}</div>`).join('')}</div>` : ''}
-    <div class="pd-add"><input id="pd-ck-${a.id}" placeholder="مورد جدید چک‌لیست…" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddCheck(${a.id});}"/>
-      <button type="button" class="btn small" onclick="pdAddCheck(${a.id})">افزودن</button>
-      ${cur? `<button type="button" class="pd-link" onclick="pdEditChecklist(${a.id})">ویرایش</button>` : ''}</div>`;
+  return `${items.map((it,i)=>`<div class="pd-item-row"><span class="pd-dot"></span><span>${pdEsc(it.text)}</span><button type="button" class="pd-x" title="حذف مورد" onclick="pdRemoveCheck(${a.id},${i})">${ICO.close}</button></div>`).join('')}
+    <div class="pd-add"><input id="pd-ck-${a.id}" placeholder="+ مورد جدید" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddCheck(${a.id});}"/>
+      <button type="button" class="pd-plus" title="افزودن مورد" onclick="pdAddCheck(${a.id})">+</button></div>`;
 }
 function pdAct(id){ return ACTIVITIES.find(x=>x.id===id); }
 function pdOpenStep(id){ editActivity(id); }
-function pdSearch(kind, id, el){
-  const K = PD_KINDS[kind], a = pdAct(id), list = document.getElementById(`pd-l-${kind}-${id}`); if(!a || !list) return;
-  const q = el.value.trim(), cur = K.cur(a);
-  const items = K.list().filter(x=>(!cur || x.id!==cur.id) && (!q || (x.title||'').includes(q))).slice(0, 60);
-  list.innerHTML = items.length ? items.map(x=>`<button type="button" class="pd-item" onmousedown="event.preventDefault()" onclick="pdPick('${kind}',${id},'${x.id}')">${pdEsc(x.title)}</button>`).join('')
-    : `<div class="pd-none">${q? 'موردی پیدا نشد' : `${K.bank}ی در بانک نیست`}</div>`;
-  list.classList.add('open');
-}
-document.addEventListener('mousedown', e=>{ document.querySelectorAll('.pd-list.open').forEach(l=>{ if(!l.parentElement.contains(e.target)) l.classList.remove('open'); }); }, true);
 async function pdLink(kind, a, bankId){
   if(kind==='form') await setActivityForm(a.id, bankId); else await setTargetLink({type:'activity', id:a.id}, kind, bankId);
 }
 async function pdPick(kind, id, bankId){
   const a = pdAct(id); if(!a) return;
+  if(!bankId) return pdUnlink(kind, id);
   try{ await pdLink(kind, a, bankId); showToast(`${PD_KINDS[kind].bank} متصل شد`); render(); }
   catch(e){ alert(e.message||'خطا در اتصال'); }
 }
 async function pdUnlink(kind, id){
   const a = pdAct(id); if(!a) return;
-  if(!confirm(`${PD_KINDS[kind].bank} از «${a.title}» جدا شود؟ (در بانک می‌ماند)`)) return;
   try{ await pdLink(kind, a, ''); showToast('جدا شد'); render(); }catch(e){ alert(e.message||'خطا'); }
 }
-/* مورد جدید بانک با عنوان واردشده؛ محتوای فعلی (متن پروتکل قدیمی، فیلدها، موارد چک‌لیست) هم در آن کپی می‌شود */
-async function pdCreate(kind, id){
-  const a = pdAct(id); if(!a) return;
-  const title = ((document.getElementById(`pd-t-${kind}-${id}`)||{}).value||'').trim();
-  if(!title){ alert('عنوان را وارد کنید.'); return; }
+async function pdSaveProtocolText(id){
+  const a = pdAct(id), el = document.getElementById('pd-pe-'+id); if(!a || !el) return;
+  const body = el.innerHTML.trim(), cur = PD_KINDS.protocol.cur(a);
+  if(cur){ if(body===(cur.body||'').trim()) return; }
+  else if(!el.textContent.trim() || body===(a.protocol||'').trim()) return;
   try{
-    let res;
-    if(kind==='protocol') res = await saveProtocolApi({ title, body: activityProtocol(a) });
-    else if(kind==='form') res = await api('custom_forms_save', {method:'POST', body:{ title, fields: activityFormFields(a) }});
-    else res = await api('checklists_save', {method:'POST', body:{ title, items: checklistItems(a).map(it=>({text:it.text})) }});
-    if(!res || !res.id) throw new Error('خطا در ذخیره');
-    await pdLink(kind, a, String(res.id));
-    showToast(`${PD_KINDS[kind].bank} «${title}» در بانک ذخیره و متصل شد`);
-    render();
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+    if(cur) await saveProtocolApi({ id:cur.id, title:cur.title, body });
+    else{ const res = await saveProtocolApi({ title:pdNewTitle(a, 'protocol'), body }); if(res && res.id) await pdLink('protocol', a, String(res.id)); }
+    await loadActivities(); showToast(cur ? 'دستورالعمل ذخیره شد' : 'دستورالعمل در بانک پروتکل‌ها ذخیره شد'); render();
+  }catch(e){ alert(e.message||'خطا در ذخیرهٔ دستورالعمل'); }
 }
-function pdEditProtocol(id){ const a = pdAct(id); if(a) openProtocolBankModal(a.protocolId||null, {type:'activity', id}); }
-function pdEditChecklist(id){ const a = pdAct(id); if(a) openChecklistForm(a.checklistId||null, {type:'activity', id}); }
+async function pdSaveFields(a, fields){
+  const cf = PD_KINDS.form.cur(a);
+  if(cf) await api('custom_forms_save', {method:'POST', body:{ id:cf.id, title:cf.title, fields }});
+  else{ const res = await api('custom_forms_save', {method:'POST', body:{ title:pdNewTitle(a, 'form'), fields }}); if(res && res.id) await setActivityForm(a.id, String(res.id)); }
+  await loadActivities(); render();
+}
+async function pdSaveChecks(a, items){
+  const c = PD_KINDS.checklist.cur(a);
+  if(c) await api('checklists_save', {method:'POST', body:{ id:c.id, title:c.title, items }});
+  else{ const res = await api('checklists_save', {method:'POST', body:{ title:pdNewTitle(a, 'checklist'), items }}); if(res && res.id) await setTargetLink({type:'activity', id:a.id}, 'checklist', String(res.id)); }
+  await loadActivities(); render();
+}
+async function pdRemoveField(id, i){ const a = pdAct(id); if(!a) return; const f = activityFormFields(a).slice(); f.splice(i,1); try{ await pdSaveFields(a, f); }catch(e){ alert(e.message||'خطا'); } }
+async function pdRemoveCheck(id, i){ const a = pdAct(id); if(!a) return; const it = checklistItems(a).map(x=>({text:x.text})); it.splice(i,1); try{ await pdSaveChecks(a, it); }catch(e){ alert(e.message||'خطا'); } }
 function pdDesignForm(id){ openFieldBuilder(id); }
 async function pdAddField(id){
   const a = pdAct(id); if(!a) return;
   const el = document.getElementById('pd-fl-'+id), label = el ? el.value.trim() : '';
   if(!label){ if(el) el.focus(); return; }
   const type = (document.getElementById('pd-ft-'+id)||{}).value || 'short_text';
-  const field = mapBuilderField({ label, type });
-  const cf = PD_KINDS.form.cur(a);
-  try{
-    if(cf) await api('custom_forms_save', {method:'POST', body:{ id:cf.id, title:cf.title, fields:[...cf.fields, field] }});
-    else{ const res = await api('custom_forms_save', {method:'POST', body:{ title:a.title, fields:[...activityFormFields(a), field] }}); if(res && res.id) await setActivityForm(a.id, String(res.id)); }
-    await loadActivities(); render();
-    setTimeout(()=>{ const n = document.getElementById('pd-fl-'+id); if(n){ n.value = ''; n.focus(); } }, 30);
-  }catch(e){ alert(e.message||'خطا در افزودن فیلد'); }
+  try{ await pdSaveFields(a, [...activityFormFields(a), mapBuilderField({ label, type })]); setTimeout(()=>{ const n = document.getElementById('pd-fl-'+id); if(n){ n.value = ''; n.focus(); } }, 30); }
+  catch(e){ alert(e.message||'خطا در افزودن فیلد'); }
 }
 async function pdAddCheck(id){
   const a = pdAct(id); if(!a) return;
   const el = document.getElementById('pd-ck-'+id), text = el ? el.value.trim() : '';
   if(!text){ if(el) el.focus(); return; }
-  const c = PD_KINDS.checklist.cur(a);
-  const items = [...checklistItems(a).map(it=>({text:it.text})), {text}];
-  try{
-    if(c) await api('checklists_save', {method:'POST', body:{ id:c.id, title:c.title, items }});
-    else{ const res = await api('checklists_save', {method:'POST', body:{ title:a.title, items }}); if(res && res.id) await setTargetLink({type:'activity', id:a.id}, 'checklist', String(res.id)); }
-    await loadActivities(); render();
-    setTimeout(()=>{ const n = document.getElementById('pd-ck-'+id); if(n){ n.value = ''; n.focus(); } }, 30);
-  }catch(e){ alert(e.message||'خطا در افزودن مورد'); }
+  try{ await pdSaveChecks(a, [...checklistItems(a).map(it=>({text:it.text})), {text}]); setTimeout(()=>{ const n = document.getElementById('pd-ck-'+id); if(n){ n.value = ''; n.focus(); } }, 30); }
+  catch(e){ alert(e.message||'خطا در افزودن مورد'); }
 }
-
 /* ---- فرایند چندمرحله‌ای: مراحل به‌صورت تب در راست، و برای مرحلهٔ انتخاب‌شده مشخصات مرحله + سه باکس در چپ ---- */
 function pdStepsHtml(a){
   const steps = sortedSteps(a.id);

@@ -281,15 +281,17 @@ function runBoardHtml(proc, items, nameOf){
   </div>`).join('')}</div>`;
 }
 const PROCESS_RUN_PAGES = {
-  services: { getProc: ()=>processBySystemKey('services') || processByTitleMatch('خدمات پس از فروش','خدمات'), notFoundMsg:'فرایند «خدمات» پیدا نشد.', itemLabel:'درخواست خدمات' },
+  services: { getProc: ()=>processBySystemKey('services') || processByTitleMatch('خدمات پس از فروش','خدمات'), notFoundMsg:'فرایند «خدمات» پیدا نشد.', itemLabel:'فرم خدمات' },
   campaigns: { getProc: ()=>processBySystemKey('campaigns') || processByTitleMatch('برگزاری کمپین بازاریابی','کمپین'), notFoundMsg:'فرایند «برگزاری کمپین بازاریابی» پیدا نشد — از صفحهٔ فرایندها بسازیدش.', itemLabel:'کمپین' },
 };
 /* عنوان پیش‌فرض هر فرم = نام کوتاه فرم + شمارهٔ بعدی (مثلاً «خدمات ۲۴»، «کمپین ۱۳») */
+/* شماره با «#» (مثلاً «خدمات ۶۶#») تا معلوم باشد شماره است؛ عنوان‌های قدیمی بدون # هم همین‌طور نمایش داده می‌شوند */
+function seqTitleLabel(t){ return String(t||'').replace(/^(.*\S)\s+([0-9۰-۹]+)$/, (m, a, n)=>`${a} ${faDigits(n)}#`); }
 function nextSeqTitle(label, titles){
-  const re = new RegExp('^'+label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s+([0-9۰-۹]+)$');
+  const re = new RegExp('^'+label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s+#?([0-9۰-۹]+)#?$');
   let max = titles.length;
   titles.forEach(t=>{ const m = String(t||'').trim().match(re); if(m) max = Math.max(max, parseFa(m[1])); });
-  return `${label} ${faDigits(max+1)}`;
+  return `${label} ${faDigits(max+1)}#`;
 }
 function runShortLabel(processId){
   const svc = PROCESS_RUN_PAGES.services.getProc(), cmp = PROCESS_RUN_PAGES.campaigns.getProc();
@@ -304,9 +306,9 @@ function runDataOf(l){ let d={}; try{ d = JSON.parse(l.result||'{}'); }catch(e){
 function nextRunTitle(processId){ return nextSeqTitle(runShortLabel(processId), processRunLogs(processId).map(l=>runDataOf(l).title||'')); }
 /* عنوان نمایشی یک اجرا: عنوان ثبت‌شده، وگرنه «نام کوتاه + شمارهٔ ردیف» */
 function runLogTitle(l){
-  const t = (runDataOf(l).title||'').trim(); if(t) return t;
+  const t = (runDataOf(l).title||'').trim(); if(t) return seqTitleLabel(t);
   const idx = processRunLogs(l.activityId).findIndex(x=>x.id===l.id);
-  return `${runShortLabel(l.activityId)} ${faDigits(idx+1)}`;
+  return `${runShortLabel(l.activityId)} ${faDigits(idx+1)}#`;
 }
 function openUnifiedRunDraft(processId, campaignId){
   const steps = newUnifiedRunSteps(processId);

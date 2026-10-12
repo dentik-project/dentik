@@ -860,33 +860,28 @@ function activityLinkToolsHtml(a){
 }
 function processAddEditModalHtml(a, isEdit){
   const mode = state.acTimingMode || ((a && a.scheduleType) ? 'date' : 'process');
-  return stdFormHtml({ entity:'فعالیت', isEdit:isEdit, name:a? a.title : '', width:a? (pdIsStaged(a) ? 980 : 680) : 480, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
-      <div class="field"><label>عنوان</label><input id="ac-title" value="${a?a.title:''}" placeholder="مثلاً: خدمات"/></div>
-      <div class="field"><label>واحد</label><select id="ac-dept">${DEPARTMENTS.map(d=>`<option ${a&&a.department===d?'selected':''}>${d}</option>`).join('')}</select></div>
-      <div class="sf-row"><div class="field"><label>سمت مسئول (چارت سازمانی)</label><select id="ac-position"><option value="">—</option>${(typeof HR!=='undefined' ? HR.positions||[] : []).map(p=>`<option value="${p.id}" ${a && a.positionId===p.id ? 'selected' : ''}>${p.title}</option>`).join('')}</select></div>
-        <div class="field"><label>یا شخص</label><select id="ac-owner-role"><option value="">صاحب پرونده (شروع‌کنندهٔ اجرا)</option>${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${a&&a.ownerRoleId===u.id?'selected':''}>${u.fullName} (${(roleById(u.roleId)||{}).name||''})</option>`).join('')}</select></div></div>
-      <label class="fin-check" style="margin:2px 0 12px"><input type="checkbox" id="ac-parallel" ${a && a.parallelPrev ? 'checked' : ''}/> هم‌زمان با مرحلهٔ قبل (در همان گام، به‌طور موازی ارجاع شود)</label>
-      <div class="tf-note">ارجاع: اگر صاحب پرونده این سمت را دارد به خود او، اگر سمت یک نفر است به همان نفر، اگر چند نفر است به صف مشترکشان؛ بدون سمت، به شخص انتخاب‌شده یا صاحب پرونده.</div>
-      <div class="field">
-        <label>زمان انجام</label>
-        <div style="display:flex;gap:8px;margin-bottom:${mode==='date'?'10px':'0'}">
-          <button type="button" class="chip-filter ${mode==='process'?'active':''}" onclick="setAcTimingMode('process')">بعد از فراخوانی</button>
-          <button type="button" class="chip-filter ${mode==='date'?'active':''}" onclick="setAcTimingMode('date')">در تاریخ مشخص</button>
-        </div>
-        ${mode==='date'? scheduleFieldHtml('ac-sched', a) : ''}
+  const staged = (state.acStageMode || (a && a.runMode) || 'unified')==='staged' || (a && sortedSteps(a.id).length>0);
+  const sel = (v, cur) => String(v)===String(cur) ? 'selected' : '';
+  /* چیدمان: عنوان ← نوع و واحد ← مسئولیت (سمت یا شخص) ← زمان انجام ← (چندمرحله‌ای) رفتن به مرحلهٔ بعد و محل اجرا */
+  return stdFormHtml({ entity:'فعالیت', isEdit:isEdit, name:a? a.title : '', width:a? (pdIsStaged(a) ? 980 : 680) : 520, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
+      <div class="field"><label>عنوان</label><input id="ac-title" value="${a?a.title:''}" placeholder="مثلاً: خدمات پس از فروش"/></div>
+      <div class="sf-row">
+        <div class="field"><label>نوع</label><select id="ac-run-mode" onchange="setAcStageMode(this.value)">
+          <option value="unified" ${!staged?'selected':''}>تک‌مرحله‌ای</option><option value="staged" ${staged?'selected':''}>چندمرحله‌ای</option></select></div>
+        <div class="field"><label>واحد</label><select id="ac-dept">${DEPARTMENTS.map(d=>`<option ${a&&a.department===d?'selected':''}>${d}</option>`).join('')}</select></div>
       </div>
-      <div class="field"><label>نوع</label><select id="ac-run-mode" onchange="setAcStageMode(this.value)">
-        <option value="unified" ${(!a||a.runMode!=='staged')?'selected':''}>تک‌مرحله‌ای</option>
-        <option value="staged" ${a&&a.runMode==='staged'?'selected':''}>چند‌مرحله‌ای</option>
-      </select></div>
-      ${((state.acStageMode || (a && a.runMode) || 'unified')==='staged' || (a && sortedSteps(a.id).length>0)) ? `<div class="field"><label>رفتن به مرحلهٔ بعد</label><select id="ac-advance">
-        <option value="manual" ${(!a||a.advanceMode!=='auto')?'selected':''}>دستی — کاربر هر مرحله را تیک می‌زند یا «مرحلهٔ بعد» را می‌زند</option>
-        <option value="auto" ${a&&a.advanceMode==='auto'?'selected':''}>خودکار — وقتی فیلدها و چک‌لیست مرحله کامل شد</option>
-      </select></div>
-      <div class="field"><label>محل اجرا</label><select id="ac-runplace">
-        <option value="tasks" ${(!a||a.runPlace!=='page')?'selected':''}>در کارتابل — هر مرحله برای مسئولش تسک می‌شود</option>
-        <option value="page" ${a&&a.runPlace==='page'?'selected':''}>فقط در صفحهٔ خود فرایند — بدون تسک</option>
-      </select></div>` : ''}`) });
+      <div class="sf-row">
+        <div class="field"><label title="ارجاع: اگر صاحب پرونده این سمت را دارد به خود او، اگر سمت یک نفر است به همان نفر، اگر چند نفر است به صف مشترکشان">سمت مسئول</label><select id="ac-position"><option value="">—</option>${(typeof HR!=='undefined' ? HR.positions||[] : []).map(p=>`<option value="${p.id}" ${sel(p.id, a && a.positionId)}>${p.title}</option>`).join('')}</select></div>
+        <div class="field"><label>شخص مسئول</label><select id="ac-owner-role"><option value="">صاحب پرونده</option>${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${sel(u.id, a && a.ownerRoleId)}>${u.fullName}</option>`).join('')}</select></div>
+      </div>
+      <div class="field"><label>زمان انجام</label>
+        <div class="seg2"><button type="button" class="${mode==='process'?'on':''}" onclick="setAcTimingMode('process')">بعد از فراخوانی</button><button type="button" class="${mode==='date'?'on':''}" onclick="setAcTimingMode('date')">در تاریخ مشخص</button></div>
+        ${mode==='date'? `<div style="margin-top:8px">${scheduleFieldHtml('ac-sched', a)}</div>` : ''}
+      </div>
+      ${staged ? `<div class="sf-row">
+        <div class="field"><label>رفتن به مرحلهٔ بعد</label><select id="ac-advance"><option value="manual" ${(!a||a.advanceMode!=='auto')?'selected':''}>دستی</option><option value="auto" ${a&&a.advanceMode==='auto'?'selected':''}>خودکار، با تکمیل مرحله</option></select></div>
+        <div class="field"><label>محل اجرا</label><select id="ac-runplace"><option value="tasks" ${(!a||a.runPlace!=='page')?'selected':''}>کارتابل مسئولان</option><option value="page" ${a&&a.runPlace==='page'?'selected':''}>فقط صفحهٔ فرایند</option></select></div>
+      </div>` : ''}`) });
 }
 function activityModalHtml(){
   if(!state.activityModal) return '';
@@ -970,6 +965,7 @@ async function saveActivityModal(){
       weekday: sched.weekday, monthDay: sched.monthDay, processStartCondition:'',
       timeFrom: sched.schTime||'', timeTo:'',
       ownerRoleId: document.getElementById('ac-owner-role').value,
+      positionId: (document.getElementById('ac-position')||{}).value || '',
       kpi: existing?existing.kpi:'',
       active: true,
       stepOrder: null,

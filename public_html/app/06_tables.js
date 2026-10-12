@@ -524,6 +524,7 @@ function closeAllDropdownsGlobal(){
   });
   if(state.dtColMenu){ state.dtColMenu=null; changed=true; }
   if(state.dtMoreMenu){ state.dtMoreMenu=null; changed=true; }
+  if(state.sfShare){ state.sfShare=null; changed=true; }
   if(state.dtFilterMenu){ state.dtFilterMenu=null; changed=true; }
   if(state.pgSelectOpen){ state.pgSelectOpen=null; changed=true; }
   if(state.calViewMenuOpen){ state.calViewMenuOpen=false; changed=true; }

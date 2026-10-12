@@ -253,7 +253,7 @@ function actionDetailModalHtml(){
   const links = def.protocol? `<button type="button" class="sf-guide" title="راهنمای انجام این کار" onclick="${def.formKey ? `openFormGuide('${def.formKey}')` : 'openTaskProtocol()'}">${ICO.protocol}<span>راهنما</span></button>` : '';
   return stdFormHtml({ entity:'تسک', isEdit:true, name:a.title||a.description, width:600, links, stayOpen:true, tools:taskReferBtn(a),
     status:{ value:a.status, onchange:`setTaskStatus(${a.id}, this.value)` }, onEdit:`closeActionDetail();editMeetingAction(${a.id})`, onClose:'closeActionDetail',
-    onSave:`saveActionDetailForm(${a.id})`, onDelete:`deleteMeetingAction(${a.id})`,
+    onSave:`saveActionDetailForm(${a.id})`, onDelete:`deleteMeetingAction(${a.id})`, footExtra:taskRejectBtnHtml(a),
     after:`${state.taskProtocolOpen? stdFormHtml({ entity:'پروتکل', isEdit:true, name:a.title, width:520, z:1200, readOnly:true, onClose:'closeTaskProtocol', body:`<div class="tk-proto">${protocolHtml(def.protocol)}</div>` }) : ''}`, body:`<div class="tk-body-clean" style="padding:0">
       <div class="tf-note" style="margin-top:0">${a.ownerId==='0' && a.queuePositionId ? `در صف «${taskQueueName(a)}»` : owner?owner.fullName:'—'} · ${scheduleLabel(a)}${taskCreatorLabel(a) ? ` · ایجاد: ${taskCreatorLabel(a)}` : ''}</div>
       ${taskWorkBarHtml(a)}
@@ -990,9 +990,7 @@ function calendarWorkToolsHtml(){
   const viewLabels = {day:'روز', week:'هفته', month:'ماه', agenda:'برنامه کاری'};
   return `
     ${dateFilterDropdownHtml('calJump', { single:true, label:calPageTitleLabel(), onPick:(from)=>{ if(from) state.calPageDate = {year:from.year, month:from.month, day:from.day}; } })}
-    <button class="cal-nav-btn" onclick="calPageNavDate(-1)" title="قبلی">${calChevronSvg(1)}</button>
-    <button class="pg-ctl" onclick="calPageGoToday()">امروز</button>
-    <button class="cal-nav-btn" onclick="calPageNavDate(1)" title="بعدی">${calChevronSvg(-1)}</button>
+    <span class="dt-right cal-navgrp"><button class="cal-nav-btn" onclick="calPageNavDate(-1)" title="قبلی">${calChevronSvg(1)}</button><button class="pg-ctl" onclick="calPageGoToday()" title="برو به امروز">امروز</button><button class="cal-nav-btn" onclick="calPageNavDate(1)" title="بعدی">${calChevronSvg(-1)}</button></span>
     ${pgSelectHtml('calView', Object.entries(viewLabels).map(([k,l])=>[k,l]), state.calPageView, "setCalPageView('%V%')")}
     ${taskScopeSelectHtml('calScope')}
   `;
@@ -1039,7 +1037,9 @@ function pageMeetingActionsAdmin(){
   const view = state.tasksViewTab || 'list';
   const viewTabs = `<button class="chip-filter ${view==='list'?'active':''}" onclick="setTasksViewTab('list')">لیست</button><button class="chip-filter ${view==='calendar'?'active':''}" onclick="setTasksViewTab('calendar')">تقویم</button>`;
   if(view==='calendar'){
-    return pageShell({ title:'تسک‌ها', tabs:viewTabs, viewTabs, tableKey:'tasks', tools:`${calendarWorkToolsHtml()}<button class="btn" onclick="openMeetingActionModal()">+ تسک جدید</button>`, body: calendarWorkBodyHtml() });
+    /* تقویم هم مثل جدول‌ها ردیف اول استاندارد دارد: راست عنوان و فیلتر، چپ نمای روز/هفته/ماه و جابه‌جایی بازه */
+    return pageShell({ title:'تسک‌ها', tabs:viewTabs, viewTabs, tableKey:'calendar', tools:`${calendarWorkToolsHtml()}<button class="btn" onclick="openMeetingActionModal()">+ تسک جدید</button>`,
+      body: `<div class="dt-wrap cal-wrap"><div class="dt-card"><div class="dt-bar">${dtTitleHtml('تقویم', null)}<div class="dt-bar-r"><!--DT_PAGE_TOOLS--></div></div>${calendarWorkBodyHtml()}</div></div>` });
   }
   if(!state.tasksRangeMode){
     state.tasksRangeMode = 'year';
