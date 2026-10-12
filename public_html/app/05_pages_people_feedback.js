@@ -565,27 +565,28 @@ async function deleteSegment(id){
   try{ await deleteSegmentApi(id); await loadSegments(); render(); }
   catch(e){ showToast('خطا در حذف'); }
 }
+/* محصول › کالا و محصول › خدمات: دو جدول جدا از همان فهرست (خدمات = محصول بدون موجودی) */
 function pageProducts(){
-  const key = 'products';
+  const svc = state.productsKind==='services', key = svc ? 'productsSvc' : 'products';
   const cols = [
     { id:'code', label:'کد', sort:p=>+p.code||0, filter:true, text:p=>p.code||'', cell:p=>p.code ? `<span class="num">${faDigits(p.code)}</span>` : '—' },
     { id:'category', label:'دسته', sort:p=>p.category, filter:true, text:p=>p.category||'', cell:p=>p.category||'—' },
-    { id:'type', label:'نوع', filter:true, sort:p=>p.isStock!==false ? 0 : 1, text:p=>p.isStock!==false ? 'کالا' : 'خدمات', cell:p=>p.isStock!==false ? 'کالا' : stPill('خدمات','b') },
     { id:'whs', label:'انبار', text:p=>p.isStock===false ? '' : p.warehouseIds.length ? p.warehouseIds.map(whName).join('، ') : 'همه', cell:p=>p.isStock===false ? '—' : p.warehouseIds.length ? p.warehouseIds.map(whName).join('، ') : 'همه' },
     { id:'name', label:'عنوان', strong:true, sort:p=>p.name, filter:true, text:p=>p.name||'', cell:p=>p.name },
     { id:'priceUsd', label:'قیمت ($)', sort:p=>p.priceUsd||0, cell:p=>`<span class="num">${p.priceUsd!==null? fmtNum(p.priceUsd) : '—'}</span>` },
     { id:'price', label:'قیمت (تومان)', sort:p=>p.price, filter:true, text:p=>String(p.price), cell:p=>`<span class="num">${fmtNum(p.price)}</span>` },
-  ];
-  return pageShell({ title:'کالا', tools:`
-      <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadProductsSheet()">${ICO.excel}</button>
-      <button class="icon-only-btn" title="دانلود PDF" onclick="exportTablePdf('products','گزارش محصولات')">${ICO.pdf}</button>
+  ].filter(c=>!(svc && c.id==='whs'));
+  const list = PRODUCTS.filter(p=>(p.isStock===false)===svc);
+  return pageShell({ title: svc ? 'خدمات' : 'کالا', tools:`
+      <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadProductsSheet('${key}')">${ICO.excel}</button>
+      <button class="icon-only-btn" title="دانلود PDF" onclick="exportTablePdf('${key}','${svc ? 'گزارش خدمات' : 'گزارش کالاها'}')">${ICO.pdf}</button>
       <button class="icon-only-btn" title="به‌روزرسانی لیست قیمت" style="font-weight:800" onclick="openPriceUpdateModal()">$</button>
       ${can('products','edit') ? `<button class="icon-only-btn" title="یکدست کردن نام کالاها" style="font-weight:800" onclick="openProductNames()">Aa</button>` : ''}
-      ${dtSearchBoxHtml('products', cols)}
-      <button class="btn" onclick="openProductModal()">+افزودن</button>
+      ${dtSearchBoxHtml(key, cols)}
+      <button class="btn" onclick="state.productNewKind='${svc ? 'service' : 'stock'}';openProductModal()">+افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list:PRODUCTS, emptyText:'هنوز محصولی تعریف نشده',
+    cols, list, emptyText: svc ? 'هنوز خدمتی تعریف نشده' : 'هنوز کالایی تعریف نشده',
     rowClick: p=>`editProduct(${p.id})`,
   })}
   ${priceUpdateModalHtml()}${productNamesHtml()}
@@ -668,7 +669,7 @@ let atDragId = null;
 async function atDrop(e, targetId){ e.preventDefault(); const id=atDragId; atDragId=null; await genericReorderDrop(AD_TYPES_LIST, id, targetId, 'ad_types_reorder', loadAdTypes); }
 function openProductModal(forSaleLine){ state.productModal = 'new'; state.productModalForSaleLine = (forSaleLine!==undefined && forSaleLine!==null) ? forSaleLine : null; render(); }
 function editProduct(id){ state.productModal = id; render(); }
-function closeProductModal(){ state.productModal = null; state.productModalForSaleLine = null; state.productModalForFieldTarget = null; render(); }
+function closeProductModal(){ state.productNewKind = null; state.productModal = null; state.productModalForSaleLine = null; state.productModalForFieldTarget = null; render(); }
 function productModalHtml(){
   if(!state.productModal) return '';
   const isEdit = state.productModal!=='new';
@@ -679,7 +680,7 @@ function productModalHtml(){
       <div class="sf-row">
         <div class="field"><label>کد</label><div class="tf-static num">${p && p.code ? faDigits(p.code) : 'خودکار'}</div></div>
         <div class="field"><label>نوع</label><select id="pr-type" onchange="['pr-wh-field','pr-plan-field','pr-serial-field'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = this.value==='service' ? 'none' : ''; })">
-          <option value="stock" ${!p || p.isStock!==false ? 'selected' : ''}>کالا</option><option value="service" ${p && p.isStock===false ? 'selected' : ''}>خدمات</option></select></div>
+          <option value="stock" ${p ? (p.isStock!==false ? 'selected' : '') : (state.productNewKind!=='service' ? 'selected' : '')}>کالا</option><option value="service" ${p ? (p.isStock===false ? 'selected' : '') : (state.productNewKind==='service' ? 'selected' : '')}>خدمات</option></select></div>
       </div>
       <div class="field"><label>دسته‌بندی</label>
         <select id="pr-category-select" onchange="onProductCategorySelectChange(this.value)">
@@ -693,7 +694,7 @@ function productModalHtml(){
         <div class="field"><label>قیمت (دلار)</label><input id="pr-price-usd" type="text" inputmode="numeric" value="${p&&p.priceUsd?fmtNum(p.priceUsd):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
         <div class="field"><label>قیمت (تومان)</label><input id="pr-price" type="text" inputmode="numeric" value="${p&&p.price?fmtNum(p.price):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
       </div>
-      <div class="field" id="pr-wh-field" style="${p && p.isStock===false ? 'display:none' : ''}"><label>انبار</label><div class="pr-whs">${WAREHOUSES.filter(w=>w.active || (p && p.warehouseIds.includes(w.id))).map(w=>`<label class="fin-check"><input type="checkbox" name="pr-wh" value="${w.id}" ${!p || !p.warehouseIds.length || p.warehouseIds.includes(w.id) ? 'checked' : ''}/> ${w.name}</label>`).join('') || '<div class="tf-static">انبار اصلی</div>'}</div></div>
+      <div class="field" id="pr-wh-field" style="${(p ? p.isStock===false : state.productNewKind==='service') ? 'display:none' : ''}"><label>انبار</label><div class="pr-whs">${WAREHOUSES.filter(w=>w.active || (p && p.warehouseIds.includes(w.id))).map(w=>`<label class="fin-check"><input type="checkbox" name="pr-wh" value="${w.id}" ${!p || !p.warehouseIds.length || p.warehouseIds.includes(w.id) ? 'checked' : ''}/> ${w.name}</label>`).join('') || '<div class="tf-static">انبار اصلی</div>'}</div></div>
       <label class="ts-row" id="pr-serial-field" style="${p && p.isStock===false ? 'display:none' : ''}"><input type="checkbox" id="pr-serial" ${p && p.isSerial ? 'checked' : ''}/> سریال‌دار (هر عدد هنگام ورود به انبار یک سریال می‌گیرد و هنگام فروش انتخاب می‌شود)</label>
       <div id="pr-plan-field" style="${p && p.isStock===false ? 'display:none' : ''}">
         <div class="sf-row">

@@ -224,7 +224,7 @@ function runCurOwner(proc, it){ const uid = runCurOwnerId(proc, it); return uid 
 function runPageOf(proc){
   if(!proc) return null;
   const is = k => { const p = PROCESS_RUN_PAGES[k] && PROCESS_RUN_PAGES[k].getProc(); return p && p.id===proc.id; };
-  if(is('services')) return { key:'services', go:()=>{ nav('sale'); setSalesHubTab('services'); } };
+  if(is('services')) return { key:'services', go:()=>{ nav('svc'); setSvcTab('form'); } };
   if(is('surveys')) return { key:'surveys', go:()=>{ nav('crm'); setCrmTab('surveys'); } };
   if(is('campaigns')) return { key:'mkCampaigns', go:()=>{ nav('mkt'); setMkTab('campaigns'); } };
   return null;
@@ -378,9 +378,9 @@ function settingsGroups(){
       ['users','کاربرها', hasPerm('users'), ()=>settingsUsersRolesHtml(true, false)],
       ['roles','نقش‌ها', hasPerm('roles'), ()=>settingsUsersRolesHtml(false, true)],
       ['audit','تاریخچه', hasPerm('activityAudit'), settingsActivityAuditHtml]]],
-    ['goods','کالا', [
+    ['goods','انبار', [
       ['warehouses','انبارها', hasPerm('purchasing') && typeof invCan==='function' && invCan('adjust'), ()=>{ invEnsure(); return invReady(settingsWarehousesHtml); }]]],
-    ['crm','CRM و بازاریابی', [
+    ['crm','ارتباط مشتری و بازاریابی', [
       ['channels','کانال‌ها', hasPerm('mktChannelsAdmin'), ()=>settingsBusinessHtml(false, true, false)],
       ['adTypes','روش‌های تبلیغات', hasPerm('adTypesSettings'), ()=>settingsBusinessHtml(false, false, true)]]],
     ['comm','ارتباطات', [
@@ -522,6 +522,7 @@ async function loadDbStatus(){
   try{ DB_STATUS = await api('db_status'); }catch(e){ DB_STATUS = { error:e.message }; }
   try{ DB_STATUS.legacy = await api('legacy_import_status'); }catch(e){}
   try{ DB_STATUS.didar = await api('didar_import_status'); }catch(e){}
+  try{ DB_STATUS.didarSales = await api('didar_sales_status'); }catch(e){}
   render();
 }
 /* بکاپ آفلاین: فایل بکاپ روی کامپیوتر مدیر ذخیره می‌شود */
@@ -616,6 +617,41 @@ function didarImportHtml(){
       <button class="btn" ${busy || !r || r.error || r.applied ? 'disabled style="opacity:.45;cursor:default"' : ''} onclick="didarImportRun(true)">${busy==='didar' ? 'در حال ورود…' : 'بکاپ و ورود فرصت‌ها'}</button></div>`}
     ${out}<div style="height:22px"></div>`;
 }
+/* ورود فاکتورها و دریافت‌های دیدار (۱۳۹۸ تا شروع دفاتر حسابداری؛ api/didar.php): «بررسی» و بعد «بکاپ و ورود»، گزارش سال به سال */
+const DS_KEYS = [['sales_imported','فاکتور وارد شد'],['sales_amount','مبلغ فاکتورها (تومان)'],['sales_already','فاکتوری که DENTIK داشت'],['sales_in_books','فاکتور دورهٔ دفاتر (از نرم‌افزار حسابداری آمده)'],
+  ['receipts_imported','دریافت وارد شد'],['receipts_amount','مبلغ دریافت‌ها (تومان)'],['receipts_already','دریافتی که DENTIK داشت'],['receipts_in_books','دریافت دورهٔ دفاتر'],['receipts_zero','دریافت بی‌مبلغ']];
+async function didarSalesRun(apply){
+  if(state.dbBusy) return;
+  if(apply && !confirm('فاکتورها و دریافت‌های دیدار وارد شوند؟ اول بکاپ کامل گرفته می‌شود و فقط ردیف تازه اضافه می‌شود.')) return;
+  state.dbBusy = apply ? 'dsales' : 'dsalesCheck'; state.dsReport = null; render();
+  try{ state.dsReport = await api('didar_sales_import', {method:'POST', body:{ mode: apply ? 'apply' : 'check' }}); }
+  catch(e){ state.dsReport = { error:e.message }; }
+  state.dbBusy = null; await loadDbStatus();
+}
+function didarSalesHtml(){
+  const L = DB_STATUS.didarSales; if(!L || (!L.file && !L.imported && !state.dsReport)) return '';
+  const busy = state.dbBusy, r = state.dsReport, c = (L.meta||{}).counts || {};
+  const years = r && r.years ? Object.keys(r.years) : [];
+  const table = years.length ? `<div class="pm-wrap"><table class="pm-table" style="margin:6px 0"><thead><tr><th class="pm-name">سال</th>${DS_KEYS.map(([, l])=>`<th>${l}</th>`).join('')}</tr></thead>
+    <tbody>${years.map(y=>`<tr><td class="pm-name num">${faDigits(y)}</td>${DS_KEYS.map(([k])=>`<td class="pm-c num">${r.years[y][k] ? fmtNum(r.years[y][k]) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
+  const owners = r && r.owners_unmatched ? Object.entries(r.owners_unmatched) : [];
+  const out = !r ? '' : r.error ? `<div style="color:var(--red);font-size:12.5px;line-height:2">${r.error}</div>`
+    : `<div style="font-size:12.5px;line-height:2;margin-top:6px">
+      <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `وارد شد${r.backup ? ' — بکاپ قبل از ورود: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ذخیره نشد):'}</div>
+      ${table}
+      <ul style="margin:4px 18px 8px"><li>شروع دفاتر حسابداری: ${faDigits(String(r.cut).replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3'))} — اسناد دیدار تا همین روز وارد می‌شوند؛ بعد از آن از نرم‌افزار حسابداری آمده‌اند</li>
+        <li>${fmtNum(r.persons_matched)} سند با شخص موجود (با نام) — ${fmtNum(r.persons_created)} شخص تازه ساخته شد</li>
+        <li>${fmtNum(r.products_matched_lines)} ردیف با کالا/خدمت DENTIK — ${fmtNum(r.products_text_lines)} ردیف با نام همان کالا در دیدار (کالایی که دیگر در فهرست نیست)</li>
+        ${owners.length ? `<li>کارشناس‌هایی که کاربر DENTIK نیستند (نامشان در توضیحات فاکتور آمد): ${owners.map(([n, k])=>`${mkEsc(n)} (${fmtNum(k)})`).join('، ')}</li>` : ''}</ul>
+      ${(r.not_in_dentik||[]).length ? `<div style="color:var(--amber, #b7791f)"><b>فاکتورهای دیدار در دورهٔ دفاتر که در DENTIK (نرم‌افزار حسابداری) پیدا نشد — وارد نشدند، بررسی کنید:</b>${r.not_in_dentik.map(w=>`<div>• ${mkEsc(w)}</div>`).join('')}</div>` : ''}
+      ${(r.warnings||[]).length ? `<div style="color:var(--amber, #b7791f);margin-top:6px">${r.warnings.map(w=>`<div>• ${mkEsc(w)}</div>`).join('')}</div>` : ''}</div>`;
+  return `<div class="settings-h" style="margin-bottom:6px">ورود فاکتورها و دریافت‌های دیدار</div>
+    <div style="font-size:13px;color:var(--ink-soft);line-height:2;margin-bottom:10px">${L.imported ? `وارد شده است (${fmtNum(L.imported)} فاکتور).` : `فایل‌ها آماده است (${fmtNum(c.sales||0)} فاکتور، ${fmtNum(c.receipts||0)} دریافت). سابقهٔ پیش از دفاتر حسابداری به‌صورت «سند قبلی» وارد می‌شود: در فهرست‌ها، پروندهٔ مشتری و گزارش‌های فروش دیده می‌شود ولی سند حسابداری نمی‌سازد، موجودی انبار را تغییر نمی‌دهد و به حساب‌های بانک و صندوق نمی‌خورد. اول «بررسی» را بزنید.`}</div>
+    ${L.imported || !L.file ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn secondary" ${busy?'disabled':''} onclick="didarSalesRun(false)">${busy==='dsalesCheck' ? 'در حال بررسی…' : 'بررسی'}</button>
+      <button class="btn" ${busy || !r || r.error || r.applied ? 'disabled style="opacity:.45;cursor:default"' : ''} onclick="didarSalesRun(true)">${busy==='dsales' ? 'در حال ورود…' : 'بکاپ و ورود فاکتورها و دریافت‌ها'}</button></div>`}
+    ${out}<div style="height:22px"></div>`;
+}
 function settingsDatabaseHtml(){
   if(!DB_STATUS){ loadDbStatus(); return `<div class="card card-pad" style="color:var(--ink-faint)">در حال خواندن وضعیت دیتابیس…</div>`; }
   if(DB_STATUS.error) return `<div class="card card-pad" style="color:var(--red)">${DB_STATUS.error}</div>`;
@@ -634,7 +670,7 @@ function settingsDatabaseHtml(){
     </div>
     ${res ? `<div style="font-size:12.5px;line-height:2;margin-bottom:14px;color:${res.ok?'var(--green)':'var(--red)'}">${res.text}</div>` : ''}
     <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:22px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">شماره</th><th style="padding:8px 10px">تغییر</th><th style="padding:8px 10px">وضعیت</th></tr></thead><tbody>${rows || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">فایل تغییری پیدا نشد</td></tr>'}</tbody></table>
-    ${legacyImportHtml()}${didarImportHtml()}
+    ${legacyImportHtml()}${didarImportHtml()}${didarSalesHtml()}
     <div class="settings-h" style="margin-bottom:6px">بکاپ‌ها</div>
     <div style="font-size:12.5px;color:var(--ink-soft);line-height:2;margin-bottom:8px">بکاپ‌ها بیرون از public_html (پوشهٔ backups در هاست) نگه داشته می‌شوند و از اینترنت در دسترس نیستند. ${fmtNum(10)} بکاپ آخر نگه داشته می‌شود.</div>
     <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">فایل</th><th style="padding:8px 10px">زمان</th><th style="padding:8px 10px">حجم</th><th style="padding:8px 10px"></th></tr></thead><tbody>${backups || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">هنوز بکاپی گرفته نشده</td></tr>'}</tbody></table>

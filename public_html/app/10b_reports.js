@@ -45,10 +45,12 @@ function rptDrill(rep, id){ state.rptDrill = { rep, id }; render(); }
 function rptGoPerson(id){ state.repTab = 'arap'; state.repArapTab = 'persons'; state.rptDrillGroup = 'arap:persons'; rptDrill('person', id); }
 
 /* ---- فروش: یک ردیف برای هر قلم فاکتور ---- */
+/* گزارش‌های تب «فروش» فقط فاکتورهای کالا، تب «خدمات» فقط فاکتورهای خدمات؛ بقیه (سود و زیان، …) همه */
+const rptSvcOk = s => !state.rptSvcMode || (state.rptSvcMode==='svc') === saleIsService(s);
 function rptSaleLines(a, b){
   const { cogs } = invCompute(), out = [];
   SALES.forEach(s=>{
-    const k = finKey(s.year, s.month, s.day); if(k<a || k>b) return;
+    const k = finKey(s.year, s.month, s.day); if(k<a || k>b || !rptSvcOk(s)) return;
     const cfg = saleCfgOf(s);
     saleItemsFor(s.id).forEach(si=>{ const c = saleLineCalc(si, cfg); const pr = invProductForItem(si);
       out.push({ s, si, k, qty:+si.qty||0, gross:c.base, disc:c.disc, net:c.base - c.disc, tax:c.tax, total:c.total, cost:cogs[si.id]||0, stock: !!(pr && pr.isStock!==false),
@@ -447,7 +449,7 @@ function rptSalesByProductHtml(){
 function rptSalesByInvoiceHtml(){
   const P = rptPeriod(), fin = FIN.loaded && hasPerm('finance');
   const expert = x => x.ownerName || ((APP_USERS.find(u=>String(u.id)===String(x.ownerId))||{}).fullName) || '';
-  const rows = SALES.filter(s=>(s.docType==='invoice' || s.docType==='return') && (k=>k>=P.a && k<=P.b)(finKey(s.year, s.month, s.day))).map(s=>{ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s)), ret = s.docType==='return', g = ret ? -1 : 1;
+  const rows = SALES.filter(s=>(s.docType==='invoice' || s.docType==='return') && rptSvcOk(s) && (k=>k>=P.a && k<=P.b)(finKey(s.year, s.month, s.day))).map(s=>{ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s)), ret = s.docType==='return', g = ret ? -1 : 1;
     return { id:s.id, no:saleNo(s), k:finKey(s.year, s.month, s.day), kind: ret ? 'return' : 'invoice', party:s.customerName||'', pid:+s.customerId||0, who:expert(s), items:saleItemsFor(s.id).length,
       gross:g*Math.abs(m.gross), disc:g*Math.abs(m.disc), tax:g*Math.abs(m.tax), total:g*Math.abs(m.payable), paid: fin && !ret ? finSalePaid(s.id) : null }; });
   return rptInvoiceTable('rptSalesByInvoice', 'فروش به تفکیک فاکتور', rows, { party:'مشتری', who:'فروشنده', paid:'دریافت‌شده', money:fin, open:r=>`openSaleDetailModal(${r.id})` });
@@ -497,6 +499,7 @@ const RPT_GROUPS = {
 function rptGroupVisible(g){ return RPT_GROUPS[g].items.some(it=>it[2]()); }
 function setRptSub(g, id){ state[RPT_GROUPS[g].key] = id; state.rptDrill = null; render(); }
 function pageRptGroup(g){
+  state.rptSvcMode = g==='services' ? 'svc' : g==='sales' ? 'goods' : null;
   const G = RPT_GROUPS[g], items = G.items.filter(it=>it[2]());
   let cur = items.find(it=>it[0]===state[G.key]) || items[0];
   if(!cur) return pageShell({ body:'<div class="tf-note">به گزارشی در این بخش دسترسی ندارید.</div>' });

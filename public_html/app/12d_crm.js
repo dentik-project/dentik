@@ -15,7 +15,8 @@ const crmUser = (id, legacy) => (id && userById(id) ? userById(id).fullName : ''
 const crmLeadLink = (id, name) => id ? `<a href="#" onclick="event.preventDefault();event.stopPropagation();openMkLead(${id})">${mkEsc(name||'فرصت')}</a>` : '—';
 
 /* ---- اقدام ---- */
-function crmActionsHtml(){
+function crmActionsHtml(mode){
+  const happy = mode==='happy';
   const P = crmPeriod(), key = `${P.a}-${P.b}`;
   if(CRMX.intsKey!==key && !CRMX.intsBusy){ CRMX.intsBusy = true;
     api(`mk_interactions_list&a=${P.a}&b=${P.b}`).then(r=>{ CRMX.ints = digitsIn(r||[]).map(x=>Object.assign(mkIntRow(x), { leadName:x.lead_name||'', customerId:+x.customer_id||0 })); CRMX.intsKey = key; })
@@ -23,7 +24,8 @@ function crmActionsHtml(){
   const view = viewPref('crmIntView') || 'open';
   const st = x => x.done ? 'done' : intOverdue(x) ? 'late' : 'open';
   const all = CRMX.ints || [];
-  const list = all.filter(x=> view==='all' ? true : view==='open' ? !x.done : view==='late' ? st(x)==='late' : x.done);
+  /* «هپی کال» تب جدای خودش را دارد؛ «اقدام» بقیهٔ اقدام‌ها */
+  const list = all.filter(x=>(x.kind==='هپی کال')===happy).filter(x=> view==='all' ? true : view==='open' ? !x.done : view==='late' ? st(x)==='late' : x.done);
   const cols = [
     { id:'due', label:'سررسید', sort:x=>mkIntDueKey(x), text:x=>intDueLabel(x), cell:x=>x.dueYear ? `<span class="num">${intDueLabel(x)}</span>` : '<span class="fin-dim">بدون تاریخ</span>' },
     { id:'kind', label:'نوع', filter:true, sort:x=>x.kind, text:x=>x.kind, cell:x=>`${MK_INT_ICON && MK_INT_ICON[x.kind] ? `<span class="crm-ico">${MK_INT_ICON[x.kind]}</span>` : ''}${x.kind}` },
@@ -33,9 +35,10 @@ function crmActionsHtml(){
     { id:'st', label:'وضعیت', sort:st, text:x=>({ done:'انجام‌شده', late:'عقب‌افتاده', open:'باز' })[st(x)], cell:x=>({ done:stPill('انجام‌شده','g'), late:stPill('عقب‌افتاده','r'), open:stPill('باز','b') })[st(x)] },
   ];
   const toggle = viewToggleHtml(view, `setViewPref('crmIntView','%V%');render()`, [['open','باز'],['late','عقب‌افتاده'],['done','انجام‌شده'],['all','همه']]);
-  return pageShell({ title:'اقدام', tableKey:'crmActions', tools:`${dateFilterDropdownHtml('crm')}${toggle}${dtSearchBoxHtml('crmActions', cols)}`, body:`
-    ${dentikTable('crmActions', { cols, list, emptyText: CRMX.intsBusy && !CRMX.ints ? 'در حال دریافت…' : 'اقدامی نیست', rowClick:x=>`openMkInteraction(${x.id})` })}
-    <div class="tf-note">اقدام‌های باز همیشه دیده می‌شوند؛ انجام‌شده‌ها بر اساس تاریخ سررسید در بازهٔ انتخابی. اقدام تازه از داخل فرم هر فرصت ثبت می‌شود.</div>` });
+  const tk = happy ? 'crmHappy' : 'crmActions';
+  return pageShell({ title: happy ? 'هپی کال' : 'اقدام', tableKey:tk, tools:`${dateFilterDropdownHtml('crm')}${toggle}${dtSearchBoxHtml(tk, cols)}`, body:`
+    ${dentikTable(tk, { cols: happy ? cols.filter(c=>c.id!=='kind') : cols, list, emptyText: CRMX.intsBusy && !CRMX.ints ? 'در حال دریافت…' : happy ? 'هپی کالی نیست' : 'اقدامی نیست', rowClick:x=>`openMkInteraction(${x.id})` })}
+    <div class="tf-note">${happy ? 'هپی کال‌های مشتریان بعد از خرید؛ بازها همیشه دیده می‌شوند و انجام‌شده‌ها بر اساس تاریخ سررسید در بازهٔ انتخابی. هپی کال تازه از داخل فرم فرصت (اقدام از نوع «هپی کال») ثبت می‌شود.' : 'اقدام‌های باز همیشه دیده می‌شوند؛ انجام‌شده‌ها بر اساس تاریخ سررسید در بازهٔ انتخابی. اقدام تازه از داخل فرم هر فرصت ثبت می‌شود.'}</div>` });
 }
 
 /* ---- یادداشت ---- */
@@ -73,4 +76,4 @@ DOMAINS.comm = { title:'ارتباطات', key:'commTab', setter:'setCommTab', t
   ['sms','پیامک', ()=>domainVisible('sms'), 'sms', ()=>commSub('sms')],
 ]};
 HUB_TAB_KEY.comm = 'commTab'; HUB_TAB_KEY.crm = 'crmTab';
-NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='crm') + 1, 0, ['comm','ارتباطات',ICO.globe, ()=>domainVisible('comm')]);
+NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='mkt') + 1, 0, ['comm','ارتباطات',ICO.globe, ()=>domainVisible('comm')]);

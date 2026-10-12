@@ -5,11 +5,13 @@ const NAV_MAIN = [
   ['myMeetingActions','داشبورد',ICO.dash, ()=>hasPerm('myMeetingActions')],
   ['perf','کارها',ICO.target, ()=>domainVisible('perf')],
   ['person','شخص',ICO.user, ()=>domainVisible('person')],
-  ['goods','کالا',ICO.box, ()=>domainVisible('goods')],
-  ['crm','CRM',ICO.people||ICO.users, ()=>domainVisible('crm')],
+  ['crm','ارتباط مشتری',ICO.people||ICO.users, ()=>domainVisible('crm')],
   ['mkt','بازاریابی',ICO.funnel, ()=>domainVisible('mkt')],
-  ['product','خرید',ICO.truck, ()=>domainVisible('product')],
   ['sale','فروش',ICO.cart, ()=>domainVisible('sale')],
+  ['svc','خدمات',ICO.wrench, ()=>domainVisible('svc')],
+  ['product','خرید',ICO.truck, ()=>domainVisible('product')],
+  ['goods','انبار',ICO.box, ()=>domainVisible('goods')],
+  ['prod','محصول',ICO.tag, ()=>domainVisible('prod')],
   ['finance','مالی',ICO.wallet, ()=>domainVisible('finance')],
   ['acct','حسابداری',ICO.doc, ()=>domainVisible('acct')],
   ['feedbackAdmin','تیکت',ICO.support, ()=>hasPerm('feedbackAdmin')],
@@ -359,7 +361,7 @@ function finTxnFormHtml(){
   const pname = person ? ((CUSTOMERS.find(c=>c.id===+person)||{}).name||'') : '';
   const locked = t && finLockKey() && t.key<=finLockKey();
   const body = `
-    ${!isEdit || !ro ? `<div class="fin-kindbar"><div class="inv-mode fin-kindsel">${FIN_KINDS.map(([k,l])=>`<button type="button" class="${kind===k?'on':''}" ${dis} onclick="setFinTxnKind('${k}')">${l}</button>`).join('')}</div></div>` : ''}
+    <!-- هر نوع (دریافت / پرداخت / انتقال) فرم جدای خودش را دارد؛ نوع از تبی که فرم از آن باز شده می‌آید -->
     ${locked? `<div class="tf-note">این سند در دورهٔ قفل‌شده است و قابل تغییر نیست.</div>` : ''}
     <div class="sf-row">
       <div class="field"><label>مبلغ (تومان)</label><input id="ft-amount" class="num fin-amount-in" inputmode="numeric" placeholder="۰" ${dis} value="${curAmount? fmtNum(curAmount) : ''}" oninput="finAmountInput(this)" onchange="finTxnRefresh()"/>

@@ -4,7 +4,7 @@
    دسترسی‌ها همچنان معتبرند: موردی که کاربر دسترسی‌اش را ندارد در منوی او نمی‌آید. */
 const MENU_KEY = 'menu:main';
 /* با هر تغییر ترتیب پیش‌فرض منو بالا می‌رود: ترتیب ذخیره‌شدهٔ قدیمی کنار گذاشته می‌شود (نام‌ها و پنهان‌بودن می‌مانند) */
-const MENU_ORDER_VER = 7;
+const MENU_ORDER_VER = 8;
 /* فرم‌هایی که می‌شود به منو اضافه کرد (باز کردن فرم ثبتِ رکورد جدید) */
 const MENU_FORMS = {
   sale:     { label:'ثبت فروش', ok:()=>hasPerm('sales'), load:()=>Promise.all([loadCustomers(), loadProducts(), loadSales(), loadUsersAndRoles()]), open:()=>openSaleModal() },
@@ -22,7 +22,7 @@ const MENU_FORMS = {
 /* تب‌های هر بخش (برای تنظیم ترتیب/نام/پنهان‌بودن): حوزه‌ها از DOMAINS، به‌علاوهٔ تنظیمات */
 const MENU_HUB_TABS = [
   ...Object.entries(DOMAINS).map(([page, d])=>({ page, setter:d.setter, tabs:d.tabs.map(t=>[t[0], t[1]]) })),
-  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['general','عمومی'],['access','کاربران و دسترسی'],['goods','کالا'],['crm','CRM و بازاریابی'],['comm','ارتباطات'],['acct','حسابداری'],['hr','منابع انسانی'],['system','سیستم']] },
+  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['general','عمومی'],['access','کاربران و دسترسی'],['goods','انبار'],['crm','ارتباط مشتری و بازاریابی'],['comm','ارتباطات'],['acct','حسابداری'],['hr','منابع انسانی'],['system','سیستم']] },
 ];
 function menuCfg(){ const c = TABLE_SETTINGS[MENU_KEY]; return c && typeof c==='object' ? c : {}; }
 /* فهرست کامل منو به ترتیب تنظیم‌شده؛ صفحه‌های تازه‌ای که در تنظیمات نیستند ته فهرست می‌آیند */
@@ -320,7 +320,7 @@ function render(){
   SALE_SYNCED = false;
   let content;
   normalizeLegacyPage();
-  state.leaf = null; state.permTab = null;
+  state.leaf = null; state.permTab = null; state.rptSvcMode = null;
   /* صفحه‌های قدیمی (نام‌شان در لینک‌ها و کد) را normalizeLegacyPage به تب حوزه‌شان برده است */
   if(DOMAINS[state.page]) content = pageDomain(state.page);
   else if(state.page==='settingsHub') content = pageSettingsHub();

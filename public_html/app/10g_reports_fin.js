@@ -105,6 +105,6 @@ DT_RIGHT_SELECTS.push('rptWcYear', 'rptItYear');
 
 /* ترتیب تب‌های گزارش (تب منابع انسانی را 10f_hr اضافه کرده) */
 (function(){
-  const order = ['perf','stock','crm','site','mkt','purchase','sales','treasury','statements','hr'];
+  const order = ['perf','crm','site','mkt','sales','services','purchase','stock','treasury','statements','hr'];
   DOMAINS.reports.tabs.sort((a, b)=>{ const i = order.indexOf(a[0]), j = order.indexOf(b[0]); return (i<0 ? 99 : i) - (j<0 ? 99 : j); });
 })();

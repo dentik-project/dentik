@@ -161,7 +161,144 @@ function didar_run(PDO $pdo, $uid) {
     return $R;
 }
 
+// ======================= فاکتورها و دریافت‌های دیدار (1398 تا پیش از شروع دفاتر) =======================
+// tools/didar_sales_convert.py → database/import/didar_sales/{meta,sales,receipts}.json. Everything before the first document of the old
+// accounting books (their opening, 1403/12/29) is history from Didar: it is imported as «سند قبلی» (legacy=1), so it shows in the
+// lists, the customer history and the sales reports, but makes no accounting entry, does not move stock (stock_move=0) and the receipts
+// have no treasury account (cash and bank balances stay what the books say). Documents dated in the books' period are the same ones the
+// accounting software already brought in and are skipped (the report lists those that DENTIK does not have). An invoice or receipt that
+// DENTIK already has (same person, same amount, within 15 days) is not imported twice. Persons: by name (the one with sales / from Didar
+// first); a name DENTIK does not have becomes a new customer. Products: by name; the rest keep their Didar name as text.
+function didar_sales_dir() { return dirname(__DIR__) . '/database/import/didar_sales'; }
+function didar_sales_read($k) {
+    $f = didar_sales_dir() . "/$k.json";
+    if (!is_file($f)) fail("فایل $k.json در database/import/didar_sales نیست");
+    $v = json_decode(file_get_contents($f), true);
+    if (!is_array($v)) fail("فایل $k.json خوانا نیست");
+    return $v;
+}
+function didar_sales_run(PDO $pdo, $uid) {
+    $q = function ($sql, $a = []) use ($pdo) { $st = $pdo->prepare($sql); $st->execute($a); return $st; };
+    $R = ['years' => [], 'cut' => 0, 'persons_created' => 0, 'persons_matched' => 0, 'persons_ambiguous' => 0, 'products_matched_lines' => 0, 'products_text_lines' => 0,
+          'owners_unmatched' => [], 'not_in_dentik' => [], 'warnings' => []];
+    $Y = function ($y, $k, $n = 1) use (&$R) { $R['years'][$y][$k] = ($R['years'][$y][$k] ?? 0) + $n; };
+    // the books start at the first document of the accounting software
+    $cut = (int)$q("SELECT COALESCE(MIN(date_key), 0) FROM fin_journals WHERE legacy=1")->fetchColumn();
+    if (!$cut) $cut = (int)$q("SELECT COALESCE(MIN(date_key), 0) FROM fin_transactions WHERE legacy=1")->fetchColumn();
+    if (!$cut) fail('اول اطلاعات نرم‌افزار حسابداری قبلی باید وارد شده باشد (تاریخ شروع دفاتر از آن خوانده می‌شود)');
+    $R['cut'] = $cut;
+
+    // persons by name: the one with sales first, then the one from Didar, then the oldest
+    $nsale = []; foreach ($q("SELECT customer_id, COUNT(*) n FROM sales GROUP BY customer_id")->fetchAll() as $r) $nsale[(int)$r['customer_id']] = (int)$r['n'];
+    $byName = [];
+    foreach ($q("SELECT id, name, didar_ref FROM customers WHERE merged_into IS NULL")->fetchAll() as $c) $byName[legacy_norm_name($c['name'])][] = ['id' => (int)$c['id'], 'didar' => $c['didar_ref'] !== null];
+    foreach ($byName as &$L) usort($L, fn($a, $b) => (($nsale[$b['id']] ?? 0) <=> ($nsale[$a['id']] ?? 0)) ?: ($b['didar'] <=> $a['didar']) ?: ($a['id'] <=> $b['id']));
+    unset($L);
+    $insC = $pdo->prepare("INSERT INTO customers (name, phone, person_type, note) VALUES (?, '', 'customer', 'از فاکتورهای دیدار')");
+    $pid = function ($name) use (&$byName, &$R, $insC, $pdo) {
+        $n = legacy_norm_name($name); if ($n === '') $n = 'بی‌نام (دیدار)';
+        if (!empty($byName[$n])) { if (count($byName[$n]) > 1) $R['persons_ambiguous']++; $R['persons_matched']++; return $byName[$n][0]['id']; }
+        $insC->execute([mb_substr($n, 0, 150)]); $id = (int)$pdo->lastInsertId(); $byName[$n] = [['id' => $id, 'didar' => false]]; $R['persons_created']++; return $id;
+    };
+    $prod = []; foreach ($q("SELECT id, name FROM products")->fetchAll() as $p) $prod[legacy_norm_product($p['name'])] = (int)$p['id'];
+    $user = []; foreach ($q("SELECT id, full_name FROM users")->fetchAll() as $u) $user[legacy_norm_name($u['full_name'])] = (int)$u['id'];
+
+    // what DENTIK already has (any sale / receipt), for «same document» checks
+    $days = fn($a, $b) => abs((intdiv($a, 10000) * 365 + (intdiv($a, 100) % 100) * 30.5 + $a % 100) - (intdiv($b, 10000) * 365 + (intdiv($b, 100) % 100) * 30.5 + $b % 100));
+    $haveS = [];
+    foreach ($q("SELECT s.id, s.customer_id, s.year, s.month, s.day, ROUND(SUM(i.price*ABS(i.qty) - CASE WHEN s.discount_mode='amount' THEN ABS(i.discount) ELSE 0 END)) t
+                 FROM sales s JOIN sale_items i ON i.sale_id=s.id WHERE s.doc_type<>'proforma' GROUP BY s.id")->fetchAll() as $s)
+        $haveS[(int)$s['customer_id']][] = ['k' => fin_date_key($s['year'], $s['month'], $s['day']), 't' => (int)$s['t'], 'used' => false];
+    $haveR = [];
+    foreach ($q("SELECT person_id, date_key, amount FROM fin_transactions WHERE kind='receipt' AND person_id IS NOT NULL")->fetchAll() as $t)
+        $haveR[(int)$t['person_id']][] = ['k' => (int)$t['date_key'], 't' => (int)$t['amount'], 'used' => false];
+    $same = function (&$list, $k, $t, $win) use ($days) {
+        foreach ($list as &$x) if (!$x['used'] && abs($x['t'] - $t) <= max(10, abs($t) * 0.002) && $days($x['k'], $k) <= $win) { $x['used'] = true; return true; }   // rounding of the two programs: up to 0.2%
+        return false;
+    };
+    // names in the books' period: is that invoice in DENTIK? (only reported)
+    $nameOf = []; foreach ($q("SELECT id, name FROM customers")->fetchAll() as $c) $nameOf[(int)$c['id']] = legacy_norm_name($c['name']);
+    $haveByName = []; foreach ($haveS as $cid => $L) foreach ($L as $x) $haveByName[$nameOf[$cid] ?? ''][] = $x;
+
+    $insS = $pdo->prepare("INSERT INTO sales (customer_id, owner_user_id, year, month, day, discount_mode, tax_mode, note, invoice_no, doc_type, legacy, legacy_ref, stock_move) VALUES (?,?,?,?,?,'amount',NULL,?,NULL,'invoice',1,?,0)");
+    $items = [];
+    $S = didar_sales_read('sales');
+    usort($S, fn($a, $b) => $a['date']['key'] <=> $b['date']['key']);
+    foreach ($S as $s) {
+        $k = (int)$s['date']['key']; $y = $s['date']['y'];
+        if ($k > $cut) {   // the opening day itself (last day of the year before) is still history
+            $Y($y, 'sales_in_books');
+            $L = $haveByName[legacy_norm_name($s['person'])] ?? [];
+            if (!$same($L, $k, (int)$s['total'], 15) && count($R['not_in_dentik']) < 60) $R['not_in_dentik'][] = "فاکتور {$s['ref']} — {$y}/{$s['date']['m']}/{$s['date']['d']} — {$s['person']} — " . number_format($s['total']) . ' تومان';
+            continue;
+        }
+        $cid = $pid($s['person']);
+        if (isset($haveS[$cid]) && $same($haveS[$cid], $k, (int)$s['total'], 15)) { $Y($y, 'sales_already'); continue; }
+        $own = $user[legacy_norm_name($s['owner'])] ?? null;
+        if (!$own && $s['owner'] !== '') $R['owners_unmatched'][$s['owner']] = ($R['owners_unmatched'][$s['owner']] ?? 0) + 1;
+        $note = trim(implode("\n", array_filter([$s['note'], $own || $s['owner'] === '' ? '' : 'کارشناس در دیدار: ' . $s['owner'], 'از دیدار — فاکتور ' . $s['ref']])));
+        $insS->execute([$cid, $own, $y, $s['date']['m'], $s['date']['d'], $note, mb_substr('D' . $s['ref'], 0, 20)]);
+        $sid = (int)$pdo->lastInsertId();
+        foreach ($s['items'] as $it) {
+            $p = $prod[legacy_norm_product($it['name'])] ?? null;
+            if ($p) $R['products_matched_lines']++; else $R['products_text_lines']++;
+            $qty = (int)round($it['qty']); if ($qty < 1) $qty = 1;
+            if (abs($it['qty'] - $qty) > 0.001) $R['warnings'][] = "فاکتور {$s['ref']}: تعداد {$it['qty']} ({$it['name']}) گرد شد";
+            $price = $qty != $it['qty'] && $qty ? (int)round($it['price'] * $it['qty'] / $qty) : (int)$it['price'];
+            $items[] = [$sid, $p, mb_substr($it['name'], 0, 200), $price, $qty, (int)$it['discount'], 0];
+        }
+        $Y($y, 'sales_imported'); $Y($y, 'sales_amount', (int)$s['total']);
+    }
+    didar_batch($pdo, 'sale_items', ['sale_id', 'product_id', 'product_name', 'price', 'qty', 'discount', 'tax'], $items);
+
+    $rows = []; $docNo = [];
+    foreach ($q("SELECT year, COALESCE(MAX(doc_no),0) n FROM fin_transactions GROUP BY year")->fetchAll() as $r) $docNo[(string)$r['year']] = (int)$r['n'];
+    $T = didar_sales_read('receipts');
+    usort($T, fn($a, $b) => $a['date']['key'] <=> $b['date']['key']);
+    foreach ($T as $t) {
+        $k = (int)$t['date']['key']; $y = $t['date']['y'];
+        if ($k > $cut) { $Y($y, 'receipts_in_books'); continue; }
+        if ((int)$t['amount'] <= 0) { $Y($y, 'receipts_zero'); continue; }
+        $cid = $pid($t['person']);
+        if (isset($haveR[$cid]) && $same($haveR[$cid], $k, (int)$t['amount'], 7)) { $Y($y, 'receipts_already'); continue; }
+        $docNo[$y] = ($docNo[$y] ?? 0) + 1;
+        $d = $t['due'] ?: null;
+        $rows[] = [$docNo[$y], 'receipt', $y, $t['date']['m'], $t['date']['d'], $k, (int)$t['amount'], $cid, $t['method'], $t['ref_no'] ?: null, $t['cheque_no'] ?: null,
+                   $d ? $d['y'] : null, $d ? $d['m'] : null, $d ? $d['d'] : null, 'done', trim('از دیدار — دریافت ' . $t['ref'] . ($t['note'] ? "\n" . $t['note'] : '')), $uid, 1, mb_substr('D' . $t['ref'], 0, 20)];
+        $Y($y, 'receipts_imported'); $Y($y, 'receipts_amount', (int)$t['amount']);
+    }
+    didar_batch($pdo, 'fin_transactions', ['doc_no', 'kind', 'year', 'month', 'day', 'date_key', 'amount', 'person_id', 'method', 'ref_no', 'cheque_no', 'due_year', 'due_month', 'due_day',
+        'status', 'note', 'created_by', 'legacy', 'legacy_ref'], $rows);
+    ksort($R['years']);
+    $R['warnings'] = array_slice($R['warnings'], 0, 40);
+    return $R;
+}
+
 switch ($action) {
+    case 'didar_sales_status': {
+        require_role('admin');
+        $has = is_file(didar_sales_dir() . '/meta.json');
+        $done = (int)$pdo->query("SELECT COUNT(*) FROM sales WHERE legacy_ref LIKE 'D%'")->fetchColumn();
+        reply(['file' => $has, 'imported' => $done, 'meta' => $has ? json_decode(file_get_contents(didar_sales_dir() . '/meta.json'), true) : null]);
+    }
+    case 'didar_sales_import': {
+        require_role('admin');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $in = input(); $apply = ($in['mode'] ?? '') === 'apply';
+        if (!is_file(didar_sales_dir() . '/meta.json')) fail('فایل‌های فاکتور و دریافت دیدار در database/import/didar_sales نیستند');
+        if ((int)$pdo->query("SELECT COUNT(*) FROM sales WHERE legacy_ref LIKE 'D%'")->fetchColumn()) fail('فاکتورهای دیدار قبلاً وارد شده‌اند');
+        $uid = (int)$_SESSION['user_id'];
+        session_write_close(); @set_time_limit(900); ignore_user_abort(true); @ini_set('memory_limit', '512M');
+        require_once dirname(__DIR__) . '/database/lib.php';
+        $backup = null;
+        if ($apply) { try { $b = dk_backup($pdo, 'predidarsales'); $backup = $b['file'] ?? basename($b['path'] ?? ''); } catch (Throwable $e) { fail('بکاپ گرفته نشد؛ چیزی وارد نشد: ' . $e->getMessage(), 500); } }
+        $pdo->beginTransaction();
+        try { $R = didar_sales_run($pdo, $uid); }
+        catch (Throwable $e) { $pdo->rollBack(); fail('ورود انجام نشد و چیزی ذخیره نشد: ' . $e->getMessage(), 500); }
+        if ($apply) { $pdo->commit(); foreach (glob(didar_sales_dir() . '/*.json') ?: [] as $f) @unlink($f); } else $pdo->rollBack();
+        $R['applied'] = $apply; $R['backup'] = $backup;
+        reply($R);
+    }
     case 'didar_import_status': {
         require_role('admin');
         $has = is_file(didar_dir() . '/meta.json'); $done = 0;

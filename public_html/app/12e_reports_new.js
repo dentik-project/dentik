@@ -10,7 +10,7 @@ const rnIso = k => { const [gy, gm, gd] = j2g(Math.floor(k/10000), Math.floor(k%
 const rnNum = (id, label, f, fmt) => ({ id, label, sort:r=>f(r)||0, text:r=>f(r)===null||f(r)===undefined ? '' : f(r), cell:r=>{ const v = f(r); return v===null||v===undefined ? '—' : (fmt ? fmt(v) : fmtNum(Math.round(v))); } });
 const rnPctCol = (id, label, a, b) => ({ id, label, sort:r=>b(r) ? a(r)/b(r) : -1, text:r=>b(r) ? Math.round(a(r)/b(r)*100) : '', cell:r=>rptPct(a(r), b(r)) });
 const rnDays = v => v===null ? '—' : `${fmtNum(Math.round(v*10)/10)} روز`;
-const rnInvoices = () => SALES.filter(s=>s.docType==='invoice');
+const rnInvoices = () => SALES.filter(s=>s.docType==='invoice' && rptSvcOk(s));
 const rnMkReady = () => { if(!MK.loaded) loadMkData().then(render); return MK.loaded; };
 const rnWait = t => rptShell(t, '<div class="tf-note">در حال دریافت…</div>');
 

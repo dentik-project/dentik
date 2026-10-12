@@ -403,8 +403,8 @@ async function deleteSale(id){
 function salePayState(s){ const t = saleTotal(s.id), p = finSalePaid(s.id); return p >= t ? 'paid' : p > 0 ? 'part' : 'due'; }
 /* فهرست فاکتورهای فروش یا پیش‌فاکتورها (تب‌های «فاکتور»)؛ برگشت‌ها در تب «بازگشت» */
 function pageSales(docType){
-  docType = docType==='proforma' ? 'proforma' : 'invoice';
-  const key = docType==='proforma' ? 'sales_proforma' : 'sales';
+  docType = ['proforma','service'].includes(docType) ? docType : 'invoice';
+  const key = docType==='proforma' ? 'sales_proforma' : docType==='service' ? 'sales_service' : 'sales';
   if(!state.salesRangeMode){
     state.salesRangeMode = 'year';
     const today = getCurrentPersianYMD();
@@ -413,7 +413,8 @@ function pageSales(docType){
   }
   /* پیش‌فاکتورها هم در همین فهرست‌اند با وضعیت «پیش‌فاکتور» (در جمع مبلغ حساب نمی‌شوند) */
   /* برگشت‌های از فروش هم در فهرست‌اند (مبلغشان منفی است و از جمع کم می‌شود) */
-  const list = (docType==='proforma' ? PROFORMAS : SALES.filter(s=>s.docType==='invoice' || s.docType==='return')).filter(s=>{
+  /* فاکتور خدمات (همهٔ ردیف‌ها خدمت) جدا از فاکتور فروش کالا */
+  const list = (docType==='proforma' ? PROFORMAS : docType==='service' ? SALES.filter(s=>saleIsService(s)) : SALES.filter(s=>(s.docType==='invoice' && !saleIsService(s)) || s.docType==='return')).filter(s=>{
     if(state.salesDateFrom && compareYMD(s.year,s.month,s.day, state.salesDateFrom.year,state.salesDateFrom.month,state.salesDateFrom.day) < 0) return false;
     if(state.salesDateTo && compareYMD(s.year,s.month,s.day, state.salesDateTo.year,state.salesDateTo.month,state.salesDateTo.day) > 0) return false;
     return true;
@@ -440,24 +441,24 @@ function pageSales(docType){
       sort:s=>svBySale[s.id] ? (svBySale[s.id].score||0) : -1, text:s=>svBySale[s.id] ? (svBySale[s.id].score===null ? 'انجام‌شده' : svBySale[s.id].score) : 'نظرسنجی‌نشده',
       cell:s=>{ const r = svBySale[s.id]; return r ? `<a class="cust-link" onclick="event.stopPropagation();openActivityRunLog(${r.log.id})">${r.score===null ? 'انجام‌شده' : faDigits(r.score)+' از ۵'}</a>` : '<span class="fin-dim">نظرسنجی‌نشده</span>'; } }] : []),
   ];
-  return pageShell({ title:'فروش‌ها', tools:`
+  return pageShell({ title: docType==='proforma' ? 'پیش‌فاکتور' : docType==='service' ? 'فاکتور خدمات' : 'فاکتور فروش', tools:`
       ${dateFilterDropdownHtml('sales')}
 
       <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadSalesSheet()">${ICO.excel}</button>
       <button class="icon-only-btn" title="دانلود PDF" onclick="exportTablePdf('sales','گزارش فروش')">${ICO.pdf}</button>
       ${dtSearchBoxHtml('sales', cols)}
-      <button class="btn" onclick="addMenuOpen(event,'sale')">+ افزودن</button>
+      <button class="btn" onclick="${docType==='proforma' ? `openSaleModal(null,null,false,{docType:'proforma'})` : docType==='service' ? `openSaleModal(null,null,false,{service:true})` : 'openSaleModal()'}">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list, totals:true, emptyText: docType==='proforma' ? 'پیش‌فاکتوری ثبت نشده' : 'هنوز فروشی ثبت نشده',
+    cols, list, totals:true, emptyText: docType==='proforma' ? 'پیش‌فاکتوری ثبت نشده' : docType==='service' ? 'هنوز فاکتور خدماتی ثبت نشده' : 'هنوز فروشی ثبت نشده',
     rowClick: s=>`openSaleDetailModal(${s.id})`,
   })}
   ` });
 }
 const PRODUCTS_HEADER = ['دسته‌بندی','کد','عنوان','قیمت'];
-function downloadProductsSheet(){
+function downloadProductsSheet(key){
   if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
-  const list = DT_FILTERED_LISTS['products'] || PRODUCTS;
+  const list = DT_FILTERED_LISTS[key||'products'] || PRODUCTS;
   const rows = list.map(p=>[p.category||'', p.code||'', p.name, p.price]);
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([PRODUCTS_HEADER, ...rows]);

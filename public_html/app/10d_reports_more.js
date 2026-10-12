@@ -399,11 +399,13 @@ const RPT_LABELS = {
 /* ترتیب تب‌ها همان ترتیب منو؛ گزارش‌های هر تب: داشبورد ← کار روزانه ← تحلیل */
 const RPT_TABS = [
   ['perf','کارها', ['tasks','okr','runs','bottleneck'], null, 'meetingActionsAdmin'],
-  ['stock','کالا', ['stockAt','stock','dead','countDiff','abc']],
-  ['crm','CRM', ['funnel','newRepeat','surveys'], null, 'marketingLab'],
+  ['stock','انبار', ['stockAt','stock','dead','countDiff','abc']],
+  ['crm','ارتباط مشتری', ['funnel','newRepeat','surveys'], null, 'marketingLab'],
   ['mkt','بازاریابی', ['mkDash','mkOverall','mkCampaigns','mkAds','mkChannels'], null, 'marketingLab'],
   ['purchase','خرید', ['purInvoice','purProduct','purSupplier']],
   ['sales','فروش', ['byInvoice','byProduct','byCustomer','seller','discounts']],
+  /* خدمات: همان گزارش‌های فروش فقط برای فاکتورهای خدمات (فروش = فقط کالا؛ گزارش‌های مالی = هر دو) */
+  ['services','خدمات', ['byInvoice','byProduct','byCustomer','seller']],
   ['treasury','مالی', ['cash','debtors','forecast','wcTurn'], finRpt, 'finance'],
   ['statements','حسابداری', ['pl','profit','balance','cashStmt','trial','journal','accounts','expenses','units','budget','vat'], finRpt, 'finance'],
 ];
@@ -424,7 +426,7 @@ function rptDash(title, tiles, panels, tools){
 const rptInP = (P, s) => { const k = finKey(s.year, s.month, s.day); return k>=P.a && k<=P.b; };
 const RPT_DASH = {
   sales(){
-    const P = rptPeriod(), L = rptSaleLines(P.a, P.b), inv = SALES.filter(s=>s.docType==='invoice' && rptInP(P, s)), fin = FIN.loaded && hasPerm('finance');
+    const P = rptPeriod(), L = rptSaleLines(P.a, P.b), inv = SALES.filter(s=>s.docType==='invoice' && rptInP(P, s) && rptSvcOk(s)), fin = FIN.loaded && hasPerm('finance');
     const net = rptSum(L, l=>l.net), tot = rptSum(inv, s=>saleTotal(s.id)), disc = rptSum(L, l=>l.disc);
     const byP = {}, byC = {}, byE = {}, byM = {};
     L.forEach(l=>{ byP[l.pname] = (byP[l.pname]||0) + l.net; const c = l.s.customerName||'—'; byC[c] = (byC[c]||0) + l.net; const e = rptExpertOf(l.s); byE[e] = (byE[e]||0) + l.net; const m = l.s.month; byM[m] = (byM[m]||0) + l.net; });

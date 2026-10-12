@@ -335,7 +335,19 @@ function pagePersons(type){
 function openPersonHistory(id){ state.personsMenuOpenId = null; state.personHistoryId = id; render(); }
 function closePersonHistory(){ state.personHistoryId = null; render(); }
 /* شمارهٔ فاکتور: پشت‌سرهم از ستون invoice_no؛ تا اجرای migration، شناسهٔ فروش */
-function saleNo(s){ return s ? (s.invoiceNo || s.id) : ''; }
+function saleNo(s){ return s ? (s.invoiceNo || (s.legacyRef && s.legacyRef[0]==='D' ? s.legacyRef.slice(1) : s.id)) : ''; }
+/* فاکتور خدمات = فاکتوری که همهٔ ردیف‌هایش خدمت (محصول بدون موجودی) است؛ در منوی «خدمات» و گزارش‌های خدمات جدا از فروش کالا */
+let SALE_SVC = null;
+function saleIsService(s){
+  if(!s || s.docType!=='invoice') return false;
+  const sig = `${SALES.length}|${SALE_ITEMS_ALL.length}|${PRODUCTS.length}`;
+  if(!SALE_SVC || SALE_SVC.sig!==sig){
+    const svc = {}; PRODUCTS.forEach(p=>{ svc[+p.id] = p.isStock===false; });
+    const by = {}; SALE_ITEMS_ALL.forEach(i=>{ const v = !!(i.productId && svc[+i.productId]); by[i.saleId] = by[i.saleId]===undefined ? v : by[i.saleId] && v; });
+    SALE_SVC = { sig, by };
+  }
+  return !!SALE_SVC.by[s.id];
+}
 function saleItemsFor(saleId){ return SALE_ITEMS_ALL.filter(i=>i.saleId===saleId); }
 /* ===== محاسبهٔ فاکتور فروش =====
    cfg = { discOn, discPct, taxOn, taxPct } — تخفیف/مالیات خاموش = صفر؛ حالت «٪» = درصد، وگرنه مبلغ ردیف.
@@ -627,10 +639,10 @@ function openSaleModal(customerId, editId, viewOnly, opts){
   if(editId){
     const sale = saleById(editId);
     state.saleModalCustomerId = sale ? sale.customerId : null;
-    state.saleDocType = sale ? sale.docType : 'invoice'; state.saleRefId = sale ? sale.refId : 0;
+    state.saleDocType = sale ? sale.docType : 'invoice'; state.saleRefId = sale ? sale.refId : 0; state.saleService = saleIsService(sale);
     if(sale) saleFormFromSale(sale);
   } else {
-    state.saleDocType = (opts && opts.docType) || 'invoice'; state.saleRefId = (opts && opts.refId) || 0;
+    state.saleDocType = (opts && opts.docType) || 'invoice'; state.saleRefId = (opts && opts.refId) || 0; state.saleService = !!(opts && opts.service);
     state.saleAdj = { disc:false, tax:false, taxPct:null };
     state.saleLineItems = padSaleLines([]);
   }
@@ -638,7 +650,7 @@ function openSaleModal(customerId, editId, viewOnly, opts){
   if(!editId && !customerId) setTimeout(()=>{ const el = document.getElementById('cc-sale-search'); if(el) el.focus(); }, 30);
 }
 function closeSaleModal(){
-  state.saleModalOpen = false; state.saleModalCustomerId = null; state.saleModalEditId = null; state.saleLineItems = null; state.saleAdj = null; state.saleDocType = 'invoice'; state.saleRefId = 0;
+  state.saleModalOpen = false; state.saleModalCustomerId = null; state.saleModalEditId = null; state.saleLineItems = null; state.saleAdj = null; state.saleDocType = 'invoice'; state.saleRefId = 0; state.saleService = false;
   state.saleModalViewOnly = false;
   state.saleModalOwnerOverride = null; state.saleModalCustomerOverride = null; state.saleModalProductReasonOverride = null; state.saleModalWhyUsOverride = null; state.saleModalNoteOverride = null;
   render();
@@ -788,7 +800,8 @@ function faNumWords(n){
 }
 function productComboListHtml(idx, query){
   const q = (query||'').toLowerCase();
-  const filtered = PRODUCTS.filter(p=> !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
+  /* فاکتور خدمات فقط خدمات را نشان می‌دهد */
+  const filtered = PRODUCTS.filter(p=>(!state.saleService || p.isStock===false) && (!q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)));
   return filtered.map(p=>{ const q = p.isStock!==false ? invAvailable(p.id) : null;
     return `<button type="button" onclick="selectProductForLine(${idx}, ${p.id})" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px"><span>${p.name}</span>${q===null ? '' : `<span class="${q>0?'fin-dim':'fin-a-payment'}" style="font-size:11px">موجودی ${invQtyFmt(q)}</span>`}</button>`; }).join('') || `<div style="padding:8px 12px;color:var(--ink-faint);font-size:12px">یافت نشد</div>`;
 }
@@ -995,10 +1008,11 @@ function saleModalHtml(){
   if(state.saleModalEditId && !editSaleObj){ state.saleModalOpen = false; return ''; }
   /* نوع سند: فاکتور، پیش‌فاکتور یا برگشت از فروش — فاکتور و پیش‌فاکتور یک فرم‌اند با دو دکمهٔ ذخیره */
   const dt = state.saleDocType || 'invoice', ref = state.saleRefId ? saleById(state.saleRefId) : null;
-  const entity = editSaleObj ? (dt==='proforma' ? 'پیش‌فاکتور' : dt==='return' ? `برگشت از فروش ${faDigits(saleNo(editSaleObj))}` : `فروش ${faDigits(saleNo(editSaleObj))}`) : (dt==='return' ? 'برگشت از فروش' : 'فروش');
-  const footExtra = dt==='return' ? '' : !editSaleObj ? `<button type="button" class="btn secondary" onclick="saveSaleModal('proforma')">ذخیرهٔ پیش‌فاکتور</button>`
-    : dt==='proforma' ? `<button type="button" class="btn secondary" onclick="saveSaleModal('invoice')">تبدیل به فاکتور</button>` : '';
-  return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity, isEdit:!!editSaleObj, footExtra, saveLabel: editSaleObj ? null : dt==='return' ? 'ثبت برگشت' : 'ذخیرهٔ فاکتور', name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true,
+  const kindL = state.saleService ? 'فاکتور خدمات' : 'فاکتور فروش';
+  const entity = editSaleObj ? (dt==='proforma' ? 'پیش‌فاکتور' : dt==='return' ? `برگشت از فروش ${faDigits(saleNo(editSaleObj))}` : `${kindL} ${faDigits(saleNo(editSaleObj))}`) : (dt==='return' ? 'برگشت از فروش' : dt==='proforma' ? 'پیش‌فاکتور' : kindL);
+  /* پیش‌فاکتور تب خودش را دارد: فرم فاکتور فقط «ثبت» دارد؛ پیش‌فاکتورِ ذخیره‌شده «تبدیل به فاکتور» */
+  const footExtra = editSaleObj && dt==='proforma' ? `<button type="button" class="btn secondary" onclick="saveSaleModal('invoice')">تبدیل به فاکتور</button>` : '';
+  return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity, isEdit:!!editSaleObj, footExtra, saveLabel: editSaleObj ? null : 'ثبت', name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true,
     onPrint: editSaleObj? `saleFormPrint('print')` : null, onPdf: editSaleObj? `saleFormPrint('pdf')` : null,
     onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj? `deleteSale(${editSaleObj.id})` : null, body:`
 
