@@ -6,7 +6,11 @@ switch ($action) {
     // ---------- CUSTOMERS (مشتریان) ----------
     case 'customers_list': {
         require_login();
-        reply($pdo->query("SELECT * FROM customers ORDER BY id DESC")->fetchAll());
+        // شخصِ ادغام‌شده در شخص دیگر (0021) در فهرست‌ها نمی‌آید؛ همین‌جا کنار گذاشته می‌شود تا حجم کمتر شود
+        // فقط ستون‌هایی که برنامه می‌خواند (۲۸ هزار شخص: حجم و زمان کمتر)
+        $cols = 'id, name, phone, city, address, birth_year, birth_month, birth_day, channel_id, acq_year, acq_month, acq_day, owner_user_id, occupation, national_id, note, person_type, referrer_id, company';
+        try { reply($pdo->query("SELECT $cols FROM customers WHERE merged_into IS NULL ORDER BY id DESC")->fetchAll()); }
+        catch (PDOException $e) { reply($pdo->query("SELECT * FROM customers ORDER BY id DESC")->fetchAll()); }
     }
 
     // ---------- گارانتی (0026): انواع گارانتی، و جزئیات چاپ فاکتور ----------

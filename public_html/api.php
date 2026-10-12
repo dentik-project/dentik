@@ -38,6 +38,10 @@ if ($PREVIEW_USER && !empty($_SESSION['user_id'])) {
     $_SESSION['user_id'] = (int)$pu['id']; $_SESSION['role_id'] = $pu['role_id'];
 }
 
+// قفل نشست آزاد می‌شود: PHP فایل نشست را تا پایان درخواست قفل نگه می‌دارد و درخواست‌های هم‌زمان یک کاربر (ده‌ها فهرست در شروع برنامه)
+// پشت سر هم اجرا می‌شدند. جز ورود و خروج هیچ عملی نشست را تغییر نمی‌دهد؛ $_SESSION بعد از این هم خواندنی است.
+if (!in_array($action, ['login', 'logout'], true) && session_status() === PHP_SESSION_ACTIVE) session_write_close();
+
 // documents from the old software (0020) are its books: they can be viewed, not edited or deleted
 $LEGACY_GUARD = ['fin_txn_save' => 'fin_transactions', 'fin_txn_delete' => 'fin_transactions', 'fin_journal_save' => 'fin_journals', 'fin_journal_delete' => 'fin_journals',
     'inv_purchase_save' => 'fin_purchases', 'inv_purchase_delete' => 'fin_purchases', 'inv_adjust_save' => 'fin_stock_adjust', 'inv_adjust_delete' => 'fin_stock_adjust',

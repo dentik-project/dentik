@@ -393,7 +393,8 @@ function settingsGroups(){
     ['system','سیستم', [
       ['menus','منوها', hasPerm('menuSettings'), settingsMenusHtml],
       ['tables','جدول‌ها', hasPerm('tablesSettings'), settingsTablesHtml],
-      ['database','دیتابیس', isAdmin, settingsDatabaseHtml]]],
+      ['database','دیتابیس', isAdmin, settingsDatabaseHtml],
+      ['speed','تست سرعت', isAdmin || hasPerm('tablesSettings'), speedTestHtml]]],
   ].map(([id, label, subs])=>[id, label, subs.filter(x=>x[2])]).filter(g=>g[2].length);
 }
 function setSettingsSubTab(t){ state.settingsSubTab = t; render(); }
@@ -628,6 +629,28 @@ async function didarSalesRun(apply){
   catch(e){ state.dsReport = { error:e.message }; }
   state.dbBusy = null; await loadDbStatus();
 }
+/* تطبیق سند به سند فایل دیدار با DENTIK (فقط می‌خواند) */
+const DV_KEYS = [['file_sales','فاکتور در فایل'],['sales_ok','فاکتور درست'],['sales_already','از قبل در DENTIK'],['sales_bad','مغایرت'],['sales_missing','جاافتاده'],['file_sales_amount','مبلغ فایل'],['db_sales_amount','مبلغ DENTIK'],
+  ['file_receipts','دریافت در فایل'],['receipts_ok','دریافت درست'],['receipts_already','از قبل'],['receipts_bad','مغایرت'],['receipts_missing','جاافتاده'],['file_receipts_amount','مبلغ فایل'],['db_receipts_amount','مبلغ DENTIK']];
+async function didarSalesVerify(){
+  if(state.dbBusy) return; state.dbBusy = 'dverify'; state.dvReport = null; render();
+  try{ state.dvReport = await api('didar_sales_verify'); }catch(e){ state.dvReport = { error:e.message }; }
+  state.dbBusy = null; render();
+}
+function didarVerifyHtml(){
+  const r = state.dvReport; if(!r) return '';
+  if(r.error) return `<div style="color:var(--red);font-size:12.5px">${mkEsc(r.error)}</div>`;
+  const ys = Object.keys(r.years||{}), tot = k => ys.reduce((s, y)=>s + (r.years[y][k]||0), 0);
+  const bad = tot('sales_bad') + tot('sales_missing') + tot('receipts_bad') + tot('receipts_missing');
+  const cell = (y, k) => { const v = y ? r.years[y][k] : tot(k); return `<td class="pm-c num" style="${/bad|missing/.test(k) && v ? 'color:var(--red);font-weight:700' : ''}">${v ? fmtNum(v) : '—'}</td>`; };
+  const list = (t, L) => L && L.length ? `<div style="margin-top:6px"><b>${t}:</b>${L.map(x=>`<div class="num">• ${mkEsc(x)}</div>`).join('')}</div>` : '';
+  return `<div style="font-size:12.5px;line-height:2;margin-top:8px">
+    <div style="font-weight:700;color:${bad ? 'var(--red)' : 'var(--green)'}">${bad ? `${fmtNum(bad)} سند مغایرت یا جاافتاده دارد — فهرست پایین` : 'همهٔ اسناد فایل دیدار، سند به سند با DENTIK یکی است (تاریخ، شخص، تعداد ردیف و مبلغ).'}</div>
+    <div class="pm-wrap"><table class="pm-table" style="margin:6px 0"><thead><tr><th class="pm-name">سال</th>${DV_KEYS.map(([, l])=>`<th>${l}</th>`).join('')}</tr></thead>
+      <tbody>${ys.map(y=>`<tr><td class="pm-name num">${faDigits(y)}</td>${DV_KEYS.map(([k])=>cell(y, k)).join('')}</tr>`).join('')}<tr style="font-weight:800"><td class="pm-name">جمع</td>${DV_KEYS.map(([k])=>cell(null, k)).join('')}</tr></tbody></table></div>
+    ${list('فاکتورهای با مغایرت', r.sales_bad)}${list('فاکتورهای جاافتاده', r.sales_missing)}${list('دریافت‌های با مغایرت', r.receipts_bad)}${list('دریافت‌های جاافتاده', r.receipts_missing)}
+    <div class="fin-dim">«از قبل در DENTIK» = همان سند (همان شخص و مبلغ، با فاصلهٔ کمتر از ۱۵ روز) که از نرم‌افزار حسابداری آمده بود و دوباره وارد نشد. مبلغ‌ها به تومان‌اند (فایل دیدار به ریال است و ÷۱۰ شده).</div></div>`;
+}
 function didarSalesHtml(){
   const L = DB_STATUS.didarSales; if(!L || (!L.file && !L.imported && !state.dsReport)) return '';
   const busy = state.dbBusy, r = state.dsReport, c = (L.meta||{}).counts || {};
@@ -647,6 +670,7 @@ function didarSalesHtml(){
       ${(r.warnings||[]).length ? `<div style="color:var(--amber, #b7791f);margin-top:6px">${r.warnings.map(w=>`<div>• ${mkEsc(w)}</div>`).join('')}</div>` : ''}</div>`;
   return `<div class="settings-h" style="margin-bottom:6px">ورود فاکتورها و دریافت‌های دیدار</div>
     <div style="font-size:13px;color:var(--ink-soft);line-height:2;margin-bottom:10px">${L.imported ? `وارد شده است (${fmtNum(L.imported)} فاکتور).` : `فایل‌ها آماده است (${fmtNum(c.sales||0)} فاکتور، ${fmtNum(c.receipts||0)} دریافت). سابقهٔ پیش از دفاتر حسابداری به‌صورت «سند قبلی» وارد می‌شود: در فهرست‌ها، پروندهٔ مشتری و گزارش‌های فروش دیده می‌شود ولی سند حسابداری نمی‌سازد، موجودی انبار را تغییر نمی‌دهد و به حساب‌های بانک و صندوق نمی‌خورد. اول «بررسی» را بزنید.`}</div>
+    ${L.imported && L.file ? `<div style="margin-bottom:10px"><button class="btn secondary" ${busy?'disabled':''} onclick="didarSalesVerify()">${busy==='dverify' ? 'در حال تطبیق…' : 'تطبیق سند به سند با فایل دیدار'}</button>${didarVerifyHtml()}</div>` : ''}
     ${L.imported || !L.file ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
       <button class="btn secondary" ${busy?'disabled':''} onclick="didarSalesRun(false)">${busy==='dsalesCheck' ? 'در حال بررسی…' : 'بررسی'}</button>
       <button class="btn" ${busy || !r || r.error || r.applied ? 'disabled style="opacity:.45;cursor:default"' : ''} onclick="didarSalesRun(true)">${busy==='dsales' ? 'در حال ورود…' : 'بکاپ و ورود فاکتورها و دریافت‌ها'}</button></div>`}
@@ -786,6 +810,8 @@ async function doLogin(){
     const user = await api('login', {method:'POST', body:{username, password}});
     state.authUser = user;
     state.page = user.permissions.includes('myMeetingActions') ? 'myMeetingActions' : (user.permissions.includes('customers') ? 'customers' : (user.permissions[0] || 'myMeetingActions'));
+    /* بعد از ورود صفحه همان لحظه می‌آید و فهرست‌ها پشت صحنه می‌رسند */
+    render();
     await Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits(), loadWarehouses()]);
     render();
     if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render);

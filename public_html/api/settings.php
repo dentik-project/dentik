@@ -44,6 +44,35 @@ switch ($action) {
     }
 
     // ---------- تنظیمات کلید/مقدار (0026): اطلاعات شرکت، پنل پیامک، پیام تولد ----------
+    // ---- تست سرعت (تنظیمات › سیستم): سنجش خود هاست، جدا از اینترنت کاربر ----
+    case 'speed_ping': { require_login(); reply(['t' => microtime(true)]); }
+    case 'speed_blob': {   // دادهٔ بی‌معنی برای سنجش سرعت دانلود (فشرده‌نشدنی)
+        require_login();
+        $kb = max(16, min(4096, (int)($_GET['kb'] ?? 512)));
+        header('Content-Type: application/octet-stream'); header('Cache-Control: no-store');
+        echo random_bytes($kb * 1024); exit;
+    }
+    case 'speed_test': {
+        require_login();
+        if (!is_admin_session() && !has_cap($pdo, 'tablesSettings')) fail('دسترسی ندارید', 403);
+        $R = [];
+        $t = microtime(true); $x = 0; for ($i = 0; $i < 3000000; $i++) { $x += $i % 7; } $R['cpu_ms'] = round((microtime(true) - $t) * 1000);
+        $t = microtime(true); for ($i = 0; $i < 30; $i++) $pdo->query("SELECT 1")->fetchColumn(); $R['db_roundtrip_ms'] = round((microtime(true) - $t) * 1000 / 30, 2);
+        $t = microtime(true); $pdo->query("SELECT COUNT(*), SUM(i.price*i.qty) FROM sale_items i JOIN sales s ON s.id=i.sale_id")->fetch(); $R['db_join_ms'] = round((microtime(true) - $t) * 1000);
+        $t = microtime(true); $n = count($pdo->query("SELECT * FROM customers")->fetchAll()); $R['db_customers_ms'] = round((microtime(true) - $t) * 1000); $R['customers'] = $n;
+        $t = microtime(true); json_encode($pdo->query("SELECT * FROM fin_transactions")->fetchAll(), JSON_UNESCAPED_UNICODE); $R['db_fin_json_ms'] = round((microtime(true) - $t) * 1000);
+        $f = sys_get_temp_dir() . '/dentik_speed_' . getmypid();
+        $t = microtime(true); file_put_contents($f, random_bytes(4 * 1048576)); $d = file_get_contents($f); @unlink($f); $R['disk_4mb_ms'] = round((microtime(true) - $t) * 1000);
+        $R['php'] = PHP_VERSION;
+        $R['opcache'] = function_exists('opcache_get_status') && ($st = @opcache_get_status(false)) && !empty($st['opcache_enabled']);
+        $R['memory_limit'] = ini_get('memory_limit');
+        $R['output_compression'] = ini_get('zlib.output_compression') ? 'on' : 'off';
+        $R['server'] = $_SERVER['SERVER_SOFTWARE'] ?? '';
+        try { $R['db_version'] = $pdo->query("SELECT VERSION()")->fetchColumn(); } catch (PDOException $e) {}
+        try { $R['db_size_mb'] = round((float)$pdo->query("SELECT SUM(data_length+index_length)/1048576 FROM information_schema.tables WHERE table_schema=DATABASE()")->fetchColumn(), 1); } catch (PDOException $e) {}
+        $R['load'] = function_exists('sys_getloadavg') ? (sys_getloadavg() ?: null) : null;
+        reply($R);
+    }
     case 'app_settings_get': {
         require_login();
         $out = [];
@@ -56,7 +85,7 @@ switch ($action) {
     }
     case 'app_settings_save': {
         $in = input(); $k = (string)($in['key'] ?? '');
-        $caps = ['company' => ['settingsCompany'], 'sms' => ['settingsCompany', 'sms__settings'], 'birthday' => ['marketingLab__manage', 'settingsCompany', 'sms__send'], 'invoicePrint' => ['sales__invoicetpl', 'settingsCompany']];
+        $caps = ['company' => ['settingsCompany'], 'sms' => ['settingsCompany', 'sms__settings'], 'birthday' => ['marketingLab__manage', 'settingsCompany', 'sms__send'], 'invoicePrint' => ['sales__invoicetpl', 'settingsCompany'], 'fiscal' => ['finance__settings', 'settingsCompany']];
         if (!isset($caps[$k])) fail('تنظیم نامعتبر');
         require_cap($pdo, $caps[$k]);
         $v = is_array($in['value'] ?? null) ? $in['value'] : [];

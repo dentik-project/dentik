@@ -630,12 +630,32 @@ function finPlReportHtml(chips){
 }
 
 /* حسابداری › تنظیمات: مالیات بر ارزش افزوده و قفل دوره */
+/* سال مالی: اولین سال مالی (انتخاب‌گر سال کنار منو از همین سال شروع می‌شود) — در app_settings «fiscal» تا برای همهٔ کاربران باشد */
+async function saveFiscalSettings(){
+  const first = parseFa((document.getElementById('fs-fyfirst')||{}).value||'');
+  if(!(first>1300)){ alert('اولین سال مالی را انتخاب کنید.'); return; }
+  try{ await api('app_settings_save', {method:'POST', body:{ key:'fiscal', value:{ first } }}); APP_SET.fiscal = { first }; showToast('سال مالی ذخیره شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ذخیره'); }
+}
+function fiscalSettingsCard(){
+  const set = appSettings().fiscal||{}, cur = parseFa(getCurrentPersianYMD().year), first = +set.first || parseFa(fiscalYears()[0]||cur);
+  const opts = YEARS.filter(y=>parseFa(y)>=1390 && parseFa(y)<=cur).reverse().map(y=>`<option value="${parseFa(y)}" ${parseFa(y)===first?'selected':''}>${y}</option>`).join('');
+  const books = (FIN.journals||[]).filter(j=>j.legacy).reduce((m, j)=>!m || j.key<m ? j.key : m, 0);
+  return `<div class="card card-pad" style="margin-bottom:14px">
+      <div class="settings-h" style="margin-bottom:6px">سال مالی</div>
+      <div class="tf-note" style="margin:0 0 10px">سال مالی از فروردین تا اسفند است. انتخاب‌گر «سال مالی» کنار منو از «اولین سال مالی» تا سال جاری را نشان می‌دهد؛ هر سالی که سند دارد اینجا باید باشد تا گزارش‌ها و فهرست‌هایش دیده شود.
+        ${books ? `<br>دفاتر حسابداری (سند افتتاحیه) از <b class="num">${faDigits(String(books).replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3'))}</b> شروع می‌شود؛ اسناد پیش از آن (فاکتورها و دریافت‌های دیدار از ۱۳۹۸) سابقه‌اند و در گزارش‌های فروش و پروندهٔ مشتری دیده می‌شوند ولی سند حسابداری ندارند.` : ''}</div>
+      <div style="display:flex;gap:10px;align-items:flex-end"><div class="field" style="max-width:180px;margin:0"><label>اولین سال مالی</label><select id="fs-fyfirst">${opts}</select></div>
+        ${finCan('settings') ? `<button class="btn" onclick="saveFiscalSettings()">ذخیرهٔ سال مالی</button>` : ''}</div>
+    </div>`;
+}
 function finSettingsOtherHtml(){
   const s = FIN.settings;
   const lock = s.lockYear ? { year:faDigits(s.lockYear), month:s.lockMonth, day:faDigits(s.lockDay||'') } : null;
   const t = getCurrentPersianYMD();
   return pageShell({ title:'تنظیمات', body:`${finNotes()}
     <div style="max-width:640px">
+        ${fiscalSettingsCard()}
         <div class="card card-pad" style="margin-bottom:14px">
           <div class="settings-h" style="margin-bottom:6px">مالیات بر ارزش افزوده</div>
           <div class="tf-note" style="margin:0 0 10px">در فاکتور فروش، مالیات اختیاری است؛ با روشن کردنش همین نرخ روی ردیف‌ها پیشنهاد می‌شود و قابل تغییر است.</div>

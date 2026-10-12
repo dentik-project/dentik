@@ -161,6 +161,14 @@ function fiscalYear(){
   if(!state.fiscalYear){ try{ state.fiscalYear = localStorage.getItem('dentik.fiscalYear') || ''; }catch(e){} }
   return YEARS.includes(state.fiscalYear) ? state.fiscalYear : getCurrentPersianYMD().year;
 }
+/* سال‌های مالی قابل انتخاب: از «اولین سال مالی» (تنظیمات › حسابداری) تا سال جاری؛ بی تنظیم، از قدیمی‌ترین سند (حداکثر ۶ سال پیش) */
+function fiscalYears(){
+  const cur = parseFa(getCurrentPersianYMD().year), set = typeof appSettings==='function' ? (appSettings().fiscal||{}) : {};
+  let first = +set.first || 0;
+  if(!first){ const ys = [...(typeof SALES!=='undefined' ? SALES : []).map(s=>parseFa(s.year)), ...((typeof FIN!=='undefined' && FIN.txns) ? FIN.txns.map(t=>parseFa(t.year)) : [])].filter(y=>y>1300);
+    first = Math.min(cur - 5, ...(ys.length ? [Math.min(...ys)] : [cur - 5])); }
+  return YEARS.filter(y=>parseFa(y)>=first && parseFa(y)<=cur);
+}
 const FY_YEAR_KEYS = ['finBudYear','finRepYear','mkReportYear','customerReportYear','rptWcYear','rptItYear','rptTrendYear','rptNrYear','rptBudYear','rptVatYear','hrRepYear','hrAttYear','hrPayYear','mkChannelYear'];
 function setFiscalYear(y){
   state.fiscalYear = y; try{ localStorage.setItem('dentik.fiscalYear', y); }catch(e){}

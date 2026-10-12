@@ -274,7 +274,76 @@ function didar_sales_run(PDO $pdo, $uid) {
     return $R;
 }
 
+// تطبیق سند به سند: هر فاکتور و دریافتِ فایل دیدار (تا شروع دفاتر) باید یا با همان شماره در DENTIK باشد و تاریخ، شخص، مبلغ و ردیف‌هایش
+// یکی باشد، یا سندی باشد که DENTIK از قبل داشت (همان شخص و مبلغ). هر چیز دیگری «مغایرت» یا «جاافتاده» گزارش می‌شود. فقط می‌خواند.
+function didar_sales_verify(PDO $pdo) {
+    $q = function ($sql, $a = []) use ($pdo) { $st = $pdo->prepare($sql); $st->execute($a); return $st; };
+    $cut = (int)$q("SELECT COALESCE(MIN(date_key), 0) FROM fin_journals WHERE legacy=1")->fetchColumn();
+    $R = ['cut' => $cut, 'years' => [], 'sales_bad' => [], 'sales_missing' => [], 'receipts_bad' => [], 'receipts_missing' => []];
+    $Y = function ($y, $k, $n = 1) use (&$R) { $R['years'][$y][$k] = ($R['years'][$y][$k] ?? 0) + $n; };
+    $name = []; foreach ($q("SELECT id, name FROM customers")->fetchAll() as $c) $name[(int)$c['id']] = legacy_norm_name($c['name']);
+    // DENTIK: Didar invoices with their lines
+    $db = [];
+    foreach ($q("SELECT id, customer_id, year, month, day, legacy_ref FROM sales WHERE legacy_ref LIKE 'D%'")->fetchAll() as $s)
+        $db[substr($s['legacy_ref'], 1)] = ['k' => fin_date_key($s['year'], $s['month'], $s['day']), 'p' => $name[(int)$s['customer_id']] ?? '', 'lines' => [], 'id' => (int)$s['id']];
+    $byId = []; foreach ($db as $ref => $x) $byId[$x['id']] = $ref;
+    foreach ($q("SELECT i.sale_id, i.product_name, i.price, i.qty, i.discount FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE s.legacy_ref LIKE 'D%' ORDER BY i.id")->fetchAll() as $i)
+        if (isset($byId[(int)$i['sale_id']])) $db[$byId[(int)$i['sale_id']]]['lines'][] = $i;
+    $other = [];   // other DENTIK invoices (not from Didar), for «already there»
+    foreach ($q("SELECT s.customer_id, s.year, s.month, s.day, ROUND(SUM(i.price*ABS(i.qty) - CASE WHEN s.discount_mode='amount' THEN ABS(i.discount) ELSE 0 END)) t
+                 FROM sales s JOIN sale_items i ON i.sale_id=s.id WHERE (s.legacy_ref IS NULL OR s.legacy_ref NOT LIKE 'D%') AND s.doc_type<>'proforma' GROUP BY s.id")->fetchAll() as $s)
+        $other[$name[(int)$s['customer_id']] ?? ''][] = ['k' => fin_date_key($s['year'], $s['month'], $s['day']), 't' => (int)$s['t']];
+    $days = fn($a, $b) => abs((intdiv($a, 10000) * 365 + (intdiv($a, 100) % 100) * 30.5 + $a % 100) - (intdiv($b, 10000) * 365 + (intdiv($b, 100) % 100) * 30.5 + $b % 100));
+    $near = function ($L, $k, $t, $w) use ($days) { foreach ($L as $x) if (abs($x['t'] - $t) <= max(10, abs($t) * 0.002) && $days($x['k'], $k) <= $w) return true; return false; };
+    foreach (didar_sales_read('sales') as $s) {
+        $k = (int)$s['date']['key']; if ($k > $cut) continue; $y = $s['date']['y'];
+        $Y($y, 'file_sales'); $Y($y, 'file_sales_amount', (int)$s['total']);
+        $d = $db[$s['ref']] ?? null;
+        if (!$d) {
+            if ($near($other[legacy_norm_name($s['person'])] ?? [], $k, (int)$s['total'], 15)) { $Y($y, 'sales_already'); continue; }
+            $Y($y, 'sales_missing'); if (count($R['sales_missing']) < 100) $R['sales_missing'][] = "{$s['ref']} — {$s['date']['y']}/{$s['date']['m']}/{$s['date']['d']} — {$s['person']} — " . number_format($s['total']); continue;
+        }
+        $tot = 0; foreach ($d['lines'] as $l) $tot += $l['price'] * $l['qty'] - $l['discount'];
+        $why = [];
+        if ($d['k'] !== $k) $why[] = 'تاریخ';
+        if ($d['p'] !== legacy_norm_name($s['person']) && legacy_norm_name($s['person']) !== '') $why[] = 'شخص';
+        if (count($d['lines']) !== count($s['items'])) $why[] = 'تعداد ردیف';
+        if (abs($tot - (int)$s['total']) > max(10, abs((int)$s['total']) * 0.002)) $why[] = 'مبلغ (' . number_format($tot) . ' به جای ' . number_format($s['total']) . ')';
+        if ($why) { $Y($y, 'sales_bad'); if (count($R['sales_bad']) < 100) $R['sales_bad'][] = "{$s['ref']}: " . implode('، ', $why); }
+        else { $Y($y, 'sales_ok'); $Y($y, 'db_sales_amount', (int)round($tot)); }
+    }
+    $dbr = [];
+    foreach ($q("SELECT person_id, date_key, amount, legacy_ref FROM fin_transactions WHERE kind='receipt' AND legacy_ref LIKE 'D%'")->fetchAll() as $t)
+        $dbr[substr($t['legacy_ref'], 1)] = ['k' => (int)$t['date_key'], 't' => (int)$t['amount'], 'p' => $name[(int)$t['person_id']] ?? ''];
+    $otherR = [];
+    foreach ($q("SELECT person_id, date_key, amount FROM fin_transactions WHERE kind='receipt' AND (legacy_ref IS NULL OR legacy_ref NOT LIKE 'D%')")->fetchAll() as $t)
+        $otherR[$name[(int)$t['person_id']] ?? ''][] = ['k' => (int)$t['date_key'], 't' => (int)$t['amount']];
+    foreach (didar_sales_read('receipts') as $t) {
+        $k = (int)$t['date']['key']; if ($k > $cut || (int)$t['amount'] <= 0) continue; $y = $t['date']['y'];
+        $Y($y, 'file_receipts'); $Y($y, 'file_receipts_amount', (int)$t['amount']);
+        $d = $dbr[$t['ref']] ?? null;
+        if (!$d) {
+            if ($near($otherR[legacy_norm_name($t['person'])] ?? [], $k, (int)$t['amount'], 7)) { $Y($y, 'receipts_already'); continue; }
+            $Y($y, 'receipts_missing'); if (count($R['receipts_missing']) < 100) $R['receipts_missing'][] = "{$t['ref']} — {$t['date']['y']}/{$t['date']['m']}/{$t['date']['d']} — {$t['person']} — " . number_format($t['amount']); continue;
+        }
+        $why = [];
+        if ($d['k'] !== $k) $why[] = 'تاریخ';
+        if ($d['t'] !== (int)$t['amount']) $why[] = 'مبلغ';
+        if ($d['p'] !== legacy_norm_name($t['person']) && legacy_norm_name($t['person']) !== '') $why[] = 'شخص';
+        if ($why) { $Y($y, 'receipts_bad'); if (count($R['receipts_bad']) < 100) $R['receipts_bad'][] = "{$t['ref']}: " . implode('، ', $why); }
+        else { $Y($y, 'receipts_ok'); $Y($y, 'db_receipts_amount', $d['t']); }
+    }
+    ksort($R['years']);
+    return $R;
+}
+
 switch ($action) {
+    case 'didar_sales_verify': {
+        require_role('admin');
+        if (!is_file(didar_sales_dir() . '/sales.json')) fail('فایل‌های دیدار (database/import/didar_sales) روی سرور نیست؛ برای تطبیق دوباره بارگذاری‌شان کنید');
+        session_write_close(); @set_time_limit(300); @ini_set('memory_limit', '512M');
+        reply(didar_sales_verify($pdo));
+    }
     case 'didar_sales_status': {
         require_role('admin');
         $has = is_file(didar_sales_dir() . '/meta.json');
@@ -295,7 +364,8 @@ switch ($action) {
         $pdo->beginTransaction();
         try { $R = didar_sales_run($pdo, $uid); }
         catch (Throwable $e) { $pdo->rollBack(); fail('ورود انجام نشد و چیزی ذخیره نشد: ' . $e->getMessage(), 500); }
-        if ($apply) { $pdo->commit(); foreach (glob(didar_sales_dir() . '/*.json') ?: [] as $f) @unlink($f); } else $pdo->rollBack();
+        // فایل‌ها بعد از ورود می‌مانند تا «تطبیق سند به سند» هر وقت لازم شد اجرا شود
+        if ($apply) $pdo->commit(); else $pdo->rollBack();
         $R['applied'] = $apply; $R['backup'] = $backup;
         reply($R);
     }

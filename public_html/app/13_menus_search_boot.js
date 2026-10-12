@@ -248,7 +248,7 @@ function sidebar(){
     <div class="logo-divider"></div>
     ${state.globalSearchOpen && gsInline() ? sbSearchHtml() : `<div class="sb-tools">
       <button type="button" class="sb-ico" title="جست‌وجو (Ctrl+K)" onclick="openGlobalSearch()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
-      <label class="sb-fy" title="سال مالی — پیش‌فرض گزارش‌ها و بازه‌های تاریخ"><span>سال مالی</span><select onchange="setFiscalYear(this.value)">${YEARS.slice(-6).reverse().map(y=>`<option ${y===fiscalYear()?'selected':''}>${y}</option>`).join('')}</select></label>
+      <label class="sb-fy" title="سال مالی — پیش‌فرض گزارش‌ها و بازه‌های تاریخ"><span>سال مالی</span><select onchange="setFiscalYear(this.value)">${fiscalYears().reverse().map(y=>`<option ${y===fiscalYear()?'selected':''}>${y}</option>`).join('')}</select></label>
     </div>`}
     ${mainItems.filter(x=>!NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}
     ${mainItems.some(x=>NAV_BOTTOM.includes(x.page)) ? `<div class="nav-bottom">${mainItems.filter(x=>NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}</div>` : ''}
@@ -386,10 +386,12 @@ const LOADER_TTL = 90000;
     else if(e.key==='n' || e.key==='N' || e.key==='ن'){ const b = document.querySelector('.pg-head .btn-add'); if(b){ e.preventDefault(); b.click(); } }
   });
   await checkSession();
-  if(state.authUser){ await Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits(), loadActivities(), loadWarehouses()]); }
-  if(state.authUser) applyRolePreviewFromUrl();
+  /* صفحه همان لحظه نشان داده می‌شود و فهرست‌ها پشت صحنه می‌رسند (قبلاً تا رسیدن همهٔ ۱۳ فهرست، از جمله همهٔ اشخاص و فاکتورها، صفحه خالی بود) */
+  const boot = state.authUser ? Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits(), loadActivities(), loadWarehouses()]) : null;
+  if(state.authUser && PREVIEW_UID){ await Promise.race([loadUsersAndRoles(), new Promise(r=>setTimeout(r, 1500))]); applyRolePreviewFromUrl(); }
   if(state.authUser){ const r = parseRouteHash(location.hash); if(r && routeAllowed(r.page)){ const k = HUB_TAB_KEY[r.page]; if(k && r.tab) state[k] = r.tab; if(r.page!==state.page) nav(r.page); } }
   render();
+  if(boot) boot.then(()=>{ applyRolePreviewFromUrl(); render(); }).catch(()=>render());
   if(state.authUser && (state.authUser.permissions||[]).includes('@tabs')){ state.permRegAsked = true; loadPermRegistry().then(render); }
   if(state.authUser && !PREVIEW_UID){ setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); setTimeout(siteBadgeLoop, 5000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
 })();
