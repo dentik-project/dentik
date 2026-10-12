@@ -2,8 +2,7 @@
 // Dentik — API (single entry point)
 // All requests go to api.php?action=... ; the actions live in api/<domain>.php, one switch per domain.
 
-// پاسخ‌ها فشرده (gzip): فهرست‌های بزرگ (اسناد مالی، فاکتورها) ۸ تا ۱۰ برابر کم‌حجم‌تر می‌رسند
-if (strpos($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '', 'gzip') !== false && extension_loaded('zlib') && !ini_get('zlib.output_compression')) ob_start('ob_gzhandler');
+// فشرده‌سازی پاسخ‌ها در reply() (api/core.php) است؛ اینجا دوباره فشرده نشود (روی سرور با output_buffering دوبار فشرده و ناخوانا می‌شد)
 session_start();
 header('Content-Type: application/json; charset=utf-8');
 require __DIR__ . '/config.php';
