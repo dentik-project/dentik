@@ -416,9 +416,7 @@ function pageActivitiesTab(){
   const cols = [
     { id:'title', label:'فعالیت', align:'right', menuLabel:'فعالیت',
       sort:a=>a.title, filter:true, text:a=>a.title,
-      cell:(a,isChild)=> isChild
-        ? `<span style="display:inline-flex;align-items:center;gap:10px"><span onpointerdown="actStepPointerDown(event, ${a.id})" onclick="event.stopPropagation()" style="touch-action:none;cursor:grab;color:#C9C9C4;display:inline-flex" title="جابه‌جایی">${gripSvg}</span><span style="color:var(--ink-faint)">•</span><span style="font-weight:600">${a.title}</span></span>`
-        : `<span style="display:inline-flex;align-items:center;gap:12px"><span ${sortedSteps(a.id).length || a.runMode==='staged' ? `onclick="event.stopPropagation();toggleActRowExpand(${a.id})" title="${state.actExpandedId===a.id?'بستن مراحل':'نمایش مراحل'}"` : ''} style="font-size:15px;color:var(--ink-faint);width:14px;text-align:center;cursor:pointer">${sortedSteps(a.id).length || a.runMode==='staged' ? (state.actExpandedId===a.id?'−':'+') : ''}</span><span style="font-weight:800;font-size:13px">${a.title}</span></span>` },
+      cell:a=>`<span style="font-weight:800;font-size:13px">${a.title}</span>${sortedSteps(a.id).length ? `<span class="act-nsteps num">${fmtNum(sortedSteps(a.id).length)} مرحله</span>` : ''}` },
     { id:'owner', label:'مسئول', width:130, sort:a=>activityOwnerLabel(a), cell:a=>activityOwnerLabel(a)||'—' },
     { id:'schedule', label:'زمان اجرا', width:150, sort:a=>activityScheduleLabel(a), cell:a=>activityScheduleLabel(a) },
     { id:'protocol', label:'پروتکل', width:64, cell:a=> isMultiStageProcess(a)
@@ -462,11 +460,9 @@ function pageActivitiesTab(){
     ${dtSearchBoxHtml('activities', cols)}
     <button class="btn" onclick="openActivityModal()">+ افزودن</button>`, body:`
   ${dentikTable('activities', {
-    cols, list, paging:false, parentRows:true, actionsWidth:64, emptyText:'فرایندی یافت نشد', expandHtml,
+    cols, list, paging:false, actionsWidth:64, emptyText:'فرایندی یافت نشد',
     groups:[{ label:'تک‌مرحله‌ای', test:a=>!(a.runMode==='staged' || sortedSteps(a.id).length) }, { label:'چندمرحله‌ای', test:a=>a.runMode==='staged' || sortedSteps(a.id).length>0 }],
     rowClick: a=>`editActivity(${a.id})`,
-    children: a=> state.actExpandedId===a.id ? sortedSteps(a.id).map(st=>({ row:st, cls:'dt-click', attrs:`data-act-step-id="${st.id}" onclick="editActivity(${st.id})"`,
-        style: actStepDragId===st.id ? 'transform:scale(1.015) translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,.16);position:relative;z-index:10;transition:transform .12s,box-shadow .12s' : 'transition:transform .12s,box-shadow .12s' })) : [],
     rowActions: (a,isChild)=> isChild
       ? `<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">${(ACTIVITIES.find(x=>x.id===a.parentId)||{}).runMode==='staged'? `<button class="icon-only-btn" style="width:22px;height:20px;background:#000;color:#fff;border-color:#000" title="افزودن فعالیت" onclick="openActivityModal(${a.parentId}, ${a.id})">${ICO.plus||'+'}</button>` : ''}</td>`
       : `<td class="dt-actions" style="white-space:nowrap"><button class="icon-only-btn" title="اجرای فرایند" style="width:26px;height:22px;border-radius:50%;background:#111;color:#fff" onclick="event.stopPropagation();startActivityRun(${a.id}, null, true)">${ICO.play}</button></td>`,
@@ -864,7 +860,7 @@ function activityLinkToolsHtml(a){
 }
 function processAddEditModalHtml(a, isEdit){
   const mode = state.acTimingMode || ((a && a.scheduleType) ? 'date' : 'process');
-  return stdFormHtml({ entity:'فعالیت', isEdit:isEdit, name:a? a.title : '', width:a? 680 : 480, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
+  return stdFormHtml({ entity:'فعالیت', isEdit:isEdit, name:a? a.title : '', width:a? (pdIsStaged(a) ? 980 : 680) : 480, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
       <div class="field"><label>عنوان</label><input id="ac-title" value="${a?a.title:''}" placeholder="مثلاً: خدمات"/></div>
       <div class="field"><label>واحد</label><select id="ac-dept">${DEPARTMENTS.map(d=>`<option ${a&&a.department===d?'selected':''}>${d}</option>`).join('')}</select></div>
       <div class="sf-row"><div class="field"><label>سمت مسئول (چارت سازمانی)</label><select id="ac-position"><option value="">—</option>${(typeof HR!=='undefined' ? HR.positions||[] : []).map(p=>`<option value="${p.id}" ${a && a.positionId===p.id ? 'selected' : ''}>${p.title}</option>`).join('')}</select></div>

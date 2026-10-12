@@ -1083,7 +1083,7 @@ function dtPlaceTools(body, tools, key){
   /* فیلترهای ستونی همیشه از دادهٔ همین رندر ساخته می‌شوند (نسخهٔ صفحه، اگر داده، کنار گذاشته می‌شود) */
   if(key && DT_COLS[key]){ [...t.content.children].forEach(n=>{ if(n.querySelector && n.querySelector(`button.pg-ctl[id^="pgsel-dtf_${key}_"]`)) n.remove(); });
     const f = document.createElement('template'); f.innerHTML = dtFilterSelectsHtml(key, DT_COLS[key]); t.content.append(...f.content.childNodes); }
-  const right = [], filters = [], search = [], more = [], hidden = [];
+  const right = [], filters = [], search = [], more = [], hidden = []; let pageExcel = '';
   const isActiveLabel = s => !!s && !/همه/.test(s);
   let active = [];
   [...t.content.childNodes].forEach(n=>{
@@ -1105,6 +1105,8 @@ function dtPlaceTools(body, tools, key){
     else if(n.matches('button, a')){
       const oc = n.getAttribute('onclick')||'';
       if(/^exportTablePdf\(/.test(oc)) return;   /* همان «خروجی PDF» منوی ⋯ */
+      /* اکسل خود صفحه جای «اکسل» منوی اشتراک‌گذاری را می‌گیرد (دو بار نمی‌آید) */
+      if(/اکسل/.test(n.getAttribute('title')||'') && /^دانلود/.test(n.getAttribute('title')||'')){ pageExcel = oc; return; }
       const label = n.getAttribute('title') || n.textContent.trim();
       const ico = n.querySelector('svg') ? n.querySelector('svg').outerHTML : '';
       more.push(`<button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;${oc.replace(/"/g,'&quot;')}">${ico}<span>${label}</span></button>`);
@@ -1116,7 +1118,10 @@ function dtPlaceTools(body, tools, key){
   const fOpen = state.dtFilterMenu===key, fid = `dt-filt-${key}`;
   const fIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
   const fBtn = filters.length ? `<button type="button" id="${fid}" class="dt-colbtn dt-filtbtn ${fOpen||active.length?'on':''}" title="${fTitle}" onclick="event.stopPropagation();dtToggleFilter('${key}')">${fIcon}${active.length ? `<b class="dt-badge">${fmtNum(active.length)}</b>` : ''}</button>
-    ${fOpen ? `<div class="row-menu-panel dt-filterpanel" data-btn-id="${fid}" data-align-start="1" style="visibility:hidden" onclick="event.stopPropagation()"><div class="dt-colmenu-title"><span>فیلترها</span>${key && DT_COLS[key] && Object.keys(getTableState(key).filters||{}).some(k=>getTableState(key).filters[k] && getTableState(key).filters[k]!=='all') ? `<button type="button" class="dt-fp-clear" onclick="dtClearFilters('${key}')">پاک کردن فیلترها</button>` : ''}</div>${filters.map(f=>`<div class="dt-fp-row">${f}</div>`).join('')}</div>` : ''}` : '';
+    ${fOpen ? `<div class="row-menu-panel dt-filterpanel" data-btn-id="${fid}" data-align-table="right" style="visibility:hidden" onclick="event.stopPropagation()"><div class="dt-colmenu-title"><span>فیلترها</span>${key && DT_COLS[key] && Object.keys(getTableState(key).filters||{}).some(k=>getTableState(key).filters[k] && getTableState(key).filters[k]!=='all') ? `<button type="button" class="dt-fp-clear" onclick="dtClearFilters('${key}')">پاک کردن فیلترها</button>` : ''}</div>${filters.map(f=>`<div class="dt-fp-row">${f}</div>`).join('')}</div>` : ''}` : '';
+  if(pageExcel){ const gen = key ? `onclick="dtExportExcel('${key}')"` : null;
+    if(gen && body.includes(gen)) body = body.replace(gen, ()=>`onclick="state.dtMoreMenu=null;${pageExcel.replace(/"/g,'&quot;')}"`);
+    else more.push(`<button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;${pageExcel.replace(/"/g,'&quot;')}">${ICO.excelMin}<span>اکسل</span></button>`); }
   return body.replace('<!--DT_PAGE_TOOLS-->', ()=>right.join('') + hidden.join(''))
     .replace('<!--DT_TOOLS_SEP-->', ()=>right.length ? '<span class="dt-bar-sep"></span>' : '')
     .replace('<!--DT_SEARCH-->', ()=>search.join(''))
@@ -1143,7 +1148,7 @@ function pvPlaceBar(body){
   const card = document.createElement('div'); card.className = 'pv-card';
   card.innerHTML = `<div class="dt-bar">${dtTitleHtml(undefined, null)}<div class="dt-bar-r"><!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP-->
       <button type="button" id="dt-more-pivot" class="dt-colbtn" title="اشتراک‌گذاری: پرینت، اکسل" onclick="event.stopPropagation();state.dtMoreMenu=state.dtMoreMenu==='pivot'?null:'pivot';render()">${ICO.share}</button>
-      ${open ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-end="1" data-btn-id="dt-more-pivot" style="visibility:hidden" onclick="event.stopPropagation()">
+      ${open ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-table="left" data-btn-id="dt-more-pivot" style="visibility:hidden" onclick="event.stopPropagation()">
         <button type="button" class="pg-select-item" title="پرینت جدول" onclick="state.dtMoreMenu=null;pvPrint()">${ICO.print}<span>پرینت</span></button>
         <button type="button" class="pg-select-item" title="دانلود اکسل" onclick="state.dtMoreMenu=null;pvExcel()">${ICO.excelMin}<span>اکسل</span></button><!--DT_MORE_ITEMS--></div>` : ''}</div></div>`;
   x.before(card); card.appendChild(x);
