@@ -20,12 +20,15 @@ function normTopLevel(v, conv){
 }
 const digitsOut = body => normTopLevel(body, (k,x)=> DIGIT_OUT_KEY.test(k) ? toLatinDigits(x) : x);
 const digitsIn = data => normTopLevel(data, (k,x)=> DIGIT_IN_FA_KEY.test(k) ? faDigits(toLatinDigits(x)) : DIGIT_IN_EN_KEY.test(k) ? toLatinDigits(x) : x);
+const PREVIEW_UID = +(new URLSearchParams(location.search).get('previewUser') || 0) || 0;
 async function api(action, opts={}) {
   const { method='GET' } = opts;
   /* هر ذخیره/حذف (POST) دادهٔ کش‌شدهٔ فهرست‌ها را کهنه می‌کند تا بارگذاری بعدی تازه بخواند */
   if(method!=='GET') LOADER_EPOCH++;
   const body = opts.body!==undefined ? digitsOut(opts.body) : undefined;
   const fetchOpts = { method, credentials:'include', headers:{} };
+  /* تب پیش‌نمایش: همه‌چیز با کاربرِ پیش‌نمایش خوانده می‌شود و چیزی ذخیره نمی‌شود */
+  if(PREVIEW_UID){ if(method!=='GET') throw new Error('در پیش‌نمایش دسترسی چیزی ذخیره نمی‌شود'); fetchOpts.headers['X-Dentik-Preview'] = String(PREVIEW_UID); }
   if (body !== undefined) { fetchOpts.headers['Content-Type']='application/json'; fetchOpts.body = JSON.stringify(body); }
   let res;
   try { res = await fetch(API_BASE + '?action=' + action, fetchOpts); }
@@ -134,7 +137,7 @@ const APP_FORMS = [
   { key:'hrLeave', label:'درخواست مرخصی', section:'منابع انسانی' },
   { key:'hrAdvance', label:'درخواست مساعده', section:'منابع انسانی' },
   { key:'protocol', label:'ثبت پروتکل', section:'فرایندها' },
-  { key:'feedback', label:'ثبت پیشنهاد بهبود', section:'نرم‌افزار' },
+  { key:'feedback', label:'ثبت تیکت پشتیبانی', section:'تیکت' },
   { key:'role', label:'ثبت نقش', section:'تنظیمات' },
   { key:'user', label:'ثبت کاربر', section:'تنظیمات' },
   { key:'unit', label:'ثبت واحد', section:'تنظیمات' },

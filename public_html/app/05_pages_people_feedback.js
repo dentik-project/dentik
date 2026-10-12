@@ -252,6 +252,9 @@ function pagesInMenuOrder(){
   const rowsOf = (page) => {
     const d = DOMAINS[page];
     if(page==='settingsHub') return PERM_SETTINGS_TABS.filter(([, , k])=>has(k)).map(([, l, k])=>direct(k, l));
+    /* داشبورد: صفحه + هر ویجت سازمانی یک ردیف (ویجت‌های شخصی برای همه هست) */
+    if(page==='myMeetingActions') return [...(has('myMeetingActions') ? [direct('myMeetingActions', 'صفحهٔ داشبورد')] : []),
+      ...dashboardWidgetDefsAll().filter(w=>!DASH_PERSONAL.includes(w.id)).map(w=>permRow('dash.' + w.id, w.id==='kpiMgmt' ? 'شاخص‌های مدیریت (کل سازمان)' : w.id==='kpiHr' ? 'شاخص‌های منابع انسانی (کل سازمان)' : w.label, null, []))];
     if(!d) return PERM_PAGE_KEY[page] && has(PERM_PAGE_KEY[page]) ? [direct(PERM_PAGE_KEY[page], 'همهٔ بخش‌ها')] : [];
     return menuApplyTabs(d.tabs.map(t=>[t[0], t[1]]), d.setter).map(([id, label])=>{
       const t = d.tabs.find(x=>x[0]===id); if(!t || !t[3] || !has(t[3])) return null;
@@ -312,7 +315,10 @@ function permWrite(roleId, pairs){
     const k = keys.find(x=>x.key===key);
     if(v && k && k.tab && k.baseKey && !permVal(role, k) && !permKeyChecked(role, k.baseKey)){ writes[k.baseKey] = true; role.permissions[k.baseKey] = true; } });
   render();
-  Promise.all(Object.entries(writes).map(([pageId, allowed])=>api('permission_toggle', {method:'POST', body:{roleId, pageId, allowed}}))).catch(()=>showToast('خطا در ذخیرهٔ دسترسی'));
+  /* همه با هم در یک درخواست و یک تراکنش؛ اگر سرور نپذیرفت، دلیلش نشان داده و وضعیت واقعی دوباره خوانده می‌شود */
+  api('permissions_save', {method:'POST', body:{ roleId, perms:writes }})
+    .then(()=>showToast('دسترسی ذخیره شد'))
+    .catch(e=>{ alert(e.message || 'خطا در ذخیرهٔ دسترسی'); loadUsersAndRoles().then(render); });
 }
 function permRowByKey(key){ for(const g of pagesInMenuOrder()) for(const r of g.items) if(r.key===key) return r; return null; }
 function togglePermKey(roleId, key, checked){ permWrite(roleId, [[key, checked]]); }
@@ -321,50 +327,48 @@ function toggleGroupPerms(roleId, groupIdx, checked){
   const g = pagesInMenuOrder()[groupIdx]; if(!g) return;
   permWrite(roleId, g.items.flatMap(r=>permRowKeys(r).map(k=>[k.key, checked])));
 }
+/* ستون‌های ثابت جدول دسترسی (استاندارد RBAC): مشاهده | افزودن/ثبت | ویرایش | حذف | سایر امکان‌ها */
+const PERM_COLS = [['view','مشاهده'],['add','افزودن / ثبت'],['edit','ویرایش'],['delete','حذف'],['other','سایر']];
+function permCapCol(k){ k = String(k||''); return /^(add|record)/.test(k) ? 'add' : /^edit/.test(k) ? 'edit' : /^delete/.test(k) ? 'delete' : 'other'; }
+function permEditorLock(role){
+  if(!can('users','permissions')) return 'برای تغییر دسترسی‌ها، امکان «تنظیم دسترسی‌ها» لازم است.';
+  if(state.authUser.roleId==='admin') return '';
+  if(role.id==='admin') return 'دسترسی‌های نقش «مدیر سیستم» را فقط خود مدیر سیستم تغییر می‌دهد.';
+  if(role.id===state.authUser.roleId) return 'دسترسی‌های نقش خودتان را نمی‌توانید تغییر دهید.';
+  return '';
+}
 function pagePermsEditor(roleId){
   const role = roleById(roleId);
   if(!role) return `<div class="page-title-top">نقش یافت نشد</div>`;
+  const lock = permEditorLock(role), dis = lock ? 'disabled' : '';
+  /* کسی که مدیر سیستم نیست فقط دسترسی‌هایی را می‌دهد که خودش دارد */
+  const mayGive = key => !state.authUser || state.authUser.roleId==='admin' || key[0]==='@' || hasPerm(key);
+  const box = (key, checked, onchange, title) => `<input type="checkbox" class="pm-cb" ${checked?'checked':''} ${dis || (!checked && !mayGive(key) ? 'disabled title="این دسترسی را خودتان ندارید"' : '')} onchange="${onchange}" ${title ? `title="${title}"` : ''}/>`;
   const groups = pagesInMenuOrder();
-  const sections = groups.map((g,groupIdx)=>{
+  const sections = groups.map((g, groupIdx)=>{
     const rows = g.items.map(row=>{
-      const keys = permRowKeys(row), caps = [{k:null, l:'مشاهده'}, ...row.caps];
-      const rowAllChecked = keys.every(k=>permVal(role, k));
-      const chips = caps.map((cap, n)=>{
-        const checked = permVal(role, keys[n]);
-        return `<label style="display:inline-flex;align-items:center;gap:5px;margin-left:16px;font-size:12px;font-weight:600;white-space:nowrap">
-          <input type="checkbox" ${checked?'checked':''} onchange="togglePermKey('${roleId}','${keys[n].key}',this.checked)" style="width:16px;height:16px;cursor:pointer"/>
-          <span title="${String(cap.l).replace(/"/g,'&quot;')}">${PERM_CAP_SHORT[cap.k] || cap.l}</span>
-        </label>`;
-      }).join('');
-      return `<tr>
-        <td style="text-align:right;padding-right:10px;font-weight:700;white-space:nowrap">
-          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer" title="فعال/غیرفعال کردن همهٔ دسترسی‌های این ردیف">
-            <input type="checkbox" ${rowAllChecked?'checked':''} onchange="toggleRowAllPerms('${roleId}','${row.key}',this.checked)" style="width:18px;height:18px;cursor:pointer;accent-color:var(--blue)"/>
-            ${row.label}
-          </label>
-        </td>
-        <td style="text-align:right;padding:10px">${chips}</td>
-      </tr>`;
+      const keys = permRowKeys(row), cells = { view:[], add:[], edit:[], delete:[], other:[] };
+      cells.view.push({ k:keys[0], l:'مشاهده' });
+      row.caps.forEach((c, n)=>{ const col = permCapCol(c.k); (cells[col].length && col!=='other' ? cells.other : cells[col]).push({ k:keys[n+1], l:c.l }); });
+      const allOn = keys.every(k=>permVal(role, k));
+      const td = col => `<td class="pm-c ${col==='other'?'pm-other':''}">${cells[col].map(x=>{
+        const cb = box(x.k.key, permVal(role, x.k), `togglePermKey('${roleId}','${x.k.key}',this.checked)`, String(x.l).replace(/"/g,'&quot;'));
+        return col==='other' || cells[col].length>1 ? `<label class="pm-chip">${cb}<span>${x.l}</span></label>` : cb; }).join('') || '<span class="pm-na">—</span>'}</td>`;
+      return `<tr><td class="pm-name"><label>${box(row.key, allOn, `toggleRowAllPerms('${roleId}','${row.key}',this.checked)`, 'همهٔ دسترسی‌های این ردیف')}<span>${row.label}</span></label></td>${PERM_COLS.map(([c])=>td(c)).join('')}</tr>`;
     }).join('');
-    const groupAllChecked = g.items.length>0 && g.items.every(r=>permRowKeys(r).every(k=>permVal(role, k)));
-    return `
-    <div class="card" style="overflow:hidden;margin-top:16px">
-      <div style="padding:14px 18px;font-size:16px;font-weight:800;display:flex;align-items:center;gap:8px">
-        <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer" title="فعال/غیرفعال کردن همهٔ دسترسی‌های این گروه">
-          <input type="checkbox" ${groupAllChecked?'checked':''} onchange="toggleGroupPerms('${roleId}',${groupIdx},this.checked)" style="width:19px;height:19px;cursor:pointer;accent-color:var(--blue)"/>
-          ${g.group}
-        </label>
-      </div>
-      <div class="xlsx-wrap"><table class="xlsx" style="table-layout:fixed;width:100%">
-        <colgroup><col style="width:220px"/><col/></colgroup>
-        <tbody>${rows}</tbody>
-      </table></div>
-    </div>`;
+    const groupAll = g.items.length>0 && g.items.every(r=>permRowKeys(r).every(k=>permVal(role, k)));
+    return `<div class="card pm-card">
+      <div class="pm-gh"><label>${box('@grp', groupAll, `toggleGroupPerms('${roleId}',${groupIdx},this.checked)`, 'همهٔ دسترسی‌های این گروه')}<span>${g.group}</span></label></div>
+      <div class="pm-wrap"><table class="pm-table"><colgroup><col style="width:210px"/><col style="width:80px"/><col style="width:100px"/><col style="width:80px"/><col style="width:70px"/><col/></colgroup>
+        <thead><tr><th class="pm-name">بخش / تب</th>${PERM_COLS.map(([, l])=>`<th>${l}</th>`).join('')}</tr></thead>
+        <tbody>${rows}</tbody></table></div></div>`;
   }).join('');
   return `
   <a class="back-link" href="#" onclick="event.preventDefault();closePermsEditor()">‹ بازگشت به نقش‌ها</a>
-  <div class="page-title-top">دسترسی‌های نقش «${role.name}»</div>
-  <div class="de-hint" style="margin-bottom:0">هر تب دسترسی جدای خودش را دارد؛ اگر «مشاهده»ی تبی خاموش باشد آن تب برای این نقش نمایش داده نمی‌شود (و منویی که هیچ تبِ دیدنی ندارد هم پنهان می‌شود). برای «مدیر سیستم»، هر امکان جدیدی که به اپ اضافه شود به‌صورت پیش‌فرض فعال است.</div>
+  <div class="page-title-top" style="display:flex;align-items:center;gap:10px">دسترسی‌های نقش «${role.name}»
+    ${can('users','permissions') ? `<button class="btn small secondary pm-pv" onclick="openRolePreview('${role.id}')">${ICO.eye}<span>پیش‌نمایش با نمای این نقش</span></button>` : ''}</div>
+  ${lock ? `<div class="tf-note tf-keep">${lock}</div>` : ''}
+  <div class="de-hint" style="margin-bottom:0">هر تب دسترسی جدای خودش را دارد؛ «مشاهده»ی خاموش یعنی آن تب برای این نقش نمایش داده نمی‌شود (منویی که هیچ تب دیدنی ندارد هم پنهان می‌شود). ویجت‌های سازمانی داشبورد هم جدا تیک می‌خورند؛ بی تیک، هر کس فقط داشبورد خودش را می‌بیند. هر تغییر همان لحظه ذخیره می‌شود.</div>
   ${sections}
   `;
 }
@@ -771,7 +775,7 @@ async function loadFeedbackList(){
 let MY_FEEDBACK = [];
 async function loadMyFeedback(){
   try{ MY_FEEDBACK = (await api('feedback_list_mine')).map(f=>({ id:f.id, text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'' })); }
-  catch(e){ showToast('خطا در دریافت گزارش‌های من'); }
+  catch(e){ showToast('خطا در دریافت تیکت‌های من'); }
 }
 let FEEDBACK_CHANGELOG = [];
 async function loadFeedbackChangelog(){
@@ -794,7 +798,7 @@ function closeFeedbackModal(){ state.feedbackModal = false; render(); }
 function feedbackModalHtml(){
   if(!state.feedbackModal) return '';
   const mine = MY_FEEDBACK.slice().sort((a,b)=>compareYMD(b.year,b.month,b.day, a.year,a.month,a.day));
-  return stdFormHtml({ entity:'پیشنهاد بهبود', isEdit:false, name:'', width:480, formKey:'feedback', onSave:`submitFeedback(false)`, saveLabel:'ثبت', onClose:'closeFeedbackModal', body:`<div class="tf-note">هر مشکل، پیشنهاد یا نکته‌ای که دیدی اینجا بنویس</div>
+  return stdFormHtml({ entity:'تیکت پشتیبانی', isEdit:false, name:'', width:480, formKey:'feedback', onSave:`submitFeedback(false)`, saveLabel:'ثبت تیکت پشتیبانی', onClose:'closeFeedbackModal', body:`<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار داری، اینجا تیکت پشتیبانی ثبت کن</div>
       <div class="field"><label>عنوان</label><input id="fb-title" placeholder="مثلاً: خطا در ثبت فروش"/></div>
       <div class="field"><label>شرح</label><textarea id="fb-text" style="min-height:90px" placeholder="مثلاً: توی صفحهٔ فلان، دکمهٔ فلان کار نمی‌کنه..."></textarea></div>
 
@@ -809,13 +813,13 @@ function feedbackModalHtml(){
       </div>
 
       <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
-        <div style="font-size:13px;font-weight:800;margin-bottom:8px">پیشنهادهای من</div>
+        <div style="font-size:13px;font-weight:800;margin-bottom:8px">تیکت‌های من</div>
         <div style="max-height:180px;overflow-y:auto">
           ${mine.map(f=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
             <span style="color:var(--ink-faint);white-space:nowrap;flex:none">${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</span>
             <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${f.text.replace(/"/g,'&quot;')}">${f.text}</span>
             <span style="flex:none">${feedbackStatusBadge(f.status)}</span>
-          </div>`).join('') || `<div style="color:var(--ink-faint);font-size:12.5px">هنوز پیشنهادی ثبت نکردی</div>`}
+          </div>`).join('') || `<div style="color:var(--ink-faint);font-size:12.5px">هنوز تیکتی ثبت نکردی</div>`}
         </div>
       </div>
       ` });
@@ -828,12 +832,12 @@ async function submitFeedback(closeAfter){
   try{
     await api('feedback_save', {method:'POST', body:{title, text, year:today.year, month:today.month, day:today.day}});
     if(titleEl) titleEl.value = '';
-    showToast('گزارش شما ثبت شد — ممنون از بازخوردت');
+    showToast('تیکت پشتیبانی ثبت شد');
     document.getElementById('fb-text').value = '';
     await loadMyFeedback();
     if(closeAfter) state.feedbackModal = false;
     render();
-  }catch(e){ alert(e.message || 'خطا در ثبت گزارش'); }
+  }catch(e){ alert(e.message || 'خطا در ثبت تیکت'); }
 }
 async function setFeedbackStatus(id, status, extra){
   try{
@@ -850,7 +854,7 @@ function resolveFeedbackModalHtml(){
   if(!state.resolveFeedbackId) return '';
   const f = FEEDBACK_LIST.find(x=>x.id===state.resolveFeedbackId);
   if(!f) return '';
-  return stdFormHtml({ entity:'انجام پیشنهاد', isEdit:false, name:'', onSave:`submitResolveFeedback()`, onClose:'closeResolveFeedbackModal', body:`<div class="tf-note">${f.text}</div>
+  return stdFormHtml({ entity:'انجام تیکت', isEdit:false, name:'', onSave:`submitResolveFeedback()`, onClose:'closeResolveFeedbackModal', body:`<div class="tf-note">${f.text}</div>
       <div class="field"><label>یادداشت رفع — دقیقاً چه بهبودی انجام شد (اختیاری، برای همهٔ کاربران نمایش داده می‌شود)</label><textarea id="fb-resolution-note" style="min-height:90px"></textarea></div>` });
 }
 async function submitResolveFeedback(){
@@ -901,13 +905,13 @@ function pageFeedbackAdmin(){
   ];
   const key = 'feedback-'+activeTab;
   return pageShell({ title:'تیکت', tabs: stdTabsHtml(tabs, activeTab, 'setFeedbackAdminTab'),
-    tools:`${dateFilterDropdownHtml('fbAdmin')}${dtSearchBoxHtml(key, cols)}<button class="btn" onclick="openFeedbackAdminForm()">+ ثبت</button>`, body:`
+    tools:`${dateFilterDropdownHtml('fbAdmin')}${dtSearchBoxHtml(key, cols)}<button class="btn" onclick="openFeedbackAdminForm()">+ ثبت تیکت پشتیبانی</button>`, body:`
   ${dentikTable(key, { cols, list:items, emptyText:'موردی نیست', rowClick:f=>`openFeedbackAdminForm(${f.id})` })}
   ${resolveFeedbackModalHtml()}
   ${feedbackAdminFormHtml()}
   ` });
 }
-/* فرم استاندارد پیشنهاد (ثبت توسط مدیر / ویرایش): عنوان، شرح، مسئول، وضعیت، نتیجه */
+/* فرم استاندارد تیکت (ثبت توسط مدیر / ویرایش): عنوان، شرح، مسئول، وضعیت، نتیجه */
 function openFeedbackAdminForm(id){ state.feedbackAdminForm = { id: id||null }; render(); }
 function closeFeedbackAdminForm(){ state.feedbackAdminForm = null; render(); }
 function feedbackAdminFormHtml(){
@@ -916,7 +920,7 @@ function feedbackAdminFormHtml(){
   if(st.id && !f){ state.feedbackAdminForm = null; return ''; }
   const q = v => String(v||'').replace(/"/g,'&quot;');
   const assignee = f ? (f.assigneeId || defaultAdminUserId()) : defaultAdminUserId();
-  return stdFormHtml({ recordId: f? f.id : null, entity:'پیشنهاد', isEdit:!!f, name: f? (f.title || (f.text||'').slice(0,40)) : '', width:520, formKey:'feedback',
+  return stdFormHtml({ recordId: f? f.id : null, entity:'تیکت', isEdit:!!f, name: f? (f.title || (f.text||'').slice(0,40)) : '', width:520, formKey:'feedback', saveLabel: f ? null : 'ثبت تیکت پشتیبانی',
     onSave:'saveFeedbackAdminForm()', onClose:'closeFeedbackAdminForm', onDelete: f? `deleteFeedback(${f.id})` : null, body:`
       ${f? `<div class="tf-note" style="margin-top:0">ثبت‌کننده: ${f.fullName||'—'} — ${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</div>` : ''}
       <div class="field"><label>عنوان</label><input id="fba-title" value="${q(f && f.title)}" placeholder="مثلاً: خطا در ثبت فروش"/></div>
@@ -944,11 +948,11 @@ async function saveFeedbackAdminForm(){
     }
     state.feedbackAdminForm = null;
     await loadFeedbackList(); render();
-    showToast(f? 'پیشنهاد ذخیره شد' : 'پیشنهاد ثبت شد');
+    showToast(f? 'تیکت ذخیره شد' : 'تیکت پشتیبانی ثبت شد');
   }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteFeedback(id){
-  if(!confirm('این پیشنهاد حذف شود؟')) return;
+  if(!confirm('این تیکت حذف شود؟')) return;
   try{ await api('feedback_delete', {method:'POST', body:{id}}); state.feedbackAdminForm = null; await loadFeedbackList(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -1011,23 +1015,36 @@ async function deleteRole(id){
   try{ await api('roles_delete', {method:'POST', body:{id}}); if(state.roleModal===id) state.roleModal = null; await loadUsersAndRoles(); render(); }
   catch(e){ alert(e.message || 'این نقش به یک یا چند کاربر اختصاص دارد؛ ابتدا نقش آن کاربران را تغییر دهید.'); }
 }
-function openRolePreview(roleId){
+/* پیش‌نمایش دسترسی = نرم‌افزار دقیقاً با نمای یک کاربر (تب جدید): سرور همهٔ خواندن‌ها را با کاربر و نقش همان شخص
+   انجام می‌دهد (داشبورد، تسک‌ها و دسترسی‌های خود او، نه کسی که پیش‌نمایش را باز کرده) و هیچ ذخیره‌ای پذیرفته نمی‌شود. */
+function openUserPreview(userId){
   const url = new URL(location.href);
-  url.searchParams.set('previewRole', roleId);
+  url.search = ''; url.searchParams.set('previewUser', userId);
   window.open(url.toString(), '_blank');
 }
+/* پیش‌نمایش نقش: با یکی از کاربران همان نقش (اگر چند نفرند، انتخاب از فهرست) */
+function openRolePreview(roleId){
+  const us = APP_USERS.filter(u=>u.roleId===roleId && u.active!==false);
+  if(!us.length){ alert('هیچ کاربر فعالی این نقش را ندارد؛ پیش‌نمایش با نمای یک کاربر باز می‌شود.'); return; }
+  if(us.length===1) return openUserPreview(us[0].id);
+  state.rolePreviewPick = roleId; render();
+}
+function rolePreviewPickHtml(){
+  const roleId = state.rolePreviewPick; if(!roleId) return '';
+  const ro = roleById(roleId), us = APP_USERS.filter(u=>u.roleId===roleId && u.active!==false);
+  return stdFormHtml({ entity:'پیش‌نمایش دسترسی', isEdit:true, name:ro ? ro.name : '', width:420, z:1300, noPrint:true, readOnly:true, onClose:'closeRolePreviewPick', body:`
+    <div class="de-hint">نرم‌افزار در تب جدید دقیقاً با نمای کاربری که انتخاب کنید باز می‌شود (فقط‌خواندنی).</div>
+    <div class="sa-list">${us.map(u=>`<div><span>${mkEsc(u.fullName)}</span><button type="button" class="btn small secondary pm-pv" onclick="closeRolePreviewPick();openUserPreview(${u.id})">${ICO.eye}<span>پیش‌نمایش</span></button></div>`).join('')}</div>` });
+}
+function closeRolePreviewPick(){ state.rolePreviewPick = null; render(); }
 function applyRolePreviewFromUrl(){
-  const roleId = new URLSearchParams(location.search).get('previewRole');
-  if(!roleId) return;
-  const ro = roleById(roleId);
-  if(!ro) return;
-  const allowed = Object.keys(ro.permissions||{}).filter(k=>ro.permissions[k]);
-  state.authUser = { ...state.authUser, roleId: ro.id, permissions: allowed };
-  state.rolePreviewName = ro.name;
+  if(!PREVIEW_UID || !state.authUser) return;
+  const ro = roleById(state.authUser.roleId);
+  state.rolePreviewName = `${state.authUser.fullName}${ro ? ' — نقش «' + ro.name + '»' : ''}`;
 }
 function rolePreviewBannerHtml(){
   return `<div style="flex:none;background:#171614;color:#fff;padding:9px 16px;font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:10px">
-    <span style="width:16px;height:16px;flex:none">${ICO.eye}</span><span>پیش‌نمایش دسترسی — نقش «${state.rolePreviewName}»</span><span style="flex:1"></span>
+    <span style="width:16px;height:16px;flex:none">${ICO.eye}</span><span>پیش‌نمایش دسترسی (فقط‌خواندنی) — ${state.rolePreviewName}</span><span style="flex:1"></span>
     <button class="btn small" style="background:#fff;color:#171614" onclick="window.close()">بستن</button>
   </div>`;
 }

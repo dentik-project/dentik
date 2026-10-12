@@ -96,8 +96,9 @@ switch ($action) {
     }
 
     case 'users_save': {
-        require_role('admin');
         $in = input();
+        require_cap($pdo, !empty($in['id']) ? 'users__edituser' : 'users__adduser');
+        users_guard_admin_target($pdo, $in['id'] ?? null, $in['roleId'] ?? null);
         $department = $in['department'] ?? null;
         $level = $in['level'] ?? 'staff';
         if (!empty($in['id'])) {
@@ -118,16 +119,18 @@ switch ($action) {
     }
 
     case 'users_toggle_active': {
-        require_role('admin');
+        require_cap($pdo, 'users__userstatus');
         $in = input();
+        users_guard_admin_target($pdo, $in['id'] ?? null, null);
         $stmt = $pdo->prepare("UPDATE users SET active = NOT active WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok' => true]);
     }
 
     case 'users_delete': {
-        require_role('admin');
+        require_cap($pdo, 'users__deleteuser');
         $in = input();
+        users_guard_admin_target($pdo, $in['id'] ?? null, null);
         $checks = [
             "SELECT COUNT(*) c FROM customers WHERE owner_user_id=?",
             "SELECT COUNT(*) c FROM activities WHERE owner_user_id=?",
@@ -168,8 +171,9 @@ switch ($action) {
     }
 
     case 'roles_save': {
-        require_role('admin');
         $in = input();
+        require_cap($pdo, !empty($in['id']) ? 'users__editrole' : 'users__addrole');
+        if (($in['id'] ?? '') === 'admin' && !is_admin_session()) fail('نقش «مدیر سیستم» را فقط خود مدیر سیستم تغییر می‌دهد', 403);
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE roles SET name=? WHERE id=?");
             $stmt->execute([$in['name'], $in['id']]);
@@ -182,8 +186,9 @@ switch ($action) {
     }
 
     case 'roles_delete': {
-        require_role('admin');
+        require_cap($pdo, 'users__deleterole');
         $in = input();
+        if (($in['id'] ?? '') === 'admin') fail('نقش «مدیر سیستم» حذف نمی‌شود', 403);
         $stmt = $pdo->prepare("SELECT COUNT(*) c FROM users WHERE role_id=?");
         $stmt->execute([$in['id']]);
         if ($stmt->fetch()['c'] > 0) fail('این نقش به یک یا چند کاربر اختصاص دارد', 409);
@@ -193,7 +198,7 @@ switch ($action) {
     }
 
     case 'audit_log_list': {
-        require_role('admin');
+        require_cap($pdo, 'activityAudit');
         $where = [];
         $params = [];
         if (!empty($_GET['userId'])) { $where[] = 'l.user_id=?'; $params[] = $_GET['userId']; }
@@ -207,14 +212,32 @@ switch ($action) {
         reply($stmt->fetchAll());
     }
 
-    case 'permission_toggle': {
-        require_role('admin');
-        $in = input(); // {roleId, pageId, allowed}
-        $stmt = $pdo->prepare("
-            INSERT INTO role_permissions (role_id, page_id, allowed) VALUES (?,?,?)
-            ON DUPLICATE KEY UPDATE allowed=VALUES(allowed)
-        ");
-        $stmt->execute([$in['roleId'], $in['pageId'], $in['allowed'] ? 1 : 0]);
+    // تیک‌های دسترسی یک نقش (یکی یا چند تا با هم، در یک تراکنش). کسی که «تنظیم دسترسی‌ها» دارد ولی مدیر سیستم نیست:
+    // نقش مدیر سیستم و نقش خودش را تغییر نمی‌دهد و دسترسی‌ای را که خودش ندارد به نقش دیگری نمی‌دهد (جلوی بالا بردن دسترسی)
+    case 'permission_toggle':
+    case 'permissions_save': {
+        require_cap($pdo, 'users__permissions');
+        $in = input();
+        $roleId = (string)($in['roleId'] ?? '');
+        $perms = $action === 'permission_toggle' ? [(string)($in['pageId'] ?? '') => !empty($in['allowed'])] : (array)($in['perms'] ?? []);
+        $st = $pdo->prepare("SELECT COUNT(*) FROM roles WHERE id=?"); $st->execute([$roleId]);
+        if (!(int)$st->fetchColumn()) fail('نقش یافت نشد', 404);
+        if (!is_admin_session()) {
+            if ($roleId === 'admin') fail('دسترسی‌های نقش «مدیر سیستم» را فقط خود مدیر سیستم تغییر می‌دهد', 403);
+            if ($roleId === ($_SESSION['role_id'] ?? '')) fail('دسترسی‌های نقش خودتان را نمی‌توانید تغییر دهید', 403);
+            $mine = user_permissions($pdo, $_SESSION['role_id'] ?? '');
+            foreach ($perms as $k => $v) {
+                if ($v && $k !== '' && $k[0] !== '@' && !in_array($k, $mine, true)) fail('دسترسی‌ای را که خودتان ندارید نمی‌توانید به نقش دیگری بدهید', 403);
+            }
+        }
+        $ins = $pdo->prepare("INSERT INTO role_permissions (role_id, page_id, allowed) VALUES (?,?,?) ON DUPLICATE KEY UPDATE allowed=VALUES(allowed)");
+        $pdo->beginTransaction();
+        foreach ($perms as $k => $v) {
+            $k = (string)$k;
+            if ($k === '' || mb_strlen($k) > 30) { $pdo->rollBack(); fail('کلید دسترسی نامعتبر است', 400); }
+            $ins->execute([$roleId, $k, $v ? 1 : 0]);
+        }
+        $pdo->commit();
         reply(['ok' => true]);
     }
 }

@@ -112,6 +112,24 @@ function perm_inherit_rows($pdo, $roleId) {
         return $stmt->fetchAll();
     } catch (PDOException $e) { return []; }   // before migration 0004: no registry, behave as before
 }
+function is_admin_session() { return ($_SESSION['role_id'] ?? null) === 'admin'; }
+// non-admins with user-management caps cannot touch admin accounts or hand out the admin role
+function users_guard_admin_target($pdo, $userId, $newRoleId) {
+    if (is_admin_session()) return;
+    if ($newRoleId === 'admin') fail('نقش «مدیر سیستم» را فقط خود مدیر سیستم می‌دهد', 403);
+    if ($userId) {
+        $st = $pdo->prepare("SELECT role_id FROM users WHERE id=?"); $st->execute([(int)$userId]); $cur = $st->fetchColumn();
+        if ($cur === 'admin') fail('حساب «مدیر سیستم» را فقط خود مدیر سیستم تغییر می‌دهد', 403);
+        if ((int)$userId === (int)($_SESSION['user_id'] ?? 0) && $newRoleId !== null && $newRoleId !== $cur) fail('نقش خودتان را نمی‌توانید عوض کنید', 403);
+    }
+    // a role can be handed out only if its permissions are all ones the actor has too
+    if ($newRoleId !== null && $newRoleId !== ($_SESSION['role_id'] ?? '')) {
+        $mine = user_permissions($pdo, $_SESSION['role_id'] ?? '');
+        foreach (user_permissions($pdo, $newRoleId) as $k) {
+            if ($k !== '' && $k[0] !== '@' && !in_array($k, $mine, true)) fail('این نقش دسترسی‌هایی دارد که خودتان ندارید؛ فقط مدیر سیستم می‌تواند آن را بدهد', 403);
+        }
+    }
+}
 function has_cap($pdo, $key) {
     if (($_SESSION['role_id'] ?? null) === 'admin') return true;
     $stmt = $pdo->prepare("SELECT allowed FROM role_permissions WHERE role_id=? AND page_id=?");

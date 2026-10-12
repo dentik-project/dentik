@@ -169,7 +169,7 @@ function mobileTopbarHtml(){
         <div class="mud-name">${name}</div>
         <button onclick="openProfileModal()">تغییر پروفایل</button>
         <button onclick="openChangePasswordModal()">تغییر رمز</button>
-        <button onclick="openFeedbackModal()">پیشنهاد بهبود سامانه</button>
+        <button onclick="openFeedbackModal()">ثبت تیکت پشتیبانی</button>
         <button onclick="doLogout()">خروج</button>
       </div>` : ''}
     </div>
@@ -194,7 +194,7 @@ function mobileMenuHtml(){
       <button class="icon-only-btn" title="حالت تیره / روشن" onclick="toggleTheme()">${ICO.moon}</button>
       <button class="icon-only-btn" title="ظاهر شیشه‌ای / ساده" onclick="toggleLook()">${ICO.glass}</button>
       <button class="icon-only-btn" title="پروفایل و رمز عبور" onclick="openProfileModal()">${ICO.user}</button>
-      <button class="icon-only-btn" title="پشتیبانی و پیشنهادات" onclick="openFeedbackModal()">${ICO.support}</button>
+      <button class="icon-only-btn" title="ثبت تیکت پشتیبانی" onclick="openFeedbackModal()">${ICO.support}</button>
       <button class="icon-only-btn mm-logout" title="خروج" onclick="doLogout()">${ICO.arrow}</button>
     </div>
   </div>`;

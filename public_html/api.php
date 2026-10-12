@@ -20,6 +20,23 @@ if (!empty($_SESSION['user_id'])) {
     } catch (PDOException $e) {}
 }
 
+// پیش‌نمایش دسترسی («مشاهده با نمای این کاربر»): تب پیش‌نمایش هدر X-Dentik-Preview را با شناسهٔ کاربر می‌فرستد و
+// همهٔ خواندن‌ها دقیقاً با کاربر و نقش همان شخص انجام می‌شود (داشبورد، تسک‌ها و دسترسی‌های خود او). فقط‌خواندنی است و نشست واقعی دست نمی‌خورد.
+$PREVIEW_USER = (int)($_SERVER['HTTP_X_DENTIK_PREVIEW'] ?? 0);
+if ($PREVIEW_USER && !empty($_SESSION['user_id'])) {
+    session_write_close();   // changes below stay in this request only
+    if (!has_cap($pdo, 'users__permissions')) fail('پیش‌نمایش دسترسی فقط برای کسی است که «تنظیم دسترسی‌ها» را دارد', 403);
+    $st = $pdo->prepare("SELECT id, role_id FROM users WHERE id=?"); $st->execute([$PREVIEW_USER]); $pu = $st->fetch();
+    if (!$pu) fail('کاربر پیش‌نمایش یافت نشد', 404);
+    if (!is_admin_session()) {
+        if ($pu['role_id'] === 'admin') fail('پیش‌نمایش «مدیر سیستم» فقط برای خود مدیر سیستم است', 403);
+        $mine = user_permissions($pdo, $_SESSION['role_id'] ?? '');
+        foreach (user_permissions($pdo, $pu['role_id']) as $k) if ($k !== '' && $k[0] !== '@' && !in_array($k, $mine, true)) fail('این کاربر دسترسی‌هایی دارد که شما ندارید؛ پیش‌نمایشش فقط برای مدیر سیستم است', 403);
+    }
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET' || in_array($action, ['logout', 'login'], true)) fail('در پیش‌نمایش چیزی ذخیره یا تغییر داده نمی‌شود', 403);
+    $_SESSION['user_id'] = (int)$pu['id']; $_SESSION['role_id'] = $pu['role_id'];
+}
+
 // documents from the old software (0020) are its books: they can be viewed, not edited or deleted
 $LEGACY_GUARD = ['fin_txn_save' => 'fin_transactions', 'fin_txn_delete' => 'fin_transactions', 'fin_journal_save' => 'fin_journals', 'fin_journal_delete' => 'fin_journals',
     'inv_purchase_save' => 'fin_purchases', 'inv_purchase_delete' => 'fin_purchases', 'inv_adjust_save' => 'fin_stock_adjust', 'inv_adjust_delete' => 'fin_stock_adjust',

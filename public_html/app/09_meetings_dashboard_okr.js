@@ -498,6 +498,11 @@ function dbKpiMgmtHtml(){
   const T = MEETING_ACTIONS.filter(a=>taskVisibleOrigin(a)), open = T.filter(a=>a.status!=='done'), late = open.filter(isActionOverdue);
   const per = T.filter(inMs), done = per.filter(a=>a.status==='done').length;
   const okr = OKR_KRS.length ? Math.round(OKR_KRS.reduce((s,k)=>s+computeKrProgress(k.baseline, k.target, k.current), 0)/OKR_KRS.length) : null;
+  if(!dashAllowed('kpiMgmt')){
+    const mine = T.filter(a=>a.ownerId===myId), mineOpen = mine.filter(a=>a.status!=='done'), minePer = mine.filter(inMs), mineDone = minePer.filter(a=>a.status==='done').length;
+    return dbKpiRow([dbKpi('تسک‌های باز من', fmtNum(mineOpen.length), `${fmtNum(mineOpen.filter(isActionOverdue).length)} با تأخیر`),
+      dbKpi(`انجام‌شدهٔ من — ${P.label}`, minePer.length ? `${fmtNum(Math.round(mineDone/minePer.length*100))}٪` : '—', `${fmtNum(mineDone)} از ${fmtNum(minePer.length)} تسک موعددار`)]);
+  }
   return dbKpiRow([dbKpi('تسک‌های باز من', fmtNum(open.filter(a=>a.ownerId===myId).length), `${fmtNum(open.filter(a=>a.ownerId===myId && isActionOverdue(a)).length)} با تأخیر`),
     dbKpi('تسک‌های باز سازمان', fmtNum(open.length), `${fmtNum(late.length)} با تأخیر`), dbKpi(`انجام‌شده — ${P.label}`, per.length ? `${fmtNum(Math.round(done/per.length*100))}٪` : '—', `${fmtNum(done)} از ${fmtNum(per.length)} تسک موعددار`),
     ...(hasPerm('okr') ? [dbKpi('پیشرفت اهداف', okr===null ? '—' : `${fmtNum(okr)}٪`, `${fmtNum(OKR_KRS.length)} نتیجهٔ کلیدی`)] : [])]);
@@ -526,12 +531,20 @@ function dbKpiHrHtml(){
   const t = getCurrentPersianYMD(), tk = finKey(t.year, t.month, t.day), act = HR.employees.filter(e=>e.active && !e.limited);
   const today = HR.attendance.filter(a=>a.key===tk && ['present','remote','mission'].includes(a.kind));
   const me = hrMe(), bal = me ? hrLeaveBalance(me) : null, inbox = hrInbox().length;
-  return dbKpiRow([...(HR.all || hasPerm('hr') ? [dbKpi('کارمندان فعال', fmtNum(act.length), ''), dbKpi('حاضر امروز', fmtNum(today.length), `${fmtNum(today.filter(a=>hrLate(a)>0).length)} با تأخیر`)] : []),
+  return dbKpiRow([...((HR.all || hasPerm('hr')) && dashAllowed('kpiHr') ? [dbKpi('کارمندان فعال', fmtNum(act.length), ''), dbKpi('حاضر امروز', fmtNum(today.length), `${fmtNum(today.filter(a=>hrLate(a)>0).length)} با تأخیر`)] : []),
     dbKpi('کارتابل تأیید', fmtNum(inbox), 'درخواست مرخصی و مساعده'), ...(bal ? [dbKpi('مانده مرخصی من', `${hrDays(bal.left)} روز`, '')] : [])]);
 }
 /* بخش‌های داشبورد به ترتیب: مدیریت و تسک‌ها › مارکتینگ › فروش › منابع انسانی › مالی؛ span = عرض در شبکهٔ ۱۲ ستونی */
 const DB_SECTIONS = [['mgmt','مدیریت و تسک‌ها'],['mkt','بازاریابی'],['sales','فروش'],['hr','منابع انسانی'],['fin','مالی']];
+/* هر ویجت سازمانی داشبورد دسترسی جدای خودش را دارد («dash.شناسه» در گروه «داشبورد» صفحهٔ دسترسی‌ها)؛ بی آن، هر کس فقط
+   داشبورد خودش را می‌بیند: تسک‌های من، فرایندهای من، و از شاخص‌های مدیریت و منابع انسانی فقط بخش‌های شخصی. */
+const DASH_PERSONAL = ['myTasks','myRuns'];
+function dashAllowed(id){ return DASH_PERSONAL.includes(id) || hasPerm('dash.' + id); }
 function dashboardWidgetDefs(){
+  const hrOk = typeof HR!=='undefined' && (hasPerm('hr') || (HR.loaded && HR.ready && !!HR.me));
+  return dashboardWidgetDefsAll().map(w=>DASH_PERSONAL.includes(w.id) || w.id==='kpiMgmt' || w.id==='kpiHr' ? w : Object.assign(w, { ok: w.ok && dashAllowed(w.id) }));
+}
+function dashboardWidgetDefsAll(){
   const hrOk = typeof HR!=='undefined' && (hasPerm('hr') || (HR.loaded && HR.ready && !!HR.me));
   return [
     { id:'kpiMgmt', sec:'mgmt', label:'شاخص‌های مدیریت', span:12, ok:true, html:dbKpiMgmtHtml },

@@ -37,7 +37,8 @@ async function loadHrData(){
     HR.ready = !!d.ready; HR.me = +d.me||0; HR.all = !!d.all; HR.pay = !!d.pay; HR.manage = !!d.manage; HR.approveAll = !!d.approveAll;
     HR.settings = d.settings || {};
     HR.positions = (d.positions||[]).map(p=>({ id:+p.id, title:p.title||'', parentId:+p.parent_id||0, unitId:+p.unit_id||0, roleId:p.role_id||'', sort:+p.sort_order||0, shiftId:+p.shift_id||0 }));
-    HR.shifts = (d.shifts||[]).map(x=>({ id:+x.id, title:x.title||'', start:x.start_time||'', end:x.end_time||'', grace:+x.grace_min||0, off:+x.is_off===1, color:x.color||'', onHoliday:+x.on_holiday===1, week:(()=>{ try{ const w = JSON.parse(x.week_hours||'null'); return Array.isArray(w) && w.length===7 ? w : null; }catch(e){ return null; } })() }));
+    HR.shifts = (d.shifts||[]).map(x=>({ id:+x.id, title:x.title||'', start:x.start_time||'', end:x.end_time||'', grace:+x.grace_min||0, off:+x.is_off===1, color:x.color||'', onHoliday:+x.on_holiday===1, week:(()=>{ try{ const w = JSON.parse(x.week_hours||'null'); return Array.isArray(w) && w.length>=7 ? w.slice(0, 7) : null; }catch(e){ return null; } })(),
+      ...(()=>{ try{ const w = JSON.parse(x.week_hours||'null'); return Array.isArray(w) && w.length>=9 ? { holHours:w[7] || null, altAnchor:+w[8] || 0 } : { holHours:null, altAnchor:0 }; }catch(e){ return { holHours:null, altAnchor:0 }; } })() }));
     HR.shiftDays = {}; (d.shiftDays||[]).forEach(x=>{ HR.shiftDays[`${+x.unit_id}:${+x.date_key}`] = +x.shift_id; });
     HR.empWeek = {}; (d.empWeek||[]).forEach(x=>{ (HR.empWeek[+x.employee_id] = HR.empWeek[+x.employee_id] || {})[+x.wd] = { shiftId:+x.shift_id, altId:+x.alt_shift_id||0, anchor:+x.anchor_key||0 }; });
     HR.empDays = {}; (d.empDays||[]).forEach(x=>{ HR.empDays[`${+x.employee_id}:${+x.date_key}`] = +x.shift_id; });
