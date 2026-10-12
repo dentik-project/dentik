@@ -186,7 +186,12 @@ function setViewPref(k, v){ state['vp_'+k] = v; try{ localStorage.setItem(viewPr
 function setRunView(tableKey, v){ setViewPref('run_'+tableKey, v); render(); }
 /* انتخاب حالت نمایش جدول‌های مرحله‌دار: لیست / کانبان (از تنظیمات › جدول‌ها قابل پنهان‌کردن: «انتخاب حالت نمایش») */
 function viewToggleHtml(cur, expr, opts){
-  opts = opts || [['list','لیست'],['board','کانبان']];
+  /* لیست / کانبان: فقط آیکون، با نگه داشتن موس «حالت لیست» / «حالت کانبان» */
+  if(!opts){
+    const ic = { list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>',
+      board:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="9.75" y="4" width="4.5" height="11" rx="1.2"/><rect x="16" y="4" width="4.5" height="7" rx="1.2"/></svg>' };
+    return `<div class="inv-mode mk-view dt-views dt-viewicons">${[['list','حالت لیست'],['board','حالت کانبان']].map(([v,l])=>`<button type="button" class="${cur===v?'on':''}" title="${l}" aria-label="${l}" onclick="${expr.replace('%V%', v)}">${ic[v]}</button>`).join('')}</div>`;
+  }
   return `<div class="inv-mode mk-view dt-views">${opts.map(([v,l])=>`<button type="button" class="${cur===v?'on':''}" onclick="${expr.replace('%V%', v)}">${l}</button>`).join('')}</div>`;
 }
 /* کانبان اجراهای یک فرایند (روال استاندارد همهٔ فرایندها): فقط مرحله‌های خود فرایند ستون‌اند و فقط اجراهای در جریان.

@@ -129,3 +129,22 @@ html[data-look] .tf-clean input[id^="cc-"][id$="-search"]:focus, html[data-look]
   background-color:var(--field-bg-focus) !important; box-shadow:var(--field-ring) !important; outline:none;
 }
 html[data-look] .tf-clean .field :is(input, textarea)::placeholder, html[data-look] .inv-in::placeholder{ color:var(--field-ph); }
+
+/* ======================= حالت انتخاب‌شدهٔ منو و تب‌ها: «لیکوئید» (شیشهٔ مایع)، یک شکل برای هر دو =======================
+   گوشه‌ها کم‌گردتر (--sel-radius)؛ رنگ و سایه فقط از همین‌جا. */
+:root{ --sel-radius:10px; --sel-bg:linear-gradient(180deg, rgba(255,255,255,.96) 0%, rgba(255,255,255,.62) 100%);
+  --sel-ring:0 0 0 1px rgba(20,18,14,.07), 0 4px 14px rgba(20,18,14,.09), inset 0 1px 0 #fff, inset 0 -1px 0 rgba(20,18,14,.05);
+  --sel-hover:rgba(255,255,255,.5); }
+html .nav-item{ padding:8px 12px !important; margin-bottom:1px !important; border-radius:var(--sel-radius) !important; }
+html .mm-items .nav-item{ padding:11px 14px !important; }
+html .nav-item:hover{ background:var(--sel-hover) !important; color:var(--ink) !important; }
+html .nav-item.active, html .nav-item.active:hover{ background:var(--sel-bg) !important; color:var(--ink) !important; font-weight:800;
+  box-shadow:var(--sel-ring) !important; -webkit-backdrop-filter:blur(10px) saturate(1.6); backdrop-filter:blur(10px) saturate(1.6); }
+html .nav-item.active svg{ opacity:1; color:var(--ink); }
+html[data-look] .pg-tabsbar .pg-tabs{ border-radius:calc(var(--sel-radius) + 4px) !important; }
+html[data-look] .pg-tabsbar .pg-tabs .chip-filter{ border-radius:var(--sel-radius) !important; }
+html[data-look] .pg-tabsbar .pg-tabs .chip-filter:not(.active):hover{ background:var(--sel-hover); }
+html[data-look] .pg-tabsbar .pg-tabs .chip-filter.active{ background:var(--sel-bg) !important; box-shadow:var(--sel-ring) !important; color:var(--ink); font-weight:800; }
+html .dt-views{ border-radius:calc(var(--sel-radius) + 2px) !important; border:0 !important; background:rgba(20,18,14,.055) !important; padding:2px; gap:2px; box-sizing:border-box; }
+html .dt-views button{ border-radius:calc(var(--sel-radius) - 2px) !important; background:transparent !important; }
+html .dt-views button.on{ background:var(--sel-bg) !important; box-shadow:var(--sel-ring) !important; color:var(--ink) !important; }

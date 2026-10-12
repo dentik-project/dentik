@@ -295,8 +295,11 @@ function dentikTable(key, o){
   const spacerTd = o.compact ? '<td class="dt-spacer"></td>' : '';
   const spacerTh = o.compact ? '<th class="dt-spacer"></th>' : '';
   const ncols = vis.length + 1 + (o.compact?1:0);
+  /* o.groups = [{label, test}]: یک جدول، چند بخش پشت سر هم با سرتیتر مینیمال (مثل تک‌مرحله‌ای / چندمرحله‌ای) */
+  if(o.groups){ const gs = o.groups.map(g=>pageItems.filter(g.test)); pageItems = [].concat(...gs); o._gStart = {}; let at = 0; gs.forEach((l,gi)=>{ if(l.length) o._gStart[at] = `${o.groups[gi].label}<span class="num">${fmtNum(l.length)}</span>`; at += l.length; }); }
   const rows = pageItems.map((r, ri)=>{
-    let out = `<tr class="${o.rowClick?'dt-click':''} ${o.parentRows?'dt-parent':''} ${ri%2? 'dt-alt' : ''}" ${o.rowClick?`onclick="${o.rowClick(r)}"`:''} ${o.rowAttrs?o.rowAttrs(r):''}>
+    let out = (o._gStart && o._gStart[ri]) ? `<tr class="dt-group"><td colspan="${ncols}">${o._gStart[ri]}</td></tr>` : '';
+    out += `<tr class="${o.rowClick?'dt-click':''} ${o.parentRows?'dt-parent':''} ${ri%2? 'dt-alt' : ''}" ${o.rowClick?`onclick="${o.rowClick(r)}"`:''} ${o.rowAttrs?o.rowAttrs(r):''}>
       ${vis.map(c=>tdOf(c, r, false, ri>0? pageItems[ri-1] : null)).join('')}${spacerTd}
       ${o.rowActions ? o.rowActions(r, false) : '<td class="dt-actions"></td>'}
     </tr>`;

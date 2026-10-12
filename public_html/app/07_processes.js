@@ -463,6 +463,7 @@ function pageActivitiesTab(){
     <button class="btn" onclick="openActivityModal()">+ افزودن</button>`, body:`
   ${dentikTable('activities', {
     cols, list, paging:false, parentRows:true, actionsWidth:64, emptyText:'فرایندی یافت نشد', expandHtml,
+    groups:[{ label:'تک‌مرحله‌ای', test:a=>!(a.runMode==='staged' || sortedSteps(a.id).length) }, { label:'چندمرحله‌ای', test:a=>a.runMode==='staged' || sortedSteps(a.id).length>0 }],
     rowClick: a=>`editActivity(${a.id})`,
     children: a=> state.actExpandedId===a.id ? sortedSteps(a.id).map(st=>({ row:st, cls:'dt-click', attrs:`data-act-step-id="${st.id}" onclick="editActivity(${st.id})"`,
         style: actStepDragId===st.id ? 'transform:scale(1.015) translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,.16);position:relative;z-index:10;transition:transform .12s,box-shadow .12s' : 'transition:transform .12s,box-shadow .12s' })) : [],
@@ -822,14 +823,14 @@ function fieldBuilderModalHtml(){
   }
   if(d.custom){
     const nAct = d.formId ? formActivities(d.formId).length : 0;
-    return stdFormHtml({ entity:'فرم', isEdit:!!d.formId, name:d.formTitle, width:880, stayOpen:true, noPrint:true,
+    return stdFormHtml({ entity:'فرم', isEdit:!!d.formId, name:d.formTitle, width:880, z:1100, stayOpen:true, noPrint:true,
       onSave:`saveFieldBuilder()`, onClose:'closeFieldBuilder', onDelete: d.formId? `deleteCustomForm('${d.formId}')` : null,
       links: d.formId? linkIconHtml('protocol', !!formProtocols('cf:'+d.formId).length, `closeFieldBuilder();openProtocolFor({type:'form', key:'cf:${d.formId}'})`) : '',
       body:`${nAct>1? `<div class="tf-note">این فرم در ${fmtNum(nAct)} فعالیت استفاده شده — تغییر اینجا همه‌جا اعمال می‌شود.</div>` : ''}
         <div class="field"><label>عنوان فرم</label>${smartTitleHtml('form', 'cf-title', d.formTitle||'')}</div>
         <div class="field"><label>فیلدها</label></div>${secHtml}` });
   }
-  return stdFormHtml({ entity:'فرم فعالیت', isEdit:true, name:a.title, width:880, onSave:`saveFieldBuilder()`, onClose:'closeFieldBuilder', body:`
+  return stdFormHtml({ entity:'فرم فعالیت', isEdit:true, name:a.title, width:880, z:1100, onSave:`saveFieldBuilder()`, onClose:'closeFieldBuilder', body:`
       <div style="max-height:60vh;overflow-y:auto">${secHtml}</div>` });
 }
 function openActivityModal(parentId, afterStepId){
@@ -863,7 +864,7 @@ function activityLinkToolsHtml(a){
 }
 function processAddEditModalHtml(a, isEdit){
   const mode = state.acTimingMode || ((a && a.scheduleType) ? 'date' : 'process');
-  return stdFormHtml({ entity:'فعالیت', isEdit:isEdit, name:a? a.title : '', width:480, links:activityLinkToolsHtml(a), onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:`
+  return stdFormHtml({ entity:'فعالیت', isEdit:isEdit, name:a? a.title : '', width:a? 680 : 480, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
       <div class="field"><label>عنوان</label><input id="ac-title" value="${a?a.title:''}" placeholder="مثلاً: خدمات"/></div>
       <div class="field"><label>واحد</label><select id="ac-dept">${DEPARTMENTS.map(d=>`<option ${a&&a.department===d?'selected':''}>${d}</option>`).join('')}</select></div>
       <div class="sf-row"><div class="field"><label>سمت مسئول (چارت سازمانی)</label><select id="ac-position"><option value="">—</option>${(typeof HR!=='undefined' ? HR.positions||[] : []).map(p=>`<option value="${p.id}" ${a && a.positionId===p.id ? 'selected' : ''}>${p.title}</option>`).join('')}</select></div>
@@ -889,7 +890,7 @@ function processAddEditModalHtml(a, isEdit){
       <div class="field"><label>محل اجرا</label><select id="ac-runplace">
         <option value="tasks" ${(!a||a.runPlace!=='page')?'selected':''}>در کارتابل — هر مرحله برای مسئولش تسک می‌شود</option>
         <option value="page" ${a&&a.runPlace==='page'?'selected':''}>فقط در صفحهٔ خود فرایند — بدون تسک</option>
-      </select></div>` : ''}` });
+      </select></div>` : ''}`) });
 }
 function activityModalHtml(){
   if(!state.activityModal) return '';
@@ -899,7 +900,7 @@ function activityModalHtml(){
   const isStep = isEdit ? !!a.parentId : !!state.activityParentId;
   if(!isStep) return processAddEditModalHtml(a, isEdit);
   const mode = state.acTimingMode || ((a && a.scheduleType) ? 'date' : 'process');
-  return stdFormHtml({ entity:'مرحله', isEdit:isEdit, name:a? a.title : '', width:480, links:activityLinkToolsHtml(a), onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:`
+  return stdFormHtml({ entity:'مرحله', isEdit:isEdit, name:a? a.title : '', width:a? 680 : 480, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
       <div class="field"><label>عنوان</label><input id="ac-title" value="${a?a.title:''}" placeholder="مثلاً: انتشار پست هفتگی اینستاگرام"/></div>
       <div class="field"><label>مسئول</label><select id="ac-owner-role">${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${a&&a.ownerRoleId===u.id?'selected':''}>${u.fullName} (${(roleById(u.roleId)||{}).name||''})</option>`).join('')}</select></div>
       <div class="field">
@@ -909,7 +910,7 @@ function activityModalHtml(){
           <button type="button" class="chip-filter ${mode==='date'?'active':''}" onclick="setAcTimingMode('date')">در تاریخ مشخص</button>
         </div>
         ${mode==='date'? scheduleFieldHtml('ac-sched', a) : ''}
-      </div>` });
+      </div>`) });
 }
 async function saveActivityModal(){
   const title = document.getElementById('ac-title').value.trim();

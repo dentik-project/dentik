@@ -2210,3 +2210,67 @@ table.dt .shc-pill{ display:inline-flex; vertical-align:middle; }
 .pwa-banner .pwa-t b{ color:var(--ink); font-size:13px; }
 .pwa-banner .pwa-t svg{ width:14px; height:14px; vertical-align:-2px; }
 .pwa-banner .pwa-x{ border:none; background:none; font-size:20px; color:var(--ink-faint); cursor:pointer; padding:0 4px; }
+
+/* ======================= فیلدهای چندگزینه‌ای (select) — قانون همه‌جا =======================
+   همهٔ selectها راست‌چین؛ با کلیک فهرست راست‌چین با جست‌وجو (app/14_select_search.js) به‌جای فهرست مرورگر باز می‌شود.
+   select تازه هم بی‌هیچ کاری همین رفتار را می‌گیرد؛ برای استثنا: data-native. */
+select, select option, select optgroup{ direction:rtl; text-align:right; text-align-last:right; }
+select.ss-active{ background-color:var(--field-bg-focus, #fff) !important; box-shadow:var(--field-ring, inset 0 0 0 1.5px #111) !important; }
+.ss-pop{ position:fixed; z-index:5000; display:flex; flex-direction:column; background:rgba(255,255,255,.97); -webkit-backdrop-filter:blur(18px) saturate(1.6); backdrop-filter:blur(18px) saturate(1.6);
+  border:1px solid rgba(20,18,14,.08); border-radius:14px; box-shadow:0 14px 36px rgba(30,26,20,.16); padding:6px; box-sizing:border-box; direction:rtl; text-align:right; }
+.ss-q{ flex:none; width:100%; box-sizing:border-box; height:34px; border:0; border-radius:10px; background:var(--field-bg, #F7F7F7); padding:0 12px; font:inherit; font-size:12.5px; color:var(--ink); margin-bottom:4px; outline:none; }
+.ss-q:focus{ background:#fff; box-shadow:var(--field-ring, inset 0 0 0 1.5px #111); }
+.ss-list{ overflow-y:auto; min-height:0; flex:1 1 auto; }
+.ss-opt{ display:block; width:100%; text-align:right; border:0; background:transparent; font:inherit; font-size:12.5px; color:var(--ink); padding:8px 10px; border-radius:8px; cursor:pointer; white-space:normal; line-height:1.5; }
+.ss-opt:hover, .ss-opt.hl{ background:rgba(20,18,14,.05); }
+.ss-opt.on{ font-weight:800; background:rgba(20,18,14,.07); }
+.ss-opt:disabled{ color:var(--ink-faint); cursor:default; background:transparent; }
+.ss-group{ font-size:11px; font-weight:800; color:var(--ink-faint); padding:8px 10px 3px; }
+.ss-none{ font-size:12px; color:var(--ink-faint); padding:10px; text-align:center; }
+
+/* لیست / کانبان: آیکون */
+.dt-viewicons button{ width:30px; padding:0 !important; display:inline-flex; align-items:center; justify-content:center; }
+.dt-viewicons svg{ width:16px; height:16px; }
+
+/* جدول تک‌بخشی با سرتیترهای مینیمال (مثلاً فرایندهای تک‌مرحله‌ای / چندمرحله‌ای) */
+table.dt tbody tr.dt-group > td{ background:transparent !important; border-bottom:0 !important; padding:16px 12px 6px !important; font-size:11.5px; font-weight:800; color:var(--ink-faint); text-align:right; }
+table.dt tbody tr.dt-group:first-child > td{ padding-top:8px !important; }
+table.dt tbody tr.dt-group .num{ margin-inline-start:6px; font-weight:600; opacity:.8; }
+
+/* جزئیات فرایند / مرحله: چهار باکس مینیمال زیر هم */
+.pd-stack{ display:flex; flex-direction:column; gap:12px; }
+.pd-box{ background:#fff; border:1px solid rgba(20,18,14,.07); border-radius:16px; padding:14px 16px; box-shadow:0 1px 2px rgba(20,18,14,.03); }
+.pd-head{ display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:var(--ink); margin-bottom:12px; }
+.pd-ico{ width:26px; height:26px; border-radius:8px; background:rgba(20,18,14,.05); display:inline-flex; align-items:center; justify-content:center; flex:none; }
+.pd-ico svg{ width:14px; height:14px; }
+.pd-linked{ margin-inline-start:auto; font-size:11.5px; font-weight:700; background:rgba(20,18,14,.05); border-radius:999px; padding:3px 10px; max-width:50%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pd-unlink, .pd-link{ border:0; background:none; font:inherit; font-size:11.5px; color:var(--ink-faint); cursor:pointer; padding:2px 4px; text-decoration:underline; text-underline-offset:3px; }
+.pd-unlink:hover, .pd-link:hover{ color:var(--ink); }
+.pd-opts{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+.pd-pick{ position:relative; }
+.pd-opts input, .pd-add input, .pd-add select{ width:100%; box-sizing:border-box; height:36px; border:0; border-radius:var(--field-radius, 12px); background:var(--field-bg, #F7F7F7); padding:0 12px; font:inherit; font-size:12.5px; color:var(--ink); }
+.pd-opts input:focus, .pd-add input:focus{ outline:none; background:#fff; box-shadow:var(--field-ring, inset 0 0 0 1.5px #111); }
+.pd-new{ display:flex; gap:6px; }
+.pd-new .btn{ flex:none; white-space:nowrap; }
+.pd-list{ display:none; position:absolute; top:40px; right:0; left:0; z-index:30; max-height:240px; overflow-y:auto; background:#fff; border:1px solid rgba(20,18,14,.08); border-radius:12px; box-shadow:0 12px 30px rgba(30,26,20,.14); padding:4px; }
+.pd-list.open{ display:block; }
+.pd-item{ display:block; width:100%; text-align:right; border:0; background:none; font:inherit; font-size:12.5px; padding:8px 10px; border-radius:8px; cursor:pointer; color:var(--ink); }
+.pd-item:hover{ background:rgba(20,18,14,.05); }
+.pd-none, .pd-empty{ font-size:12px; color:var(--ink-faint); padding:8px 10px; }
+.pd-content{ background:#FBFBFB; border-radius:12px; padding:10px 12px; font-size:12.5px; line-height:1.9; color:var(--ink-soft); }
+.pd-proto{ max-height:220px; overflow-y:auto; }
+.pd-foot{ display:flex; justify-content:flex-end; margin-top:6px; }
+.pd-fields, .pd-checks{ display:flex; flex-direction:column; gap:2px; margin-bottom:8px; padding:6px 10px; }
+.pd-field{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 0; }
+.pd-field b{ color:var(--red, #c0392b); margin-inline-start:3px; }
+.pd-field i, .pd-steprow i{ font-style:normal; font-size:11px; color:var(--ink-faint); }
+.pd-check{ display:flex; align-items:center; gap:8px; padding:3px 0; }
+.pd-dot{ width:12px; height:12px; border-radius:4px; box-shadow:inset 0 0 0 1.5px rgba(20,18,14,.25); flex:none; }
+.pd-add{ display:flex; gap:6px; align-items:center; }
+.pd-add input{ flex:1; }
+.pd-add select{ width:130px; flex:none; }
+.pd-add .btn{ flex:none; }
+.pd-steps{ display:flex; flex-direction:column; gap:2px; }
+.pd-steprow{ display:flex; align-items:center; justify-content:space-between; gap:10px; border:0; background:none; font:inherit; font-size:12.5px; font-weight:600; color:var(--ink); padding:8px 10px; border-radius:10px; cursor:pointer; text-align:right; }
+.pd-steprow:hover{ background:rgba(20,18,14,.04); }
+@media (max-width:700px){ .pd-opts{ grid-template-columns:1fr; } .pd-add{ flex-wrap:wrap; } .pd-add select{ width:auto; flex:1; } }
