@@ -12,6 +12,8 @@ const DOMAINS = {
     ['meetings','جلسه', ()=>hasPerm('meetings'), 'meetings', ()=>pageMeetings()],
     /* فرایند و اسناد آن (پروتکل، فرم، چک‌لیست) در زیرتب‌ها؛ تب «اجرا» فعلاً از منو برداشته شده (pageRunsTab) */
     ['processes','فرایند', ()=>hasPerm('activities'), 'activities', ()=>pageDocsTab(true) + activitiesModalsHtml()],
+    /* سیستم فرایند جدید و مینیمال (app/09b_bpm.js)؛ اگر تأیید شد جای «فرایند» را می‌گیرد */
+    ['lab','آزمایشی', ()=>hasPerm('activities') || hasPerm('meetingActionsAdmin'), 'activities', ()=>pageBpm()],
   ]},
   person: { title:'شخص', key:'personTab', setter:'setPersonTab', pre:()=>{ if(hasPerm('finance')){ finEnsure(); invEnsure(); } if(hasPerm('marketingLab') && !MK.loaded) loadMkData().then(render); if(hasPerm('hr') && typeof hrEnsure==='function') hrEnsure(); }, tabs:[
     ['lead','لید', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('lead')],

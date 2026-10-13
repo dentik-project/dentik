@@ -55,7 +55,7 @@ if (isset($LEGACY_GUARD[$action]) && $_SERVER['REQUEST_METHOD'] === 'POST' && ($
     if ($isLegacy) fail('این سند از نرم‌افزار قبلی منتقل شده و جزو دفاتر همان دوره است؛ فقط قابل مشاهده است', 403);
 }
 
-foreach (['users', 'performance', 'product', 'marketing', 'sales', 'finance', 'settings', 'hr', 'legacy', 'didar', 'sarabi', 'sms', 'site'] as $domain) {
+foreach (['users', 'performance', 'product', 'marketing', 'sales', 'finance', 'settings', 'hr', 'legacy', 'didar', 'sarabi', 'bpm', 'sms', 'site'] as $domain) {
     require __DIR__ . "/api/$domain.php";
 }
 fail('عملیات نامعتبر', 404);
