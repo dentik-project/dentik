@@ -96,7 +96,7 @@ function sarabi_check(PDO $pdo, array $in) {
         WHERE s.legacy=1 AND s.legacy_ref NOT LIKE 'D%' AND (s.doc_type IS NULL OR s.doc_type='invoice') AND s.year IN ('1404','1405')") as $r) {
         $mi = array_search($r['month'], SARABI_MONTHS, true); $dk = (int)$r['year'] * 10000 + ($mi + 1) * 100 + (int)fa2en($r['day']);
         $no = (int)$r['legacy_ref']; if ($dk < 14050101) continue;
-        if (!isset($D[$no])) $D[$no] = ['id' => (int)$r['id'], 'date' => $dk, 'total' => 0, 'lines' => []];
+        if (!isset($D[$no])) $D[$no] = ['id' => (int)$r['id'], 'date' => $dk, 'total' => 0, 'lines' => [], 'combo' => strpos((string)$r['legacy_ref'], '+') !== false];
         $D[$no]['total'] += ((int)$r['price'] * (float)$r['qty'] - (float)$r['discount'] + (float)$r['tax']) * 10;
         $D[$no]['lines'][] = ['name' => $r['product_name'], 'qty' => (float)$r['qty']];
     }
@@ -107,9 +107,21 @@ function sarabi_check(PDO $pdo, array $in) {
         if (preg_match('/#\s*0*(\d+)/u', $r['description'], $m)) $jd[(int)$m[1]] = (int)$r['date_key'];
     foreach ($S as $f) {
         $no = (int)$f['no']; $d = $D[$no] ?? null;
-        if (!$d || (int)$f['date'] === $d['date'] || ($jd[$no] ?? 0) !== (int)$f['date']) continue;
+        if (!$d || (int)$f['date'] === $d['date'] || !empty($d['combo'])) continue;
+        $same = ($jd[$no] ?? 0) === (int)$f['date'];
         $R['fixes'][] = ['id' => "sdate:$no", 'kind' => 'saledate', 'sale' => $d['id'], 'from' => $d['date'], 'to' => (int)$f['date'],
-            'label' => "تاریخ فاکتور فروش $no از " . sarabi_fmt($d['date']) . ' به ' . sarabi_fmt($f['date']) . ' (همان تاریخ سند حسابداری‌اش)'];
+            'label' => "تاریخ فاکتور فروش $no از " . sarabi_fmt($d['date']) . ' به ' . sarabi_fmt($f['date']) . ($same ? ' (همان تاریخ سند حسابداری‌اش)' : ' (تاریخ فایل فروش)')];
+    }
+    // فاکتوری که در DENTIK تلفیقی ثبت شده (شمارهٔ «0672+0673»): اگر همهٔ شماره‌ها در فایل هست و جمعشان با DENTIK یکی است، جدا می‌شود
+    $FS = []; foreach ($S as $f) $FS[(int)$f['no']] = $f;
+    foreach ($pdo->query("SELECT id, legacy_ref FROM sales WHERE legacy=1 AND legacy_ref LIKE '%+%' AND legacy_ref NOT LIKE 'D%'") as $c) {
+        $nos = array_map('intval', explode('+', $c['legacy_ref'])); if (count($nos) < 2) continue;
+        if (array_filter($nos, fn($n) => !isset($FS[$n]))) continue;
+        $tf = 0; foreach ($nos as $n) foreach ($FS[$n]['lines'] as $l) $tf += (float)$l['qty'] * (int)$l['fee'] - (int)$l['discount'] + (int)$l['tax'];
+        $st = $pdo->prepare("SELECT SUM((price*qty - discount + tax)*10) FROM sale_items WHERE sale_id=?"); $st->execute([(int)$c['id']]); $td = (float)$st->fetchColumn();
+        if (abs($tf - $td) > 10) continue;
+        $R['fixes'][] = ['id' => 'split:' . $c['id'], 'kind' => 'split', 'sale' => (int)$c['id'], 'nos' => $nos,
+            'label' => 'فاکتور تلفیقی ' . implode(' و ', $nos) . ' (' . number_format($td / 10) . ' تومان) مثل فایل به ' . count($nos) . ' فاکتور جدا تقسیم شود'];
     }
     $D = [];
     foreach ($pdo->query("SELECT p.doc_no, p.date_key, i.description, i.product_id, i.qty, i.unit_cost, i.discount, i.tax, pr.name pname FROM fin_purchases p JOIN fin_purchase_items i ON i.purchase_id=p.id
@@ -123,10 +135,49 @@ function sarabi_check(PDO $pdo, array $in) {
     return $R;
 }
 
+// جدا کردن فاکتور تلفیقی: فاکتور اول همان ردیف sales می‌ماند (با اقلام همان شماره در فایل)، بقیه فاکتور تازه با همان مشتری، کارشناس و انبار؛
+// کالای هر ردیف فایل از میان اقلام همان فاکتور DENTIK پیدا می‌شود (نام یکسان، نام شامل دیگری، یا همان قیمت واحد)
+function sarabi_split(PDO $pdo, array $f, array $S) {
+    $FS = []; foreach ($S as $x) $FS[(int)$x['no']] = $x;
+    $st = $pdo->prepare("SELECT * FROM sales WHERE id=? AND legacy=1"); $st->execute([(int)$f['sale']]); $sale = $st->fetch(); if (!$sale) return 0;
+    $st = $pdo->prepare("SELECT * FROM sale_items WHERE sale_id=? ORDER BY id"); $st->execute([(int)$sale['id']]); $old = $st->fetchAll();
+    $pick = function ($l) use (&$old) {
+        $n = sarabi_norm($l['name']); $fee = intdiv((int)$l['fee'], 10); $best = null;
+        foreach ($old as $i => $o) { $on = sarabi_norm($o['product_name']); if ($on === $n) { $best = $i; break; } }
+        if ($best === null) foreach ($old as $i => $o) { $on = sarabi_norm($o['product_name']); if ($on && $n && (strpos($n, $on) !== false || strpos($on, $n) !== false)) { $best = $i; break; } }
+        if ($best === null) foreach ($old as $i => $o) if ((int)$o['price'] === $fee) { $best = $i; break; }
+        if ($best === null) return null;
+        $o = $old[$best]; if ((float)$o['qty'] > (float)$l['qty']) $old[$best]['qty'] = (float)$o['qty'] - (float)$l['qty']; else array_splice($old, $best, 1);
+        return $o;
+    };
+    $insItem = $pdo->prepare("INSERT INTO sale_items (sale_id, product_id, product_name, serial, price, qty, discount, tax, warranty_id) VALUES (?,?,?,?,?,?,?,?,?)");
+    $paidLeft = $sale['legacy_paid'] === null ? null : (int)$sale['legacy_paid'];
+    $n = 0; $lines = [];
+    foreach ($f['nos'] as $k => $no) {
+        $fl = $FS[$no] ?? null; if (!$fl) continue;
+        [$y, $m, $d] = sarabi_ymd($fl['date']);
+        $tot = 0; foreach ($fl['lines'] as $l) $tot += intdiv((int)round((float)$l['qty'] * (int)$l['fee'] - (int)$l['discount'] + (int)$l['tax']), 10);
+        $paid = $paidLeft === null ? null : ($k === count($f['nos']) - 1 ? $paidLeft : min($paidLeft, $tot));
+        if ($paidLeft !== null) $paidLeft -= $paid;
+        $ref = sprintf('%04d', $no);
+        if ($k === 0) { $sid = (int)$sale['id']; $pdo->prepare("UPDATE sales SET legacy_ref=?, year=?, month=?, day=?, legacy_paid=? WHERE id=?")->execute([$ref, $y, $m, $d, $paid, $sid]); }
+        else {
+            $pdo->prepare("INSERT INTO sales (customer_id, owner_user_id, year, month, day, product_reason, why_us_reason, discount_mode, tax_mode, note, warehouse_id, doc_type, legacy, legacy_ref, legacy_paid, stock_move)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,'invoice',1,?,?,?)")->execute([$sale['customer_id'], $sale['owner_user_id'], $y, $m, $d, $sale['product_reason'], $sale['why_us_reason'], $sale['discount_mode'], $sale['tax_mode'], $sale['note'], $sale['warehouse_id'], $ref, $paid, $sale['stock_move'] ?? 1]);
+            $sid = (int)$pdo->lastInsertId();
+        }
+        $lines[$sid] = [];
+        foreach ($fl['lines'] as $l) { $o = $pick($l); $lines[$sid][] = [$sid, $o ? $o['product_id'] : null, $o ? $o['product_name'] : $l['name'], $o ? $o['serial'] : null, intdiv((int)$l['fee'], 10), (float)$l['qty'], (int)$l['discount'] / 10, (int)$l['tax'] / 10, $o ? $o['warranty_id'] : null]; }
+        $n++;
+    }
+    $pdo->prepare("DELETE FROM sale_items WHERE sale_id=?")->execute([(int)$sale['id']]);
+    foreach ($lines as $L) foreach ($L as $row) $insItem->execute($row);
+    return $n;
+}
 function sarabi_apply(PDO $pdo, array $in, $uid) {
     $want = array_flip(array_map('strval', $in['fixes'] ?? []));
     $C = sarabi_check($pdo, $in);
-    $done = ['date' => 0, 'x1000' => 0, 'stock_rows' => 0, 'labels' => []];
+    $done = ['date' => 0, 'x1000' => 0, 'stock_rows' => 0, 'split' => 0, 'new_products' => 0, 'labels' => []];
     foreach ($C['fixes'] as $f) {
         if (!isset($want[$f['id']])) continue;
         if ($f['kind'] === 'date') {
@@ -138,6 +189,8 @@ function sarabi_apply(PDO $pdo, array $in, $uid) {
             [$y, $m, $d] = sarabi_ymd($f['to']);
             $pdo->prepare("UPDATE sales SET year=?, month=?, day=? WHERE id=?")->execute([$y, $m, $d, $f['sale']]);
             $done['date']++;
+        } elseif ($f['kind'] === 'split') {
+            $done['split'] = ($done['split'] ?? 0) + sarabi_split($pdo, $f, $in['sales'] ?? []);
         } elseif ($f['kind'] === 'x1000') {
             $a = (int)$f['amount']; $r = intdiv($a, 1000);
             $pdo->prepare("UPDATE fin_journal_lines SET debit_rial=?, debit=? WHERE journal_id=? AND debit_rial=?")->execute([$r, intdiv($r, 10), $f['journal'], $a]);
@@ -150,6 +203,13 @@ function sarabi_apply(PDO $pdo, array $in, $uid) {
     // موجودی اول دورهٔ ۱۴۰۵: ردیف‌ها را مرورگر با موتور موجودی خود نرم‌افزار و از وضعیت فعلی (با ردیف‌های قبلی همین ابزار) حساب کرده است؛
     // پس اجرای دوباره فقط اختلاف باقی‌مانده را ثبت می‌کند (مثلاً اول فقط بها، بعد تعداد)
     $stock = $in['stock'] ?? [];
+    // کالای فایل اول دوره که در DENTIK نیست: کالای انباری تازه ساخته می‌شود و موجودی اول دوره‌اش ثبت می‌شود
+    foreach (($in['newProducts'] ?? []) as $np) {
+        $name = trim((string)($np['name'] ?? '')); if ($name === '' || empty($in['applyStock'])) continue;
+        $ex = $pdo->prepare("SELECT id FROM products WHERE name=?"); $ex->execute([$name]); $pid = (int)$ex->fetchColumn();
+        if (!$pid) { $pdo->prepare("INSERT INTO products (name, category, price, is_stock) VALUES (?,?,0,1)")->execute([$name, (string)($np['category'] ?? '')]); $pid = (int)$pdo->lastInsertId(); $done['new_products'] = ($done['new_products'] ?? 0) + 1; }
+        if ((float)($np['qty'] ?? 0)) $stock[] = ['productId' => $pid, 'close' => [], 'openQty' => (float)$np['qty'], 'openCost' => (int)($np['cost'] ?? 0), 'wh' => $np['wh'] ?? null];
+    }
     if ($stock && !empty($in['applyStock'])) {
         $ins = $pdo->prepare("INSERT INTO fin_stock_adjust (kind, product_id, year, month, day, date_key, qty, unit_cost, note, created_by, warehouse_id, legacy, legacy_ref) VALUES ('opening',?,?,?,?,?,?,?,?,?,?,0,'S1405')");
         $okP = $pdo->prepare("SELECT COUNT(*) FROM products WHERE id=?");

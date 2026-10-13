@@ -53,7 +53,7 @@ function supplierProfileHtml(){
     ? `<div class="field"><label>${l}</label><select id="sp-${k}" ${dis}>${ph.map(([v, t])=>`<option value="${v}" ${String(d[k]||'')===v?'selected':''}>${t}</option>`).join('')}</select></div>`
     : `<div class="field"><label>${l}</label><input id="sp-${k}" ${dis} value="${coEsc(d[k])}" placeholder="${ph||''}" ${type==='ltr' || type==='tel' ? 'style="direction:ltr;text-align:left"' : ''} ${type==='num' ? 'inputmode="numeric" class="num"' : ''}/></div>`;
   return stdFormHtml({ entity:'تأمین‌کننده', isEdit:true, name:personLabel(c), width:760, readOnly:ro, onSave: ro ? null : 'saveSupplierProfile()', onClose:'closeSupplierProfile',
-    links:`<button type="button" class="sf-ico" title="پروندهٔ شخص" onclick="stdFormClose('closeSupplierProfile').then(()=>openCustomerProfile(${c.id}))">${ICO.user||ICO.form}</button>`, body:`
+    links:`${personActionsBtn(c)}<button type="button" class="sf-ico" title="پروندهٔ شخص" onclick="stdFormClose('closeSupplierProfile').then(()=>openCustomerProfile(${c.id}))">${ICO.user||ICO.form}</button>`, body:`
     <div class="supp-head"><div><b>${mkEsc(personLabel(c))}</b>${c.company && c.name ? ` · ${mkEsc(c.name)}` : ''}</div>
       <div class="fin-dim">${[c.phone ? faDigits(c.phone) : '', c.city||'', c.address||''].filter(Boolean).map(mkEsc).join(' · ') || 'تلفن و نشانی در پروندهٔ شخص'}</div>
       <div class="supp-kpis"><span>خرید: <b class="num">${fmtNum(st.n)}</b></span><span>جمع: <b class="num">${fmtNum(st.sum)}</b></span><span>آخرین: <b class="num">${st.last ? personDateKey(st.last) : '—'}</b></span></div></div>

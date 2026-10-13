@@ -72,7 +72,7 @@ async function smsGroupSend(){
   catch(e){ smsOut(e.message||'ارسال نشد', false); }
 }
 /* گزارش همهٔ ارسال‌ها (گروهی، تبریک تولد، آزمایشی) */
-const SMS_KINDS = [['group','گروهی'],['birthday','تبریک تولد'],['test','آزمایشی']];
+const SMS_KINDS = [['group','گروهی'],['birthday','تبریک تولد'],['test','آزمایشی'],['single','تکی (از پروفایل)']];
 function smsLogHtml(){
   smsPre();
   const log = bdayLog(), kl = k => (SMS_KINDS.find(x=>x[0]===k)||[k,k])[1];

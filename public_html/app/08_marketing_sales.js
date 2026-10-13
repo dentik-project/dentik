@@ -440,7 +440,7 @@ function personHistoryModalHtml(){
   if(hasPerm('purchasing')) invEnsure();
   const list = customerTransactions(c);
   const bal = hasPerm('finance') && FIN.loaded && FIN.ready ? finPersonBalance(c.id) : null;
-  return stdFormHtml({ entity:'سوابق', isEdit:true, name:c.name, width:520, readOnly:true, onClose:'closePersonHistory', body:`
+  return stdFormHtml({ entity:'سوابق', isEdit:true, name:c.name, width:520, readOnly:true, onClose:'closePersonHistory', links:personActionsBtn(c), body:`
       ${bal!==null && (bal || SALES.some(s=>+s.customerId===c.id)) ? `<div class="ph-bal" data-print="مانده حساب">مانده حساب: ${bal ? `<b class="num ${bal>0?'fin-a-payment':'fin-a-receipt'}">${fmtNum(Math.abs(bal))}</b> تومان ${bal>0?'بدهکار':'بستانکار'}` : '<b>تسویه</b>'}</div>` : ''}
       <div class="ph-list" data-print="سوابق">
         ${list.map(t=>`<div class="ph-row" onclick="state.personHistoryId=null;${t.open}">
@@ -480,7 +480,7 @@ function customerModalHtml(){
   const ptLabel = t => t==='supplier' ? 'تأمین‌کننده' : t==='lead' ? 'لید' : 'مشتری';
   const curType = c ? personTypeOf(c) : (['lead','customer','supplier','employee'].includes(state.customerModalType) ? state.customerModalType : (state.customerModalFromSale ? 'customer' : 'lead'));
   return stdFormHtml({ recordId: c? c.id : null, entity: ptLabel(curType), isEdit:isEdit, name:c? c.name : '', formKey:'customer', width:480,
-    links: c? `<button type="button" class="sf-ico" title="سوابق (تراکنش‌ها)" onclick="stdFormClose('closeCustomerModal').then(()=>openPersonHistory(${c.id}))">${ICO.clock}</button>` : '', onSave:`saveCustomerModal()`, onClose:'closeCustomerModal', onDelete:c? `deleteCustomer(${c.id})` : null, tools:`${isEdit?'':`<input type="file" id="cu-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleCustomersUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadCustomersTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('cu-upload-input').click()">${ICO.upload}</button>`}`, body:`
+    links: c? `${personActionsBtn(c)}<button type="button" class="sf-ico" title="سوابق (تراکنش‌ها)" onclick="stdFormClose('closeCustomerModal').then(()=>openPersonHistory(${c.id}))">${ICO.clock}</button>` : '', onSave:`saveCustomerModal()`, onClose:'closeCustomerModal', onDelete:c? `deleteCustomer(${c.id})` : null, tools:`${isEdit?'':`<input type="file" id="cu-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleCustomersUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadCustomersTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('cu-upload-input').click()">${ICO.upload}</button>`}`, body:`
 
       <div class="field"><label>نام و نام‌خانوادگی</label>
         <div style="display:flex;gap:8px">
@@ -1095,6 +1095,7 @@ async function saveSaleModal(asType){
     await Promise.all([loadCustomers(), loadSales(), INV.loaded ? null : loadStockLevels()]);
     INV_MEMO = null;
     state.saleModalEditId = isEdit ? state.saleModalEditId : res.id;
+    if(!isEdit && typeof svcAfterSale==='function') await svcAfterSale(res.id);
     render();
     return true;
   }catch(e){ alert(e.message || 'خطا در ثبت فروش'); }

@@ -1097,6 +1097,7 @@ function openActivityRunLog(logId){
   state.activityRunLogId = logId;
   state.activityRunStatus = data.status || 'done';
   state.activityRunCampaignId = data.campaignId||null;
+  state.activityRunSaleIds = Array.isArray(data.saleIds) ? data.saleIds : [];
   state.activityRunTitle = data.title||'';
   state.activityRunIsDraft = false;
   const [ly,lm,ld] = (log.date||'').split('-');
@@ -1118,7 +1119,7 @@ async function persistActivityRun(statusOverride){
       id: state.activityRunLogId, activityId: state.activityRunModal,
       date: `${d.year}-${d.month}-${d.day}`,
       note: `اجرای فرایند — ${fmtNum(doneCount)} از ${fmtNum(ACTIVITY_RUN_STEPS.length)} مرحله انجام شد`,
-      result: JSON.stringify({ status, campaignId: state.activityRunCampaignId||null, title: state.activityRunTitle||'', steps: ACTIVITY_RUN_STEPS }),
+      result: JSON.stringify({ status, campaignId: state.activityRunCampaignId||null, title: state.activityRunTitle||'', steps: ACTIVITY_RUN_STEPS, ...(state.activityRunSaleIds && state.activityRunSaleIds.length ? { saleIds:state.activityRunSaleIds } : {}) }),
     };
     const r = await logActivityApi(body);
     /* فقط همین اجرا در فهرست به‌روز می‌شود (قبلاً بعد از هر ذخیره کل سوابق فرایندها دوباره گرفته می‌شد و فرم کند می‌شد) */
@@ -1569,7 +1570,7 @@ function unifiedRunFormHtml(a){
     onDelete: (!isDraft && state.activityRunLogId && canDeleteRun())? `deleteProcessRun(${state.activityRunLogId})` : null,
     after: actRunStepProtocolModalHtml(), body:`<div class="tk-body-clean" style="padding:0">
       <div class="field"><label>عنوان</label><input id="tk-run-title" value="${(state.activityRunTitle||'').replace(/"/g,'&quot;')}" placeholder="${a.title}" onblur="setActivityRunTitle(this.value)"/></div>
-      ${stepsHtml}</div>` });
+      ${stepsHtml}${typeof svcActionsHtml==='function' ? svcActionsHtml() : ''}</div>` });
 }
 async function saveActivityRunForm(){
   try{ await persistActivityRun(); showToast('ذخیره شد'); render(); return true; }

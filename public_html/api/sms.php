@@ -149,6 +149,19 @@ switch ($action) {
         $batch = 'g' . date('ymdHis');
         reply(sms_send_many($pdo, 'group', $rows, $uid, $batch) + ['batch' => $batch]);
     }
+    // پیامک به یک شخص (از پروفایل شخص)
+    case 'sms_person_send': {
+        require_cap($pdo, 'sms__send');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $in = input(); $text = trim((string)($in['text'] ?? '')); if ($text === '') fail('متن پیام را بنویسید');
+        if (mb_strlen($text) > 600) fail('متن پیام خیلی بلند است');
+        $st = $pdo->prepare("SELECT id, name, phone FROM customers WHERE id=?"); $st->execute([(int)($in['customerId'] ?? 0)]); $c = $st->fetch();
+        if (!$c) fail('شخص پیدا نشد', 404);
+        $mob = sms_mobile($c['phone'] ?? ''); if ($mob === '') fail('این شخص شمارهٔ موبایل درست ندارد');
+        if (empty(sms_cfg($pdo, 'sms')['apiKey'])) fail('کلید پنل پیامک ثبت نشده است (پیامک › تنظیمات)');
+        $r = sms_send_many($pdo, 'single', [['customer_id' => (int)$c['id'], 'mobile' => $mob, 'name' => $c['name'], 'text' => str_replace(['{نام}', '{name}'], $c['name'] ?: 'مشتری', $text)]], (int)$_SESSION['user_id']);
+        $r['sent'] ? reply(['ok' => true]) : fail($r['error'] ?: 'ارسال نشد');
+    }
     case 'sms_credit': {
         require_cap($pdo, ['settingsCompany', 'marketingLab__manage', 'sms__send', 'sms__settings']);
         [$ok, $data] = smsir_call(sms_cfg($pdo, 'sms'), 'GET', '/credit');

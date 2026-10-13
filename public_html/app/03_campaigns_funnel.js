@@ -317,7 +317,7 @@ function openUnifiedRunDraft(processId, campaignId){
   state.activityRunModal = processId;
   state.activityRunLogId = null;
   state.activityRunStatus = 'in_progress';
-  state.activityRunCampaignId = campaignId||null;
+  state.activityRunCampaignId = campaignId||null; state.activityRunSaleIds = [];
   state.activityRunTitle = nextRunTitle(processId);
   state.activityRunIsDraft = true;
   state.activityRunStartDate = getCurrentPersianYMD();

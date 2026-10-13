@@ -735,9 +735,11 @@ async function saveMkCampaign(){
 function mkAdsHtml(rpt){
   const P = mkPeriod();
   const ctx = mkCtx();
+  /* هزینه، نمایش و کلیکِ تبلیغ بازه‌ای به نسبت روزهایی که در بازهٔ انتخابی است (مثلاً تبلیغ ۱۵ مهر تا ۱۵ آبان: نصفش در مهر) */
   const list = MKT_ADS.filter(ad=>{ const [s,e] = mkAdSpan(ad); return s===null || mkFrac(s, e, P.a, P.b)>0; }).map(ad=>{
-    const n = mkAdNums(ad), leads = MK.leads.filter(l=>l.adId===String(ad.id)).length, cost = +ad.cost||0;
-    return { ad, n, leads, cost, campaignId: mkAdCampaign(ad) };
+    const [s, e] = mkAdSpan(ad), fr = s===null ? 1 : mkFrac(s, e, P.a, P.b), n0 = mkAdNums(ad);
+    const n = { ...n0, impressions:(n0.impressions||0)*fr, clicks:(n0.clicks||0)*fr }, leads = MK.leads.filter(l=>l.adId===String(ad.id)).length;
+    return { ad, n, leads, cost:(+ad.cost||0)*fr, full:+ad.cost||0, fr, days: s===null ? 0 : e - s + 1, campaignId: mkAdCampaign(ad) };
   });
   const dateStr = r => r.ad.dayTo ? `${fmtDateShort(r.ad.day,r.ad.month,r.ad.year)} تا ${fmtDateShort(r.ad.dayTo,r.ad.monthTo||r.ad.month,r.ad.yearTo||r.ad.year)}` : fmtDateShort(r.ad.day,r.ad.month,r.ad.year);
   const cols = [
@@ -747,9 +749,10 @@ function mkAdsHtml(rpt){
     { id:'campaign', label:'کمپین', keepDigits:true, filter:true, text:r=>campaignName(r.campaignId), cell:r=>campaignName(r.campaignId)||'—' },
     { id:'cat', label:'دستهٔ هزینه', filter:true, text:r=>mkCostCatName(mkAdTypeCat(r.ad.type)), cell:r=>mkCostCatName(mkAdTypeCat(r.ad.type))||'—' },
     { id:'type', label:'روش', filter:true, text:r=>r.ad.type||'', cell:r=>r.ad.type||'—' },
-    { id:'cost', label:'هزینه', sort:r=>r.cost, cell:r=>fmtNum(r.cost), total:l=>fmtNum(l.reduce((s,r)=>s+r.cost,0)) },
-    { id:'imp', label:'نمایش', sort:r=>r.n.impressions, cell:r=>r.n.impressions? fmtNum(r.n.impressions) : '—' },
-    { id:'clicks', label:'کلیک', sort:r=>r.n.clicks, cell:r=>r.n.clicks? fmtNum(r.n.clicks) : '—' },
+    { id:'cost', label:'هزینه در بازه', sort:r=>r.cost, cell:r=>`${fmtNum(Math.round(r.cost))}${r.fr<0.999 ? ` <span class="fin-dim" title="سهم روزهای داخل بازه از کل ${fmtNum(r.days)} روز اجرای تبلیغ">(${fmtNum(Math.round(r.fr*100))}٪)</span>` : ''}`, total:l=>fmtNum(Math.round(l.reduce((s,r)=>s+r.cost,0))) },
+    { id:'full', label:'کل هزینهٔ تبلیغ', defaultHidden:true, sort:r=>r.full, cell:r=>fmtNum(r.full) },
+    { id:'imp', label:'نمایش', sort:r=>r.n.impressions, cell:r=>r.n.impressions? fmtNum(Math.round(r.n.impressions)) : '—' },
+    { id:'clicks', label:'کلیک', sort:r=>r.n.clicks, cell:r=>r.n.clicks? fmtNum(Math.round(r.n.clicks)) : '—' },
     { id:'ctr', label:'CTR', cell:r=>r.n.impressions? fmtPct(rate(r.n.clicks, r.n.impressions)) : '—' },
     { id:'cpc', label:'CPC', cell:r=>r.n.clicks? fmtNum(Math.round(r.cost/r.n.clicks)) : '—' },
     { id:'cpm', label:'CPM', cell:r=>r.n.impressions? fmtNum(Math.round(r.cost/r.n.impressions*1000)) : '—' },
@@ -757,7 +760,7 @@ function mkAdsHtml(rpt){
     { id:'cpl', label:'CPL', cell:r=>r.leads? fmtNum(Math.round(r.cost/r.leads)) : '—' },
   ];
   if(rpt) return pageShell({ title:'تبلیغات', tools:`${mkPeriodTool()}${dtSearchBoxHtml('rptMkAds', cols)}`, body:`${mkNotReadyHtml()}${dentikTable('rptMkAds', { cols, list, totals:true, emptyText:'تبلیغی در این دوره ثبت نشده' })}
-    <div class="tf-note">تبلیغ‌های بازهٔ انتخاب‌شده با هزینه، نمایش، کلیک و لید. CTR = کلیک ÷ نمایش، CPC = هزینه ÷ کلیک، CPM = هزینهٔ هزار نمایش، CPL = هزینه ÷ لید.</div>` });
+    <div class="tf-note">تبلیغ‌های بازهٔ انتخاب‌شده با هزینه، نمایش، کلیک و لید. هزینه، نمایش و کلیکِ تبلیغ چندروزه به نسبت روزهای داخل همین بازه حساب می‌شود (درصد کنار هزینه). CTR = کلیک ÷ نمایش، CPC = هزینه ÷ کلیک، CPM = هزینهٔ هزار نمایش، CPL = هزینه ÷ لید.</div>` });
   return pageShell({ title:'تبلیغات', tools:`${mkPeriodTool()}${dtSearchBoxHtml('mkAds', cols)}${mkExcelTools('ads')}${mkCanManage()? `<button class="btn" onclick="openMkAd()">+ تبلیغ جدید</button>` : ''}`,
     body:`${mkNotReadyHtml()}<div class="tf-note" style="margin-bottom:12px">همان تبلیغ‌های بخش فعلی؛ کمپین و معیارهای ثابت (نمایش، کلیک) اینجا اضافه می‌شوند. ستون «لید» از لیدهای ثبت‌شده با همین تبلیغ شمرده می‌شود.</div>
     ${dentikTable('mkAds', { cols, list, totals:true, emptyText:'تبلیغی در این دوره ثبت نشده', rowClick:r=>`openMkAd(${r.ad.id})` })}` });
