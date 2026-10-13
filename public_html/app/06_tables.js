@@ -569,6 +569,8 @@ function positionRowMenuPanels(){
     const btnId = panel.getAttribute('data-btn-id');
     const btn = btnId ? document.getElementById(btnId) : null;
     if(!btn) return;
+    /* گزینه‌های یک فیلتر داخل پنل فیلتر، زیر همان فیلد باز می‌شوند (نه روی فیلترهای دیگر) */
+    if(btn.closest('.dt-filterpanel')){ panel.classList.add('pg-inline-menu'); panel.style.visibility = 'visible'; return; }
     document.body.appendChild(panel);
   });
   repositionRowMenuPanels();

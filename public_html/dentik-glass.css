@@ -149,3 +149,11 @@ html[data-look] .pg-tabsbar .pg-tabs .chip-filter.active{ background:var(--sel-b
 html .dt-views{ border-radius:calc(var(--sel-radius) + 2px) !important; border:0 !important; background:rgba(20,18,14,.055) !important; padding:2px; gap:2px; box-sizing:border-box; }
 html .dt-views button{ border-radius:calc(var(--sel-radius) - 2px) !important; background:transparent !important; }
 html .dt-views button.on{ background:var(--sel-bg) !important; box-shadow:var(--sel-ring) !important; color:var(--ink) !important; }
+
+/* تب انتخاب‌شده (صفحهٔ انتخاب‌شده) هم مثل منو: مشکی با کمی حالت مایع */
+html[data-look] .pg-tabsbar .pg-tabs .chip-filter.active, html .seg2 button.on, html .dt-views button.on, .pd-stab.on{
+  background:radial-gradient(120% 140% at 50% -20%, rgba(255,255,255,.22) 0%, rgba(255,255,255,0) 55%), linear-gradient(180deg, #2B2B2B 0%, #101010 100%) !important;
+  color:#fff !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.35), 0 0 0 1px rgba(0,0,0,.25), 0 4px 12px rgba(0,0,0,.16) !important; }
+.pd-stab.on .pd-snum{ background:rgba(255,255,255,.18); color:#fff; }
+.pd-stab.on .pd-stools button{ color:rgba(255,255,255,.7); }
+.pd-stab.on .pd-stools button:hover:not(:disabled){ background:rgba(255,255,255,.15); color:#fff; }

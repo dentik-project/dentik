@@ -2346,3 +2346,13 @@ html .tf-clean .field :is(.pg-ctl[id^="datebtn-"], .pg-ctl[id^="scbtn-"]){ heigh
 .pd-plus{ width:36px; height:36px; flex:none; border:0; border-radius:10px; background:rgba(20,18,14,.06); color:var(--ink); font:inherit; font-size:16px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
 .pd-plus:hover{ background:rgba(20,18,14,.1); }
 .pd-plus svg{ width:15px; height:15px; }
+
+/* پنل فیلتر: فهرست گزینه‌ها داخل پنل و زیر همان فیلد (فیلترهای دیگر را نمی‌پوشاند) */
+.dt-filterpanel .dt-fp-row{ align-items:flex-start; }
+.dt-filterpanel .dt-fp-l{ line-height:34px; }
+.dt-filterpanel .row-menu-panel.pg-inline-menu{ position:static !important; display:block; width:auto !important; min-width:0 !important; max-height:220px !important; overflow-y:auto; margin-top:4px;
+  box-shadow:none !important; border:1px solid rgba(20,18,14,.07) !important; border-radius:10px !important; background:#fff !important; -webkit-backdrop-filter:none; backdrop-filter:none; padding:4px; }
+.dt-filterpanel{ max-width:360px !important; }
+/* گزینهٔ انتخاب‌شده: فقط تیک و کمی طوسی (نه مشکی) */
+.pg-select-item.pg-multi.active, .pg-select-menu .pg-select-item.active{ background:rgba(20,18,14,.06) !important; color:var(--ink) !important; font-weight:700; }
+
