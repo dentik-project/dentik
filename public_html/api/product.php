@@ -228,6 +228,33 @@ switch ($action) {
         reply(['ok' => true]);
     }
     // سریال‌ها (0026): همه با گردششان
+    // ورود سریال کالاهای موجود از اکسل: هر ردیف = یک واحد موجود (کالا، انبار، سریال)؛ سریال تکراریِ موجود در انبار رد می‌شود.
+    // کالایی که سریال گرفت «سریال‌دار» می‌شود. حرکت ورود با مرجع «si:دسته» ثبت می‌شود (موجودی کالا عوض نمی‌شود)
+    case 'serials_import': {
+        require_cap($pdo, ['products', 'purchasing__adjust']);
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $rows = (array)(input()['rows'] ?? []); if (!$rows) fail('ردیفی با سریال در فایل نیست');
+        [$y, $m, $d] = getCurrentPersianYMD_server(); $dk = fin_date_key($y, $m, $d); $ref = 'si:' . date('ymdHis');
+        $okP = $pdo->prepare("SELECT id FROM products WHERE id=?");
+        $find = $pdo->prepare("SELECT id, status FROM product_serials WHERE product_id=? AND serial=?");
+        $insS = $pdo->prepare("INSERT INTO product_serials (product_id, serial, status, warehouse_id) VALUES (?,?,'in',?)");
+        $insM = $pdo->prepare("INSERT INTO product_serial_moves (serial_id, dir, ref, date_key, party_id) VALUES (?,'in',?,?,NULL)");
+        $added = 0; $skipped = []; $prods = [];
+        $pdo->beginTransaction();
+        try {
+            foreach ($rows as $r) {
+                $pid = (int)($r['productId'] ?? 0); $ser = trim(fa2en((string)($r['serial'] ?? ''))); $wh = (int)($r['whId'] ?? 0) ?: null;
+                if (!$pid || $ser === '') continue;
+                $okP->execute([$pid]); if (!$okP->fetchColumn()) { $skipped[] = "$ser (کالا پیدا نشد)"; continue; }
+                $find->execute([$pid, $ser]); $ex = $find->fetch();
+                if ($ex) { $skipped[] = $ser . ($ex['status'] === 'in' ? ' (همین الان در انبار است)' : ' (قبلاً ثبت شده)'); continue; }
+                $insS->execute([$pid, $ser, $wh]); $insM->execute([(int)$pdo->lastInsertId(), $ref, $dk]); $added++; $prods[$pid] = 1;
+            }
+            if ($prods) { try { $pdo->exec("UPDATE products SET is_serial=1 WHERE id IN (" . implode(',', array_map('intval', array_keys($prods))) . ")"); } catch (PDOException $e) {} }
+            $pdo->commit();
+        } catch (Throwable $e) { $pdo->rollBack(); fail('ثبت نشد: ' . $e->getMessage(), 500); }
+        reply(['ok' => true, 'added' => $added, 'skipped' => $skipped, 'products' => count($prods)]);
+    }
     case 'serials_list': {
         require_login();
         try {

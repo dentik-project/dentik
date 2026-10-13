@@ -430,7 +430,7 @@ function settingsUsersRolesHtml(showUsers, showRoles){
   if(state.permsEditorRoleId) return pagePermsEditor(state.permsEditorRoleId);
   const userCols = [
     { id:'name', label:'نام کامل', align:'right', strong:true, sort:u=>u.fullName, filter:true, text:u=>u.fullName, cell:u=>u.fullName },
-    { id:'username', label:'نام کاربری', align:'right', sort:u=>u.username, filter:true, text:u=>u.username, cell:u=>`<span class="num">${u.username}</span>` },
+    { id:'username', label:'موبایل (ورود)', align:'right', sort:u=>u.username, filter:true, text:u=>u.username, cell:u=>/^09\d{9}$/.test(u.username) ? `<span class="num" dir="ltr">${faDigits(u.username)}</span>` : `<span class="num">${u.username}</span> <span class="st-pill st-a" title="هنوز با نام کاربری قدیمی وارد می‌شود؛ در فرم کاربر شمارهٔ موبایلش را بزنید">موبایل ثبت نشده</span>` },
     { id:'role', label:'نقش', align:'right', sort:u=>(roleById(u.roleId)||{}).name||'', cell:u=>(roleById(u.roleId)||{}).name||'—' },
     { id:'dept', label:'واحد', align:'right', sort:u=>u.department||'', cell:u=>u.department||'—' },
     /* پروندهٔ کارمندیِ همین کاربر (منابع انسانی) */
@@ -442,7 +442,8 @@ function settingsUsersRolesHtml(showUsers, showRoles){
     { id:'users', label:'کاربران', width:110, sort:ro=>APP_USERS.filter(u=>u.roleId===ro.id).length, cell:ro=>{ const n = APP_USERS.filter(u=>u.roleId===ro.id).length; return n? `${fmtNum(n)} کاربر` : '—'; } },
   ];
   /* هر تب یک جدول استاندارد؛ ابزارها در نوار جدول (بدون عنوان بالای جدول) */
-  if(showUsers) return { tools:`${dtToolsHtml('users', userCols)}<button class="btn" onclick="openUserModal()">+ کاربر</button>`,
+  const oldNames = APP_USERS.filter(u=>!/^09\d{9}$/.test(u.username)).length, isAdm = state.authUser && state.authUser.roleId==='admin';
+  if(showUsers) return { tools:`${dtToolsHtml('users', userCols)}${oldNames && isAdm ? `<button class="btn secondary" title="شمارهٔ موبایل هر کاربر از پروندهٔ کارمندیِ او برداشته و نام کاربری‌اش می‌شود" onclick="usersMobileFill()">تبدیل ${fmtNum(oldNames)} نام کاربری به موبایل</button>` : ''}<button class="btn" onclick="openUserModal()">+ کاربر</button>`,
     body: dentikTable('users', { cols:userCols, list:APP_USERS, emptyText:'کاربری نیست', rowClick:u=>`editUser('${u.id}')`,
       ...(can('users','permissions') ? { actionsWidth:84, rowActions:u=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()"><button class="icon-only-btn" title="پیش‌نمایش: نرم‌افزار با نمای این کاربر (تب جدید)" style="width:30px;height:30px" onclick="openUserPreview(${u.id})">${ICO.eye}</button>${u.roleId ? `<button class="icon-only-btn" title="دسترسی‌های این کاربر" style="width:30px;height:30px" onclick="openPermsEditor('${u.roleId}','${u.id}')">${ICO.settings}</button>` : ''}</td>` } : {}) }) };
   return { tools:`${dtToolsHtml('roles', roleCols)}<button class="btn" onclick="openRoleModal()">+ نقش</button>`, body:
@@ -863,7 +864,7 @@ function pageLogin(){
     <div class="login-card">
       <img src="dentik.png" alt="dentik" style="height:69px;margin:0 auto 20px;display:block"/>
       ${state.loginError? `<div style="background:var(--red-bg);color:var(--red);padding:10px;border-radius:4px;font-size:12.5px;margin-bottom:14px;text-align:center">${state.loginError}</div>` : ''}
-      <div class="field" style="text-align:right"><label>نام کاربری</label><input id="login-username" style="text-align:right" onkeydown="if(event.key==='Enter')doLogin()"/></div>
+      <div class="field" style="text-align:right"><label>شماره موبایل</label><input id="login-username" type="tel" inputmode="tel" autocomplete="username" placeholder="مثلاً ۰۹۱۲۱۲۳۴۵۶۷" style="text-align:left;direction:ltr" onkeydown="if(event.key==='Enter')doLogin()"/></div>
       <div class="field" style="text-align:right"><label>رمز عبور</label><input id="login-password" type="password" style="text-align:right" onkeydown="if(event.key==='Enter')doLogin()"/></div>
       <button class="btn" style="width:100%;margin-top:6px" onclick="doLogin()">ورود</button>
     </div>
@@ -907,3 +908,11 @@ function channelYearTotals(channel, year){
   return t;
 }
 
+
+/* نام کاربری = شمارهٔ موبایل: تبدیل خودکار از پروندهٔ کارمندی (بقیه دستی در فرم کاربر) */
+async function usersMobileFill(){
+  if(!confirm('نام کاربری کاربرانی که هنوز موبایل نیست، با شمارهٔ موبایل پروندهٔ کارمندی‌شان عوض شود؟ از این به بعد با همان شماره وارد می‌شوند (رمزها عوض نمی‌شود).')) return;
+  try{ const r = await api('users_mobile_fill', {method:'POST', body:{}}); await loadUsersAndRoles();
+    alert(`${fmtNum(r.done.length)} کاربر تبدیل شد${r.done.length ? ':\n' + r.done.join('\n') : ''}${r.left.length ? `\n\nموبایل پیدا نشد (در فرم هر کاربر دستی بزنید):\n${r.left.join('\n')}` : ''}`); render(); }
+  catch(e){ alert(e.message || 'خطا'); }
+}

@@ -243,6 +243,7 @@ const PERM_SETTINGS_TABS = [['company','اطلاعات شرکت','settingsCompan
 const PERM_PAGE_KEY = { myMeetingActions:'myMeetingActions', feedbackAdmin:'feedbackAdmin' };
 /* ردیف دسترسی: { key, label, base (کلید صفحهٔ تب؛ برای ردیف مستقیم null), caps:[{k,l,key}] } */
 function permRow(key, label, base, caps){ return { key, label, base, caps }; }
+const REPORT_BASE = { perf:'meetingActionsAdmin', crm:'marketingLab', site:'site', mkt:'marketingLab', sales:'sales', services:'sales', purchase:'purchasing', stock:'purchasing', treasury:'finance', statements:'finance', hr:['hr__payroll','hr'] };
 function pagesInMenuOrder(){
   if(!PERM_REGISTRY){
     return [{ group:'همه', items:Object.keys(PAGE_CAPS).map(k=>permRow(k, k, null, (PAGE_CAPS[k]||[]).map(c=>({ ...c, key:`${k}__${c.k}` })))) }];
@@ -261,7 +262,9 @@ function pagesInMenuOrder(){
       const tk = tabKey(page, id);
       /* تب‌های گزارش فقط «مشاهده» دارند و کلید صفحه را عوض نمی‌کنند */
       const caps = page==='reports' ? [] : permCapsOf(t[3]).map(c=>({ ...c, key:tabCapKey(tk, c.k), baseKey:`${t[3]}__${c.k}` }));
-      const r = permRow(tk, label, page==='reports' ? null : t[3], caps); r.gate = t[2]; return r;
+      /* تب گزارش با دادهٔ همان بخش ساخته می‌شود: تیک گزارش، دسترسی دیدن دادهٔ آن بخش را هم می‌دهد (بی آن گزارش هیچ‌وقت باز نمی‌شد) */
+      const rb = page==='reports' ? [].concat(REPORT_BASE[id] || []) : [];
+      const r = permRow(tk, label, page==='reports' ? (rb[0] || null) : t[3], caps); r.gate = t[2]; r.extra = rb.slice(1); return r;
     }).filter(Boolean);
   };
   menuAllItems().filter(x=>x.page && !x.hidden).forEach(x=>{
@@ -296,7 +299,7 @@ function permKeyChecked(role, key){
   return !!(r && r.default_mode==='inherit' && r.parent_key && permKeyChecked(role, r.parent_key));
 }
 /* کلیدهای یک ردیف: [مشاهده, ...امکان‌ها] */
-function permRowKeys(row){ return [{ key:row.key, baseKey:row.base, tab:row.key[0]==='@', gate:row.gate }, ...row.caps.map(c=>({ key:c.key, baseKey:c.baseKey, tab:true }))]; }
+function permRowKeys(row){ return [{ key:row.key, baseKey:row.base, extra:row.extra, tab:row.key[0]==='@', gate:row.gate }, ...row.caps.map(c=>({ key:c.key, baseKey:c.baseKey, tab:true }))]; }
 /* شرط خود تب (مثلاً «سریال» با دسترسی کالا یا فروش هم باز می‌شود) برای این نقش: با دسترسی‌های همین نقش سنجیده می‌شود */
 function permGateFor(role, fn){
   if(role.id==='admin') return true;
@@ -335,7 +338,8 @@ function permWrite(roleId, pairs){
     if(v && !may(key)){ skipped++; return; }
     writes[key] = !!v; role.permissions[key] = !!v;
     const k = keys.find(x=>x.key===key);
-    if(v && k && k.tab && k.baseKey && !permKeyChecked(role, k.baseKey)){ if(may(k.baseKey)){ writes[k.baseKey] = true; role.permissions[k.baseKey] = true; } else skipped++; } });
+    if(v && k && k.tab && k.baseKey && !permKeyChecked(role, k.baseKey)){ if(may(k.baseKey)){ writes[k.baseKey] = true; role.permissions[k.baseKey] = true; } else skipped++; }
+    if(v && k && k.tab) (k.extra||[]).forEach(x=>{ if(!permKeyChecked(role, x)){ if(may(x)){ writes[x] = true; role.permissions[x] = true; } else skipped++; } }); });
   if(skipped) showToast(`${fmtNum(skipped)} دسترسی را خودتان ندارید و داده نشد`);
   render();
   /* همه با هم در یک درخواست و یک تراکنش؛ اگر سرور نپذیرفت، دلیلش نشان داده و وضعیت واقعی دوباره خوانده می‌شود */
@@ -1091,7 +1095,7 @@ function userModalHtml(){
   return stdFormHtml({ recordId: u? u.id : null, entity:'کاربر', isEdit, name: u? u.fullName : '', formKey:'user',
     onSave:'saveUserModal()', onClose:'closeUserModal', onDelete: u? `deleteUser('${u.id}')` : null, body:`
       <div class="field"><label>نام کامل</label><input id="nu-name" placeholder="مثلاً: نگار احمدی" value="${u? q(u.fullName):''}"/></div>
-      <div class="field"><label>نام کاربری</label><input id="nu-username" placeholder="مثلاً: n.ahmadi" value="${u? q(u.username):''}"/></div>
+      <div class="field"><label>شماره موبایل <span class="fin-dim">(نام کاربری برای ورود)</span></label><input id="nu-username" type="tel" inputmode="tel" style="direction:ltr;text-align:left" placeholder="09121234567" value="${u? q(u.username):''}"/></div>
       <div class="field"><label>رمز عبور</label><input id="nu-password" type="password" placeholder="${isEdit? 'برای تغییر رمز پر کنید — در غیر این صورت خالی بگذارید' : 'رمز عبور'}"/></div>
       <div class="sf-row">
         <div class="field"><label>نقش</label><select id="nu-role">${ROLES.map(ro=>`<option value="${ro.id}" ${u && ro.id===u.roleId?'selected':''}>${ro.name}</option>`).join('')}</select></div>

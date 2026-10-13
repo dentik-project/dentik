@@ -45,10 +45,23 @@ function serialBoxHtml(pfx, i, r, mode, colspan, ro, ref){
     <textarea id="${pfx}-${i}-serials" class="ser-ta num" data-no-value-restore ${ro?'disabled':''} placeholder="هر سریال در یک خط (یا با ویرگول)؛ با بارکدخوان هم می‌شود" oninput="serialCount('${pfx}', ${i})">${serEsc(list.join('\n'))}</textarea>
   </div></td></tr>`;
 }
+/* سریال در خود ردیف (ستون سریال، جای «بهای واحد» در سند انبار و «شرح» در فاکتور خرید): چند سریال با ویرگول؛
+   خروج: از سریال‌های موجود همان کالا انتخاب می‌شود (فهرست زیر خانه)، ورود: تایپ، بارکدخوان یا «خودکار» */
+function serialCellHtml(pfx, i, r, mode, ro, ref){
+  serialsEnsure();
+  const list = Array.isArray(r.serials) ? r.serials : serialSplit(r.serials), need = Math.round(Math.abs(+r.qty||0));
+  const stock = mode==='out' ? serialsInStock(r.productId, ref).filter(x=>!list.includes(x)) : [];
+  const dl = mode==='out' && !ro ? `<datalist id="${pfx}-${i}-serdl">${stock.slice(0, 300).map(x=>`<option value="${serEsc(x)}"></option>`).join('')}</datalist>` : '';
+  return `<div class="ser-cell"><input id="${pfx}-${i}-serials" class="inv-in num ser-in" data-no-value-restore ${ro?'disabled':''} ${dl ? `list="${pfx}-${i}-serdl"` : ''} autocomplete="off"
+      value="${serEsc(list.join('، '))}" placeholder="${mode==='out' ? (stock.length ? 'انتخاب سریال' : 'سریالی موجود نیست') : 'سریال (چندتا با ویرگول)'}" oninput="serialCount('${pfx}', ${i})"/>${dl}
+    <span class="num ser-n ${list.length===need?'ser-ok':'ser-bad'}" id="${pfx}-${i}-sercount" title="سریال وارد‌شده از تعداد">${fmtNum(list.length)}/${fmtNum(need)}</span>
+    ${!ro && mode==='in' ? `<button type="button" class="ser-auto" title="ساخت خودکار سریال‌های خالی" onclick="serialAutoFill('${pfx}', ${i}, '${r.productId}')">+</button>` : ''}</div>`;
+}
 function serialCount(pfx, i){
   const ta = document.getElementById(`${pfx}-${i}-serials`), q = document.getElementById(`${pfx}-${i}-qty`), c = document.getElementById(`${pfx}-${i}-sercount`);
   if(!ta || !c) return; const n = serialSplit(ta.value).length, need = Math.round(Math.abs(parseDec(q ? q.value : '0')||0));
-  c.textContent = `${fmtNum(n)} از ${fmtNum(need)}`; c.className = `num ${n===need ? 'ser-ok' : 'ser-bad'}`;
+  const inl = c.classList.contains('ser-n');
+  c.textContent = inl ? `${fmtNum(n)}/${fmtNum(need)}` : `${fmtNum(n)} از ${fmtNum(need)}`; c.className = `num ${inl ? 'ser-n ' : ''}${n===need ? 'ser-ok' : 'ser-bad'}`;
 }
 function serialPick(pfx, i, s){ const ta = document.getElementById(`${pfx}-${i}-serials`); if(!ta) return; const l = serialSplit(ta.value); if(!l.includes(s)) l.push(s); ta.value = l.join('\n'); serialCount(pfx, i); }
 /* سریال خودکار: کد کالا - سال‌ماه - شمارهٔ پشت‌سرهم (یکتا در کل سریال‌های همان کالا و همین فرم) */
@@ -62,7 +75,7 @@ function serialAutoFill(pfx, i, pid){
   document.querySelectorAll('.ser-ta').forEach(x=>serialSplit(x.value).forEach(s=>used.add(s)));
   let n = 1;
   while(cur.length < need){ const s = `${base}-${String(n).padStart(3,'0')}`; if(!used.has(s)){ cur.push(s); used.add(s); } n++; }
-  ta.value = cur.join('\n'); serialCount(pfx, i);
+  ta.value = cur.join(ta.tagName==='INPUT' ? '، ' : '\n'); serialCount(pfx, i);
 }
 
 /* ---- محصول › سریال‌ها: جست‌وجو و گردش کامل هر سریال ---- */
@@ -80,7 +93,10 @@ function pageSerialsTab(){
     { id:'out', label:'خروج / فروش', sort:s=>(lastOut(s)||{}).key||0, text:s=>{ const m = lastOut(s); return m ? serialRefInfo(m.ref).label : ''; }, cell:s=>{ const m = lastOut(s); return m ? `${serialRefInfo(m.ref).label} <span class="fin-dim num">${serKeyDate(m.key)}</span>` : '—'; } },
     { id:'cust', label:'مشتری', filter:true, text:s=>serParty((lastOut(s)||{}).partyId), cell:s=>serParty((lastOut(s)||{}).partyId)||'—' },
   ];
-  return pageShell({ title:'سریال‌ها', tableKey:'serials', tools:dtSearchBoxHtml('serials', cols), body:`
+  const canImp = hasPerm('products') || (typeof invCan==='function' && invCan('adjust'));
+  const impTools = canImp ? `<button type="button" class="icon-only-btn" title="دانلود اکسل کالاهای موجود (برای واردکردن سریال)" onclick="serialExportStock()">${ICO.download}</button>
+    <input type="file" id="ser-imp" accept=".xlsx,.xls" style="display:none" onchange="serialImportFile(this)"/><button type="button" class="icon-only-btn" title="ورود سریال‌ها از اکسل" onclick="document.getElementById('ser-imp').click()">${ICO.upload}</button>` : '';
+  return pageShell({ title:'سریال‌ها', tableKey:'serials', tools:dtSearchBoxHtml('serials', cols) + impTools, body:`
     ${dentikTable('serials', { cols, list:SER.list.slice().sort((a, b)=>b.id-a.id), emptyText: SER.loaded ? 'هنوز سریالی ثبت نشده — در فرم کالا «سریال‌دار» را بزنید؛ بعد هنگام خرید هر عدد سریال می‌گیرد' : 'در حال دریافت…', rowClick:s=>`openSerial(${s.id})` })}
     <div class="tf-note">با جست‌وجوی سریال، گردش کاملش (ورود، فروش، برگشت) را ببینید. سریالی که پیش از این سیستم در انبار بوده هنگام فروش ساخته می‌شود.</div>` });
 }
@@ -94,4 +110,45 @@ function serialViewHtml(){
   return stdFormHtml({ entity:'سریال', isEdit:true, name:s.serial, width:560, readOnly:true, onClose:'closeSerial', body:`
     <div class="tf-static" style="margin-bottom:10px"><b>${serEsc(p.name||'')}</b> · ${s.status==='in' ? `در انبار ${whName(s.whId)||''}` : 'فروخته / خارج شده'}</div>
     <table class="fin-jr"><thead><tr><th>تاریخ</th><th>گردش</th><th>سند</th><th>طرف حساب</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="fin-dim">گردشی نیست</td></tr>'}</tbody></table>` });
+}
+
+/* ---- سریال کالاهای موجود با اکسل: خروجی = برای هر واحدِ موجودِ بی‌سریال یک ردیف (کالا، کد، انبار) با ستون خالی «سریال» ---- */
+const SER_XL_HEAD = ['شناسه کالا', 'کد کالا', 'نام کالا', 'شناسه انبار', 'انبار', 'سریال'];
+async function serialExportStock(){
+  if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
+  invEnsure(); serialsEnsure();
+  if(!INV.loaded){ await loadInvData(); }
+  const whs = WAREHOUSES.length ? WAREHOUSES : [{ id:whMain(), name:'انبار اصلی' }], rows = [];
+  invStockProducts().forEach(p=>{
+    whs.forEach(w=>{
+      const q = Math.floor(invWhQty(p.id, w.id) || 0); if(q <= 0) return;
+      const have = SER.list.filter(s=>s.productId===+p.id && s.status==='in' && (!s.whId || +s.whId===+w.id)).length;
+      for(let n = have; n < q; n++) rows.push([p.id, toLatinDigits(p.code||''), p.name, w.id, w.name, '']);
+    });
+  });
+  if(!rows.length){ showToast('کالای موجودِ بی‌سریالی نیست'); return; }
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([SER_XL_HEAD, ...rows]), 'سریال');
+  wb.Workbook = { Views:[{ RTL:true }] }; XLSX.writeFile(wb, 'dentik-serials.xlsx');
+  showToast(`${fmtNum(rows.length)} ردیف (یک ردیف برای هر واحد موجود)؛ ستون «سریال» را پر کنید و همین‌جا وارد کنید`);
+}
+function serialImportFile(input){
+  const f = input.files && input.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = async e=>{
+    try{
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'}), aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:''});
+      const h = (aoa[0]||[]).map(x=>String(x).trim()), ci = n => h.indexOf(n);
+      if(ci('سریال')<0 || (ci('شناسه کالا')<0 && ci('نام کالا')<0)){ alert('ستون‌های «شناسه کالا» (یا «نام کالا») و «سریال» در فایل نیست؛ اول «دانلود اکسل کالاهای موجود» را بگیرید.'); return; }
+      const byName = {}; PRODUCTS.forEach(p=>{ byName[srchNorm(p.name)] = p.id; });
+      const rows = aoa.slice(1).map(r=>{ const pid = +r[ci('شناسه کالا')] || byName[srchNorm(r[ci('نام کالا')])] || 0;
+        return serialSplit(r[ci('سریال')]).map(serial=>({ productId:pid, whId: ci('شناسه انبار')>=0 ? +r[ci('شناسه انبار')]||0 : 0, serial })); }).flat().filter(r=>r.productId && r.serial);
+      if(!rows.length){ alert('هیچ ردیفی سریال ندارد.'); return; }
+      if(!confirm(`${fmtNum(rows.length)} سریال برای کالاهای موجود ثبت شود؟`)) return;
+      const r = await api('serials_import', {method:'POST', body:{ rows }});
+      await Promise.all([loadSerials(), loadProducts ? loadProducts() : null]);
+      alert(`${fmtNum(r.added)} سریال ثبت شد${r.skipped && r.skipped.length ? `؛ ${fmtNum(r.skipped.length)} رد شد:\n${r.skipped.slice(0, 20).join('\n')}` : ''}`); render();
+    }catch(x){ alert(x.message || 'خطا در خواندن فایل'); }
+    finally{ input.value = ''; }
+  };
+  rd.readAsArrayBuffer(f);
 }

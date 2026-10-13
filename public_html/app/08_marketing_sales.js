@@ -939,7 +939,7 @@ function saleInvoiceTableHtml(items, head){
       <div class="field">${head.customer}</div><div class="field">${head.date}</div><div class="field">${head.owner}</div>${head.warehouse ? `<div class="field">${head.warehouse}</div>` : ''}
     </div>
     <div class="field"><div class="ip-wrap ip-sale-wrap"><table class="ip-table ip-sale ${adj.disc ? 'ip-hasdisc' : ''}">
-      <thead><tr><th>#</th><th>محصول</th><th>شرح</th><th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
+      <thead><tr><th>#</th><th>محصول</th><th>شرح / سریال</th><th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
       <tbody id="sale-items-wrap">${items.map((it,idx)=>productComboRowHtml(idx, it)).join('')}</tbody></table></div>
       <div class="ip-foot">
         <button type="button" class="inv-add" onclick="addSaleLine()">+ افزودن ردیف</button>

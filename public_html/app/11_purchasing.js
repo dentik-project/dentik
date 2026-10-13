@@ -240,7 +240,7 @@ function invReadDom(){
     const g = f => document.getElementById(`ip-${i}-${f}`);
     if(!g('qty')) return r;
     return { ...r, kind: g('kind') ? g('kind').value : r.kind, productId: g('product') ? g('product').value : r.productId, catId: g('cat') ? g('cat').value : r.catId,
-      description: g('desc').value, qty: parseDec(g('qty').value)||0, unitCost: parseFa(g('cost').value), discount: g('disc') ? parseFa(g('disc').value) : r.discount, serials: g('serials') ? serialSplit(g('serials').value) : r.serials };
+      description: g('desc') ? g('desc').value : r.description, qty: parseDec(g('qty').value)||0, unitCost: parseFa(g('cost').value), discount: g('disc') ? parseFa(g('disc').value) : r.discount, serials: g('serials') ? serialSplit(g('serials').value) : r.serials };
   });
   const adj = state.invAdj || (state.invAdj = {});
   const t = document.getElementById('ip-all-tax'); if(t) adj.taxPct = t.value.trim()==='' ? null : parseDec(t.value);
@@ -318,13 +318,14 @@ function invPurchaseFormHtml(){
     <td>${r.kind==='stock'
       ? `<select id="ip-${i}-product" class="inv-in" data-no-value-restore ${dis} onchange="invPickProduct(${i}, this)"><option value="">انتخاب کالا</option>${products.map(x=>`<option value="${x.id}" ${String(r.productId)===String(x.id)?'selected':''}>${x.name}</option>`).join('')}</select>`
       : `<select id="ip-${i}-cat" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="">انتخاب سرفصل</option>${expCats.map(x=>`<option value="${x.c.id}" ${String(r.catId)===String(x.c.id)?'selected':''}>${x.depth?'— ':''}${x.c.name}</option>`).join('')}</select>`}</td>
-    <td><input id="ip-${i}-desc" class="inv-in" data-no-value-restore ${dis} value="${String(r.description||'').replace(/"/g,'&quot;')}" placeholder="—"/></td>
+    <td>${r.kind==='stock' && r.productId && isSerialProduct(r.productId) ? serialCellHtml('ip', i, r, isRet ? 'out' : 'in', ro, p ? 'pr:'+p.id : '')
+      : `<input id="ip-${i}-desc" class="inv-in" data-no-value-restore ${dis} value="${String(r.description||'').replace(/"/g,'&quot;')}" placeholder="—"/>`}</td>
     <td><input id="ip-${i}-qty" class="inv-in num ip-qty" data-no-value-restore inputmode="decimal" ${dis} value="${r.qty? faDigits(r.qty) : ''}" oninput="faDigitsInput(this);invRecalc()"/></td>
     <td>${money(i, 'cost', r.unitCost)}</td>
     ${adj.disc ? `<td>${money(i, 'disc', r.discount)}</td>` : ''}
     <td class="num ip-total" id="ip-${i}-total">${fmtNum(invGross(r) - (adj.disc ? Math.min(invGross(r), +r.discount||0) : 0)) || ''}</td>
     <td>${ro ? '' : `<button type="button" class="ip-del" title="حذف ردیف" onclick="invRowDel(${i})">×</button>`}</td>
-  </tr>${r.kind==='stock' && r.productId && isSerialProduct(r.productId) ? serialBoxHtml('ip', i, r, isRet ? 'out' : 'in', adj.disc ? 8 : 7, ro, p ? 'pr:'+p.id : '') : ''}`;
+  </tr>`;
   /* نوار بودجه: «خرید کالا» و هر سرفصل هزینه (فقط برای کسی که دسترسی مالی دارد) */
   let bars = '';
   if(FIN.loaded && curUnit && !isRet){
@@ -353,7 +354,7 @@ function invPurchaseFormHtml(){
       <div class="field"><label>واحد</label>${invAllUnits() ? mkSelectHtml('ip-unit', BUSINESS_UNITS.map(u=>[u.id, u.name]), curUnit, 'انتخاب واحد', `${dis} onchange="invRowRefresh()"`) : `<div class="tf-static">${finUnitName(invMyUnit())||'—'}</div>`}</div>
     </div>
     <div class="field" data-print="اقلام"><div class="ip-wrap"><table class="ip-table ip-t2 ${adj.disc ? 'ip-hasdisc' : ''}">
-      <thead><tr><th>#</th><th>نوع</th><th>کالا / سرفصل</th><th>شرح</th><th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
+      <thead><tr><th>#</th><th>نوع</th><th>کالا / سرفصل</th><th>شرح / سریال</th><th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
       <tbody>${rows.map(rowHtml).join('')}</tbody></table></div>
       <div class="ip-foot">
         ${ro ? '<span></span>' : `<button type="button" class="inv-add" onclick="invRowAdd()">+ افزودن ردیف</button>`}
@@ -479,7 +480,8 @@ function invEventLabel(e){
   const extra = a.kind==='out' && a.reason ? ` (${INV_REASONS[a.reason]||a.reason})` : a.kind==='transfer' ? ` (${whName(a.whId)} ← ${whName(a.toWhId)})` : '';
   return `${INV_KINDS[a.kind]||'اصلاح موجودی'}${no}${extra}${a.note ? ' — '+a.note : ''}`;
 }
-function invEventOpen(e){ return e.type==='purchase' ? `openInvPurchase(${e.ref.id})` : e.type==='sale' ? `openSaleModal(null, ${e.ref.id})` : `openInvMove('${invDocKey(e.ref)}')`; }
+/* کاردکس: هر ردیف سند انبار خودش را باز می‌کند (برای خرید و فروش، سند انبار خودکار همان فاکتور؛ فاکتور از «سندهای مرتبط» آن) */
+function invEventOpen(e){ return e.type==='purchase' ? `openInvAutoDoc('p',${e.ref.id})` : e.type==='sale' ? `openInvAutoDoc('s',${e.ref.id})` : `openInvMove('${invDocKey(e.ref)}')`; }
 function invCardexFormHtml(){
   if(!state.invCardex) return '';
   const p = invProduct(state.invCardex); if(!p){ state.invCardex = null; return ''; }
@@ -610,7 +612,8 @@ function invMoveFormHtml(){
   const reason = imVal('im-reason') || (d ? d.reason : '') || 'internal';
   const key = imKeyNow(), mine = r => d && d.rows.includes(r);
   const products = invStockProducts();
-  const costCol = kind==='opening' || kind==='in', count = kind==='count';
+  /* بهای واحد در فرم نیست (بهای اول دوره از «بهای اول دوره» در گزارش‌ها؛ ورود بدون خرید = بهای میانگین)؛ جایش ستون سریال */
+  const serCol = ['opening','in','out'].includes(kind), count = kind==='count';
   const kindOpts = (isEdit && !kinds.includes(d.kind) ? [d.kind, ...kinds] : kinds);
   const rowHtml = (r, i) => {
     const sys = count ? (ro && r.systemQty!==null && r.systemQty!==undefined ? r.systemQty : (r.productId ? invWhQtyAt(r.productId, wh, key, mine) : 0)) : 0;
@@ -623,18 +626,17 @@ function invMoveFormHtml(){
       <td class="num" id="im-${i}-diff">${diff===null ? '' : `<b class="num ${diff<0?'fin-a-payment':diff>0?'fin-a-receipt':'fin-dim'}">${diff>0?'+':diff<0?'−':''}${invQtyFmt(Math.abs(diff))}</b>`}</td>`
     : `<td>${r.productId && !ro ? `<span class="de-hint" style="margin:0">موجودی ${invQtyFmt(invWhQty(r.productId, wh))}</span>` : ''}</td>
       <td><input id="im-${i}-qty" class="inv-in num ip-qty" data-no-value-restore inputmode="decimal" ${dis} value="${r.qty ? faDigits(r.qty) : ''}" oninput="faDigitsInput(this)"/></td>
-      ${costCol ? `<td><input id="im-${i}-cost" class="inv-in num" data-no-value-restore inputmode="numeric" ${dis} value="${r.unitCost ? fmtNum(r.unitCost) : ''}" placeholder="${kind==='opening' ? 'بهای خرید' : 'خالی = میانگین'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></td>` : ''}`}
+      ${serCol ? `<td>${r.productId && isSerialProduct(r.productId) ? serialCellHtml('im', i, r, kind==='out' ? 'out' : 'in', ro, d && d.docNo ? `m:${parseFa(d.year)}-${d.docNo}` : '') : '<span class="fin-dim">—</span>'}</td>` : ''}`}
     <td>${ro ? '' : `<button type="button" class="ip-del" title="حذف ردیف" onclick="imRowDel(${i})">×</button>`}</td>
-  </tr>${['opening','in','out'].includes(kind) && r.productId && isSerialProduct(r.productId) ? serialBoxHtml('im', i, r, kind==='out' ? 'out' : 'in', costCol ? 5 : 4, ro, d && d.docNo ? `m:${parseFa(d.year)}-${d.docNo}` : '') : ''}`; };
-  const head = count ? '<th>کالا</th><th class="im-w">موجودی سیستم</th><th class="im-w">شمارش‌شده</th><th class="im-w">اختلاف</th>' : `<th>کالا</th><th class="im-w"></th><th class="im-w">تعداد</th>${costCol ? '<th class="im-w">بهای واحد (تومان)</th>' : ''}`;
+  </tr>`; };
+  const head = count ? '<th>کالا</th><th class="im-w">موجودی سیستم</th><th class="im-w">شمارش‌شده</th><th class="im-w">اختلاف</th>' : `<th>کالا</th><th class="im-w"></th><th class="im-w">تعداد</th>${serCol ? '<th class="im-ser">سریال</th>' : ''}`;
   /* فاکتور مرتبط (فقط مرجع، بدون اثر انبار): ورود ← فاکتورهای خرید و برگشت از فروش، خروج ← فاکتورهای فروش و برگشت از خرید */
   const refNow = imVal('im-ref')!==undefined ? imVal('im-ref') : (m.refDoc!==undefined ? m.refDoc : (d && d.refDoc) || '');
   const refOpts = kind==='in' ? [...(INV.purchases||[]).filter(p=>p.docType!=='return').map(p=>[`p:${p.id}`, `خرید ${faDigits(p.docNo)} — ${invSupplierName(p)}`]), ...SALES.filter(s=>s.docType==='return').map(s=>[`s:${s.id}`, `برگشت از فروش ${faDigits(saleNo(s))} — ${s.customerName||''}`])]
     : kind==='out' ? [...SALES.filter(s=>s.docType==='invoice').map(s=>[`s:${s.id}`, `فروش ${faDigits(saleNo(s))} — ${s.customerName||''}`]), ...(INV.purchases||[]).filter(p=>p.docType==='return').map(p=>[`p:${p.id}`, `برگشت از خرید ${faDigits(p.docNo)} — ${invSupplierName(p)}`])] : [];
-  return stdFormHtml({ entity: d ? `سند انبار ${INV_KINDS[d.kind]}${d.docNo ? ' '+faDigits(d.docNo) : ''}` : 'سند انبار', isEdit, name:'', width:820, readOnly:ro, stayOpen:true, formKey:'invMove', recordId: d ? d.id : null, links: d ? docLinksHtml('stock', d) : '', tools: d && d.docNo ? docToolsHtml('stock', Object.assign({}, d, { lockedAt: d.rows.some(r=>r.lockedAt) ? d.rows.find(r=>r.lockedAt).lockedAt : '' })) : '',
+  return stdFormHtml({ entity: d ? `سند انبار ${INV_KINDS[d.kind]}${d.docNo ? ' '+faDigits(d.docNo) : ''}` : `سند انبار ${INV_KINDS[kind]||''}`, isEdit, name:'', width:820, readOnly:ro, stayOpen:true, formKey:'invMove', recordId: d ? d.id : null, links: d ? docLinksHtml('stock', d) : '', tools: d && d.docNo ? docToolsHtml('stock', Object.assign({}, d, { lockedAt: d.rows.some(r=>r.lockedAt) ? d.rows.find(r=>r.lockedAt).lockedAt : '' })) : '',
     onSave: ro ? null : 'saveInvMove()', onClose:'closeInvMove', onDelete: isEdit && !ro ? 'deleteInvMove()' : null, body:`
     <div class="ip-head">
-      <div class="field"><label>نوع</label><select id="im-kind" ${dis || (isEdit ? '' : '')} onchange="imRefresh()">${kindOpts.map(k=>`<option value="${k}" ${k===kind?'selected':''}>${INV_KINDS[k]}</option>`).join('')}</select></div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('invm', date.year, date.month, date.day)}</div>
       <div class="field"><label>${kind==='transfer' ? 'از انبار' : 'انبار'}</label>${whSelectHtml('im-wh', wh, `${dis} onchange="imRefresh()"`)}</div>
       ${kind==='transfer' ? `<div class="field"><label>به انبار</label>${whSelectHtml('im-towh', toWh, dis, wh)}</div>`
@@ -729,9 +731,10 @@ function pageReturnsTab(only){
   /* فروش › برگشتی = برگشت از فروش، خرید › برگشتی = برگشت از خرید (ستون «نوع» فقط وقتی هر دو در یک جدول‌اند) */
   const tk = only ? 'returns_' + only : 'returns', C = only ? cols.filter(c=>c.id!=='kind') : cols;
   const title = only==='sale' ? 'برگشت از فروش' : only==='purchase' ? 'برگشت از خرید' : 'برگشتی';
-  return pageShell({ title, tableKey:tk, tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml(tk, C)}`, body:`
+  const addRet = k => (k==='sale' ? hasPerm('sales') : invCan('record')) ? `<button class="btn" onclick="openRetPick('${k}')">+ ${k==='sale' ? 'برگشت از فروش' : 'برگشت از خرید'}</button>` : '';
+  return pageShell({ title, tableKey:tk, tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml(tk, C)}${only ? addRet(only) : addRet('sale') + addRet('purchase')}`, body:`
     ${dentikTable(tk, { cols:C, list:rows, totals:true, emptyText:'در این دوره برگشتی ثبت نشده', rowClick:r=>r.kind==='sale' ? `openSaleDetailModal(${r.id})` : `openInvPurchase(${r.id})` })}
-    <div class="tf-note">برگشت از فروش یا خرید از داخل همان فاکتور (آیکون ↺ بالای فرم) ساخته می‌شود تا به فاکتور اصلی وصل باشد.</div>` });
+    <div class="tf-note">با «+ برگشت» فاکتور اصلی را (اختیاری) انتخاب کنید تا ردیف‌هایش بیاید، یا برگشت مستقل بزنید. از داخل خود فاکتور هم (آیکون ↺) می‌شود.</div>` });
 }
 
 /* ---- محصول › حواله: هر سند انبار یک ردیف (ورود، خروج، انتقال، انبارگردانی، موجودی اول دوره) ---- */
@@ -791,6 +794,10 @@ function retPickFilter(el){
 }
 function retPickGo(id){
   const kind = state.retPick; state.retPick = null;
+  if(!id){ /* برگشت مستقل، بدون فاکتور مرتبط */
+    if(kind==='sale') openSaleModal(null, null, false, { docType:'return' }); else openInvPurchase('new', { docType:'return' });
+    return;
+  }
   if(kind==='sale') startSaleReturn(id); else startPurchaseReturn(id);
 }
 /* فاکتور اصلی برگشت: جدیدترین‌ها اول، جست‌وجو با نام، شماره یا کالا */
@@ -802,7 +809,8 @@ function retPickHtml(){
   rows.sort((a, b)=>b.k-a.k || b.id-a.id);
   const qa = x => String(x).replace(/"/g,'&quot;').replace(/</g,'&lt;');
   return stdFormHtml({ entity: kind==='sale' ? 'برگشت از فروش' : 'برگشت از خرید', isEdit:false, width:560, noPrint:true, onSave:null, onClose:'closeRetPick', body:`
-    <div class="field"><label>${kind==='sale' ? 'فاکتور فروشی که برمی‌گردد' : 'فاکتور خریدی که برمی‌گردد'}</label>
+    <button type="button" class="btn secondary" style="width:100%;margin-bottom:12px" onclick="retPickGo(0)">برگشت بدون فاکتور مرتبط (مستقل)</button>
+    <div class="field"><label>${kind==='sale' ? 'فاکتور فروشی که برمی‌گردد (اختیاری)' : 'فاکتور خریدی که برمی‌گردد (اختیاری)'}</label>
       <input id="retpick-q" autocomplete="off" placeholder="نام ${kind==='sale' ? 'مشتری' : 'تأمین‌کننده'}، شماره یا کالا…" oninput="retPickFilter(this)"/></div>
     <div id="retpick-list" class="retpick-list">${rows.map(r=>`<button type="button" class="retpick-row" data-q="${qa(toLatinDigits((r.party+' '+r.no+' '+r.items).toLowerCase()))}" onclick="retPickGo(${r.id})">
       <span class="num">${faDigits(r.no)}</span><span class="num">${r.date}</span><b>${qa(r.party||'—')}</b><i>${qa(r.items)}</i><span class="num">${fmtNum(r.total)}</span></button>`).join('') || '<div class="tf-note">فاکتوری نیست</div>'}</div>

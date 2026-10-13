@@ -85,7 +85,7 @@ const DOMAINS = {
     ['journal','سند حسابداری', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>finReady(()=>{ RPT_MEMO = null; return rptJournalHtml(true); })],
     ['payroll','حقوق', ()=>hasPerm('hr__payroll'), 'hr', ()=>{ hrPre(); return hrReady(hrPayrollHtml); }],
     ['coa','درخت حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finCoaHtml)],
-    ['approve','تطبیق اسناد', ()=>hasPerm('finance') && finCan('settings'), 'finance', ()=>finReady(finApproveHtml)],
+    ['approve','تأیید اسناد', ()=>hasPerm('finance') && (finCan('settings') || docCanLock()), 'finance', ()=>finReady(finApproveHtml)],
   ]},
   /* تب‌های گزارش در 10d_reports_more.js (RPT_TABS) ساخته می‌شوند */
   reports: { title:'گزارش', key:'repTab', setter:'setRepTab', tabs:[] },

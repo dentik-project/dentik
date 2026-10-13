@@ -78,7 +78,9 @@ const docCanLock = () => hasPerm('finance__lock') || (state.authUser && state.au
 function docToolsHtml(type, o){
   if(!o) return '';
   const copy = DOC_COPY[type] ? `<button type="button" class="sf-ico" title="کپی این سند (سند تازه با همین اقلام)" onclick="docCopy('${type}', ${o.id})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>` : '';
-  const lk = docCanLock() && !o.legacy && DOC_LOCK_TYPE[type] ? `<button type="button" class="sf-ico ${o.lockedAt ? 'on' : ''}" title="${o.lockedAt ? 'باز کردن قفل سند' : 'تأیید و قفل سند (مدیر مالی)'}" onclick="docLock('${type}', [${o.id}], ${o.lockedAt ? 'false' : 'true'})">${o.lockedAt ? DOC_ICO.lock : DOC_ICO.unlock}</button>` : '';
+  /* قفل و باز کردن قفل فقط در «تأیید اسناد › قفل اسناد» است؛ در فرم فقط نشانِ قفل */
+  const lk = o.lockedAt ? `<span class="sf-ico on" title="تأیید و قفل‌شده — باز کردن قفل در «تأیید اسناد»" style="cursor:default">${DOC_ICO.lock}</span>` : '';
+  const lkOld = false && docCanLock() && !o.legacy && DOC_LOCK_TYPE[type] ? `<button type="button" class="sf-ico ${o.lockedAt ? 'on' : ''}" title="${o.lockedAt ? 'باز کردن قفل سند' : 'تأیید و قفل سند (مدیر مالی)'}" onclick="docLock('${type}', [${o.id}], ${o.lockedAt ? 'false' : 'true'})">${o.lockedAt ? DOC_ICO.lock : DOC_ICO.unlock}</button>` : '';
   return copy + lk;
 }
 const DOC_ICO = {
@@ -167,3 +169,54 @@ const CHQ_STATUS = [['done','پاس شده'],['pending','پاس نشده'],['spe
 const chqStatusOf = t => ['spent','returned','bounced'].includes(t.rawStatus) ? t.rawStatus : t.status==='done' ? 'done' : 'pending';
 function chqStatusLabel(t){ if(!t || t.method!=='cheque') return ''; return mkLabel(CHQ_STATUS, chqStatusOf(t)); }
 function chqStatusPill(t){ const s = chqStatusOf(t); return stPill(mkLabel(CHQ_STATUS, s), s==='done' ? 'g' : s==='bounced' ? 'r' : s==='returned' ? 'a' : s==='spent' ? 'b' : ''); }
+
+/* ======================= تأیید اسناد › قفل اسناد =======================
+   همهٔ اسناد (فروش، خرید، دریافت و پرداخت، سند حسابداری، سند انبار) در یک جدول؛ با تیک ردیف‌ها، «قفل» یا «باز کردن قفل» گروهی */
+const DOC_TYPE_LABEL = { sale:'فاکتور فروش', purchase:'فاکتور خرید', txn:'دریافت و پرداخت', journal:'سند حسابداری', stock:'سند انبار' };
+function finLockRows(){
+  const P = finPeriod(), R = [], inP = k => k>=P.a && k<=P.b;
+  SALES.filter(s=>!s.legacy && (s.docType==='invoice' || s.docType==='return')).forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(!inP(k)) return;
+    R.push({ id:'sale:'+s.id, type:'sale', ids:[s.id], k, no:saleNo(s), label: s.docType==='return' ? 'برگشت از فروش' : (saleIsService(s) ? 'فاکتور خدمات' : 'فاکتور فروش'), party:s.customerName||'', amount:saleTotal(s.id), lockedAt:s.lockedAt, open:`openSaleModal(null, ${s.id})` }); });
+  if(INV.loaded) (INV.purchases||[]).filter(p=>!p.legacy && inP(p.key)).forEach(p=>R.push({ id:'purchase:'+p.id, type:'purchase', ids:[p.id], k:p.key, no:p.docNo, label: p.docType==='return' ? 'برگشت از خرید' : 'فاکتور خرید', party:invSupplierName(p), amount:invPurchaseTotal(p.id), lockedAt:p.lockedAt, open:`openInvPurchase(${p.id})` }));
+  (FIN.txns||[]).filter(t=>!t.legacy && inP(t.key)).forEach(t=>R.push({ id:'txn:'+t.id, type:'txn', ids:[t.id], k:t.key, no:t.docNo, label:finKindLabel(t.kind), party: t.personId ? docPartyName(t.personId) : finSubject(t), amount:t.amount, lockedAt:t.lockedAt, open:`openFinTxn(${t.id})` }));
+  (FIN.journals||[]).filter(j=>!j.legacy && inP(j.key)).forEach(j=>R.push({ id:'journal:'+j.id, type:'journal', ids:[j.id], k:j.key, no:j.docNo, label:'سند حسابداری', party:j.description||'', amount:j.lines.reduce((t, l)=>t + (+l.debit||0), 0), lockedAt:j.lockedAt, open:`openFinJournal(${j.id})` }));
+  if(INV.loaded) invDocs().filter(d=>d.docNo).forEach(d=>{ const k = finKey(d.year, d.month, d.day); if(!inP(k) || d.rows.every(r=>r.legacy)) return;
+    R.push({ id:'stock:'+d.key, type:'stock', ids:d.rows.map(r=>r.id), k, no:d.docNo, label:`سند انبار ${INV_KINDS[d.kind]||''}`, party:d.rows.map(r=>(invProduct(r.productId)||{}).name||'').filter(Boolean).slice(0, 3).join('، '), amount:null, lockedAt: d.rows.some(r=>r.lockedAt) ? d.rows.find(r=>r.lockedAt).lockedAt : '', open:`openInvMove('${d.key}')` }); });
+  return R.sort((a, b)=>b.k - a.k);
+}
+function finLockDocsHtml(tabs){
+  invEnsure();
+  const show = state.finLockShow || 'open';
+  const all = finLockRows(), list = all.filter(r=>show==='all' || (show==='open' ? !r.lockedAt : !!r.lockedAt));
+  const cols = [
+    { id:'date', label:'تاریخ', width:96, range:'date', sort:r=>r.k, text:r=>rptDate(r.k), cell:r=>`<span class="num">${rptDate(r.k)}</span>` },
+    { id:'type', label:'نوع سند', filter:'select', options:[['all','همه'], ...Object.entries(DOC_TYPE_LABEL)], match:(r, v)=>r.type===v, sort:r=>r.label, text:r=>r.label, cell:r=>r.label },
+    { id:'no', label:'شماره', sort:r=>+r.no||0, text:r=>r.no, cell:r=>`<span class="num">${faDigits(r.no)}</span>` },
+    { id:'party', label:'طرف حساب / شرح', align:'right', keepDigits:true, filter:true, text:r=>r.party, cell:r=>r.party||'—' },
+    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:r=>r.amount||0, text:r=>r.amount||'', cell:r=>r.amount===null ? '—' : `<span class="num">${fmtNum(r.amount)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((t, r)=>t + (r.amount||0), 0))}</span>` },
+    { id:'lock', label:'وضعیت', sort:r=>r.lockedAt ? 1 : 0, text:r=>r.lockedAt ? 'قفل' : 'باز', cell:r=>r.lockedAt ? `${stPill('قفل', 'g')}` : stPill('باز', '') },
+  ];
+  const can = docCanLock();
+  FIN_LOCK_ROWS = {}; all.forEach(r=>{ FIN_LOCK_ROWS[r.id] = r; });
+  return pageShell({ title:'قفل اسناد', tableKey:'finLockDocs', tabs, tools:`${dateFilterDropdownHtml('fin')}
+      <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finLockShow='open';render()">قفل‌نشده</button><button type="button" class="${show==='locked'?'on':''}" onclick="state.finLockShow='locked';render()">قفل‌شده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finLockShow='all';render()">همه</button></div>
+      ${dtToolsHtml('finLockDocs', cols)}`,
+    body:`${dentikTable('finLockDocs', { cols, list, totals:true, paging:true, emptyText:'سندی نیست', rowClick:r=>r.open,
+      bulkActions: can ? [['قفل', rows=>finLockBulk(rows, true)], ['باز کردن قفل', rows=>finLockBulk(rows, false)]] : [],
+      rowActions: can ? r=>`<td class="dt-actions" onclick="event.stopPropagation()"><button type="button" class="btn secondary small" onclick="finLockBulk([FIN_LOCK_ROWS['${r.id}']], ${!r.lockedAt})">${r.lockedAt ? 'باز کردن' : 'قفل'}</button></td>` : null, actionsWidth:90 })}
+    <div class="tf-note">سند قفل‌شده (تأییدشدهٔ مدیر مالی) قابل ویرایش یا حذف نیست؛ قفل و باز کردن قفل فقط همین‌جا و با دسترسی «تأیید و قفل اسناد». چند سند را تیک بزنید و از نوار بالای جدول «قفل» یا «باز کردن قفل» را بزنید.</div>`,
+  });
+}
+let FIN_LOCK_ROWS = {};
+async function finLockBulk(rows, lock){
+  rows = rows.filter(Boolean).filter(r=>lock ? !r.lockedAt : !!r.lockedAt);
+  if(!rows.length){ showToast(lock ? 'سند قفل‌نشده‌ای انتخاب نشده' : 'سند قفل‌شده‌ای انتخاب نشده'); return; }
+  if(!confirm(lock ? `${fmtNum(rows.length)} سند تأیید و قفل شود؟ بعد از قفل، تغییر و حذف ممکن نیست.` : `قفل ${fmtNum(rows.length)} سند باز شود؟`)) return;
+  const by = {}; rows.forEach(r=>{ (by[r.type] = by[r.type] || []).push(...r.ids); });
+  try{
+    for(const [type, ids] of Object.entries(by)) await api('doc_lock', {method:'POST', body:{ type, ids, lock }});
+    await Promise.all([by.sale ? loadSales() : null, by.purchase || by.stock ? loadInvData() : null, by.txn || by.journal ? loadFinData() : null]);
+    if(typeof RPT_MEMO!=='undefined') RPT_MEMO = null; dtSelSet('finLockDocs').clear();
+    showToast(lock ? 'قفل شد' : 'قفل باز شد'); render();
+  }catch(e){ alert(e.message || 'خطا'); }
+}

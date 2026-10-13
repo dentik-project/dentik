@@ -264,7 +264,8 @@ function dtBulkInner(key){
   const cols = (DT_COLS[key]||[]).filter(c=>c.total), o = DT_BULK[key] || {};
   const sums = cols.map(c=>{ let v = ''; try{ v = c.total(rows); }catch(e){} return v ? `<span class="dt-bulk-sum">${dtLabelText(c)}: ${v}</span>` : ''; }).join('');
   const acts = (o.actions||[]).map(([label, fn], i)=>`<button type="button" class="dt-bulk-btn" onclick="dtBulkRun('${key}',${i})">${label}</button>`).join('');
-  const lock = o.lockType && typeof docCanLock==='function' && docCanLock() ? `<button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',true)">قفل</button><button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',false)">باز کردن قفل</button>` : '';
+  /* قفل گروهی فقط در «تأیید اسناد › قفل اسناد» (همان‌جا از bulkActions) */
+  const lock = false ? `<button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',true)">قفل</button><button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',false)">باز کردن قفل</button>` : '';
   return `<span class="dt-bulk-n"><b class="num">${fmtNum(rows.length)}</b> انتخاب‌شده</span>${sums}<span class="dt-bulk-acts">${acts}${lock}
     <button type="button" class="dt-bulk-btn" onclick="dtExportSelected('${key}')">${ICO.excelMin}<span>اکسل</span></button>
     <button type="button" class="dt-bulk-btn dt-bulk-x" title="لغو انتخاب" onclick="dtSelAll('${key}', false)">${ICO.close}</button></span>`;

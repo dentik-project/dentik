@@ -2,17 +2,25 @@
 // Dentik API — ورود، کاربرها، نقش‌ها و دسترسی‌ها
 // Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
 
+// شمارهٔ موبایل ایران به شکل 09xxxxxxxxx (یا رشتهٔ خالی)
+function user_mobile($s) {
+    $d = preg_replace('/\D/', '', fa2en((string)$s));
+    if (preg_match('/^0098(9\d{9})$/', $d, $m) || preg_match('/^98(9\d{9})$/', $d, $m) || preg_match('/^0?(9\d{9})$/', $d, $m)) return '0' . $m[1];
+    return '';
+}
 switch ($action) {
     // ---------- AUTH ----------
     case 'login': {
         $in = input();
         $username = trim($in['username'] ?? '');
         $password = $in['password'] ?? '';
-        $stmt = $pdo->prepare("SELECT * FROM users WHERE username=? AND active=1");
-        $stmt->execute([$username]);
+        // ورود با شمارهٔ موبایل (۰۹۱۲…، ۹۱۲…، ‎+۹۸۹۱۲…، با ارقام فارسی)؛ نام کاربری قدیمیِ هنوز تبدیل‌نشده هم می‌پذیرد
+        $mob = user_mobile($username);
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE username IN (?, ?) AND active=1 ORDER BY username=? DESC LIMIT 1");
+        $stmt->execute([$mob ?: $username, $username, $mob ?: $username]);
         $user = $stmt->fetch();
         if (!$user || !password_verify($password, $user['password_hash'])) {
-            fail('نام کاربری یا رمز عبور اشتباه است', 401);
+            fail('شماره موبایل یا رمز عبور اشتباه است', 401);
         }
         session_regenerate_id(true);
         $_SESSION['user_id'] = $user['id'];
@@ -99,9 +107,34 @@ switch ($action) {
         reply($pdo->query("SELECT id, full_name, username, role_id, active, department, level FROM users")->fetchAll());
     }
 
+    // تبدیل نام کاربری‌های قدیمی به شمارهٔ موبایل: از پروندهٔ کارمندیِ همان کاربر (تلفن کارمند یا تلفن شخصِ وصل‌شده)
+    case 'users_mobile_fill': {
+        require_role('admin');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $users = $pdo->query("SELECT id, username, full_name FROM users")->fetchAll();
+        $taken = []; foreach ($users as $u) if (user_mobile($u['username'])) $taken[user_mobile($u['username'])] = (int)$u['id'];
+        $ph = $pdo->prepare("SELECT e.phone, c.phone cphone FROM hr_employees e LEFT JOIN customers c ON c.id=e.person_id WHERE e.user_id=? ORDER BY e.active DESC, e.id DESC LIMIT 1");
+        $upd = $pdo->prepare("UPDATE users SET username=? WHERE id=?");
+        $done = []; $left = [];
+        foreach ($users as $u) {
+            if (user_mobile($u['username']) === $u['username']) continue;
+            $m = '';
+            try { $ph->execute([(int)$u['id']]); $r = $ph->fetch(); if ($r) $m = user_mobile($r['phone'] ?? '') ?: user_mobile($r['cphone'] ?? ''); } catch (PDOException $e) {}
+            if (!$m) { $left[] = $u['full_name'] . ' (' . $u['username'] . ')'; continue; }
+            if (isset($taken[$m]) && $taken[$m] !== (int)$u['id']) { $left[] = $u['full_name'] . ' — موبایل تکراری'; continue; }
+            $upd->execute([$m, (int)$u['id']]); $taken[$m] = (int)$u['id']; $done[] = $u['full_name'] . ': ' . $m;
+        }
+        reply(['ok' => true, 'done' => $done, 'left' => $left]);
+    }
     case 'users_save': {
         $in = input();
         require_cap($pdo, !empty($in['id']) ? 'users__edituser' : 'users__adduser');
+        // نام کاربری = شمارهٔ موبایل (برای ورود با پیامک در آینده)؛ نام کاربری قدیمیِ بدون تغییر هنوز پذیرفته می‌شود
+        { $raw = trim((string)($in['username'] ?? '')); $mob = user_mobile($raw); $old = null;
+          if (!empty($in['id'])) { $st = $pdo->prepare("SELECT username FROM users WHERE id=?"); $st->execute([(int)$in['id']]); $old = $st->fetchColumn(); }
+          if ($mob) $in['username'] = $mob; elseif ($old === null || $raw !== $old) fail('شمارهٔ موبایل درست نیست (مثلاً 09121234567)');
+          $st = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username=? AND id<>?"); $st->execute([$in['username'], (int)($in['id'] ?? 0)]);
+          if ((int)$st->fetchColumn()) fail('این شمارهٔ موبایل برای کاربر دیگری ثبت شده است'); }
         users_guard_admin_target($pdo, $in['id'] ?? null, $in['roleId'] ?? null);
         $department = $in['department'] ?? null;
         $level = $in['level'] ?? 'staff';

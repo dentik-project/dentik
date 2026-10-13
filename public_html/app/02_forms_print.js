@@ -875,9 +875,14 @@ function permShortKey(k){ if(k.length<=30) return k; let h = 0; for(const ch of 
 function tabKey(domain, tab){ return permShortKey(`@${domain}.${tab}`); }
 function tabCapKey(tk, cap){ return permShortKey(`${tk}:${cap}`); }
 /* نقشی که دسترسی‌هایش تب‌به‌تب ذخیره شده («@tabs»): هر تب فقط با تیک خودش دیده می‌شود */
+/* حوزه‌هایی که خودشان در منو نیستند و داخل تبِ حوزهٔ دیگری باز می‌شوند (ارتباطات › سایت / پیامک):
+   تب‌های داخلی‌شان در صفحهٔ دسترسی‌ها ردیف جدا ندارند و از تیکِ همان تبِ والد پیروی می‌کنند */
+const DOMAIN_PARENT_TAB = { site:['comm','site'], sms:['comm','sms'] };
 function tabPermOk(domain, tab){
   const u = state.authUser; if(!u || u.roleId==='admin') return true;
-  const P = u.permissions || []; return !P.includes('@tabs') || P.includes(tabKey(domain, tab));
+  const P = u.permissions || []; if(!P.includes('@tabs') || P.includes(tabKey(domain, tab))) return true;
+  const par = DOMAIN_PARENT_TAB[domain];
+  return !!par && P.includes(tabKey(par[0], par[1]));
 }
 function hasAnyPerm(ids){ return ids.some(id=>hasPerm(id)); }
 /* ---- دسترسی‌های جزئی (افزودن/ویرایش/حذف/...) — کلیدها همان PAGE_CAPS هستند: «page__cap» ---- */

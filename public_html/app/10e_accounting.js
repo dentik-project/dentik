@@ -204,7 +204,13 @@ async function deleteFinJournal(id){
 
 /* ======================= تطبیق اسناد (تأیید اسناد با صورت‌حساب بانک) ======================= */
 /* دریافت، پرداخت و انتقال‌های انجام‌شده‌ای که مدیر مالی هنوز (با صورت‌حساب بانک) تأیید نکرده؛ تأیید = همان «تطبیق بانکی» قبلی */
+function setFinApvSub(t){ state.finApvSub = t; render(); }
 function finApproveHtml(){
+  /* تأیید اسناد: تطبیق بانکی (تأیید دریافت و پرداخت با صورت‌حساب بانک) و قفل اسناد (مدیر مالی) */
+  const subs = [finCan('settings') ? ['bank','تطبیق بانکی'] : null, docCanLock() ? ['lock','قفل اسناد'] : null].filter(Boolean);
+  const sub = subs.some(x=>x[0]===state.finApvSub) ? state.finApvSub : subs[0][0];
+  const tabs = subs.length > 1 ? stdTabsHtml(subs, sub, 'setFinApvSub') : '';
+  if(sub==='lock') return finLockDocsHtml(tabs);
   const show = state.finApvShow || 'open';
   const list = finTxnsInScope().filter(t=>finDone(t) && (show==='all' || !t.reconciled)).sort((a,b)=>a.key-b.key || a.id-b.id);
   const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
@@ -219,7 +225,7 @@ function finApproveHtml(){
     { id:'state', label:'وضعیت', text:t=>t.reconciled ? 'تأییدشده' : 'تأییدنشده', cell:t=>t.reconciled ? stPill('تأییدشده','g') : stPill('تأییدنشده','a') },
   ];
   const ids = list.filter(t=>!t.reconciled).map(t=>t.id);
-  return pageShell({ title:'تطبیق اسناد', tableKey:'finApprove', tools:`${finUnitPicker()}
+  return pageShell({ title:'تطبیق بانکی', tableKey:'finApprove', tabs, tools:`${finUnitPicker()}
       <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finApvShow='open';render()">تأییدنشده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finApvShow='all';render()">همه</button></div>
       ${dtToolsHtml('finApprove', cols)}${ids.length ? `<button class="btn" onclick="finApprove([${ids.join(',')}], true)">تأیید همه (${fmtNum(ids.length)})</button>` : ''}`,
     body:`${dentikTable('finApprove', { cols, list, emptyText: show==='open' ? 'سند تأییدنشده‌ای نیست' : 'سندی نیست', rowClick:t=>`openFinTxn(${t.id})`,
