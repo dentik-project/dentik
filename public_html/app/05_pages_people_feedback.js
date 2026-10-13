@@ -188,7 +188,7 @@ const PAGE_CAPS = {
   campaigns: [],
   purchasing: [ {k:'record', l:'ثبت و ویرایش خرید'}, {k:'adjust', l:'ثبت گردش انبار (موجودی اول دوره، ورود، خروج، انبارگردانی)'}, {k:'transfer', l:'انتقال بین انبارها'}, {k:'cost', l:'مشاهدهٔ بهای تمام‌شده، ارزش موجودی و سود کالاها'} ],
   finance: [ {k:'record', l:'ثبت دریافت و پرداخت'}, {k:'edit', l:'ویرایش و حذف اسناد دیگران'}, {k:'allunits', l:'همهٔ واحدها (بدون آن فقط واحد خود کاربر)'},
-    {k:'budget', l:'تنظیم بودجه'}, {k:'overbudget', l:'پرداخت بیش از بودجه در سرفصل‌های کنترلی'}, {k:'settings', l:'حساب‌ها، سرفصل‌ها و تنظیمات مالی'} ],
+    {k:'budget', l:'تنظیم بودجه'}, {k:'overbudget', l:'پرداخت بیش از بودجه در سرفصل‌های کنترلی'}, {k:'settings', l:'حساب‌ها، سرفصل‌ها و تنظیمات مالی'}, {k:'lock', l:'تأیید و قفل اسناد (و باز کردن قفل)'} ],
   marketingLab: [ {k:'leads', l:'ثبت و ویرایش فرصت، یادداشت و تعامل'}, {k:'manage', l:'ویرایش کمپین، تبلیغ، کانال و منبع مشتری'} ],
   settingsCalendar: [],
   activityAudit: [],
@@ -273,8 +273,20 @@ function pagesInMenuOrder(){
   if(rest.length) groups.push({ group:'سایر', items:rest });
   return groups;
 }
-function openPermsEditor(roleId){ state.permsEditorRoleId = roleId; render(); loadPermRegistry().then(render); }
-function closePermsEditor(){ state.permsEditorRoleId = null; render(); }
+function openPermsEditor(roleId, userId){ state.permsEditorRoleId = roleId; state.permsEditorUserId = userId || null; render(); loadPermRegistry().then(render); }
+/* دسترسی‌های یک کاربر = دسترسی‌های نقش او؛ برای دادن همان دسترسی به دیگران یا همان نقش را به آن‌ها بدهید یا از این نقش یک نقش تازه بسازید */
+async function copyRolePerms(roleId){
+  const ro = roleById(roleId); if(!ro) return;
+  const name = (prompt('نام نقش تازه (با همین دسترسی‌ها):', `${ro.name} — کپی`)||'').trim(); if(!name) return;
+  try{
+    const r = await api('roles_save', {method:'POST', body:{ name }});
+    const perms = {}; Object.keys(ro.permissions||{}).forEach(k=>{ if(k!=='@grp') perms[k] = !!ro.permissions[k]; });
+    if(r.id && Object.keys(perms).length) await api('permissions_save', {method:'POST', body:{ roleId:r.id, perms }});
+    await loadUsersAndRoles(); setTimeout(()=>permsRefresh(true), 300);
+    showToast('نقش تازه با همین دسترسی‌ها ساخته شد'); if(r.id) openPermsEditor(r.id); else render();
+  }catch(e){ alert(e.message || 'خطا در کپی دسترسی‌ها'); }
+}
+function closePermsEditor(){ state.permsEditorRoleId = null; state.permsEditorUserId = null; render(); }
 function permKeyChecked(role, key){
   const stored = role.permissions[key];
   if(stored !== undefined) return !!stored;
@@ -377,8 +389,12 @@ function pagePermsEditor(roleId){
   }).join('');
   return `
   <a class="back-link" href="#" onclick="event.preventDefault();closePermsEditor()">‹ بازگشت به نقش‌ها</a>
-  <div class="page-title-top" style="display:flex;align-items:center;gap:10px">دسترسی‌های نقش «${role.name}»
-    ${can('users','permissions') ? `<button class="btn small secondary pm-pv" onclick="openRolePreview('${role.id}')">${ICO.eye}<span>پیش‌نمایش با نمای این نقش</span></button>` : ''}</div>
+  ${(()=>{ const pu = state.permsEditorUserId ? APP_USERS.find(u=>String(u.id)===String(state.permsEditorUserId)) : null;
+    const same = APP_USERS.filter(u=>u.roleId===role.id && u.active!==false);
+    return `<div class="page-title-top" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${pu ? `دسترسی‌های کاربر «${pu.fullName}» <span style="font-weight:500;color:var(--ink-faint);font-size:14px">(نقش «${role.name}»)</span>` : `دسترسی‌های نقش «${role.name}»`}
+    ${can('users','permissions') ? `<button class="btn small secondary pm-pv" onclick="openRolePreview('${role.id}')">${ICO.eye}<span>پیش‌نمایش با نمای این نقش</span></button>` : ''}
+    ${can('users','addrole') || (state.authUser && state.authUser.roleId==='admin') ? `<button class="btn small secondary" onclick="copyRolePerms('${role.id}')">کپی این دسترسی‌ها به نقش تازه</button>` : ''}</div>
+    <div class="de-hint" style="margin:4px 0 8px">کاربرانی که همین دسترسی‌ها را دارند (نقش «${role.name}»): ${same.length ? same.map(u=>u.fullName).join('، ') : '—'}. برای دادن همین دسترسی به کاربر دیگر، در فرم کاربر همین نقش را انتخاب کنید؛ تغییر این صفحه برای همهٔ آن‌ها اعمال می‌شود.</div>`; })()}
   ${lock ? `<div class="tf-note tf-keep">${lock}</div>` : ''}
   <div class="de-hint" style="margin-bottom:0">هر تب دسترسی جدای خودش را دارد؛ «مشاهده»ی خاموش یعنی آن تب برای این نقش نمایش داده نمی‌شود (منویی که هیچ تب دیدنی ندارد هم پنهان می‌شود). ویجت‌های سازمانی داشبورد هم جدا تیک می‌خورند؛ بی تیک، هر کس فقط داشبورد خودش را می‌بیند. هر تغییر همان لحظه ذخیره می‌شود.</div>
   ${sections}

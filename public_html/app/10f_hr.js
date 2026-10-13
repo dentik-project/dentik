@@ -563,19 +563,20 @@ function hrLeaveForm(l){
   return stdFormHtml({ formKey:'hrLeave', recordId: l ? l.id : null, entity:'مرخصی', isEdit:!!l, name: l ? hrName(l.employeeId) : '', width:560, noPrint:true, readOnly:ro, onSave: ro ? null : 'hrSaveLeave()', onClose:'hrClose', onDelete: l && !ro ? `hrDeleteReq('leave',${l.id})` : null, body:`
     <div class="sf-row"><div class="field"><label>کارمند</label>${hrSel('hrl-emp', hrReqEmpOptions(emp), emp, ro ? 'disabled' : '')}</div>
       <div class="field"><label>نوع مرخصی</label>${hrSel('hrl-kind', HR_LEAVE_KINDS, l ? l.kind : 'annual', ro ? 'disabled' : 'onchange="hrLeaveKind()"')}</div></div>
-    ${(()=>{ const hourly = !!(l && l.kind==='hourly'), hid = 'style="display:none"';
+    ${(()=>{ const kEl = document.getElementById('hrl-kind'), curKind = kEl && state.hrForm && state.hrForm.kindTouched ? kEl.value : (l ? l.kind : 'annual'), hourly = curKind==='hourly', hid = 'style="display:none"';
+      const dEl = document.getElementById('hrl-from'), eEl = document.getElementById('hrl-to'), liveH = dEl && eEl ? hrLeaveSpan() : 0;
       /* مرخصی ساعتی: یک تاریخ و بازهٔ ساعت (از … تا …)؛ تعداد ساعت خودکار. روزانه: از تاریخ تا تاریخ */
       return `<div class="sf-row"><div class="field"><label class="hrl-days-l" ${hourly ? hid : ''}>از تاریخ</label><label class="hrl-hours-l" ${hourly ? '' : hid}>تاریخ</label>${calendarPopupHtml('hrff', l ? l.fromYear : t.year, l ? l.fromMonth : t.month, l ? l.fromDay : t.day)}</div>
         <div class="field hrl-days" ${hourly ? hid : ''}><label>تا تاریخ</label>${calendarPopupHtml('hrft', l ? l.toYear : t.year, l ? l.toMonth : t.month, l ? l.toDay : t.day)}</div></div>
       <div class="sf-row hrl-hours" ${hourly ? '' : hid}><div class="field"><label>از ساعت</label><input id="hrl-from" type="time" value="${hrQ(l && l.fromTime)}" oninput="hrLeaveHours()" ${ro ? 'disabled' : ''}/></div>
         <div class="field"><label>تا ساعت</label><input id="hrl-to" type="time" value="${hrQ(l && l.toTime)}" oninput="hrLeaveHours()" ${ro ? 'disabled' : ''}/></div>
-        <div class="field"><label>مدت</label><div class="tf-static" id="hrl-dur">${l && l.hours ? `${hrDays(l.hours)} ساعت` : '—'}</div></div></div>
+        <div class="field"><label>مدت</label><div class="tf-static" id="hrl-dur">${liveH ? `${hrDays(liveH)} ساعت` : l && l.hours ? `${hrDays(l.hours)} ساعت` : '—'}</div></div></div>
       <div class="sf-row"><div class="field hrl-days" ${hourly ? hid : ''}><label>تعداد روز</label><input id="hrl-days" class="num" value="${l && l.days ? faDigits(l.days) : ''}" placeholder="خودکار از تاریخ‌ها" oninput="faDigitsInput(this)" ${ro ? 'disabled' : ''}/></div>
         <div class="field"><label>مانده مرخصی استحقاقی</label><div class="tf-static">${bal ? `${hrDays(bal.left)} روز` : '—'}</div></div></div>`; })()}
     <div class="field"><label>توضیح</label><input id="hrl-note" value="${hrQ(l && l.note)}" ${ro ? 'disabled' : ''}/></div>
     ${hrReqDecideHtml('leave', l)}` });
 }
-function hrLeaveKind(){ const h = hrV('hrl-kind')==='hourly'; document.querySelectorAll('.hrl-hours, .hrl-hours-l').forEach(x=>x.style.display = h ? '' : 'none'); document.querySelectorAll('.hrl-days, .hrl-days-l').forEach(x=>x.style.display = h ? 'none' : ''); }
+function hrLeaveKind(){ if(state.hrForm) state.hrForm.kindTouched = true; const h = hrV('hrl-kind')==='hourly'; document.querySelectorAll('.hrl-hours, .hrl-hours-l').forEach(x=>x.style.display = h ? '' : 'none'); document.querySelectorAll('.hrl-days, .hrl-days-l').forEach(x=>x.style.display = h ? 'none' : ''); }
 const hrLvMin = t => { const m = String(toLatinDigits(t||'')).match(/^(\d{1,2}):(\d{2})/); return m ? +m[1]*60 + +m[2] : null; };
 function hrLeaveSpan(){ const a = hrLvMin(hrV('hrl-from')), b = hrLvMin(hrV('hrl-to')); return a===null || b===null || b<=a ? 0 : Math.round((b - a) / 60 * 100) / 100; }
 function hrLeaveHours(){ const h = hrLeaveSpan(), el = document.getElementById('hrl-dur'); if(el) el.textContent = h ? `${hrDays(h)} ساعت` : '—'; }

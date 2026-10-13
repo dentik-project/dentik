@@ -44,7 +44,7 @@ async function loadFinData(){
     FIN.txns = digitsIn(d.transactions||[]).map(t=>({ id:+t.id, docNo:+t.doc_no||0, kind:t.kind, year:t.year, month:t.month, day:t.day, key:+t.date_key||0, amount:+t.amount||0,
       accountId: t.account_id? +t.account_id : 0, toAccountId: t.to_account_id? +t.to_account_id : 0, personId: t.person_id? +t.person_id : 0, catId: t.category_id? +t.category_id : 0,
       unitId: t.unit_id? +t.unit_id : 0, saleId: t.sale_id? +t.sale_id : 0, purchaseId: t.purchase_id? +t.purchase_id : 0, method:t.method||'transfer', refNo:t.ref_no||'', chequeNo:t.cheque_no||'',
-      dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'',
+      dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), rawStatus:t.status||'', note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'',
       reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', lockedAt:t.locked_at||'', legacy: +t.legacy===1 }));
     FIN.budgets = digitsIn(d.budgets||[]).map(b=>({ year:b.year, month:+b.month, catId:+b.category_id, unitId:+b.unit_id||0, amount:+b.amount||0 }));
     FIN.settings = d.settings || {};
@@ -245,19 +245,20 @@ function finTxnsHtml(kind){
   const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
   const accTxt = t => t.kind==='transfer' ? `${(finAcc(t.accountId)||{}).name||'—'} ← ${(finAcc(t.toAccountId)||{}).name||'—'}` : ((finAcc(t.accountId)||{}).name||'—');
   const cols = [
-    { id:'no', label:'شماره', width:64, sort:t=>t.docNo, cell:t=>faDigits(t.docNo) },
-    { id:'date', label:'تاریخ', width:96, sort:t=>t.key*100000+t.id, cell:t=>fmtDateShort(t.day, t.month, t.year) },
+    { id:'no', label:'شماره', width:64, sort:t=>t.docNo, cell:t=>`${faDigits(t.docNo)}${t.lockedAt ? `<span class="dt-lock" title="تأیید و قفل‌شده">${DOC_ICO.lock}</span>` : ''}` },
+    { id:'date', label:'تاریخ', width:96, range:'date', sort:t=>t.key, cell:t=>fmtDateShort(t.day, t.month, t.year) },
     ...(kind==='transfer' ? [] : [{ id:'party', label:'طرف حساب', align:'right', keepDigits:true, sort:party, filter:true, text:party, cell:t=>t.personId ? customerLinkHtml(t.personId) : '—' }]),
     { id:'subject', label:'بابت', align:'right', keepDigits:true, filter:true, text:finSubject, cell:t=>`${finSubject(t)}${t.note? `<span class="fin-sub">${String(t.note).replace(/</g,'&lt;')}</span>` : ''}` },
     ...(FIN.allUnits ? [{ id:'unit', label:'واحد', filter:true, text:t=>finUnitName(t.unitId), cell:t=>finUnitName(t.unitId)||'—' }] : []),
     { id:'account', label:'حساب', keepDigits:true, filter:true, text:accTxt, cell:accTxt },
     { id:'method', label:'روش', filter:true, text:t=>mkLabel(FIN_METHODS, t.method), cell:t=>`${mkLabel(FIN_METHODS, t.method)}${t.method==='cheque' && t.dueYear ? `<span class="fin-sub">سررسید ${fmtDateShort(t.dueDay, t.dueMonth, t.dueYear)}</span>` : ''}` },
-    { id:'amount', label:'مبلغ (تومان)', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtNum(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
-    { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'], ...Object.entries(ACTION_STATUS_LABEL)], match:(t,v)=>t.status===v, cell:t=>statusBadge3(t.status) },
+    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtNum(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
+    { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'], ...Object.entries(ACTION_STATUS_LABEL)], match:(t,v)=>t.status===v, cell:t=>t.method==='cheque' ? chqStatusPill(t) : statusBadge3(t.status) },
+    { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:t=>docUserName(t.createdBy), cell:t=>docUserName(t.createdBy)||'—' },
   ];
   const tk = 'finTxns_'+kind;
   return pageShell({ title:kindLabel, tableKey:tk, tools:`${finUnitPicker()}${dateFilterDropdownHtml('fin')}${dtToolsHtml(tk, cols)}${finCan('record')? `<button class="btn" onclick="openFinTxn('new','${kind}')">+ ثبت ${kindLabel}</button>` : ''}`,
-    body:`${finNotes()}${dentikTable(tk, { cols, list, totals:true, emptyText:`در این دوره سند ${kindLabel} ثبت نشده`, rowClick:t=>`openFinTxn(${t.id})` })}` });
+    body:`${finNotes()}${dentikTable(tk, { cols, list, totals:true, lockType:'txn', emptyText:`در این دوره سند ${kindLabel} ثبت نشده`, rowClick:t=>`openFinTxn(${t.id})` })}` });
 }
 
 /* ---- فرم دریافت / پرداخت / انتقال ---- */
@@ -268,7 +269,7 @@ function openFinTxn(id, kind, pre){
   pre = pre || {};
   state.finTxnForm = t ? t.id : 'new';
   state.finTxnKind = t ? t.kind : (kind||'payment');
-  state.finTxnStatus = t ? t.status : (pre.status||'done');
+  state.finTxnStatus = t ? (t.rawStatus||t.status) : (pre.status||'done');
   state.finTxnPerson = t ? t.personId : (pre.personId||0);
   state.finTxnSale = t ? t.saleId : (pre.saleId||0);
   state.finTxnPurchase = t ? t.purchaseId : (pre.purchaseId||0);
@@ -313,6 +314,7 @@ async function finTxnUpload(el){
 function finTxnRemoveFile(){ finTxnHarvest(); state.finTxnFile = null; SF_DIRTY.closeFinTxn = true; render(); }
 function finTxnCanEdit(t){
   if(!t) return finCan('record');
+  if(t.legacy || t.lockedAt) return false;
   if(finLockKey() && t.key<=finLockKey()) return false;
   return finCan('edit') || (finCan('record') && state.authUser && t.createdBy===String(state.authUser.id));
 }
@@ -397,7 +399,7 @@ function finTxnFormHtml(){
     ${t && finDone(t) ? `<div class="field" data-print="سند حسابداری"><label>سند حسابداری</label><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
       ${finJournal(t).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtNum(l.debit) : ''}</td><td class="num">${l.credit? fmtNum(l.credit) : ''}</td></tr>`).join('')}</tbody></table></div>`
       : (t ? `<div class="de-hint">سند حسابداری پس از «انجام‌شده» صادر می‌شود.</div>` : '')}`;
-  return stdFormHtml({ entity: isEdit ? `${finKindLabel(t.kind)} ${faDigits(t.docNo)}` : finKindLabel(kind), isEdit, name: isEdit ? (pname || finSubject(t)) : '', width:620, z:1300, readOnly:ro, formKey:'finTxn', recordId: isEdit ? t.id : null,
+  return stdFormHtml({ entity: isEdit ? `${finKindLabel(t.kind)} ${faDigits(t.docNo)}` : finKindLabel(kind), isEdit, name: isEdit ? (pname || finSubject(t)) : '', width:620, z:1300, readOnly:ro, formKey:'finTxn', recordId: isEdit ? t.id : null, links: isEdit ? docLinksHtml('txn', t) : '', tools: isEdit ? docToolsHtml('txn', t) : '',
     status:{ value:state.finTxnStatus, onchange:`finTxnHarvest();state.finTxnStatus=this.value;SF_DIRTY.closeFinTxn=true;render()` },
     onSave: ro ? null : 'saveFinTxn()', onClose:'closeFinTxn', onDelete: isEdit && !ro ? `deleteFinTxn(${t.id})` : null, body });
 }
@@ -410,6 +412,7 @@ async function saveFinTxn(){
   const day = v('cal-date-day-fintx'); if(!day){ alert('تاریخ را انتخاب کنید.'); return; }
   if(!v('ft-account')){ alert('حساب را انتخاب کنید.'); return; }
   if(kind==='transfer' && !v('ft-to')){ alert('حساب مقصد را انتخاب کنید.'); return; }
+  if(kind!=='transfer' && !isEdit && !(+state.finTxnPerson) && !v('ft-cat')){ alert('طرف حساب (شخص یا سرفصل) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود.'); return; }
   const catId = kind==='transfer' || (kind==='receipt' && state.finTxnSale) || (kind==='payment' && state.finTxnPurchase) ? '' : v('ft-cat');
   const personId = kind==='transfer' ? '' : (state.finTxnPerson||'');
   if(kind!=='transfer' && !catId && !personId){ alert('«بابت» یا «طرف حساب» را مشخص کنید.'); return; }
@@ -737,7 +740,7 @@ function finDueBadge(t){
 function finTxnBody(t){
   return { id:t.id, kind:t.kind, amount:t.amount, year:t.year, month:t.month, day:t.day, accountId:t.accountId, toAccountId:t.toAccountId||'', unitId:t.unitId||'', categoryId:t.catId||'',
     personId:t.personId||'', saleId:t.saleId||'', purchaseId:t.purchaseId||'', method:t.method, refNo:t.refNo, chequeNo:t.chequeNo, dueYear:t.dueYear, dueMonth:t.dueMonth, dueDay:t.dueDay,
-    status:t.status, note:t.note, filePath:t.filePath, fileName:t.fileName, reconciled:t.reconciled };
+    status:t.rawStatus||t.status, note:t.note, filePath:t.filePath, fileName:t.fileName, reconciled:t.reconciled };
 }
 async function finSetStatus(id, status){
   const t = FIN.txns.find(x=>x.id===id); if(!t) return;
@@ -747,26 +750,27 @@ async function finSetStatus(id, status){
 function finChequesHtml(){
   const all = finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer');
   const show = state.finChqShow || 'open';
-  const list = all.filter(t=>show==='all' || !finDone(t)).sort((a,b)=>(finDueDays(a)??1e9)-(finDueDays(b)??1e9) || b.id-a.id);
+  const list = all.filter(t=>show==='all' || chqStatusOf(t)==='pending').sort((a,b)=>(finDueDays(a)??1e9)-(finDueDays(b)??1e9) || b.id-a.id);
   const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
   const cols = [
-    { id:'due', label:'سررسید', width:96, sort:t=>finDueDays(t)??1e9, cell:t=>t.dueYear ? fmtDateShort(t.dueDay, t.dueMonth, t.dueYear) : '—' },
+    { id:'due', label:'سررسید', width:96, range:'date', sort:t=>t.dueYear ? finKey(t.dueYear, t.dueMonth, t.dueDay) : 0, cell:t=>t.dueYear ? fmtDateShort(t.dueDay, t.dueMonth, t.dueYear) : '—' },
     { id:'left', label:'مانده تا سررسید', sort:t=>finDone(t) ? 1e9 : (finDueDays(t)??1e9), cell:finDueBadge },
     { id:'kind', label:'نوع', filter:'select', options:[['all','دریافتی و پرداختی'],['receipt','دریافتی'],['payment','پرداختی']], match:(t,v)=>t.kind===v, cell:t=>`<span class="fin-kind fin-k-${t.kind}">${t.kind==='receipt' ? 'دریافتی' : 'پرداختی'}</span>` },
     { id:'no', label:'شمارهٔ چک', cell:t=>t.chequeNo ? `<span class="num">${faDigits(t.chequeNo)}</span>` : '—' },
     { id:'party', label:'طرف حساب', align:'right', keepDigits:true, filter:true, text:party, cell:t=>t.personId ? customerLinkHtml(t.personId) : '—' },
     { id:'subject', label:'بابت', align:'right', keepDigits:true, filter:true, text:finSubject, cell:finSubject },
     { id:'account', label:'حساب', keepDigits:true, filter:true, text:t=>(finAcc(t.accountId)||{}).name||'', cell:t=>(finAcc(t.accountId)||{}).name||'—' },
-    { id:'amount', label:'مبلغ (تومان)', sort:t=>t.amount, cell:finAmountHtml },
-    { id:'status', label:'وضعیت', cell:t=>statusBadge3(t.status) },
+    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtNum(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
+    { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'], ...CHQ_STATUS], match:(t,v)=>chqStatusOf(t)===v, sort:t=>chqStatusOf(t), text:t=>chqStatusLabel(t), cell:chqStatusPill },
   ];
-  const canAct = t => !finDone(t) && finTxnCanEdit(t);
+  const canAct = t => finTxnCanEdit(t);
   return pageShell({ title:'چک‌ها', tableKey:'finCheques', tools:`${finUnitPicker()}
-      <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finChqShow='open';render()">در جریان</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finChqShow='all';render()">همه</button></div>
+      <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finChqShow='open';render()">پاس نشده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finChqShow='all';render()">همه</button></div>
       ${dtToolsHtml('finCheques', cols)}${finCan('record')? `<button class="btn" onclick="finNewCheque()">+ ثبت چک</button>` : ''}`,
     body:`${finNotes()}<div class="tf-note" style="margin-bottom:10px">چک همان دریافت یا پرداختی است که روشش «چک» است. تا وصول یا پاس نشده «در حال انجام» است و روی موجودی حساب اثر ندارد؛ با «وصول شد / پاس شد» انجام‌شده می‌شود. چک برگشتی را «انجام‌نشده» کنید و در شرح بنویسید.</div>
-    ${dentikTable('finCheques', { cols, list, emptyText: show==='open' ? 'چک در جریانی نیست' : 'چکی ثبت نشده', rowClick:t=>`openFinTxn(${t.id})`,
-      rowActions:t=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">${canAct(t) ? `<button type="button" class="btn secondary small" onclick="finSetStatus(${t.id},'done')">${t.kind==='receipt' ? 'وصول شد' : 'پاس شد'}</button>` : ''}</td>`, actionsWidth:96 })}` });
+    ${dentikTable('finCheques', { cols, list, lockType:'txn', emptyText: show==='open' ? 'چک در جریانی نیست' : 'چکی ثبت نشده', rowClick:t=>`openFinTxn(${t.id})`,
+      rowActions:t=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">${canAct(t) ? `<select class="chq-st" title="تغییر وضعیت چک" onchange="finSetStatus(${t.id}, this.value==='pending' ? 'in_progress' : this.value)">${CHQ_STATUS.map(([k,l])=>`<option value="${k}" ${chqStatusOf(t)===k?'selected':''}>${l}</option>`).join('')}</select>` : ''}
+        <button type="button" class="icon-only-btn" title="دفتر حساب طرف چک" style="width:28px;height:28px" ${t.personId ? `onclick="openPartyLedger(${t.personId})"` : 'disabled'}>${ICO.user}</button></td>`, actionsWidth:150 })}` });
 }
 function finNewCheque(){
   openFinTxn('new', 'receipt', { status:'in_progress' });

@@ -3,12 +3,15 @@
    و با کلیک جزئیاتش زیرش باز می‌شود (گروه › حساب کل › معین). در ردیف اول کنار مبلغ، واحد پول در پرانتز. */
 const RPT_CUR = 'تومان';
 function rptTreeToggle(id){ const o = state.rtOpen = state.rtOpen || {}; o[id] = !o[id]; render(); }
-function rptTreeAll(key, on){ const o = state.rtOpen = state.rtOpen || {}; (RT_IDS[key]||[]).forEach(id=>{ o[id] = on; }); render(); }
-const RT_IDS = {};
+function rptTreeAll(key, on){ const o = state.rtOpen = state.rtOpen || {}; Object.keys(RT_DEPTH[key]||{}).forEach(id=>{ o[id] = on; }); render(); }
+/* باز کردن درخت تا یک سطح: ۱ = فقط گروه‌ها، ۲ = تا حساب کل، ۳ = تا معین، ۴ = تا تفصیلی */
+function rptTreeLevel(key, n){ const o = state.rtOpen = state.rtOpen || {}; state['rtLevel_'+key] = n; Object.entries(RT_DEPTH[key]||{}).forEach(([id, d])=>{ o[id] = d < n - 1; }); render(); }
+const RT_IDS = {}, RT_DEPTH = {};
 const rtNum = x => x===null || x===undefined || x==='' ? '' : typeof x==='string' ? x : `<span class="num ${x<0?'fin-a-payment':''}">${x<0?'(':''}${fmtNum(Math.abs(Math.round(x)))}${x<0?')':''}</span>`;
 /* nodes: [{ id, label, vals:[…], cls, children:[…], onclick }] — vals عدد (مبلغ) یا رشته (مثل درصد) */
 function rptTreeHtml(key, heads, nodes, o){
   o = o || {}; const open = state.rtOpen || {}, ids = RT_IDS[key] = []; let first = true;
+  const dep = RT_DEPTH[key] = {}, walk = (list, depth, path) => list.forEach(nd=>{ if(nd.children && nd.children.length){ dep[`${key}:${path}${nd.id}`] = depth; walk(nd.children, depth + 1, `${path}${nd.id}/`); } }); walk(nodes, 0, '');
   const rows = (list, depth, path) => list.map(nd=>{
     const id = `${key}:${path}${nd.id}`, has = !!(nd.children && nd.children.length), isOpen = !!open[id];
     if(has) ids.push(id);
@@ -21,6 +24,22 @@ function rptTreeHtml(key, heads, nodes, o){
   return `<div class="xlsx-wrap fin-bt-wrap"><table class="xlsx fin-bt rt-table"><thead><tr><th class="fin-bt-name">${o.first||'شرح'}</th>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead>
     <tbody>${rows(nodes, 0, '') || `<tr><td class="fin-bt-name fin-dim" colspan="${heads.length+1}">${o.empty||'موردی نیست'}</td></tr>`}</tbody></table></div>`;
 }
+const rptLevelTools = (key, n) => `<div class="inv-mode fin-budmode dt-right rt-levels">${['گروه','کل','معین','تفصیلی'].slice(0, n||4).map((l, i)=>`<button type="button" class="${state['rtLevel_'+key]===i+1?'on':''}" onclick="rptTreeLevel('${key}',${i+1})">${l}</button>`).join('')}</div>`;
+/* سطح تفصیلی: اشخاصِ هر حساب معین (سطرهایی که شخص دارند) */
+function rptAccPersons(a, b){
+  const by = {};
+  rptLedger().lines.forEach(l=>{ if(!l.pid || l.entry.key>b) return; const id = l.code+'|'+l.name, m = by[id] || (by[id] = {}), r = m[l.pid] || (m[l.pid] = { pid:l.pid, open:0, debit:0, credit:0 });
+    if(l.entry.key<a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
+  return by;
+}
+function rptTafsili(accId, by, valsOf, drillAll){
+  const m = by[accId]; if(!m) return undefined;
+  const L = Object.values(m).map(r=>Object.assign(r, { close:r.open + r.debit - r.credit })).filter(r=>Math.round(r.open) || Math.round(r.debit) || Math.round(r.credit));
+  if(!L.length) return undefined;
+  L.sort((x, y)=>Math.abs(y.close) - Math.abs(x.close));
+  return [{ id:'_all', label:'<span class="fin-dim">ریز گردش همین حساب ›</span>', vals:valsOf(null).map(()=>''), onclick:drillAll },
+    ...L.map(r=>({ id:'p'+r.pid, label:rptPersonName(r.pid), vals:valsOf(r), onclick:`rptDrill('person',${r.pid})` }))];
+}
 const rptTreeTools = key => `<div class="dt-right rt-tools"><button type="button" class="dt-colbtn" title="باز کردن همه" onclick="rptTreeAll('${key}', true)">+</button><button type="button" class="dt-colbtn" title="بستن همه" onclick="rptTreeAll('${key}', false)">−</button></div>`;
 /* گروه (کد ۱ رقمی) و حساب کل (۲ رقمی) از درخت حساب‌ها */
 const rtCoaName = code => ((FIN.coa||[]).find(c=>c.code===code)||{}).name || (code.length===1 ? rptClassOf(code) : '');
@@ -30,7 +49,7 @@ function rtHierarchy(leaves, nVals, withClass, leafClick){
   const sum = L => Array.from({ length:nVals }, (_, i)=>L.some(x=>typeof x.vals[i]==='number') ? L.reduce((s, x)=>s + (typeof x.vals[i]==='number' ? x.vals[i] : 0), 0) : '');
   const kolNodes = L => { const by = {}; L.forEach(r=>{ const k = String(r.code).slice(0, 2); (by[k] = by[k] || []).push(r); });
     return Object.keys(by).sort().map(k=>{ const ch = by[k].sort((a, b)=>String(a.code).localeCompare(String(b.code)) || a.name.localeCompare(b.name, 'fa'))
-      .map(r=>({ id:r.id || r.code+'|'+r.name, label:rtLeafLabel(r), vals:r.vals, onclick: leafClick ? leafClick(r) : '' }));
+      .map(r=>({ id:r.id || r.code+'|'+r.name, label:rtLeafLabel(r), vals:r.vals, onclick: leafClick ? leafClick(r) : '', children:r.children }));
       return { id:k, label:`<span class="fin-dim num">${faDigits(k)}</span> ${rtCoaName(k) || 'حساب کل '+faDigits(k)}`, vals:sum(by[k]), children:ch }; }); };
   if(!withClass) return kolNodes(leaves);
   const byC = {}; leaves.forEach(r=>{ const c = String(r.code)[0]; (byC[c] = byC[c] || []).push(r); });
@@ -119,18 +138,23 @@ function rptCashStmtHtml(){
 
 /* ---- تراز آزمایشی ---- */
 function rptTrialHtml(){
-  const P = rptPeriod(), list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);
-  const leaves = list.map(r=>({ id:r.id, code:r.code, name:r.name, vals:[r.debit, r.credit, Math.max(0, r.close), Math.max(0, -r.close)] }));
+  const P = rptPeriod(), d = state.rptDrill;
+  if(d && d.rep==='acc') return rptAccountsReviewHtml();
+  if(d && d.rep==='person') return rptPersonLedgerHtml(+d.id, 'تراز آزمایشی');
+  const list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit), byP = rptAccPersons(P.a, P.b);
+  const tv = r => r ? [r.debit, r.credit, Math.max(0, r.close), Math.max(0, -r.close)] : [0, 0, 0, 0];
+  const leaves = list.map(r=>({ id:r.id, code:r.code, name:r.name, vals:tv(r), children:rptTafsili(r.id, byP, tv, `rptDrill('acc','${String(r.id).replace(/'/g,"\\'")}')`) }));
   const nodes = rtHierarchy(leaves, 4, true, r=>`rptDrill('acc','${String(r.id).replace(/'/g,"\\'")}')`);
   const t = i => rptSum(leaves, r=>r.vals[i]);
   nodes.push({ id:'tot', label:'جمع', vals:[t(0), t(1), t(2), t(3)], cls:'rt-net rt-final' });
   return rptShell('تراز آزمایشی', `${rptTreeHtml('tb', ['گردش بدهکار', 'گردش بستانکار', 'مانده بدهکار', 'مانده بستانکار'], nodes)}
-    ${rptNote('گردش‌ها مربوط به همین بازه است؛ مانده‌ها از ابتدا تا پایان بازه. گروه › حساب کل › معین؛ روی هر معین بزنید تا ریز گردشش در «دفتر کل» باز شود.')}`, rptTreeTools('tb'));
+    ${rptNote('گردش‌ها مربوط به همین بازه است؛ مانده‌ها از ابتدا تا پایان بازه. گروه › حساب کل › معین › تفصیلی (اشخاص)؛ روی هر معین بزنید تا ریز گردشش باز شود و روی هر شخص تا دفتر حسابش.')}`, rptLevelTools('tb') + rptTreeTools('tb'));
 }
 
 /* ---- دفتر کل (مرور حساب‌ها) ---- */
 function rptAccountsReviewHtml(){
   const P = rptPeriod(), d = state.rptDrill;
+  if(d && d.rep==='person') return rptPersonLedgerHtml(+d.id, 'همهٔ حساب‌ها');
   if(d && d.rep==='acc'){
     const acc = rptAccounts(P.a, P.b).find(r=>r.id===d.id) || { name:'', open:0 };
     let run = acc.open;
@@ -143,13 +167,14 @@ function rptAccountsReviewHtml(){
       { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>rptMoney(r.bal) },
     ];
     return rptShell(`دفتر کل — ${acc.name}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(acc.open)} — مانده پایان بازه: ${rptMoney(acc.close||0)}`)}
-      ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ حساب‌ها'));
+      ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, select:false, emptyText:'در این بازه گردشی نیست', rowClick:r=>rptEntryOpen(r.l.entry) })}`, rptBack('همهٔ حساب‌ها'));
   }
-  const list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);
-  const leaves = list.map(r=>({ id:r.id, code:r.code, name:r.name, vals:[r.open, r.debit, r.credit, r.close] }));
+  const list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit), byP = rptAccPersons(P.a, P.b);
+  const gv = r => r ? [r.open, r.debit, r.credit, r.close] : [0, 0, 0, 0];
+  const leaves = list.map(r=>({ id:r.id, code:r.code, name:r.name, vals:gv(r), children:rptTafsili(r.id, byP, gv, `rptDrill('acc','${String(r.id).replace(/'/g,"\\'")}')`) }));
   const nodes = rtHierarchy(leaves, 4, true, r=>`rptDrill('acc','${String(r.id).replace(/'/g,"\\'")}')`);
   return rptShell('دفتر کل', `${rptTreeHtml('gl', ['مانده ابتدای بازه', 'بدهکار', 'بستانکار', 'مانده پایان بازه'], nodes)}
-    ${rptNote('گروه › حساب کل › معین؛ روی هر معین بزنید تا ریز گردش آن با ماندهٔ جاری باز شود. مانده مثبت = بدهکار، داخل پرانتز = بستانکار.')}`, rptTreeTools('gl'));
+    ${rptNote('سطح‌ها: گروه › حساب کل › معین › تفصیلی (اشخاص). روی هر معین بزنید تا ریز گردش آن با ماندهٔ جاری باز شود و روی هر شخص تا دفتر حسابش. مانده مثبت = بدهکار، داخل پرانتز = بستانکار.')}`, rptLevelTools('gl') + rptTreeTools('gl'));
 }
 
 /* ---- هزینه‌ها ---- */

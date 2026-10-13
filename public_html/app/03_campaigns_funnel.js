@@ -444,7 +444,7 @@ function settingsUsersRolesHtml(showUsers, showRoles){
   /* هر تب یک جدول استاندارد؛ ابزارها در نوار جدول (بدون عنوان بالای جدول) */
   if(showUsers) return { tools:`${dtToolsHtml('users', userCols)}<button class="btn" onclick="openUserModal()">+ کاربر</button>`,
     body: dentikTable('users', { cols:userCols, list:APP_USERS, emptyText:'کاربری نیست', rowClick:u=>`editUser('${u.id}')`,
-      ...(can('users','permissions') ? { actionsWidth:48, rowActions:u=>`<td class="dt-actions" onclick="event.stopPropagation()"><button class="icon-only-btn" title="پیش‌نمایش: نرم‌افزار با نمای این کاربر (تب جدید)" style="width:30px;height:30px" onclick="openUserPreview(${u.id})">${ICO.eye}</button></td>` } : {}) }) };
+      ...(can('users','permissions') ? { actionsWidth:84, rowActions:u=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()"><button class="icon-only-btn" title="پیش‌نمایش: نرم‌افزار با نمای این کاربر (تب جدید)" style="width:30px;height:30px" onclick="openUserPreview(${u.id})">${ICO.eye}</button>${u.roleId ? `<button class="icon-only-btn" title="دسترسی‌های این کاربر" style="width:30px;height:30px" onclick="openPermsEditor('${u.roleId}','${u.id}')">${ICO.settings}</button>` : ''}</td>` } : {}) }) };
   return { tools:`${dtToolsHtml('roles', roleCols)}<button class="btn" onclick="openRoleModal()">+ نقش</button>`, body:
     dentikTable('roles', { cols:roleCols, list:ROLES, emptyText:'نقشی نیست', actionsWidth:84, rowClick:ro=>`editRole('${ro.id}')`,
       rowActions:ro=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">

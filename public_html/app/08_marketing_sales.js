@@ -1016,9 +1016,10 @@ function saleModalHtml(){
   const entity = editSaleObj ? (dt==='proforma' ? 'پیش‌فاکتور' : dt==='return' ? `برگشت از فروش ${faDigits(saleNo(editSaleObj))}` : `${kindL} ${faDigits(saleNo(editSaleObj))}`) : (dt==='return' ? 'برگشت از فروش' : dt==='proforma' ? 'پیش‌فاکتور' : kindL);
   /* پیش‌فاکتور تب خودش را دارد: فرم فاکتور فقط «ثبت» دارد؛ پیش‌فاکتورِ ذخیره‌شده «تبدیل به فاکتور» */
   const footExtra = editSaleObj && dt==='proforma' ? `<button type="button" class="btn secondary" onclick="saveSaleModal('invoice')">تبدیل به فاکتور</button>` : '';
-  return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity, isEdit:!!editSaleObj, footExtra, saveLabel: editSaleObj ? null : 'ثبت', name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true,
+  return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity, isEdit:!!editSaleObj, footExtra, saveLabel: editSaleObj ? null : 'ثبت', name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true, links: editSaleObj && editSaleObj.docType!=='proforma' ? docLinksHtml('sale', editSaleObj) : '', tools: editSaleObj ? docToolsHtml('sale', editSaleObj) : '',
     onPrint: editSaleObj? `saleFormPrint('print')` : null, onPdf: editSaleObj? `saleFormPrint('pdf')` : null,
-    onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj? `deleteSale(${editSaleObj.id})` : null, body:`
+    onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj && !editSaleObj.lockedAt && !editSaleObj.legacy ? `deleteSale(${editSaleObj.id})` : null, body:`
+      ${editSaleObj && (editSaleObj.lockedAt || editSaleObj.legacy) ? `<div class="tf-note tf-keep" style="margin-bottom:10px">${docRoNote(editSaleObj)}${editSaleObj.legacy && !editSaleObj.lockedAt ? ' کارشناس، توضیحات و دلایل خرید قابل ذخیره است.' : ''}</div>` : ''}
 
       ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openSaleDetailModal(${ref.id})">فاکتور ${faDigits(saleNo(ref))}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها به انبار برمی‌گردند و مبلغ از حساب مشتری کم می‌شود.</div>` : ''}
       ${saleInvoiceTableHtml(items, {

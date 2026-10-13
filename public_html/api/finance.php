@@ -80,7 +80,8 @@ switch ($action) {
         $cat = ($kind !== 'transfer' && !empty($in['categoryId'])) ? (int)$in['categoryId'] : null;
         $person = ($kind !== 'transfer' && !empty($in['personId'])) ? (int)$in['personId'] : null;
         $sale = ($kind === 'receipt' && !empty($in['saleId'])) ? (int)$in['saleId'] : null;
-        if ($kind !== 'transfer' && !$person) fail('طرف حساب را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود');
+        // سند تازهٔ دریافت/پرداخت بدون طرف حساب (شخص، یا سرفصل هزینه/درآمد) ثبت نمی‌شود؛ سندهای قدیمی (مثلاً تغییر وضعیت) مثل قبل
+        if ($kind !== 'transfer' && !$person && !$cat && empty($in['id'])) fail('طرف حساب (شخص یا سرفصل) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود');
         // وضعیت‌های چک: در جریان (پاس‌نشده)، انجام/پاس شده، خرج شده (انتقالی)، عودت، برگشتی
         $status = in_array($in['status'] ?? '', ['pending', 'in_progress', 'done', 'spent', 'returned', 'bounced'], true) ? $in['status'] : 'done';
         $method = in_array($in['method'] ?? '', ['cash', 'card', 'transfer', 'cheque'], true) ? $in['method'] : 'transfer';

@@ -27,10 +27,10 @@ const DOMAINS = {
   /* کالا (کالا و انبار در یک منو): اول کار روزانهٔ انبار، بعد اطلاعات پایه */
   /* انبار: حواله، انبارها، موجودی و گردش کالا */
   goods: { title:'انبار', key:'goodsTab', setter:'setGoodsTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
-    ['docs','حواله', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invDocsHtml)],
+    ['docs','سند انبار', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invDocsHtml)],
     ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
-    ['stock','موجودی کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invStockHtml)],
     ['adjust','گردش کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
+    ['cardex','کاردکس کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invCardexPageHtml)],
   ]},
   /* محصول: اطلاعات پایهٔ کالاها و خدمات (جدول جدا)، دسته‌بندی و سریال */
   prod: { title:'محصول', key:'prodTab', setter:'setProdTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
@@ -108,7 +108,7 @@ const LEGACY_PAGES = {
 const LEGACY_TABS = {
   mkt:{ notes:['crm','notes'], leads:['crm','leads'], surveys:['crm','surveys'], attribution:['reports','mkt'], overview:['reports','mkt'], reports:['reports','mkt'] },
   perf:{ runs:['perf','processes'], docs:['perf','processes'] },
-  product:{ suppliers:['person','supplier'], profit:['reports','product'], products:['prod','products'], categories:['prod','categories'], stock:['goods','stock'], adjust:['goods','adjust'], warehouses:['goods','warehouses'], docs:['goods','docs'] },
+  product:{ suppliers:['person','supplier'], profit:['reports','product'], products:['prod','products'], categories:['prod','categories'], stock:['reports','product'], adjust:['goods','adjust'], warehouses:['goods','warehouses'], docs:['goods','docs'] },
   goods:{ products:['prod','products'], categories:['prod','categories'], serials:['prod','serials'] },
   acct:{ budget:['finance','budget'], settings:['settingsHub','finance'] },
   reports:{ costs:['reports','statements'], product:['reports','stock'], sale:['reports','sales'], finance:['reports','statements'], customers:['reports','sales'], books:['reports','statements'], arap:['reports','statements'] },

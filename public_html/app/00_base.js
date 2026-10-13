@@ -143,8 +143,8 @@ function calNavHeaderHtml(key, year, month, yearsList, prevOnclick, nextOnclick,
   if(isCalHeaderEdit(key)){
     return `<div class="cal-nav">
       <div class="cal-nav-select-row">
-        <select class="cal-nav-select" onchange="${monthOnchange}">${MONTHS.map(m=>`<option value="${m}" ${m===month?'selected':''}>${m}</option>`).join('')}</select>
-        ${monthOnly ? '' : `<select class="cal-nav-select" onchange="${yearOnchange}">${yearsList.map(y=>`<option value="${y}" ${y===year?'selected':''}>${y}</option>`).join('')}</select>`}
+        <select class="cal-nav-select" data-native onchange="${monthOnchange}">${MONTHS.map(m=>`<option value="${m}" ${m===month?'selected':''}>${m}</option>`).join('')}</select>
+        ${monthOnly ? '' : `<select class="cal-nav-select" data-native onchange="${yearOnchange}">${yearsList.map(y=>`<option value="${y}" ${y===year?'selected':''}>${y}</option>`).join('')}</select>`}
       </div>
       <button type="button" class="cal-nav-btn" title="تأیید" onclick="toggleCalHeaderEdit('${key}')">${ICO.checkmark}</button>
     </div>`;

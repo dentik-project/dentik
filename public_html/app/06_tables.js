@@ -47,7 +47,9 @@ function dtPrefs(key, cols){
   const order = (p.order||[]).filter(id=>ids.includes(id));
   ids.forEach(id=>{ if(!order.includes(id)) order.push(id); });
   /* ستون‌های defaultHidden تا وقتی کاربر خودش روشنشان نکند پنهان‌اند */
-  const hidden = fresh ? cols.filter(c=>c.defaultHidden || dtDefaultHidden(key).includes(c.id)).map(c=>c.id) : (p.hidden||[]).filter(id=>ids.includes(id));
+  const known = new Set(p.order||[]);
+  /* ستون تازه‌ای که defaultHidden است برای کاربری که قبلاً ستون‌ها را چیده هم پنهان می‌آید */
+  const hidden = fresh ? cols.filter(c=>c.defaultHidden || dtDefaultHidden(key).includes(c.id)).map(c=>c.id) : (p.hidden||[]).filter(id=>ids.includes(id)).concat(cols.filter(c=>c.defaultHidden && !known.has(c.id)).map(c=>c.id));
   return { order, hidden };
 }
 function dtSavePrefs(key, p){ try{ localStorage.setItem(dtPrefsKey(key), JSON.stringify(p)); }catch(e){} }
@@ -81,7 +83,7 @@ function dtPagerBarHtml(key, info){
 }
 /* عنوان جدول + تعداد ردیف‌ها (+ «+» صفحه): عنوان خود جدول، وگرنه عنوان صفحه (اولین جدول صفحه) */
 /* عنوان جدول همیشه جمع و با نیم‌فاصله (جدولی که نام تبش مفرد است: «حواله» ← «حواله‌ها») */
-const DT_PLURAL = { 'حواله':'حواله‌ها', 'انبار':'انبارها', 'پیش‌فاکتور':'پیش‌فاکتورها', 'فاکتور خدمات':'فاکتورهای خدمات', 'گارانتی':'گارانتی‌ها', 'اقدام':'اقدام‌ها',
+const DT_PLURAL = { 'حواله':'حواله‌ها', 'سند انبار':'سندهای انبار', 'کاردکس کالا':'کاردکس کالا', 'انبار':'انبارها', 'پیش‌فاکتور':'پیش‌فاکتورها', 'فاکتور خدمات':'فاکتورهای خدمات', 'گارانتی':'گارانتی‌ها', 'اقدام':'اقدام‌ها',
   'یادداشت':'یادداشت‌ها', 'هپی کال':'هپی‌کال‌ها', 'سند حسابداری':'اسناد حسابداری', 'مرخصی':'مرخصی‌ها', 'مساعده':'مساعده‌ها', 'برگشت از فروش':'برگشت‌های از فروش',
   'برگشت از خرید':'برگشت‌های از خرید', 'فرم خدمات':'فرم‌های خدمات', 'سمت':'سمت‌ها', 'کالا':'کالاها', 'تسک':'تسک‌ها', 'جلسه':'جلسات', 'هدف':'اهداف', 'فرصت':'فرصت‌ها',
   'دریافت':'دریافت‌ها', 'پرداخت':'پرداخت‌ها', 'انتقال':'انتقال‌ها', 'چک':'چک‌ها', 'حساب':'حساب‌ها', 'کمپین':'کمپین‌ها', 'کانال':'کانال‌ها', 'سریال':'سریال‌ها', 'دسته':'دسته‌بندی‌ها' };
@@ -168,6 +170,7 @@ function dtFilterSelectsHtml(key, cols){
   if(!tableCfg(key, 'filter', true)) return '';
   const st = getTableState(key);
   return cols.map(c=>{
+    const rk = dtRangeKind(key, c); if(rk) return dtRangeHtml(key, c, rk, st.filters[c.id]);
     const cur = dtFilterVals(st.filters[c.id]);
     if(c.filter==='select'){
       /* فقط گزینه‌هایی که در دادهٔ همین جدول ردیفی دارند (و گزینهٔ انتخاب‌شده)؛ فیلتر با کمتر از دو گزینه نمی‌آید */
@@ -195,6 +198,93 @@ function dtTextFilterValues(key, c){
   if(all.length > 4 && vals.length > all.length * 0.8) return null;
   return vals;
 }
+/* ===== فیلتر بازه برای ستون‌های مبلغ و تاریخ: مساوی، کوچک‌تر از، بزرگ‌تر از، بین =====
+   ستون با range:'num'|'date' (یا خودکار: ستونِ مرتب‌شدنی با عنوان مبلغ/جمع/مانده/… یا تاریخ). مقدار فیلتر: «r:op:a:b» */
+const DT_RANGE_OPS = [['eq','مساوی'],['lt','کوچک‌تر از'],['gt','بزرگ‌تر از'],['bt','بین']];
+const DT_RANGE_KIND = {};
+function dtRangeKind(key, c){
+  if(c.range!==undefined) return c.range || null;
+  if(!c.sort || c.filter) return null;
+  const ck = key + '|' + c.id; if(DT_RANGE_KIND[ck]!==undefined) return DT_RANGE_KIND[ck];
+  const l = String(c.label||c.menuLabel||'').replace(/<[^>]*>/g,'');
+  let k = null;
+  if(/تاریخ|سررسید/.test(l)){ const v = (DT_LISTS[key]||[]).slice(0, 30).map(r=>{ try{ return +c.sort(r); }catch(e){ return NaN; } }).filter(x=>!isNaN(x) && x);
+    k = v.length && v.every(x=>x>=13000101 && x<=15991231) ? 'date' : null; if(!v.length) return null; }
+  else if(/مبلغ|جمع|مانده|بدهکار|بستانکار|تخفیف|مالیات|خالص|قیمت|بها|ارزش|سود|پرداخت|دریافت/.test(l)) k = 'num';
+  return DT_RANGE_KIND[ck] = k;
+}
+const dtRangeParse = raw => { const m = String(raw||'').match(/^r:(eq|lt|gt|bt):([^:]*):?(.*)$/); return m ? { op:m[1], a:m[2], b:m[3] } : null; };
+function dtRangeNum(kind, v){
+  v = toLatinDigits(String(v===undefined||v===null ? '' : v)).trim(); if(!v) return null;
+  if(kind==='date'){ const p = v.split(/[\/\-.]/).map(Number); if(p.length!==3 || p.some(isNaN)) return null; if(p[0]<100) p[0] += 1400; return p[0]*10000 + p[1]*100 + p[2]; }
+  const n = +v.replace(/[٬,\s]/g,''); return isNaN(n) ? null : n;
+}
+function dtRangeTest(kind, f){
+  const a = dtRangeNum(kind, f.a), b = dtRangeNum(kind, f.b); if(a===null) return null;
+  return x => f.op==='eq' ? x===a : f.op==='lt' ? x<a : f.op==='gt' ? x>a : b===null ? x>=a : x>=Math.min(a, b) && x<=Math.max(a, b);
+}
+function dtRangeLabel(f, kind){
+  if(!f || !String(f.a).trim()) return 'همه';
+  const op = (DT_RANGE_OPS.find(o=>o[0]===f.op)||[])[1]||'', v = x => kind==='num' && x!=='' && !isNaN(+x) ? fmtNum(+x) : faDigits(x);
+  return f.op==='bt' ? `بین ${v(f.a)} و ${f.b ? v(f.b) : '…'}` : `${op} ${v(f.a)}`;
+}
+function dtRangeHtml(key, c, kind, raw){
+  const id = `dtf_${key}_${c.id}`, btnId = 'pgsel-'+id, open = state.pgSelectOpen===id, f = dtRangeParse(raw) || { op:'gt', a:'', b:'' };
+  const ph = kind==='date' ? '۱۴۰۵/۰۱/۰۱' : 'مبلغ';
+  const inp = (n, v) => `<input type="text" id="dtr-${key}-${c.id}-${n}" class="dt-range-in ${kind==='num'?'num':''}" inputmode="${kind==='num'?'numeric':'text'}" placeholder="${ph}" value="${String(kind==='num' && v && !isNaN(+v) ? fmtNum(+v) : faDigits(v||'')).replace(/"/g,'&quot;')}" onkeydown="if(event.key==='Enter'){event.preventDefault();dtRangeApply('${key}','${c.id}')}" ${kind==='num' ? `oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"` : ''}/>`;
+  return `<div style="position:relative;display:inline-block">
+    <button type="button" id="${btnId}" class="pg-ctl" onclick="event.stopPropagation();togglePgSelect('${id}')"><span>${dtRangeLabel(dtRangeParse(raw), kind)}</span>
+      <svg viewBox="0 0 10 6" width="9" height="6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M1 1l4 4 4-4"/></svg></button>
+    ${open ? `<div class="row-menu-panel pg-select-menu dt-range-menu" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
+      <div class="dt-range-ops">${DT_RANGE_OPS.map(([k, l])=>`<button type="button" class="dt-range-op ${f.op===k?'on':''}" onclick="dtRangeOp('${key}','${c.id}','${k}')">${l}</button>`).join('')}</div>
+      <div class="dt-range-row">${inp('a', f.a)}${f.op==='bt' ? `<span class="fin-dim">تا</span>${inp('b', f.b)}` : ''}</div>
+      <div class="dt-range-row"><button type="button" class="btn small" onclick="dtRangeApply('${key}','${c.id}')">اعمال</button>${raw && raw!=='all' ? `<button type="button" class="btn small secondary" onclick="dtSetFilter('${key}','${c.id}','all')">پاک کردن</button>` : ''}</div></div>` : ''}
+  </div>`;
+}
+const DT_RANGE_OP = {};
+function dtRangeVals(key, col){ const g = n => (document.getElementById(`dtr-${key}-${col}-${n}`)||{}).value || ''; return [g('a').replace(/[٬,]/g,''), g('b').replace(/[٬,]/g,'')]; }
+function dtRangeOp(key, col, op){
+  const st = getTableState(key), f = dtRangeParse(st.filters[col]) || { a:'', b:'' }, [a, b] = dtRangeVals(key, col);
+  DT_RANGE_OP[key+'|'+col] = op;
+  st.filters[col] = `r:${op}:${toLatinDigits(a || f.a)}:${toLatinDigits(b || f.b)}`;
+  if(!String(a || f.a).trim()) st.filters[col] = `r:${op}::`;
+  render();
+}
+function dtRangeApply(key, col){
+  const st = getTableState(key), f = dtRangeParse(st.filters[col]) || { op:'gt' }, [a, b] = dtRangeVals(key, col);
+  st.filters[col] = a.trim() ? `r:${f.op}:${toLatinDigits(a)}:${toLatinDigits(b)}` : 'all'; st.page = 1; state.pgSelectOpen = null; render();
+}
+
+/* ===== انتخاب ردیف‌ها: تیک کنار هر ردیف، «همه» در سرستون، نوار مینیمال کارهای گروهی با جمع ردیف‌های انتخاب‌شده ===== */
+const DT_SEL = {}, DT_SELKEY = {}, DT_BULK = {};
+const dtSelSet = key => DT_SEL[key] || (DT_SEL[key] = new Set());
+function dtSelRows(key){ const sel = dtSelSet(key), f = DT_SELKEY[key]; if(!f || !sel.size) return []; return (DT_FILTERED_LISTS[key]||[]).filter(r=>sel.has(String(f(r)))); }
+function dtBulkInner(key){
+  const rows = dtSelRows(key); if(!rows.length) return '';
+  const cols = (DT_COLS[key]||[]).filter(c=>c.total), o = DT_BULK[key] || {};
+  const sums = cols.map(c=>{ let v = ''; try{ v = c.total(rows); }catch(e){} return v ? `<span class="dt-bulk-sum">${dtLabelText(c)}: ${v}</span>` : ''; }).join('');
+  const acts = (o.actions||[]).map(([label, fn], i)=>`<button type="button" class="dt-bulk-btn" onclick="dtBulkRun('${key}',${i})">${label}</button>`).join('');
+  const lock = o.lockType && typeof docCanLock==='function' && docCanLock() ? `<button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',true)">قفل</button><button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',false)">باز کردن قفل</button>` : '';
+  return `<span class="dt-bulk-n"><b class="num">${fmtNum(rows.length)}</b> انتخاب‌شده</span>${sums}<span class="dt-bulk-acts">${acts}${lock}
+    <button type="button" class="dt-bulk-btn" onclick="dtExportSelected('${key}')">${ICO.excelMin}<span>اکسل</span></button>
+    <button type="button" class="dt-bulk-btn dt-bulk-x" title="لغو انتخاب" onclick="dtSelAll('${key}', false)">${ICO.close}</button></span>`;
+}
+function dtBulkRefresh(key){
+  const el = document.getElementById('dt-bulk-'+key); if(el) el.innerHTML = dtBulkInner(key);
+  const all = document.getElementById('dt-selall-'+key), n = dtSelSet(key).size, tot = (DT_FILTERED_LISTS[key]||[]).length;
+  if(all){ all.checked = n>0 && n>=tot; all.indeterminate = n>0 && n<tot; }
+}
+function dtSelOne(key, el){ const s = dtSelSet(key), id = el.dataset.id; if(el.checked) s.add(id); else s.delete(id); const tr = el.closest('tr'); if(tr) tr.classList.toggle('dt-selrow', el.checked); dtBulkRefresh(key); }
+function dtSelAll(key, on){
+  const s = dtSelSet(key), f = DT_SELKEY[key]; s.clear();
+  if(on && f) (DT_FILTERED_LISTS[key]||[]).forEach(r=>s.add(String(f(r))));
+  document.querySelectorAll(`#dt-src-${key} td.dt-sel input`).forEach(i=>{ i.checked = s.has(i.dataset.id); const tr = i.closest('tr'); if(tr) tr.classList.toggle('dt-selrow', i.checked); });
+  dtBulkRefresh(key);
+}
+function dtExportSelected(key){ const save = DT_FILTERED_LISTS[key]; DT_FILTERED_LISTS[key] = dtSelRows(key); try{ dtExportExcel(key); } finally { DT_FILTERED_LISTS[key] = save; } }
+function dtBulkRun(key, i){ const o = DT_BULK[key] || {}, a = (o.actions||[])[i]; if(a) a[1](dtSelRows(key)); }
+function dtBulkLock(key, lock){ const o = DT_BULK[key] || {}; const ids = dtSelRows(key).map(o.lockId || (r=>r.id)).filter(Boolean); if(typeof docLock==='function') docLock(o.lockType, ids, lock).then(()=>{ dtSelSet(key).clear(); render(); }); }
+
 function dtSearchBoxHtml(key, cols){
   if(!tableCfg(key, 'search', true)) return '';
   const st = getTableState(key);
@@ -238,6 +328,7 @@ function dtFilterList(key, cols, src){
   const searchText = (c, r) => { try{ return toLatinDigits(String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g,' ').replace(/&[a-z]+;/g,' ')).toLowerCase(); }catch(e){ return ''; } };
   /* فیلترهای فعال یک بار برای کل جدول آماده می‌شوند (قبلاً فهرست مقدارهای ستون برای هر ردیف دوباره ساخته می‌شد و جدول‌های بزرگ کند بودند) */
   const active = canFilter ? cols.map(c=>{ const sel = dtFilterVals(st.filters[c.id]); if(!sel.length) return null;
+    { const rk = dtRangeKind(key, c), f = rk && dtRangeParse(st.filters[c.id]); if(rk){ const t = f && dtRangeTest(rk, f); return t ? { c, test:r=>{ let v; try{ v = +c.sort(r); }catch(e){ return false; } return !isNaN(v) && t(v); } } : null; } }
     if(c.filter==='select') return c.match ? { c, test:r=>sel.some(v=>c.match(r, v)) } : null;
     if(c.filter===true){ const vals = dtTextFilterValues(key, c); if(!vals) return null; const want = new Set(sel.map(v=>vals[+v]).filter(x=>x!==undefined)); return { c, test:r=>want.has(dtCellText(c, r)) }; }
     return null; }).filter(Boolean) : [];
@@ -304,19 +395,27 @@ function dentikTable(key, o){
     : `<td class="${align(c)} ${c.strong?'dt-strong':''}" data-l="${dtLabelText(c)}">${dtDigits(c, clipOn? dtClip(c, r, c.cell(r, isChild)) : c.cell(r, isChild))}</td>`;
   const spacerTd = o.compact ? '<td class="dt-spacer"></td>' : '';
   const spacerTh = o.compact ? '<th class="dt-spacer"></th>' : '';
-  const ncols = vis.length + 1 + (o.compact?1:0);
+  /* انتخاب ردیف: هر جدولی که ردیف‌هایش شناسه دارند (id یا key، یا o.rowKey)؛ o.select:false = بدون تیک */
+  const selF = o.select===false || o.nested ? null : (o.rowKey || (r=>r && (r.id!==undefined && r.id!==null ? r.id : r.key)));
+  const selOn = !!selF && list.length>0 && list.slice(0, 50).every(r=>{ const v = selF(r); return v!==undefined && v!==null && v!==''; });
+  DT_SELKEY[key] = selOn ? selF : null; DT_BULK[key] = { actions:o.bulkActions, lockType:o.lockType, lockId:o.lockId };
+  const sel = dtSelSet(key);
+  if(selOn && sel.size){ const ids = new Set(list.map(r=>String(selF(r)))); [...sel].forEach(id=>{ if(!ids.has(id)) sel.delete(id); }); } else if(!selOn) sel.clear();
+  const selTh = selOn ? `<th class="dt-sel"><input type="checkbox" id="dt-selall-${key}" title="انتخاب همه (${fmtNum(list.length)})" ${sel.size && sel.size>=list.length ? 'checked' : ''} onclick="event.stopPropagation()" onchange="dtSelAll('${key}', this.checked)"/></th>` : '';
+  const selTd = r => selOn ? `<td class="dt-sel" onclick="event.stopPropagation()"><input type="checkbox" data-id="${String(selF(r)).replace(/"/g,'&quot;')}" ${sel.has(String(selF(r))) ? 'checked' : ''} onchange="dtSelOne('${key}', this)"/></td>` : '';
+  const ncols = vis.length + 1 + (o.compact?1:0) + (selOn?1:0);
   /* o.groups = [{label, test}]: یک جدول، چند بخش پشت سر هم با سرتیتر مینیمال (مثل تک‌مرحله‌ای / چندمرحله‌ای) */
   if(o.groups){ const gs = o.groups.map(g=>pageItems.filter(g.test)); pageItems = [].concat(...gs); o._gStart = {}; let at = 0; gs.forEach((l,gi)=>{ if(l.length) o._gStart[at] = `${o.groups[gi].label}<span class="num">${fmtNum(l.length)}</span>`; at += l.length; }); }
   const rows = pageItems.map((r, ri)=>{
     let out = (o._gStart && o._gStart[ri]) ? `<tr class="dt-group"><td colspan="${ncols}">${o._gStart[ri]}</td></tr>` : '';
-    out += `<tr class="${o.rowClick?'dt-click':''} ${o.parentRows?'dt-parent':''} ${ri%2? 'dt-alt' : ''}" ${o.rowClick?`onclick="${o.rowClick(r)}"`:''} ${o.rowAttrs?o.rowAttrs(r):''}>
-      ${vis.map(c=>tdOf(c, r, false, ri>0? pageItems[ri-1] : null)).join('')}${spacerTd}
+    out += `<tr class="${o.rowClick?'dt-click':''} ${o.parentRows?'dt-parent':''} ${ri%2? 'dt-alt' : ''} ${selOn && sel.has(String(selF(r))) ? 'dt-selrow' : ''}" ${o.rowClick?`onclick="${o.rowClick(r)}"`:''} ${o.rowAttrs?o.rowAttrs(r):''}>
+      ${selTd(r)}${vis.map(c=>tdOf(c, r, false, ri>0? pageItems[ri-1] : null)).join('')}${spacerTd}
       ${o.rowActions ? o.rowActions(r, false) : '<td class="dt-actions"></td>'}
     </tr>`;
     if(o.children){
       (o.children(r)||[]).forEach(ch=>{
         out += `<tr class="dt-child ${ch.cls||''}" ${ch.attrs||''} style="${ch.style||''}">
-          ${vis.map(c=>tdOf(c, ch.row, true)).join('')}${spacerTd}
+          ${selOn ? '<td class="dt-sel"></td>' : ''}${vis.map(c=>tdOf(c, ch.row, true)).join('')}${spacerTd}
           ${o.rowActions ? o.rowActions(ch.row, true) : '<td class="dt-actions"></td>'}
         </tr>`;
       });
@@ -327,7 +426,7 @@ function dentikTable(key, o){
     }
     return out;
   }).join('');
-  const foot = o.totals && list.length && vis.some(c=>c.total) ? `<tfoot><tr>${vis.map(c=>`<td class="${align(c)}" data-l="${c.total ? 'جمع '+dtLabelText(c) : ''}">${c.total? c.total(list) : ''}</td>`).join('')}${spacerTd}<td></td></tr></tfoot>` : '';
+  const foot = o.totals!==false && list.length && vis.some(c=>c.total) ? `<tfoot><tr>${selOn ? '<td class="dt-sel"></td>' : ''}${vis.map(c=>`<td class="${align(c)}" data-l="${c.total ? 'جمع '+dtLabelText(c) : ''}">${c.total? c.total(list) : ''}</td>`).join('')}${spacerTd}<td></td></tr></tfoot>` : '';
   const aw = o.actionsWidth ? `${o.actionsWidth}px` : 'var(--dt-row-actions-width)';
   const spacerCol = o.compact ? `<col class="dt-spacer" style="width:100%">` : '';
   const clipW = tableCfg(key, 'clipWidth', 0);
@@ -342,11 +441,11 @@ function dentikTable(key, o){
       ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="اشتراک‌گذاری: پرینت، PDF، اکسل" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
     </div></div>`;
   const pager = paging && pageInfo.total > Math.min(pageInfo.pageSize, 10) ? `<div class="dt-foot dt-pagefoot">${dtPagerBarHtml(key, pageInfo)}</div>` : '';
-  return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}<!--DT_CHIPS-->
+  return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}<!--DT_CHIPS-->${selOn ? `<div class="dt-bulk" id="dt-bulk-${key}">${dtBulkInner(key)}</div>` : ''}
     <div class="dt-scroll ${o.nested?'dt-scroll-free':''}"><table class="dt ${o.compact?'dt-compact':''} ${o.cls||''} ${o.nested?'dt-nested':''} ${!o.nested?'dt-zebra':''}">
-      <colgroup>${vis.map(c=>`<col ${c.width?`style="width:${c.width}px"`:''}>`).join('')}${spacerCol}<col style="width:${aw}"></colgroup>
+      <colgroup>${selOn ? '<col style="width:34px">' : ''}${vis.map(c=>`<col ${c.width?`style="width:${c.width}px"`:''}>`).join('')}${spacerCol}<col style="width:${aw}"></colgroup>
       <thead>
-        <tr>${head}${spacerTh}<th class="dt-actions"></th></tr>
+        <tr>${selTh}${head}${spacerTh}<th class="dt-actions"></th></tr>
       </thead>
       <tbody>${rows || `<tr><td class="dt-empty" colspan="${ncols}"><div class="dt-empty-box">${ICO.inbox}<span>${o.emptyText||'موردی یافت نشد'}</span></div></td></tr>`}</tbody>
       ${foot}

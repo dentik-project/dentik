@@ -2452,3 +2452,41 @@ html .tf-clean .field :is(.pg-ctl[id^="datebtn-"], .pg-ctl[id^="scbtn-"]){ heigh
 @media (max-width:800px){ .bp-split, .bp-esplit, .bp-notes{ grid-template-columns:1fr; } .bp-rail, .bp-notes aside{ position:static; } .bp-form{ grid-template-columns:1fr; } .bp-frow{ grid-template-columns:1fr 1fr; } }
 .bp-tsteps, .bp-md ol, .bp-doc ol, .bp-preview ol{ list-style-type:persian; }
 .bp-epane textarea[rows="9"]{ min-height:220px; }
+
+/* ===== انتخاب ردیف‌ها و نوار کارهای گروهی ===== */
+.dt th.dt-sel, .dt td.dt-sel{ width:34px; padding:0 6px !important; text-align:center; }
+.dt td.dt-sel input, .dt th.dt-sel input{ width:15px; height:15px; margin:0; accent-color:#111; cursor:pointer; vertical-align:middle; }
+.dt tr.dt-selrow > td{ background:rgba(0,0,0,.045) !important; }
+.dt-bulk{ display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; padding:5px 10px; margin:0 0 6px; border-radius:10px; background:rgba(0,0,0,.045); color:var(--ink); font-size:12px; }
+.dt-bulk:empty{ display:none; }
+.dt-bulk b{ font-weight:800; }
+.dt-bulk-sum{ color:var(--ink-faint); white-space:nowrap; }
+.dt-bulk-sum .num, .dt-bulk-sum span{ color:var(--ink) !important; font-weight:700; }
+.dt-bulk-acts{ display:flex; gap:4px; margin-inline-start:auto; align-items:center; }
+.dt-bulk-btn{ display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 10px; border-radius:13px; border:1px solid var(--border); background:#fff; color:var(--ink); font:inherit; font-size:12px; cursor:pointer; }
+.dt-bulk-btn:hover{ background:#f3f3f1; }
+.dt-bulk-btn svg{ width:14px; height:14px; }
+.dt-bulk-x{ width:26px; padding:0; justify-content:center; }
+/* ===== فیلتر بازه ===== */
+.dt-range-menu{ padding:8px; min-width:230px; }
+.dt-range-ops{ display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px; }
+.dt-range-op{ height:26px; padding:0 9px; border-radius:13px; border:1px solid var(--border); background:#fff; font:inherit; font-size:12px; cursor:pointer; color:var(--ink); }
+.dt-range-op.on{ background:#111; color:#fff; border-color:#111; }
+.dt-range-row{ display:flex; align-items:center; gap:6px; margin-top:6px; }
+.dt-range-in{ flex:1; min-width:0; height:30px; border:1px solid var(--border); border-radius:8px; padding:0 8px; font:inherit; font-size:12px; }
+/* ===== سندهای مرتبط ===== */
+.dl-btn{ position:relative; }
+.dl-n{ position:absolute; top:-3px; left:-3px; min-width:15px; height:15px; border-radius:8px; background:#111; color:#fff; font-size:9px; line-height:15px; text-align:center; padding:0 3px; }
+.dl-pop{ min-width:340px; max-width:420px; max-height:min(70vh, 460px); overflow-y:auto; padding:6px; }
+.dl-h{ font-weight:800; font-size:13px; padding:4px 8px 6px; }
+.dl-g{ font-size:10.5px; font-weight:700; color:var(--ink-faint); padding:8px 8px 3px; border-top:1px solid var(--border); }
+.dl-h + .dl-g{ border-top:0; }
+.dl-row{ display:grid; grid-template-columns:1fr auto auto; gap:10px; align-items:center; width:100%; text-align:right; padding:7px 8px; border:0; border-radius:8px; background:transparent; font:inherit; font-size:12.5px; color:var(--ink); cursor:pointer; }
+.dl-row:hover{ background:rgba(0,0,0,.05); }
+.dl-l{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dl-note{ font-size:10.5px; color:var(--ink-faint); }
+.dl-d{ color:var(--ink-faint); font-size:11.5px; }
+.dl-a{ font-weight:700; min-width:70px; text-align:left; }
+.dl-empty{ padding:10px; color:var(--ink-faint); font-size:12px; }
+.chq-st{ height:26px; border:1px solid var(--border); border-radius:13px; padding:0 8px; font:inherit; font-size:12px; background:#fff; }
+.dt-lock{ display:inline-flex; width:12px; height:12px; margin-inline-start:4px; vertical-align:-1px; color:var(--ink-faint); } .dt-lock svg{ width:12px; height:12px; }

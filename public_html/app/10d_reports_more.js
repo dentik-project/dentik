@@ -117,21 +117,26 @@ function rptForecastHtml(){
 
 /* ======================= محصول و انبار ======================= */
 /* موجودی و ارزش کالا در پایان بازه، به تفکیک انبار */
-function rptStockAtHtml(){
+/* موجودی کالا در گزارش‌ها: تعدادی، مبلغی (با تعداد) و به تفکیک انبار — همه در پایان بازه */
+function rptStockQtyHtml(){ return rptStockAtHtml('qty'); }
+function rptStockValueHtml(){ return rptStockAtHtml('value'); }
+function rptStockWhHtml(){ return rptStockAtHtml('wh'); }
+function rptStockAtHtml(mode){
+  mode = mode || 'qty';
   const P = rptPeriod(), endK = rptEndKey(P), { st } = invCompute(), whs = WAREHOUSES.length ? WAREHOUSES : [{ id:whMain(), name:'انبار اصلی' }];
   const list = invStockProducts().map(p=>{ const s = st[p.id]; if(!s) return null; const rows = s.rows.filter(e=>e.key<=endK); if(!rows.length) return null;
     const last = rows[rows.length-1], w = {}; rows.forEach(e=>{ w[e.wh] = (w[e.wh]||0) + e.qty; });
     return { p, w, qty:last.balance, avg:last.avg, last:last.last, value:Math.max(0, last.balance)*last.unit }; }).filter(r=>r && (Math.round(r.qty*100) || Object.values(r.w).some(v=>Math.round(v*100))));
-  const cost = invCan('cost');
+  const cost = invCan('cost') && mode==='value', byWh = mode==='wh' && whMany();
   const cols = [
     { id:'cat', label:'دسته', filter:true, sort:r=>r.p.category||'', text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
-    ...(whMany() ? whs.map(w=>rptQtyCol('w'+w.id, w.name, r=>r.w[w.id]||0)) : []),
-    rptQtyCol('qty', whMany() ? 'جمع موجودی' : 'موجودی', r=>r.qty),
+    ...(byWh ? whs.map(w=>rptQtyCol('w'+w.id, w.name, r=>r.w[w.id]||0)) : []),
+    rptQtyCol('qty', byWh ? 'جمع موجودی' : 'موجودی (تعداد)', r=>r.qty),
     ...(cost ? [rptMoneyCol('avg', 'بهای میانگین', r=>r.avg, { total:null }), rptMoneyCol('last', 'آخرین قیمت خرید', r=>r.last||0, { total:null }), rptMoneyCol('value', 'ارزش موجودی', r=>r.value)] : []),
   ];
-  return rptShell('موجودی در تاریخ', `${cost ? rptKpis([dbKpi('ارزش موجودی', fmtToman(rptSum(list, r=>r.value)), `در ${rptDate(endK)}`), dbKpi('کالای دارای موجودی', fmtNum(list.filter(r=>r.qty>0).length), '')]) : ''}
-    ${dentikTable('rptStockAt', { cols, list, totals:true, emptyText:'کالای انباری موجودی ندارد' })}
+  return rptShell(mode==='value' ? 'موجودی مبلغی' : mode==='wh' ? 'موجودی به تفکیک انبار' : 'موجودی تعدادی', `${cost ? rptKpis([dbKpi('ارزش موجودی', fmtToman(rptSum(list, r=>r.value)), `در ${rptDate(endK)}`), dbKpi('کالای دارای موجودی', fmtNum(list.filter(r=>r.qty>0).length), '')]) : ''}
+    ${dentikTable('rptStockAt_' + mode, { cols, list, totals:true, emptyText:'کالای انباری موجودی ندارد', rowClick:r=>`openInvCardex(${r.p.id})` })}
     ${rptNote(`موجودی هر کالا در پایان بازه (${rptDate(endK)}) ؛ ارزش موجودی به ${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'بهای میانگین موزون'} همان تاریخ (روش در حسابداری › تنظیمات). برای تاریخ دیگر، پایان بازه را عوض کنید.`)}`);
 }
 /* اختلاف انبارگردانی: هر ردیف شمارش با موجودی سیستم، شمارش‌شده، اختلاف و ارزش اختلاف */
@@ -326,7 +331,7 @@ function rptOkrHtml(){
   const G = RPT_GROUPS, fin = ()=>true, pur = ()=>hasPerm('purchasing'), sal = ()=>hasPerm('sales');
   const add = (g, after, items) => { const i = G[g].items.findIndex(x=>x[0]===after); G[g].items.splice(i<0 ? G[g].items.length : i+1, 0, ...items); };
   add('product', 'profit', [['abc','تحلیل ABC', ()=>sal() || pur(), rptAbcHtml]]);
-  add('product', 'stock', [['stockAt','موجودی در تاریخ', pur, rptStockAtHtml]]);
+  add('product', 'stock', [['stockAt','موجودی تعدادی', pur, rptStockQtyHtml], ['stockValue','موجودی مبلغی', ()=>pur() && invCan('cost'), rptStockValueHtml], ['stockWh','موجودی به تفکیک انبار', ()=>pur() && whMany(), rptStockWhHtml]]);
   add('product', 'dead', [['countDiff','اختلاف انبارگردانی', pur, rptCountDiffHtml]]);
   add('product', 'purInvoice', [['purSupplier','خرید به تفکیک تأمین‌کننده', pur, rptPurchasesBySupplierHtml]]);
   add('sale', 'byExpert', [['byCustomer','فروش به تفکیک مشتری', sal, rptSalesByCustomerHtml], ['discounts','تخفیف‌ها', sal, rptDiscountsHtml],

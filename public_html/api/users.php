@@ -187,6 +187,7 @@ switch ($action) {
             $id = preg_replace('/[^a-z0-9_]/', '', strtolower(str_replace(' ', '_', $in['name']))) . '_' . substr(uniqid(), -4);
             $stmt = $pdo->prepare("INSERT INTO roles (id, name) VALUES (?, ?)");
             $stmt->execute([$id, $in['name']]);
+            reply(['ok' => true, 'id' => $id]);
         }
         reply(['ok' => true]);
     }

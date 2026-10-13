@@ -132,7 +132,7 @@ function openFinJournal(id){
   state.fjLines = j ? j.lines.map(l=>({ code:l.code, personId:l.personId||'', debit:l.debit, credit:l.credit, note:l.note })) : [fjEmptyLine(), fjEmptyLine()];
   render();
 }
-function closeFinJournal(){ state.fjForm = null; state.fjLines = null; render(); }
+function closeFinJournal(){ state.fjForm = null; state.fjLines = null; state.fjCopyDesc = ''; render(); }
 function fjRead(){
   (state.fjLines||[]).forEach((l, i)=>{ const g = f => document.getElementById(`fj-${i}-${f}`); if(!g('code')) return;
     l.code = fjCodeOf(g('code').value); l.personId = fjPersonOf(g('person').value); l.debit = parseFa(g('debit').value); l.credit = parseFa(g('credit').value); l.note = g('note').value; });
@@ -165,9 +165,11 @@ function finJournalFormHtml(){
     <td><input id="fj-${i}-note" class="inv-in" data-no-value-restore value="${String(l.note||'').replace(/"/g,'&quot;')}" placeholder="—"/></td>
     <td>${money(i, 'debit', l.debit)}</td><td>${money(i, 'credit', l.credit)}</td>
     <td><button type="button" class="ip-del" title="حذف ردیف" onclick="fjDel(${i})">×</button></td></tr>`;
-  return stdFormHtml({ entity: j ? `سند دستی ${faDigits(j.docNo)}` : 'سند دستی', isEdit, name:'', width:960, stayOpen:true, noPrint:true, formKey:'journal', recordId: j ? j.id : null,
-    onSave:'saveFinJournal()', onClose:'closeFinJournal', onDelete: j ? `deleteFinJournal(${j.id})` : null, body:`
-    <div class="ip-head ip-3"><div class="field"><label>شرح سند</label><input id="fj-desc" value="${j ? String(j.description).replace(/"/g,'&quot;') : ''}" placeholder="مثلاً: استهلاک ماهانه، سند اصلاحی"/></div>
+  const fro = !!(j && (j.legacy || j.lockedAt));
+  return stdFormHtml({ entity: j ? `سند دستی ${faDigits(j.docNo)}` : 'سند دستی', isEdit, name:'', width:960, stayOpen:true, noPrint:true, formKey:'journal', recordId: j ? j.id : null, readOnly:fro,
+    onSave: fro ? null : 'saveFinJournal()', onClose:'closeFinJournal', onDelete: j && !fro ? `deleteFinJournal(${j.id})` : null, links: j ? docLinksHtml('journal', j) : '', tools: j ? docToolsHtml('journal', j) : '', body:`
+    ${fro ? `<div class="tf-note tf-keep">${docRoNote(j)}</div>` : ''}
+    <div class="ip-head ip-3"><div class="field"><label>شرح سند</label><input id="fj-desc" value="${String(j ? j.description : state.fjCopyDesc||'').replace(/"/g,'&quot;')}" placeholder="مثلاً: استهلاک ماهانه، سند اصلاحی"/></div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('finj', d.year, d.month, d.day)}</div><div></div></div>
     <datalist id="fj-acc-list">${accs.map(a=>`<option value="${fjAccLabel(a).replace(/"/g,'&quot;')}"></option>`).join('')}</datalist>
     <datalist id="fj-person-list"></datalist>
