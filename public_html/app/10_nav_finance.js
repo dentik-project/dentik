@@ -45,11 +45,11 @@ async function loadFinData(){
       accountId: t.account_id? +t.account_id : 0, toAccountId: t.to_account_id? +t.to_account_id : 0, personId: t.person_id? +t.person_id : 0, catId: t.category_id? +t.category_id : 0,
       unitId: t.unit_id? +t.unit_id : 0, saleId: t.sale_id? +t.sale_id : 0, purchaseId: t.purchase_id? +t.purchase_id : 0, method:t.method||'transfer', refNo:t.ref_no||'', chequeNo:t.cheque_no||'',
       dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'',
-      reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', legacy: +t.legacy===1 }));
+      reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', lockedAt:t.locked_at||'', legacy: +t.legacy===1 }));
     FIN.budgets = digitsIn(d.budgets||[]).map(b=>({ year:b.year, month:+b.month, catId:+b.category_id, unitId:+b.unit_id||0, amount:+b.amount||0 }));
     FIN.settings = d.settings || {};
     const jl = d.journalLines || [];
-    FIN.journals = digitsIn(d.journals||[]).map(j=>({ id:+j.id, docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.legacy_desc||j.description||'', legacy: +j.legacy===1, legacyRef: j.legacy_ref||'',
+    FIN.journals = digitsIn(d.journals||[]).map(j=>({ id:+j.id, lockedAt:j.locked_at||'', docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.legacy_desc||j.description||'', legacy: +j.legacy===1, legacyRef: j.legacy_ref||'',
       lines: jl.filter(l=>+l.journal_id===+j.id).map(l=>({ code:String(l.code), name:l.name||'', personId: l.person_id ? +l.person_id : 0, unitId: l.unit_id ? +l.unit_id : 0, debit:+l.debit||0, credit:+l.credit||0, note:l.note||'',
         debitRial: l.debit_rial===null||l.debit_rial===undefined ? null : +l.debit_rial, creditRial: l.credit_rial===null||l.credit_rial===undefined ? null : +l.credit_rial })) }));
     FIN.payroll = digitsIn(d.payroll||[]).map(p=>({ year:p.year, month:p.month, key:+p.date_key||0, employeeId:+p.employee_id, personId:+p.person_id||0, name:p.full_name||'', unitId:+p.unit_id||0,

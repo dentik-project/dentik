@@ -152,7 +152,7 @@ function pgMenuSearchHtml(id, n){
 }
 function pgMenuFilter(el, id){
   const q = el.value.trim().toLowerCase(); PG_Q[id] = el.value;
-  el.parentElement.querySelectorAll('.pg-select-item:not(.pg-multi-clear)').forEach(b=>{ b.style.display = !q || b.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+  el.parentElement.querySelectorAll('.pg-select-item:not(.pg-multi-clear)').forEach(b=>{ b.style.display = !q || srchMatch(b.textContent, q) ? '' : 'none'; });
 }
 function togglePgSelect(id){
   if(state.pgSelectOpen!==id) delete PG_Q[id];
@@ -233,7 +233,7 @@ function dtSetFilter(key, col, val){
 /* جست‌وجو و فیلترهای ستونیِ یک جدول روی یک فهرست (برای خود جدول و برای نمای کانبانِ همان داده) */
 function dtFilterList(key, cols, src){
   const st = getTableState(key), canFilter = tableCfg(key, 'filter', true);
-  const qs = tableCfg(key, 'search', true) ? toLatinDigits((st.search||'').trim().toLowerCase()) : '';
+  const qs = tableCfg(key, 'search', true) ? srchTokens(st.search||'') : [];
   /* جست‌وجو در همهٔ ستون‌ها: متن ستون (text) یا متن قابل‌مشاهدهٔ سلول؛ ارقام فارسی و انگلیسی یکسان */
   const searchText = (c, r) => { try{ return toLatinDigits(String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g,' ').replace(/&[a-z]+;/g,' ')).toLowerCase(); }catch(e){ return ''; } };
   /* فیلترهای فعال یک بار برای کل جدول آماده می‌شوند (قبلاً فهرست مقدارهای ستون برای هر ردیف دوباره ساخته می‌شد و جدول‌های بزرگ کند بودند) */
@@ -242,7 +242,7 @@ function dtFilterList(key, cols, src){
     if(c.filter===true){ const vals = dtTextFilterValues(key, c); if(!vals) return null; const want = new Set(sel.map(v=>vals[+v]).filter(x=>x!==undefined)); return { c, test:r=>want.has(dtCellText(c, r)) }; }
     return null; }).filter(Boolean) : [];
   return src.filter(r=>{
-    if(qs && !cols.some(c=>searchText(c, r).includes(qs))) return false;
+    if(qs.length && !srchMatch(cols.map(c=>searchText(c, r)), qs)) return false;   /* کلمه‌ها به هر ترتیب و در هر ستون */
     /* چند گزینه در یک فیلتر = هر کدام (یا)؛ چند فیلتر با هم = همه (و) */
     return active.every(f=>f.test(r));
   });

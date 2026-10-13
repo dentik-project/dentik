@@ -161,7 +161,7 @@ function finJournalFormHtml(){
   const row = (l, i) => `<tr>
     <td class="num ip-n">${faDigits(i+1)}</td>
     <td><input id="fj-${i}-code" class="inv-in" data-no-value-restore list="fj-acc-list" autocomplete="off" placeholder="کد یا نام حساب معین" value="${(()=>{ const a = accs.find(x=>x.code===String(l.code)); return a ? fjAccLabel(a).replace(/"/g,'&quot;') : ''; })()}"/></td>
-    <td><input id="fj-${i}-person" class="inv-in" data-no-value-restore list="fj-person-list" autocomplete="off" placeholder="—" value="${(()=>{ const c = CUSTOMERS.find(x=>String(x.id)===String(l.personId)); return c ? c.name.replace(/"/g,'&quot;') : ''; })()}"/></td>
+    <td><input id="fj-${i}-person" class="inv-in" data-no-value-restore list="fj-person-list" autocomplete="off" oninput="fjPersonList(this.value)" onfocus="fjPersonList(this.value)" placeholder="—" value="${(()=>{ const c = CUSTOMERS.find(x=>String(x.id)===String(l.personId)); return c ? c.name.replace(/"/g,'&quot;') : ''; })()}"/></td>
     <td><input id="fj-${i}-note" class="inv-in" data-no-value-restore value="${String(l.note||'').replace(/"/g,'&quot;')}" placeholder="—"/></td>
     <td>${money(i, 'debit', l.debit)}</td><td>${money(i, 'credit', l.credit)}</td>
     <td><button type="button" class="ip-del" title="حذف ردیف" onclick="fjDel(${i})">×</button></td></tr>`;
@@ -170,7 +170,7 @@ function finJournalFormHtml(){
     <div class="ip-head ip-3"><div class="field"><label>شرح سند</label><input id="fj-desc" value="${j ? String(j.description).replace(/"/g,'&quot;') : ''}" placeholder="مثلاً: استهلاک ماهانه، سند اصلاحی"/></div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('finj', d.year, d.month, d.day)}</div><div></div></div>
     <datalist id="fj-acc-list">${accs.map(a=>`<option value="${fjAccLabel(a).replace(/"/g,'&quot;')}"></option>`).join('')}</datalist>
-    <datalist id="fj-person-list">${CUSTOMERS.map(c=>`<option value="${String(c.name).replace(/"/g,'&quot;')}"></option>`).join('')}</datalist>
+    <datalist id="fj-person-list"></datalist>
     <div class="field"><div class="ip-wrap"><table class="ip-table ip-fj"><thead><tr><th>#</th><th>حساب</th><th>شخص (تفصیلی)</th><th>شرح ردیف</th><th>بدهکار</th><th>بستانکار</th><th></th></tr></thead>
       <tbody>${lines.map(row).join('')}</tbody>
       <tfoot><tr><td></td><td colspan="3"><button type="button" class="inv-add" onclick="fjAdd()">+ افزودن ردیف</button> <span id="fj-diff" style="margin-right:12px">${sumD===sumC ? '<span class="fin-a-receipt">متوازن</span>' : `<span class="fin-a-payment">اختلاف ${fmtNum(Math.abs(sumD-sumC))}</span>`}</span></td>
@@ -227,4 +227,12 @@ function finApproveHtml(){
 async function finApprove(ids, approved){
   try{ await api('fin_txn_approve', {method:'POST', body:{ ids, approved }}); await loadFinData(); showToast(approved ? 'تأیید شد' : 'تأیید لغو شد'); render(); }
   catch(e){ alert(e.message||'خطا'); }
+}
+
+/* فهرست پیشنهادی اشخاص سند حسابداری: فقط ۵۰ مورد هم‌خوان با تایپ (قبلاً همهٔ ده‌ها هزار شخص در فرم ساخته می‌شد) */
+function fjPersonList(q){
+  const dl = document.getElementById('fj-person-list'); if(!dl) return;
+  const toks = srchTokens(q), out = [];
+  for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(!toks.length || srchMatch([c.name, c.phone], toks)){ out.push(c); if(out.length >= 50) break; } }
+  dl.innerHTML = out.map(c=>`<option value="${String(c.name).replace(/"/g,'&quot;')}"></option>`).join('');
 }

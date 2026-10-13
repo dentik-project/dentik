@@ -33,12 +33,12 @@ async function loadInvData(){
     INV.ready = d.ready!==false;
     INV.purchases = digitsIn(d.purchases||[]).map(p=>({ id:+p.id, docNo:+p.doc_no||0, supplierId: p.supplier_id? +p.supplier_id : 0, unitId: p.unit_id? +p.unit_id : 0,
       year:p.year, month:p.month, day:p.day, key:+p.date_key||0, whId: p.warehouse_id ? +p.warehouse_id : 0, docType: p.doc_type==='return' ? 'return' : 'invoice', refId: p.ref_id ? +p.ref_id : 0, refNo:p.ref_no||'', note:p.note||'', filePath:p.file_path||'', fileName:p.file_name||'', createdBy: p.created_by? String(p.created_by) : '',
-      legacy: +p.legacy===1, legacyRef: p.legacy_ref||'' }));
+      legacy: +p.legacy===1, lockedAt: p.locked_at||'', legacyRef: p.legacy_ref||'' }));
     INV.items = (d.items||[]).map(i=>({ id:+i.id, purchaseId:+i.purchase_id, kind:i.kind==='expense' ? 'expense' : 'stock', productId: i.product_id? +i.product_id : 0, catId: i.category_id? +i.category_id : 0,
       description:i.description||'', qty:+i.qty||0, unitCost:+i.unit_cost||0, discount:+i.discount||0, tax:+i.tax||0 }));
     INV.adjust = digitsIn(d.adjust||[]).map(a=>({ id:+a.id, kind: INV_KINDS[a.kind] ? a.kind : 'adjust', productId:+a.product_id, year:a.year, month:a.month, day:a.day, key:+a.date_key||0,
       qty:+a.qty||0, unitCost:+a.unit_cost||0, note:a.note||'', docNo: a.doc_no ? +a.doc_no : 0, whId: a.warehouse_id ? +a.warehouse_id : 0, toWhId: a.to_warehouse_id ? +a.to_warehouse_id : 0,
-      reason:a.reason||'', refDoc:a.ref_doc||'', counted: a.counted===null||a.counted===undefined ? null : +a.counted, systemQty: a.system_qty===null||a.system_qty===undefined ? null : +a.system_qty, legacy: +a.legacy===1 }));
+      reason:a.reason||'', refDoc:a.ref_doc||'', counted: a.counted===null||a.counted===undefined ? null : +a.counted, systemQty: a.system_qty===null||a.system_qty===undefined ? null : +a.system_qty, legacy: +a.legacy===1, lockedAt: a.locked_at||'' }));
     if(Array.isArray(d.warehouses) && d.warehouses.length) WAREHOUSES = mapWarehouses(d.warehouses);
     INV.paid = {}; (d.paid||[]).forEach(r=>{ INV.paid[+r.purchase_id] = { paid:+r.paid||0, open:+r.open||0 }; });
     INV.allUnits = !!d.allUnits; INV.myUnit = +d.myUnit||0;
@@ -65,9 +65,13 @@ function invPurchasesInScope(){ if(invAllUnits()) return INV.purchases; const u 
 const invProduct = id => PRODUCTS.find(p=>+p.id===+id);
 /* ردیف فروشی که کالایش حذف یا ادغام شده: با نام (بدون فاصله و حروف کوچک/بزرگ) به کالای موجود وصل می‌شود */
 const invNameKey = n => toLatinDigits(String(n||'')).toLowerCase().replace(/[\s\u200c\-_]+/g, '');
+/* کالای یک ردیف فروش بدون شناسهٔ کالا (فاکتورهای قدیمی) با نام؛ نقشهٔ نام‌ها یک بار ساخته می‌شود (قبلاً برای هر ردیف همهٔ کالاها بررسی می‌شد) */
+let INV_NAME_MAP = null, INV_NAME_SRC = null, INV_NAME_N = -1, INV_ITEM_KEY = new Map();
 function invProductForItem(si){
   const p = invProduct(si.productId); if(p || !si.productName) return p;
-  const k = invNameKey(si.productName); return k ? PRODUCTS.find(x=>invNameKey(x.name)===k) || null : null;
+  if(INV_NAME_SRC!==PRODUCTS || INV_NAME_N!==PRODUCTS.length){ INV_NAME_MAP = new Map(); PRODUCTS.forEach(x=>{ const k = invNameKey(x.name); if(k && !INV_NAME_MAP.has(k)) INV_NAME_MAP.set(k, x); }); INV_NAME_SRC = PRODUCTS; INV_NAME_N = PRODUCTS.length; }
+  let k = INV_ITEM_KEY.get(si.productName); if(k===undefined){ k = invNameKey(si.productName); INV_ITEM_KEY.set(si.productName, k); }
+  return k ? INV_NAME_MAP.get(k) || null : null;
 }
 const invStockProducts = () => PRODUCTS.filter(p=>p.isStock!==false);
 function invQtyFmt(q){ return (Math.round(q*100)/100).toLocaleString('fa-IR'); }

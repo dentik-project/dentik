@@ -55,6 +55,26 @@ if (isset($LEGACY_GUARD[$action]) && $_SERVER['REQUEST_METHOD'] === 'POST' && ($
     if ($isLegacy) fail('این سند از نرم‌افزار قبلی منتقل شده و جزو دفاتر همان دوره است؛ فقط قابل مشاهده است', 403);
 }
 
+// سند تأییدشده (قفل مدیر مالی، 0039) قابل تغییر یا حذف نیست؛ قفل و باز کردن فقط با دسترسی «قفل اسناد»
+$LOCK_GUARD = $LEGACY_GUARD + ['inv_move_save' => 'fin_stock_adjust', 'inv_move_delete' => 'fin_stock_adjust', 'sale_meta_save' => 'sales'];
+if (isset($LOCK_GUARD[$action]) && $_SERVER['REQUEST_METHOD'] === 'POST' && ($lid = (int)(input()['id'] ?? 0))) {
+    try { $st = $pdo->prepare("SELECT locked_at FROM {$LOCK_GUARD[$action]} WHERE id=?"); $st->execute([$lid]); $isLocked = !empty($st->fetchColumn()); }
+    catch (PDOException $e) { $isLocked = false; }
+    if ($isLocked) fail('این سند توسط مدیر مالی تأیید و قفل شده و قابل تغییر نیست', 403);
+}
+if ($action === 'doc_lock') {
+    require_cap($pdo, 'finance__lock');
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+    $in = input(); $T = ['sale' => 'sales', 'purchase' => 'fin_purchases', 'txn' => 'fin_transactions', 'journal' => 'fin_journals', 'stock' => 'fin_stock_adjust'];
+    $t = $T[$in['type'] ?? ''] ?? fail('نوع سند نامعتبر است');
+    $ids = array_values(array_filter(array_map('intval', (array)($in['ids'] ?? []))));
+    if (!$ids) fail('سندی انتخاب نشده');
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    if (!empty($in['lock'])) $pdo->prepare("UPDATE $t SET locked_at=NOW(), locked_by=? WHERE locked_at IS NULL AND id IN ($ph)")->execute(array_merge([(int)$_SESSION['user_id']], $ids));
+    else $pdo->prepare("UPDATE $t SET locked_at=NULL, locked_by=NULL WHERE id IN ($ph)")->execute($ids);
+    reply(['ok' => true, 'count' => count($ids)]);
+}
+
 foreach (['users', 'performance', 'product', 'marketing', 'sales', 'finance', 'settings', 'hr', 'legacy', 'didar', 'sarabi', 'bpm', 'sms', 'site'] as $domain) {
     require __DIR__ . "/api/$domain.php";
 }

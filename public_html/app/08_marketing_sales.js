@@ -339,6 +339,7 @@ function saleNo(s){ return s ? (s.invoiceNo || (s.legacyRef && s.legacyRef[0]===
 let SALE_SVC = null;
 function saleIsService(s){
   if(!s || s.docType!=='invoice') return false;
+  if(s.isService===true || s.isService===false) return s.isService;   /* 0039: نوعی که فرم ثبت کرده */
   const sig = `${SALES.length}|${SALE_ITEMS_ALL.length}|${PRODUCTS.length}`;
   if(!SALE_SVC || SALE_SVC.sig!==sig){
     const svc = {}; PRODUCTS.forEach(p=>{ svc[+p.id] = p.isStock===false; });
@@ -798,9 +799,10 @@ function faNumWords(n){
   return parts.join(' و ');
 }
 function productComboListHtml(idx, query){
-  const q = (query||'').toLowerCase();
-  /* فاکتور خدمات فقط خدمات را نشان می‌دهد */
-  const filtered = PRODUCTS.filter(p=>(!state.saleService || p.isStock===false) && (!q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)));
+  /* فاکتور خدمات: اول خدمات، بعد لوازم جانبی و قطعات (همهٔ کالاها) */
+  const toks = srchTokens(query);
+  let filtered = PRODUCTS.filter(p=>p.active!==false && (!toks.length || srchMatch([p.name, p.category, p.code], toks)));
+  if(state.saleService) filtered = [...filtered.filter(p=>p.isStock===false), ...filtered.filter(p=>p.isStock!==false)];
   return filtered.map(p=>{ const q = p.isStock!==false ? invAvailable(p.id) : null;
     return `<button type="button" onclick="selectProductForLine(${idx}, ${p.id})" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px"><span>${p.name}</span>${q===null ? '' : `<span class="${q>0?'fin-dim':'fin-a-payment'}" style="font-size:11px">موجودی ${invQtyFmt(q)}</span>`}</button>`; }).join('') || `<div style="padding:8px 12px;color:var(--ink-faint);font-size:12px">یافت نشد</div>`;
 }
@@ -956,9 +958,12 @@ function saleInvoiceTableHtml(items, head){
 /* بعد از انتخاب از فهرست اشخاص: CC_ON_PICK[prefix](id) */
 const CC_ON_PICK = {};
 function customerComboListHtml(prefix, query){
-  const q = (query||'').toLowerCase();
-  const filtered = CUSTOMERS.filter(c=> !q || (c.name||'').toLowerCase().includes(q) || (c.company||'').toLowerCase().includes(q));
-  return filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.company ? `${c.company} <span class="fin-dim">(${c.name})</span>` : c.name}</button>`).join('') || `<div style="padding:8px 12px;color:var(--ink-faint);font-size:12px">یافت نشد</div>`;
+  /* فقط ۶۰ نتیجهٔ اول ساخته می‌شود (قبلاً هر بار همهٔ ده‌ها هزار شخص ساخته می‌شد و فرم فاکتور کند بود) */
+  const toks = srchTokens(query), out = [];
+  for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(!toks.length || srchMatch([c.name, c.company, c.phone], toks)){ out.push(c); if(out.length >= 60) break; } }
+  const more = toks.length ? '' : `<div style="padding:8px 12px;font-size:11.5px;color:var(--ink-faint)">برای پیدا کردن بقیه، نام یا موبایل را تایپ کنید</div>`;
+  const filtered = out;
+  return (filtered.length ? '' : `<div style="padding:8px 12px;font-size:12px;color:var(--ink-faint)">پیدا نشد</div>`) + filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.company ? `${c.company} <span class="fin-dim">(${c.name})</span>` : c.name}</button>`).join('') + (filtered.length ? more : '');
 }
 function filterCustomerCombo(prefix, query){
   const panel = document.getElementById(`cc-${prefix}-combo`);
@@ -1026,7 +1031,14 @@ function saleModalHtml(){
       <div data-print="محصولات" style="display:none">${spread.filter(it=>it.productId||it.productName).map((it,n)=>{ const p = PRODUCTS.find(x=>String(x.id)===String(it.productId)); const c = saleLineCalc(it, cfg); return `${faDigits(n+1)}. ${(p&&p.name)||it.productName||'—'}${it.serial? ' — '+it.serial : ''} — ${fmtNum(it.qty||1)} × ${fmtNum(it.price||0)}${c.disc? ' — تخفیف '+fmtNum(c.disc) : ''}${c.tax? ' — مالیات '+fmtNum(c.tax) : ''} = ${fmtNum(c.total)}`; }).join('<br>')}<br>مجموع: ${fmtNum(sum.gross)}${cfg.discOn? '<br>تخفیف: '+fmtNum(sum.disc) : ''}${cfg.taxOn? '<br>مالیات: '+fmtNum(sum.tax) : ''}<br><b>مبلغ نهایی: ${fmtNum(sum.payable)}</b>${(state.saleModalNoteOverride||(editSaleObj&&editSaleObj.note))? '<br>توضیحات: '+String(state.saleModalNoteOverride||editSaleObj.note).replace(/</g,'&lt;') : ''}</div>` });
 }
 async function saveSaleModal(asType){
-  { const cur = state.saleModalEditId ? saleById(state.saleModalEditId) : null; if(cur && cur.legacy){ showToast('این فاکتور از نرم‌افزار قبلی است و فقط قابل مشاهده و پرینت است؛ تغییرات ذخیره نمی‌شود'); SF_DIRTY.closeSaleModal = false; return true; } }
+  { const cur = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
+    if(cur && cur.lockedAt){ showToast('این فاکتور تأیید و قفل شده است؛ تغییرات ذخیره نمی‌شود'); SF_DIRTY.closeSaleModal = false; return true; }
+    /* فاکتور نرم‌افزار قبلی: مبلغ و اقلامش همان سند حسابداری قبلی است؛ فروشنده، توضیحات و دلایل ذخیره می‌شود */
+    if(cur && cur.legacy){
+      try{ await api('sale_meta_save', {method:'POST', body:{ id:cur.id, ownerId:(document.getElementById('sale-owner')||{}).value||'', note:(document.getElementById('sale-note')||{}).value||'',
+        productReason:(document.getElementById('sale-product-reason')||{}).value||'', whyUsReason:(document.getElementById('sale-why-us')||{}).value||'' }}); showToast('ذخیره شد (اقلام و مبلغ فاکتور نرم‌افزار قبلی تغییر نمی‌کند)'); }
+      catch(e){ alert(e.message||'خطا'); return; }
+      SF_DIRTY.closeSaleModal = false; await loadSales(); return true; } }
   const docType = asType || state.saleDocType || 'invoice';
   const day = document.getElementById('cal-date-day-sale').value;
   if(!day){ alert('تاریخ فروش را انتخاب کنید.'); return; }
@@ -1054,7 +1066,8 @@ async function saveSaleModal(asType){
     if(old && old.docType==='invoice' && (!wh || whOf(old.warehouseId)===whOf(wh))) have += saleItemsFor(state.saleModalEditId).filter(i=>+i.productId===+pid).reduce((s,i)=>s+(+i.qty||0), 0);
     if(q>have) short.push(`${invProduct(pid).name}: موجودی ${invQtyFmt(have)}، فروش ${invQtyFmt(q)}`);
   });
-  if(short.length && !confirm(`موجودی کافی نیست${whMany() && wh ? ' در '+whName(wh) : ''}:\n${short.join('\n')}\n\nفروش ثبت شود؟`)) return;
+  /* موجودی منفی: فاکتور صادر نمی‌شود؛ فقط پیش‌فاکتور */
+  if(short.length){ alert(`موجودی کافی نیست${whMany() && wh ? ' در '+whName(wh) : ''}:\n${short.join('\n')}\n\nبرای کالای بدون موجودی فقط پیش‌فاکتور صادر می‌شود؛ اول خرید یا سند انبار را ثبت کنید یا «پیش‌فاکتور» را بزنید.`); return; }
   try{
     const body = {
       customerId,
@@ -1068,7 +1081,7 @@ async function saveSaleModal(asType){
       discountMode: adj.disc ? 'amount' : '',
       taxMode: adj.tax ? 'amount' : '',
       items: saleSpread(items),
-      docType, refId: state.saleRefId || null, stockMove,
+      docType, refId: state.saleRefId || null, stockMove, isService: !!state.saleService,
     };
     if(wh) body.warehouseId = wh;
     if(state.saleModalEditId) body.id = state.saleModalEditId;

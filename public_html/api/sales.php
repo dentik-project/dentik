@@ -108,6 +108,17 @@ switch ($action) {
     }
 
     // ---------- SALES (فروش — فاکتوری) ----------
+    // فاکتور نرم‌افزار قبلی: اقلام و مبلغ همان سند حسابداری قبلی است؛ فقط فروشنده، توضیحات و دلایل قابل تغییر است
+    case 'sale_meta_save': {
+        require_cap($pdo, 'sales__edit');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $st = $pdo->prepare("SELECT locked_at FROM sales WHERE id=?"); $st->execute([$id]); $row = $st->fetch();
+        if (!$row) fail('فاکتور یافت نشد', 404);
+        if (!empty($row['locked_at'])) fail('این سند تأیید و قفل شده است', 403);
+        $pdo->prepare("UPDATE sales SET owner_user_id=?, note=?, product_reason=?, why_us_reason=? WHERE id=?")->execute([!empty($in['ownerId']) ? (int)$in['ownerId'] : null, mb_substr((string)($in['note'] ?? ''), 0, 2000), (string)($in['productReason'] ?? ''), (string)($in['whyUsReason'] ?? ''), $id]);
+        reply(['ok' => true]);
+    }
     case 'sales_list': {
         require_login();
         reply($pdo->query("
@@ -125,6 +136,12 @@ switch ($action) {
         $in = input();
         require_cap($pdo, !empty($in['id']) ? 'sales__edit' : ['sales__add', 'persons__purchase']);
         if (empty($in['items']) || !is_array($in['items'])) fail('حداقل یک ردیف کالا لازم است', 400);
+        // قفل دوره (حسابداری › تنظیمات) فاکتور فروش را هم می‌گیرد
+        if (function_exists('fin_lock_key') && ($lk = fin_lock_key($pdo))) {
+            $dk = fin_date_key($in['year'] ?? '', $in['month'] ?? '', $in['day'] ?? '');
+            $od = 0; if (!empty($in['id'])) { $st = $pdo->prepare("SELECT year, month, day FROM sales WHERE id=?"); $st->execute([(int)$in['id']]); if ($o = $st->fetch()) $od = fin_date_key($o['year'], $o['month'], $o['day']); }
+            if (($dk && $dk <= $lk) || ($od && $od <= $lk)) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند و قابل ثبت یا تغییر نیستند');
+        }
         // نوع سند (0011): فاکتور، پیش‌فاکتور (بی‌اثر بر انبار و حساب‌ها، بدون شمارهٔ فاکتور) یا برگشت از فروش (تعدادهای منفی)
         $docType = in_array($in['docType'] ?? '', ['invoice', 'proforma', 'return'], true) ? $in['docType'] : 'invoice';
         $refId = !empty($in['refId']) ? (int)$in['refId'] : null;
@@ -144,6 +161,9 @@ switch ($action) {
             try { $pdo->prepare("UPDATE sales SET doc_type=?, ref_id=? WHERE id=?")->execute([$docType, $refId, $saleId]); } catch (PDOException $e) {}
             // صدور حواله (0034): خاموش = بدون اثر بر موجودی
             if (array_key_exists('stockMove', $in)) { try { $pdo->prepare("UPDATE sales SET stock_move=? WHERE id=?")->execute([empty($in['stockMove']) ? 0 : 1, $saleId]); } catch (PDOException $e) {} }
+            // فاکتور خدمات (0039): با ردیف لوازم جانبی هم «خدمات» می‌ماند؛ ثبت‌کننده فقط بار اول
+            if (array_key_exists('isService', $in)) { try { $pdo->prepare("UPDATE sales SET is_service=? WHERE id=?")->execute([empty($in['isService']) ? 0 : 1, $saleId]); } catch (PDOException $e) {} }
+            if (empty($in['id'])) { try { $pdo->prepare("UPDATE sales SET created_by=? WHERE id=?")->execute([(int)$_SESSION['user_id'], $saleId]); } catch (PDOException $e) {} }
             // شمارهٔ فاکتور پشت‌سرهم؛ پیش‌فاکتور شماره ندارد و با تبدیل به فاکتور شماره می‌گیرد
             if ($docType !== 'proforma') $pdo->prepare("UPDATE sales SET invoice_no = (SELECT n FROM (SELECT COALESCE(MAX(invoice_no), 0) + 1 AS n FROM sales) x) WHERE id=? AND invoice_no IS NULL")->execute([$saleId]);
             // تخفیف/مالیات

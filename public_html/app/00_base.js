@@ -675,10 +675,26 @@ const WEEKDAYS_FA = ['شنبه','یکشنبه','دوشنبه','سه‌شنبه',
 let MEETINGS = [];
 let MEETING_ACTIONS = [];
 function fmtDate(day, month, year){ return `${faDigits(day)}-${month}-${year}`; }
+/* تاریخ کوتاه همه‌جا با روز و ماه دورقمی: ۱۴۰۵/۰۷/۰۱ */
 function fmtDateShort(day, month, year){
   const idx = MONTHS.indexOf(month);
   const monthNum = idx>=0 ? idx+1 : month;
-  return `${year}/${faDigits(monthNum)}/${faDigits(day)}`;
+  const two = v => { const n = parseInt(toLatinDigits(v), 10); return isNaN(n) ? String(v===undefined||v===null?'':v) : String(n).padStart(2, '0'); };
+  return `${faDigits(year)}/${faDigits(two(monthNum))}/${faDigits(two(day))}`;
+}
+/* ===== جست‌وجوی استاندارد همه‌جا: ترتیب کلمه‌ها و اول/آخر کلمه مهم نیست =====
+   «امینی مریم» و «امی مریم» هر دو «مریم امینی» را پیدا می‌کنند؛ ی/ي، ک/ك، ارقام فارسی/انگلیسی، نیم‌فاصله و خط تیره یکی‌اند. */
+function srchNorm(s){
+  return toLatinDigits(String(s===undefined||s===null?'':s)).toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[ةۀ]/g,'ه').replace(/[أإآ]/g,'ا')
+    .replace(/[\u064B-\u0652\u0640]/g,'').replace(/[\u200c\u200f\u200e\-_،,.\/()]+/g,' ').replace(/\s+/g,' ').trim();
+}
+function srchTokens(q){ const n = srchNorm(q); return n ? n.split(' ') : []; }
+/* hay: متن (یا آرایهٔ متن‌ها)؛ q: عبارت یا آرایهٔ توکن‌های آماده — همهٔ کلمه‌های جست‌وجو باید جایی در متن باشند */
+function srchMatch(hay, q){
+  const toks = Array.isArray(q) ? q : srchTokens(q); if(!toks.length) return true;
+  const h = Array.isArray(hay) ? hay.map(srchNorm).join(' ') : srchNorm(hay);
+  const hs = h.replace(/ /g, '');
+  return toks.every(t=>h.includes(t) || hs.includes(t));
 }
 function scheduleLabel(a){
   const timeSuffix = a.schTime ? ` — ساعت ${faDigits(a.schTime)}` : '';

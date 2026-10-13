@@ -28,7 +28,7 @@ function ssOpen(sel){
     const v = q.value.trim().toLowerCase(), out = []; let group = null;
     [...sel.options].forEach((o, i)=>{
       const t = o.textContent.trim();
-      if(v && !t.toLowerCase().includes(v)) return;
+      if(v && !srchMatch(t, v)) return;
       const g = o.parentElement && o.parentElement.tagName==='OPTGROUP' ? o.parentElement.label : null;
       if(g!==group){ group = g; if(g) out.push(`<div class="ss-group">${g.replace(/</g,'&lt;')}</div>`); }
       out.push(`<button type="button" class="ss-opt ${i===sel.selectedIndex?'on':''}" data-i="${i}" ${o.disabled?'disabled':''}>${t.replace(/</g,'&lt;') || '—'}</button>`);
