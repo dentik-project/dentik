@@ -2356,3 +2356,4 @@ html .tf-clean .field :is(.pg-ctl[id^="datebtn-"], .pg-ctl[id^="scbtn-"]){ heigh
 /* گزینهٔ انتخاب‌شده: فقط تیک و کمی طوسی (نه مشکی) */
 .pg-select-item.pg-multi.active, .pg-select-menu .pg-select-item.active{ background:rgba(20,18,14,.06) !important; color:var(--ink) !important; font-weight:700; }
 
+.sb-det{ margin:2px 0 4px; } .sb-det summary{ cursor:pointer; } .sb-det > div{ padding-inline-start:12px; }
