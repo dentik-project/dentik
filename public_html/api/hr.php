@@ -9,7 +9,20 @@ function hr_me($pdo) {
     try { $st = $pdo->prepare("SELECT * FROM hr_employees WHERE user_id=? AND active=1 ORDER BY id LIMIT 1"); $st->execute([$uid]); return $st->fetch() ?: null; }
     catch (PDOException $e) { return null; }
 }
-function hr_all_scope($pdo) { return has_cap($pdo, 'hr__manage') || has_cap($pdo, 'hr__payroll') || has_cap($pdo, 'hr__approve'); }
+// دامنهٔ هر بخش منابع انسانی (کارمند، حضور، مرخصی، مساعده): «همه»، «تیم» (خودش و زیرمجموعه در چارت) یا فقط خودش
+function hr_emp_scope($pdo, $entity) {
+    if (has_cap($pdo, "$entity.all")) return null;
+    $me = hr_me($pdo); $ids = $me ? [(int)$me['id']] : [];
+    if (has_cap($pdo, "$entity.team")) $ids = array_values(array_unique(array_merge($ids, hr_subordinates($pdo, $me))));
+    return $ids;
+}
+// کار روی پروندهٔ یک کارمند: دسترسی همان فعالیت و کارمند در دامنهٔ آن بخش
+function hr_can($pdo, $entity, $act, $empId) {
+    if (!has_cap($pdo, "$entity.$act")) return false;
+    $sc = hr_emp_scope($pdo, $entity);
+    return $sc === null || in_array((int)$empId, $sc, true);
+}
+function hr_all_scope($pdo) { return has_cap($pdo, 'employee.all'); }
 // شناسهٔ کارکنان زیرمجموعهٔ یک کارمند (همهٔ سمت‌های زیر سمت او، تا هر عمق)
 function hr_subordinates($pdo, $me) {
     if (!$me || !$me['position_id']) return [];
@@ -27,10 +40,7 @@ function hr_scope($pdo) {
     return array_values(array_unique(array_merge($me ? [(int)$me['id']] : [], hr_subordinates($pdo, $me))));
 }
 // مدیر کارمند (یا کسی که تأیید همه دارد) می‌تواند حضور و درخواست‌هایش را مدیریت کند
-function hr_can_manage($pdo, $empId) {
-    if (has_cap($pdo, 'hr__manage') || has_cap($pdo, 'hr__approve')) return true;
-    return in_array((int)$empId, hr_subordinates($pdo, hr_me($pdo)), true);
-}
+function hr_can_manage($pdo, $empId, $entity = 'attendance', $act = 'edit') { return hr_can($pdo, $entity, $act, $empId); }
 function hr_is_me($pdo, $empId) { $me = hr_me($pdo); return $me && (int)$me['id'] === (int)$empId; }
 // نقش کاربر از سمتش می‌آید
 function hr_sync_role($pdo, $empId) {
@@ -44,9 +54,10 @@ function hr_date3($in, $p) { return [fa2en((string)($in[$p.'Year'] ?? '')), (str
 switch ($action) {
     case 'hr_data': {
         require_login();
-        $scope = hr_scope($pdo); $pay = has_cap($pdo, 'hr__payroll'); $manage = has_cap($pdo, 'hr__manage');
+        $scope = hr_emp_scope($pdo, 'employee'); $pay = has_cap($pdo, 'payroll.view'); $manage = has_cap($pdo, 'employee.edit');
         $me = hr_me($pdo);
-        $out = ['ready' => true, 'me' => $me ? (int)$me['id'] : 0, 'all' => $scope === null, 'pay' => $pay, 'manage' => $manage, 'approveAll' => has_cap($pdo, 'hr__approve')];
+        $out = ['ready' => true, 'me' => $me ? (int)$me['id'] : 0, 'all' => $scope === null, 'pay' => $pay, 'manage' => $manage,
+            'approveAll' => (has_cap($pdo, 'leave.approve') && has_cap($pdo, 'leave.all')) || (has_cap($pdo, 'advance.approve') && has_cap($pdo, 'advance.all'))];
         try {
             $out['settings'] = $pdo->query("SELECT k, v FROM hr_settings")->fetchAll(PDO::FETCH_KEY_PAIR);
             $out['positions'] = $pdo->query("SELECT * FROM hr_positions ORDER BY sort_order, id")->fetchAll();
@@ -65,10 +76,9 @@ switch ($action) {
                 elseif (!$pay && !($me && (int)$me['id'] === (int)$e['id']) && !$manage) { unset($e['salary'], $e['commission_pct'], $e['bank_account']); }
             } unset($e);
             $out['employees'] = $emps;
-            $w = hr_in_list($scope);
-            $out['attendance'] = $pdo->query("SELECT * FROM hr_attendance$w ORDER BY date_key DESC, id DESC")->fetchAll();
-            $out['leaves'] = $pdo->query("SELECT * FROM hr_leaves$w ORDER BY from_key DESC, id DESC")->fetchAll();
-            $out['advances'] = $pdo->query("SELECT * FROM hr_advances$w ORDER BY id DESC")->fetchAll();
+            $out['attendance'] = $pdo->query("SELECT * FROM hr_attendance" . hr_in_list(hr_emp_scope($pdo, 'attendance')) . " ORDER BY date_key DESC, id DESC")->fetchAll();
+            $out['leaves'] = $pdo->query("SELECT * FROM hr_leaves" . hr_in_list(hr_emp_scope($pdo, 'leave')) . " ORDER BY from_key DESC, id DESC")->fetchAll();
+            $out['advances'] = $pdo->query("SELECT * FROM hr_advances" . hr_in_list(hr_emp_scope($pdo, 'advance')) . " ORDER BY id DESC")->fetchAll();
             $own = $me ? ' WHERE employee_id=' . (int)$me['id'] . ' AND approved=1' : ' WHERE 0';
             $out['payroll'] = $pdo->query("SELECT * FROM hr_payroll" . ($pay ? '' : $own) . " ORDER BY date_key DESC, employee_id")->fetchAll();
             $out['bonusPeriods'] = $pdo->query("SELECT * FROM hr_bonus_periods" . ($pay ? '' : ' WHERE approved=1') . " ORDER BY year DESC, id DESC")->fetchAll();
@@ -79,7 +89,7 @@ switch ($action) {
 
     // ---------- چارت سازمانی ----------
     case 'hr_position_save': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, !empty(input()['id']) ? 'position.edit' : 'position.create');
         $in = input(); $id = (int)($in['id'] ?? 0);
         $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 120); if ($title === '') fail('عنوان سمت را وارد کنید');
         $parent = !empty($in['parentId']) ? (int)$in['parentId'] : null;
@@ -96,7 +106,7 @@ switch ($action) {
         reply(['ok' => true, 'id' => $id]);
     }
     case 'hr_position_delete': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, 'position.delete');
         $id = (int)(input()['id'] ?? 0);
         $st = $pdo->prepare("SELECT (SELECT COUNT(*) FROM hr_positions WHERE parent_id=?) + (SELECT COUNT(*) FROM hr_employees WHERE position_id=?)"); $st->execute([$id, $id]);
         if ((int)$st->fetchColumn()) fail('این سمت زیرمجموعه یا کارمند دارد و حذف نمی‌شود');
@@ -106,7 +116,7 @@ switch ($action) {
 
     // ---------- کارکنان ----------
     case 'hr_employee_save': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, !empty(input()['id']) ? 'employee.edit' : 'employee.create');
         $in = input(); $id = (int)($in['id'] ?? 0);
         $name = mb_substr(trim((string)($in['fullName'] ?? '')), 0, 150); if ($name === '') fail('نام کارمند را وارد کنید');
         $userId = !empty($in['userId']) ? (int)$in['userId'] : null;
@@ -192,7 +202,7 @@ switch ($action) {
     case 'hr_attendance_save': {
         require_login();
         $in = input(); $emp = (int)($in['employeeId'] ?? 0);
-        if (!hr_can_manage($pdo, $emp)) fail('دسترسی ثبت حضور این کارمند را ندارید', 403);
+        if (!hr_can($pdo, 'attendance', !empty($in['id']) ? 'edit' : 'create', $emp)) fail('دسترسی ثبت حضور این کارمند را ندارید', 403);
         [$y, $m, $d] = hr_date3($in, ''); if (!$y || !$m || !$d) fail('تاریخ را انتخاب کنید');
         $dk = fin_date_key($y, $m, $d);
         $kind = in_array($in['kind'] ?? '', ['present', 'absent', 'mission', 'remote', 'leave'], true) ? $in['kind'] : 'present';
@@ -209,7 +219,7 @@ switch ($action) {
         require_login();
         $id = (int)(input()['id'] ?? 0);
         $st = $pdo->prepare("SELECT employee_id FROM hr_attendance WHERE id=?"); $st->execute([$id]); $emp = $st->fetchColumn();
-        if ($emp === false || !hr_can_manage($pdo, $emp)) fail('دسترسی ندارید', 403);
+        if ($emp === false || !hr_can($pdo, 'attendance', 'delete', $emp)) fail('دسترسی ندارید', 403);
         $pdo->prepare("DELETE FROM hr_attendance WHERE id=?")->execute([$id]);
         reply(['ok' => true]);
     }
@@ -218,8 +228,8 @@ switch ($action) {
     case 'hr_leave_save': {
         require_login();
         $in = input(); $emp = (int)($in['employeeId'] ?? 0); $id = (int)($in['id'] ?? 0);
-        if (!hr_is_me($pdo, $emp) && !hr_can_manage($pdo, $emp)) fail('دسترسی ندارید', 403);
-        if ($id) { $st = $pdo->prepare("SELECT status FROM hr_leaves WHERE id=?"); $st->execute([$id]); if ($st->fetchColumn() !== 'pending' && !hr_can_manage($pdo, $emp)) fail('درخواست بررسی‌شده قابل ویرایش نیست'); }
+        if (!hr_is_me($pdo, $emp) && !hr_can($pdo, 'leave', $id ? 'edit' : 'create', $emp)) fail('دسترسی ندارید', 403);
+        if ($id) { $st = $pdo->prepare("SELECT status FROM hr_leaves WHERE id=?"); $st->execute([$id]); if ($st->fetchColumn() !== 'pending' && !hr_can($pdo, 'leave', 'edit', $emp)) fail('درخواست بررسی‌شده قابل ویرایش نیست'); }
         [$fy, $fm, $fd] = hr_date3($in, 'from'); [$ty, $tm, $td] = hr_date3($in, 'to');
         if (!$fy || !$fm || !$fd) fail('تاریخ شروع را انتخاب کنید');
         if (!$ty) { $ty = $fy; $tm = $fm; $td = $fd; }
@@ -237,8 +247,8 @@ switch ($action) {
     case 'hr_advance_save': {
         require_login();
         $in = input(); $emp = (int)($in['employeeId'] ?? 0); $id = (int)($in['id'] ?? 0);
-        if (!hr_is_me($pdo, $emp) && !hr_can_manage($pdo, $emp)) fail('دسترسی ندارید', 403);
-        if ($id) { $st = $pdo->prepare("SELECT status FROM hr_advances WHERE id=?"); $st->execute([$id]); if ($st->fetchColumn() !== 'pending' && !has_cap($pdo, 'hr__payroll')) fail('درخواست بررسی‌شده قابل ویرایش نیست'); }
+        if (!hr_is_me($pdo, $emp) && !hr_can($pdo, 'advance', $id ? 'edit' : 'create', $emp)) fail('دسترسی ندارید', 403);
+        if ($id) { $st = $pdo->prepare("SELECT status FROM hr_advances WHERE id=?"); $st->execute([$id]); if ($st->fetchColumn() !== 'pending' && !hr_can($pdo, 'advance', 'edit', $emp)) fail('درخواست بررسی‌شده قابل ویرایش نیست'); }
         $amount = max(0, (int)($in['amount'] ?? 0)); if (!$amount) fail('مبلغ مساعده را وارد کنید');
         $inst = max(1, min(36, (int)($in['installments'] ?? 1)));
         if (empty($in['year']) || empty($in['month'])) fail('ماه شروع کسر اقساط را انتخاب کنید');
@@ -253,8 +263,9 @@ switch ($action) {
         $id = (int)($in['id'] ?? 0); $status = in_array($in['status'] ?? '', ['approved', 'rejected', 'pending'], true) ? $in['status'] : fail('وضعیت نامعتبر است');
         $st = $pdo->prepare("SELECT employee_id FROM $table WHERE id=?"); $st->execute([$id]); $emp = $st->fetchColumn();
         if ($emp === false) fail('درخواست یافت نشد', 404);
-        if (hr_is_me($pdo, $emp) && !has_cap($pdo, 'hr__approve')) fail('درخواست خودتان را نمی‌توانید تأیید کنید', 403);
-        if (!hr_can_manage($pdo, $emp)) fail('تأیید این درخواست با مدیر بالادست است', 403);
+        $re = $table === 'hr_advances' ? 'advance' : 'leave';
+        if (hr_is_me($pdo, $emp) && !has_cap($pdo, "$re.all")) fail('درخواست خودتان را نمی‌توانید تأیید کنید', 403);
+        if (!hr_can($pdo, $re, 'approve', $emp)) fail('تأیید این درخواست با مدیر بالادست است', 403);
         $pdo->prepare("UPDATE $table SET status=?, approver_id=? WHERE id=?")->execute([$status, $_SESSION['user_id'], $id]);
         reply(['ok' => true]);
     }
@@ -263,18 +274,21 @@ switch ($action) {
         $in = input(); $table = ($in['type'] ?? '') === 'advance' ? 'hr_advances' : 'hr_leaves'; $id = (int)($in['id'] ?? 0);
         $st = $pdo->prepare("SELECT employee_id, status FROM $table WHERE id=?"); $st->execute([$id]); $r = $st->fetch();
         if (!$r) fail('درخواست یافت نشد', 404);
-        if (!(hr_is_me($pdo, $r['employee_id']) && $r['status'] === 'pending') && !hr_can_manage($pdo, $r['employee_id'])) fail('دسترسی ندارید', 403);
+        if (!(hr_is_me($pdo, $r['employee_id']) && $r['status'] === 'pending') && !hr_can($pdo, $table === 'hr_advances' ? 'advance' : 'leave', 'delete', $r['employee_id'])) fail('دسترسی ندارید', 403);
         $pdo->prepare("DELETE FROM $table WHERE id=?")->execute([$id]);
         reply(['ok' => true]);
     }
 
     // ---------- حقوق ماهانه ----------
     case 'hr_payroll_save': {   // ردیف‌های یک ماه (همه یکجا)
-        require_cap($pdo, 'hr__payroll');
+        need($pdo, 'payroll.edit');
         $in = input(); $y = fa2en((string)($in['year'] ?? '')); $m = (string)($in['month'] ?? '');
         if (!$y || !$m) fail('ماه را انتخاب کنید');
         $dk = fin_date_key($y, $m, '1');
         $lock = fin_lock_key($pdo); if ($lock && $dk <= $lock) fail('این ماه در دورهٔ قفل‌شده است');
+        // تأیید (یا لغو تأیید) حقوق ماه
+        $st = $pdo->prepare("SELECT COUNT(*) FROM hr_payroll WHERE year=? AND month=? AND approved=1"); $st->execute([$y, $m]);
+        if (!empty($in['approved']) || (int)$st->fetchColumn()) need($pdo, 'payroll.approve');
         $st = $pdo->prepare("SELECT COUNT(*) FROM hr_payroll WHERE year=? AND month=? AND approved=1"); $st->execute([$y, $m]);
         if ((int)$st->fetchColumn() && empty($in['approved'])) { /* لغو تأیید با approved=false */ }
         $ins = $pdo->prepare("INSERT INTO hr_payroll (year, month, date_key, employee_id, salary, commission, bonus, advance, net, approved, note) VALUES (?,?,?,?,?,?,?,?,?,?,?)
@@ -290,9 +304,10 @@ switch ($action) {
 
     // ---------- پاداش خلق ارزش ----------
     case 'hr_bonus_save': {
-        require_cap($pdo, 'hr__payroll');
+        need($pdo, !empty(input()['id']) ? 'bonus.edit' : 'bonus.create');
         $in = input(); $id = (int)($in['id'] ?? 0);
         $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 120); if ($title === '') fail('عنوان دوره را وارد کنید');
+        if (!empty($in['approved'])) need($pdo, 'bonus.approve');
         $vals = [$title, fa2en((string)($in['year'] ?? '')), (string)($in['fromMonth'] ?? ''), (string)($in['toMonth'] ?? ''), max(0, (int)($in['pool'] ?? 0)), json_encode($in['weights'] ?? new stdClass(), JSON_UNESCAPED_UNICODE), !empty($in['approved']) ? 1 : 0];
         $pdo->beginTransaction();
         if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_bonus_periods SET title=?, year=?, from_month=?, to_month=?, pool=?, weights=?, approved=? WHERE id=?")->execute($vals); }
@@ -303,7 +318,7 @@ switch ($action) {
         reply(['ok' => true, 'id' => $id]);
     }
     case 'hr_bonus_delete': {
-        require_cap($pdo, 'hr__payroll');
+        need($pdo, 'bonus.delete');
         $id = (int)(input()['id'] ?? 0);
         $pdo->prepare("DELETE FROM hr_bonus WHERE period_id=?")->execute([$id]);
         $pdo->prepare("DELETE FROM hr_bonus_periods WHERE id=? AND approved=0")->execute([$id]);
@@ -311,7 +326,7 @@ switch ($action) {
     }
     // ---------- شیفت‌ها (0026) ----------
     case 'hr_shift_save': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, !empty(input()['id']) ? 'shift.edit' : 'shift.create');
         $in = input(); $id = (int)($in['id'] ?? 0);
         $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 80); if ($title === '') fail('عنوان شیفت را وارد کنید');
         $tm = fn($v) => preg_match('/^\d{1,2}:\d{2}$/', fa2en((string)$v)) ? str_pad(fa2en((string)$v), 5, '0', STR_PAD_LEFT) : null;
@@ -342,7 +357,7 @@ switch ($action) {
         reply(['ok' => true, 'id' => $id]);
     }
     case 'hr_shift_delete': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, 'shift.delete');
         $id = (int)(input()['id'] ?? 0);
         $pdo->prepare("DELETE FROM hr_shift_days WHERE shift_id=?")->execute([$id]);
         $pdo->prepare("UPDATE hr_positions SET shift_id=NULL WHERE shift_id=?")->execute([$id]);
@@ -352,7 +367,7 @@ switch ($action) {
     }
     // تقویم شیفت: چند روز یک واحد را یک‌جا (shiftId خالی = برگشت به شیفت سمت)
     case 'hr_shift_days_save': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, 'shift.edit');
         $in = input(); $unit = max(0, (int)($in['unitId'] ?? 0)); $sid = (int)($in['shiftId'] ?? 0);
         $keys = array_values(array_filter(array_map('intval', (array)($in['keys'] ?? []))));
         if (count($keys) > 400) fail('روزهای انتخاب‌شده خیلی زیاد است');
@@ -362,14 +377,14 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'hr_position_shift': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, 'shift.edit');
         $in = input();
         $pdo->prepare("UPDATE hr_positions SET shift_id=? WHERE id=?")->execute([!empty($in['shiftId']) ? (int)$in['shiftId'] : null, (int)($in['id'] ?? 0)]);
         reply(['ok' => true]);
     }
     // الگوی هفتگی یک نفر (همهٔ روزهای هفته یک‌جا؛ روز بدون شیفت = از سمت/تنظیمات)
     case 'hr_emp_week_save': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, 'shift.edit');
         $in = input(); $emp = (int)($in['employeeId'] ?? 0); if (!$emp) fail('کارمند را انتخاب کنید');
         $pdo->beginTransaction();
         $pdo->prepare("DELETE FROM hr_emp_week WHERE employee_id=?")->execute([$emp]);
@@ -384,7 +399,7 @@ switch ($action) {
     }
     // تغییر شیفت یک نفر در چند روز (shiftId خالی = برگشت به الگو)
     case 'hr_emp_days_save': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, 'shift.edit');
         $in = input(); $emp = (int)($in['employeeId'] ?? 0); $sid = (int)($in['shiftId'] ?? 0);
         $keys = array_values(array_filter(array_map('intval', (array)($in['keys'] ?? [])))); if (count($keys) > 400) fail('روزهای انتخاب‌شده خیلی زیاد است');
         $del = $pdo->prepare("DELETE FROM hr_emp_shift_days WHERE employee_id=? AND date_key=?");
@@ -393,7 +408,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'hr_holiday_save': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, 'shift.edit');
         $in = input(); $y = fa2en((string)($in['year'] ?? '')); $m = (string)($in['month'] ?? ''); $d = fa2en((string)($in['day'] ?? ''));
         if (!$y || !in_array($m, FIN_MONTHS, true) || !$d) fail('تاریخ را انتخاب کنید');
         $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 120) ?: 'تعطیل رسمی';
@@ -401,14 +416,14 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'hr_holiday_delete': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, 'shift.delete');
         $pdo->prepare("DELETE FROM hr_holidays WHERE date_key=?")->execute([(int)(input()['key'] ?? 0)]);
         reply(['ok' => true]);
     }
     // ورود از اکسل سامانهٔ حضور و غیاب قبلی: حضورها (فقط روزهایی که ثبت نشده‌اند)، الگوی هفتگی و تعطیلات رسمی.
     // فایل در مرورگر خوانده می‌شود؛ اینجا فقط ردیف‌های آماده می‌آید. شیفتی که با همین نام نیست ساخته می‌شود.
     case 'hr_att_import': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, 'attendance.import');
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
         $in = input();
         $norm = fn($t) => preg_replace('/[\s\x{200C}\x{200F}]+/u', '', str_replace(['ي', 'ك'], ['ی', 'ک'], (string)$t));
@@ -456,14 +471,14 @@ switch ($action) {
     }
     case 'hr_my_ip': { require_login(); reply(['ip' => $_SERVER['REMOTE_ADDR'] ?? '']); }
     case 'hr_settings_save': {
-        require_cap($pdo, 'hr__manage');
+        need($pdo, 'hrSettings.edit');
         $in = input(); $st = $pdo->prepare("INSERT INTO hr_settings (k, v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)");
         foreach (['leavePerMonth', 'workStart', 'workEnd', 'defaultShiftId', 'bonusWeights', 'officeIps', 'ipRestrict'] as $k) if (array_key_exists($k, $in)) $st->execute([$k, is_array($in[$k]) ? json_encode($in[$k]) : mb_substr(fa2en((string)$in[$k]), 0, 500)]);
         reply(['ok' => true]);
     }
     // ---------- بانک رزومه (0041) ----------
     case 'hr_resumes_list': {
-        require_cap($pdo, ['hr__resumes', 'hr__manage']);
+        need($pdo, 'resume.view');
         try { reply(['ready' => true, 'rows' => $pdo->query("SELECT * FROM hr_resumes ORDER BY id DESC")->fetchAll()]); }
         catch (PDOException $e) { reply(['ready' => false, 'rows' => []]); }
     }
@@ -472,11 +487,14 @@ switch ($action) {
         $in = input();
         $id = (int)($in['id'] ?? 0); $runId = (int)($in['runId'] ?? 0);
         // از فرم اجرای فرایند «ارزیابی داوطلب» (بدون دسترسی بانک رزومه): فقط ثبت تازه برای همان اجرا، یک بار
-        $fromRun = !$id && $runId && !has_cap($pdo, 'hr__resumes') && !has_cap($pdo, 'hr__manage');
+        $fromRun = !$id && $runId && !has_cap($pdo, 'resume.create');
         if ($fromRun) {
-            $st = $pdo->prepare("SELECT COUNT(*) FROM activity_logs WHERE id=?"); $st->execute([$runId]);
-            if (!(int)$st->fetchColumn()) fail('اجرای فرایند یافت نشد', 404);
-        } elseif (!has_cap($pdo, 'hr__resumes') && !has_cap($pdo, 'hr__manage')) fail('دسترسی این کار را ندارید', 403);
+            // فقط شرکت‌کنندهٔ همان اجرا (شروع‌کننده یا مسئول یکی از مراحل)
+            $st = $pdo->prepare("SELECT * FROM activity_logs WHERE id=?"); $st->execute([$runId]); $rl = $st->fetch();
+            if (!$rl) fail('اجرای فرایند یافت نشد', 404);
+            $rl['result'] = function_exists('act_result') ? act_result($rl) : ($rl['result'] ?? '');
+            if (!in_array((int)$_SESSION['user_id'], array_map('intval', array_filter(run_owners($rl))), true)) fail('دسترسی این کار را ندارید', 403);
+        } else need($pdo, $id ? 'resume.edit' : 'resume.create');
         $name = mb_substr(trim((string)($in['fullName'] ?? '')), 0, 150);
         if ($name === '') fail('نام داوطلب را بنویسید');
         if (!$id && $runId) {
@@ -493,7 +511,7 @@ switch ($action) {
         reply(['ok' => true, 'id' => $id]);
     }
     case 'hr_resume_delete': {
-        require_cap($pdo, ['hr__resumes', 'hr__manage']);
+        need($pdo, 'resume.delete');
         $pdo->prepare("DELETE FROM hr_resumes WHERE id=?")->execute([(int)(input()['id'] ?? 0)]);
         reply(['ok' => true]);
     }

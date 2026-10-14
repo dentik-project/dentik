@@ -16,14 +16,14 @@ function asset_lock_check($pdo, $key) {
 
 switch ($action) {
     case 'assets_list': {
-        require_cap($pdo, ['purchasing__assets', 'finance']);
+        need($pdo, 'asset.view');
         try {
             reply(['ready' => true, 'assets' => $pdo->query("SELECT * FROM fin_assets ORDER BY acq_key DESC, id DESC")->fetchAll(),
                 'events' => $pdo->query("SELECT * FROM fin_asset_events ORDER BY date_key, id")->fetchAll()]);
         } catch (PDOException $e) { reply(['ready' => false, 'assets' => [], 'events' => []]); }
     }
     case 'asset_save': {
-        require_cap($pdo, 'purchasing__assets');
+        need($pdo, !empty(input()['id']) ? 'asset.edit' : 'asset.create');
         $in = input();
         $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 160);
         if ($name === '') fail('نام دارایی را بنویسید');
@@ -40,6 +40,7 @@ switch ($action) {
         $openDep = $funding === 'opening' ? max(0, (int)($in['openingAccDep'] ?? 0)) : 0;
         if ($openDep >= $cost) fail('استهلاک انباشتهٔ اول دوره باید کمتر از بها باشد');
         $disp = !empty($in['disposed']) ? asset_date($in, 'disp') : null;
+        if (!empty($in['disposed'])) need($pdo, 'asset.valuation');
         if (!empty($in['disposed']) && !$disp) fail('تاریخ واگذاری را انتخاب کنید');
         if ($disp && $disp[3] < $acq[3]) fail('تاریخ واگذاری قبل از تاریخ تحصیل است');
         $dispAmount = $disp ? max(0, (int)($in['dispAmount'] ?? 0)) : 0;
@@ -72,7 +73,7 @@ switch ($action) {
         reply(['ok' => true, 'id' => $id]);
     }
     case 'asset_delete': {
-        require_cap($pdo, 'purchasing__assets');
+        need($pdo, 'asset.delete');
         $id = (int)(input()['id'] ?? 0);
         $st = $pdo->prepare("SELECT acq_key FROM fin_assets WHERE id=?"); $st->execute([$id]); $k = $st->fetchColumn();
         if ($k === false) fail('دارایی یافت نشد', 404);
@@ -82,7 +83,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'asset_event_save': {
-        require_cap($pdo, 'purchasing__assets');
+        need($pdo, 'asset.valuation');
         $in = input();
         $aid = (int)($in['assetId'] ?? 0);
         $st = $pdo->prepare("SELECT acq_key, disp_key FROM fin_assets WHERE id=?"); $st->execute([$aid]); $a = $st->fetch();
@@ -100,7 +101,7 @@ switch ($action) {
         reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
     }
     case 'asset_event_delete': {
-        require_cap($pdo, 'purchasing__assets');
+        need($pdo, 'asset.valuation');
         $id = (int)(input()['id'] ?? 0);
         $st = $pdo->prepare("SELECT date_key FROM fin_asset_events WHERE id=?"); $st->execute([$id]); $k = $st->fetchColumn();
         if ($k === false) fail('رویداد یافت نشد', 404);

@@ -128,7 +128,7 @@ switch ($action) {
     }
     case 'users_save': {
         $in = input();
-        require_cap($pdo, !empty($in['id']) ? 'users__edituser' : 'users__adduser');
+        need($pdo, !empty($in['id']) ? 'user.edit' : 'user.create');
         // نام کاربری = شمارهٔ موبایل (برای ورود با پیامک در آینده)؛ نام کاربری قدیمیِ بدون تغییر هنوز پذیرفته می‌شود
         { $raw = trim((string)($in['username'] ?? '')); $mob = user_mobile($raw); $old = null;
           if (!empty($in['id'])) { $st = $pdo->prepare("SELECT username FROM users WHERE id=?"); $st->execute([(int)$in['id']]); $old = $st->fetchColumn(); }
@@ -157,7 +157,7 @@ switch ($action) {
     }
 
     case 'users_toggle_active': {
-        require_cap($pdo, 'users__userstatus');
+        need($pdo, 'user.status');
         $in = input();
         users_guard_admin_target($pdo, $in['id'] ?? null, null);
         $stmt = $pdo->prepare("UPDATE users SET active = NOT active WHERE id=?");
@@ -167,7 +167,7 @@ switch ($action) {
     }
 
     case 'users_delete': {
-        require_cap($pdo, 'users__deleteuser');
+        need($pdo, 'user.delete');
         $in = input();
         users_guard_admin_target($pdo, $in['id'] ?? null, null);
         $checks = [
@@ -211,7 +211,7 @@ switch ($action) {
 
     case 'roles_save': {
         $in = input();
-        require_cap($pdo, !empty($in['id']) ? 'users__editrole' : 'users__addrole');
+        need($pdo, !empty($in['id']) ? 'role.edit' : 'role.create');
         if (($in['id'] ?? '') === 'admin' && !is_admin_session()) fail('نقش «مدیر سیستم» را فقط خود مدیر سیستم تغییر می‌دهد', 403);
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE roles SET name=? WHERE id=?");
@@ -226,7 +226,7 @@ switch ($action) {
     }
 
     case 'roles_delete': {
-        require_cap($pdo, 'users__deleterole');
+        need($pdo, 'role.delete');
         $in = input();
         if (($in['id'] ?? '') === 'admin') fail('نقش «مدیر سیستم» حذف نمی‌شود', 403);
         $stmt = $pdo->prepare("SELECT COUNT(*) c FROM users WHERE role_id=?");
@@ -238,7 +238,7 @@ switch ($action) {
     }
 
     case 'audit_log_list': {
-        require_cap($pdo, 'activityAudit');
+        need($pdo, 'audit.view');
         $where = [];
         $params = [];
         if (!empty($_GET['userId'])) { $where[] = 'l.user_id=?'; $params[] = $_GET['userId']; }
@@ -256,7 +256,7 @@ switch ($action) {
     // نقش مدیر سیستم و نقش خودش را تغییر نمی‌دهد و دسترسی‌ای را که خودش ندارد به نقش دیگری نمی‌دهد (جلوی بالا بردن دسترسی)
     case 'permission_toggle':
     case 'permissions_save': {
-        require_cap($pdo, 'users__permissions');
+        need($pdo, 'role.permissions');
         $in = input();
         $roleId = (string)($in['roleId'] ?? '');
         $perms = $action === 'permission_toggle' ? [(string)($in['pageId'] ?? '') => !empty($in['allowed'])] : (array)($in['perms'] ?? []);

@@ -29,7 +29,7 @@ if (!empty($_SESSION['user_id'])) {
 $PREVIEW_USER = (int)($_SERVER['HTTP_X_DENTIK_PREVIEW'] ?? 0);
 if ($PREVIEW_USER && !empty($_SESSION['user_id'])) {
     session_write_close();   // changes below stay in this request only
-    if (!has_cap($pdo, 'users__permissions')) fail('پیش‌نمایش دسترسی فقط برای کسی است که «تنظیم دسترسی‌ها» را دارد', 403);
+    if (!has_cap($pdo, 'role.preview')) fail('پیش‌نمایش دسترسی فقط برای کسی است که «تنظیم دسترسی‌ها» را دارد', 403);
     $st = $pdo->prepare("SELECT id, role_id FROM users WHERE id=?"); $st->execute([$PREVIEW_USER]); $pu = $st->fetch();
     if (!$pu) fail('کاربر پیش‌نمایش یافت نشد', 404);
     if (!is_admin_session()) {
@@ -63,7 +63,7 @@ if (isset($LOCK_GUARD[$action]) && $_SERVER['REQUEST_METHOD'] === 'POST' && ($li
     if ($isLocked) fail('این سند توسط مدیر مالی تأیید و قفل شده و قابل تغییر نیست', 403);
 }
 if ($action === 'doc_lock') {
-    require_cap($pdo, 'finance__lock');
+    need($pdo, 'approval.lock');
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
     $in = input(); $T = ['sale' => 'sales', 'purchase' => 'fin_purchases', 'txn' => 'fin_transactions', 'journal' => 'fin_journals', 'stock' => 'fin_stock_adjust'];
     $t = $T[$in['type'] ?? ''] ?? fail('نوع سند نامعتبر است');

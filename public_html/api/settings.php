@@ -11,7 +11,7 @@ switch ($action) {
     }
 
     case 'menu_settings_save': {
-        require_cap($pdo, 'menuSettings');
+        need($pdo, 'system.edit');
         $in = input();
         $cfg = is_array($in['config'] ?? null) ? $in['config'] : [];
         $clean = ['items' => [], 'tabs' => new stdClass()];
@@ -54,7 +54,7 @@ switch ($action) {
     }
     case 'speed_test': {
         require_login();
-        if (!is_admin_session() && !has_cap($pdo, 'tablesSettings')) fail('دسترسی ندارید', 403);
+        if (!is_admin_session() && !has_cap($pdo, 'system.view')) fail('دسترسی ندارید', 403);
         $R = [];
         $t = microtime(true); $x = 0; for ($i = 0; $i < 3000000; $i++) { $x += $i % 7; } $R['cpu_ms'] = round((microtime(true) - $t) * 1000);
         $t = microtime(true); for ($i = 0; $i < 30; $i++) $pdo->query("SELECT 1")->fetchColumn(); $R['db_roundtrip_ms'] = round((microtime(true) - $t) * 1000 / 30, 2);
@@ -85,9 +85,9 @@ switch ($action) {
     }
     case 'app_settings_save': {
         $in = input(); $k = (string)($in['key'] ?? '');
-        $caps = ['company' => ['settingsCompany'], 'sms' => ['settingsCompany', 'sms__settings'], 'birthday' => ['marketingLab__manage', 'settingsCompany', 'sms__send'], 'invoicePrint' => ['sales__invoicetpl', 'settingsCompany'], 'fiscal' => ['finance__settings', 'settingsCompany']];
+        $caps = ['company' => ['company.edit'], 'sms' => ['smsSettings.edit'], 'birthday' => ['smsMessage.birthday'], 'invoicePrint' => ['invoiceTemplate.edit'], 'fiscal' => ['finSettings.edit']];
         if (!isset($caps[$k])) fail('تنظیم نامعتبر');
-        require_cap($pdo, $caps[$k]);
+        need($pdo, $caps[$k]);
         $v = is_array($in['value'] ?? null) ? $in['value'] : [];
         if ($k === 'sms') {   // کلید خالی = همان کلید قبلی
             $st = $pdo->prepare("SELECT v FROM app_settings WHERE k='sms'"); $st->execute(); $old = json_decode((string)$st->fetchColumn(), true) ?: [];
@@ -101,7 +101,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'invoice_template_save': {
-        require_cap($pdo, 'sales__invoicetpl');
+        need($pdo, 'invoiceTemplate.edit');
         $in = input();
         $html = (string)($in['html'] ?? '');
         if (strlen($html) > 200000) fail('قالب خیلی بزرگ است');
@@ -116,7 +116,7 @@ switch ($action) {
     case 'table_settings_save': {
         require_login();
         $in = input();
-        require_cap($pdo, 'tablesSettings');
+        need($pdo, 'system.edit');
         $key = mb_substr(trim((string)($in['key'] ?? '')), 0, 60);
         if ($key === '') fail('کلید جدول لازم است');
         $config = json_encode(is_array($in['config'] ?? null) ? $in['config'] : new stdClass(), JSON_UNESCAPED_UNICODE);
@@ -143,7 +143,7 @@ switch ($action) {
         require_login();
         $in = input();
         if (!empty($in['id'])) {
-            require_role('admin');
+            need($pdo, 'ticket.status');
             $pdo->prepare("UPDATE feedback SET text=? WHERE id=?")->execute([$in['text'], (int)$in['id']]);
             $savedId = (int)$in['id'];
         } else {
@@ -163,13 +163,13 @@ switch ($action) {
         reply(['ok' => true, 'id' => $savedId]);
     }
     case 'feedback_delete': {
-        require_role('admin');
+        need($pdo, 'ticket.delete');
         $in = input();
         $pdo->prepare("DELETE FROM feedback WHERE id=?")->execute([(int)$in['id']]);
         reply(['ok' => true]);
     }
     case 'feedback_list': {
-        require_role('admin');
+        need($pdo, 'ticket.view');
         $rows = $pdo->query("
             SELECT f.*, u.full_name
             FROM feedback f LEFT JOIN users u ON u.id = f.user_id
@@ -189,7 +189,7 @@ switch ($action) {
         reply($rows);
     }
     case 'feedback_set_status': {
-        require_role('admin');
+        need($pdo, 'ticket.status');
         $in = input();
         if ($in['status'] === 'done') {
             $stmt = $pdo->prepare("UPDATE feedback SET status=?, resolution_note=?, resolved_year=?, resolved_month=?, resolved_day=? WHERE id=?");
@@ -207,7 +207,7 @@ switch ($action) {
         reply($pdo->query("SELECT * FROM business_units ORDER BY sort_order, id")->fetchAll());
     }
     case 'business_units_save': {
-        require_login();
+        need($pdo, !empty(input()['id']) ? 'businessUnit.edit' : 'businessUnit.create');
         $in = input();
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE business_units SET name=? WHERE id=?");
@@ -221,7 +221,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'business_units_delete': {
-        require_login();
+        need($pdo, 'businessUnit.delete');
         $in = input();
         $row = $pdo->prepare("SELECT name FROM business_units WHERE id=?");
         $row->execute([$in['id']]);
@@ -238,7 +238,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'business_units_reorder': {
-        require_login();
+        need($pdo, 'businessUnit.edit');
         $in = input();
         $stmt = $pdo->prepare("UPDATE business_units SET sort_order=? WHERE id=?");
         foreach ($in['order'] as $item) {
@@ -266,6 +266,12 @@ switch ($action) {
     case 'record_history': {
         require_login();
         $entity = preg_replace('/[^a-z_]/', '', (string)($_GET['entity'] ?? '')); $rid = mb_substr((string)($_GET['id'] ?? ''), 0, 40);
+        // سوابق هر سند برای کسی که «تاریخچهٔ تغییرات» یا مشاهدهٔ همان نوع سند را دارد
+        $hv = ['sales' => ['saleInvoice.view', 'proforma.view', 'saleReturn.view', 'serviceInvoice.view'], 'inv_purchase' => ['purchaseInvoice.view', 'purchaseReturn.view'],
+            'fin_txn' => ['receipt.view', 'payment.view', 'transfer.view'], 'products' => ['product.view'], 'mk_leads' => ['opportunity.view'], 'mk_interactions' => ['crmAction.view'],
+            'activities' => ['process.view'], 'activity_logs' => ['run.view', 'serviceForm.view', 'survey.view', 'campaign.view'], 'hr_leave' => ['leave.view'],
+            'customers' => ['customer.view', 'lead.view', 'supplier.view'], 'fin_journal' => ['journal.view']];
+        need($pdo, array_merge(['audit.view'], $hv[$entity] ?? []));
         if ($entity === '' || $rid === '') reply([]);
         try { $st = $pdo->prepare("SELECT a.action, a.label, a.created_at, a.snapshot, u.full_name FROM activity_audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.entity=? AND a.record_id=? ORDER BY a.id DESC LIMIT 100");
             $st->execute([$entity, $rid]); reply($st->fetchAll()); }

@@ -3,8 +3,8 @@
 // Reading and running: anyone who has «فرایند» or «تسک»; changing a process or a note: «فرایند» only.
 // Included by api.php; reply() and fail() end the request.
 
-function bpm_can_edit($pdo) { return has_cap($pdo, 'activities'); }
-function bpm_can_use($pdo) { return has_cap($pdo, 'activities') || has_cap($pdo, 'meetingActionsAdmin'); }
+function bpm_can_edit($pdo) { return has_cap($pdo, 'process.edit'); }
+function bpm_can_use($pdo) { return has_cap($pdo, 'process.view'); }
 function bpm_json($v) { $s = json_encode($v, JSON_UNESCAPED_UNICODE); if ($s === false || strlen($s) > 4000000) fail('محتوا بیش از اندازه است'); return $s; }
 
 switch ($action) {

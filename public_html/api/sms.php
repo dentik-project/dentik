@@ -130,13 +130,13 @@ function sms_audience(PDO $pdo, array $f) {
 switch ($action) {
     // پیش‌نمایش گیرندگان: تعداد و چند نمونه
     case 'sms_audience': {
-        require_cap($pdo, 'sms__send');
+        need($pdo, 'smsMessage.send');
         $a = sms_audience($pdo, (array)(input()['filters'] ?? []));
         reply(['count' => count($a), 'sample' => array_slice($a, 0, 30)]);
     }
     // ارسال گروهی؛ تعداد تأییدشده باید با تعداد همین الان یکی باشد (تا اگر در این فاصله عوض شد، بی‌خبر ارسال نشود)
     case 'sms_group_send': {
-        require_cap($pdo, 'sms__send');
+        need($pdo, 'smsMessage.send');
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
         $in = input(); $text = trim((string)($in['text'] ?? '')); if ($text === '') fail('متن پیام را بنویسید');
         if (mb_strlen($text) > 600) fail('متن پیام خیلی بلند است');
@@ -151,7 +151,7 @@ switch ($action) {
     }
     // پیامک به یک شخص (از پروفایل شخص)
     case 'sms_person_send': {
-        require_cap($pdo, 'sms__send');
+        need($pdo, 'smsMessage.send');
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
         $in = input(); $text = trim((string)($in['text'] ?? '')); if ($text === '') fail('متن پیام را بنویسید');
         if (mb_strlen($text) > 600) fail('متن پیام خیلی بلند است');
@@ -163,19 +163,19 @@ switch ($action) {
         $r['sent'] ? reply(['ok' => true]) : fail($r['error'] ?: 'ارسال نشد');
     }
     case 'sms_credit': {
-        require_cap($pdo, ['settingsCompany', 'marketingLab__manage', 'sms__send', 'sms__settings']);
+        need($pdo, ['smsSettings.view', 'smsMessage.send']);
         [$ok, $data] = smsir_call(sms_cfg($pdo, 'sms'), 'GET', '/credit');
         $ok ? reply(['credit' => $data]) : fail($data);
     }
-    case 'sms_test': {
-        require_cap($pdo, ['settingsCompany', 'marketingLab__manage', 'sms__send', 'sms__settings']);
+    case 'sms_test': {   // پیامک آزمایشی به هر شماره: فقط با ویرایش تنظیمات پنل
+        need($pdo, 'smsSettings.edit');
         $in = input(); $mob = sms_mobile($in['mobile'] ?? ''); if ($mob === '') fail('شمارهٔ موبایل درست نیست');
         $text = trim((string)($in['text'] ?? '')) ?: 'پیام آزمایشی DENTIK';
         $r = sms_send_many($pdo, 'test', [['mobile' => $mob, 'text' => str_replace(['{نام}', '{name}'], 'مشتری', $text)]], (int)$_SESSION['user_id']);
         $r['sent'] ? reply(['ok' => true]) : fail($r['error'] ?: 'ارسال نشد');
     }
     case 'sms_log_list': {
-        require_cap($pdo, ['marketingLab', 'settingsCompany', 'sms']);
+        need($pdo, 'smsMessage.view');
         try { reply($pdo->query("SELECT id, kind, customer_id, mobile, text, status, error, date_key, created_at, batch FROM sms_log ORDER BY id DESC LIMIT 3000")->fetchAll()); }
         catch (PDOException $e) { try { reply($pdo->query("SELECT id, kind, customer_id, mobile, text, status, error, date_key, created_at FROM sms_log ORDER BY id DESC LIMIT 3000")->fetchAll()); } catch (PDOException $e2) { reply([]); } }
     }
@@ -184,7 +184,7 @@ switch ($action) {
         require_login();
         session_write_close();
         $force = !empty(input()['force']);
-        if ($force) require_cap($pdo, ['marketingLab__manage', 'settingsCompany', 'sms__send']);
+        if ($force) need($pdo, 'smsMessage.birthday');
         try { reply(birthday_run($pdo, (int)($_SESSION['user_id'] ?? 0), $force)); }
         catch (PDOException $e) { reply(['skipped' => 'not-ready']); }
     }

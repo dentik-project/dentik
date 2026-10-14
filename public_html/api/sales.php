@@ -9,8 +9,10 @@ switch ($action) {
         // شخصِ ادغام‌شده در شخص دیگر (0021) در فهرست‌ها نمی‌آید؛ همین‌جا کنار گذاشته می‌شود تا حجم کمتر شود
         // فقط ستون‌هایی که برنامه می‌خواند (۲۸ هزار شخص: حجم و زمان کمتر)
         $cols = 'id, name, phone, city, address, birth_year, birth_month, birth_day, channel_id, acq_year, acq_month, acq_day, owner_user_id, occupation, national_id, note, person_type, referrer_id, company';
-        try { reply($pdo->query("SELECT $cols FROM customers WHERE merged_into IS NULL ORDER BY id DESC")->fetchAll()); }
-        catch (PDOException $e) { reply($pdo->query("SELECT * FROM customers ORDER BY id DESC")->fetchAll()); }
+        // همهٔ اشخاص برای انتخاب در فرم‌ها و نام در اسناد می‌آیند؛ «_v» یعنی در دامنهٔ مشاهدهٔ لید/مشتری/تأمین‌کننده (فهرست شخص فقط همین‌ها)
+        try { $rows = $pdo->query("SELECT $cols FROM customers WHERE merged_into IS NULL ORDER BY id DESC")->fetchAll(); }
+        catch (PDOException $e) { $rows = $pdo->query("SELECT * FROM customers ORDER BY id DESC")->fetchAll(); }
+        reply(scope_flag($rows, fn($r) => person_entity($r['person_type'] ?? null), fn($r) => [$r['owner_user_id'] ?? null]));
     }
 
     // ---------- گارانتی (0026): انواع گارانتی، و جزئیات چاپ فاکتور ----------
@@ -19,8 +21,8 @@ switch ($action) {
         try { reply($pdo->query("SELECT * FROM warranties ORDER BY sort_order, id")->fetchAll()); } catch (PDOException $e) { reply([]); }
     }
     case 'warranties_save': {
-        require_cap($pdo, 'sales__warranty');
-        $in = input(); $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 150);
+        $in = input();
+        need($pdo, !empty($in['id']) ? 'warranty.edit' : 'warranty.create'); $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 150);
         if ($title === '') fail('عنوان گارانتی را بنویسید');
         $vals = [$title, max(0, min(240, (int)($in['months'] ?? 12))), (string)($in['terms'] ?? ''), mb_substr(implode(',', array_filter(array_map('trim', (array)($in['categories'] ?? [])))), 0, 500) ?: null, !empty($in['active']) || !array_key_exists('active', $in) ? 1 : 0];
         if (!empty($in['id'])) { $vals[] = (int)$in['id']; $pdo->prepare("UPDATE warranties SET title=?, months=?, terms=?, categories=?, active=? WHERE id=?")->execute($vals); reply(['ok' => true, 'id' => (int)$in['id']]); }
@@ -28,7 +30,7 @@ switch ($action) {
         reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
     }
     case 'warranties_delete': {   // گارانتی‌ای که روی فاکتوری ثبت شده فقط غیرفعال می‌شود
-        require_cap($pdo, 'sales__warranty');
+        need($pdo, 'warranty.delete');
         $id = (int)(input()['id'] ?? 0);
         $st = $pdo->prepare("SELECT COUNT(*) FROM sale_items WHERE warranty_id=?"); $st->execute([$id]);
         if ((int)$st->fetchColumn()) { $pdo->prepare("UPDATE warranties SET active=0 WHERE id=?")->execute([$id]); reply(['ok' => true, 'deactivated' => true]); }
@@ -36,8 +38,11 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'sale_print_meta_save': {
-        require_cap($pdo, ['sales', 'sales__add', 'sales__edit']);
+        require_login();
         $in = input();
+        $st = $pdo->prepare("SELECT doc_type, is_service FROM sales WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]); $sr = $st->fetch();
+        if (!$sr) fail('فاکتور یافت نشد', 404);
+        need($pdo, sale_entity($sr['doc_type'], $sr['is_service']) . '.print');
         try { $pdo->prepare("UPDATE sales SET print_meta=? WHERE id=?")->execute([mb_substr(json_encode($in['meta'] ?? [], JSON_UNESCAPED_UNICODE), 0, 20000), (int)($in['id'] ?? 0)]); } catch (PDOException $e) {}
         reply(['ok' => true]);
     }
@@ -45,8 +50,16 @@ switch ($action) {
     case 'customers_save': {
         require_login();
         $in = input();
-        require_cap($pdo, !empty($in['id']) ? 'persons__edit' : ['persons__add', 'sales__add']);
-        $ownerId = !empty($in['ownerId']) ? (int)$in['ownerId'] : null;
+        if (!empty($in['id'])) {
+            $st = $pdo->prepare("SELECT person_type, owner_user_id FROM customers WHERE id=?"); $st->execute([(int)$in['id']]); $old = $st->fetch();
+            if (!$old) fail('شخص یافت نشد', 404);
+            $pe = person_entity($old['person_type']);
+            need($pdo, "$pe.edit"); need_scope($pdo, $pe, $old['owner_user_id']);
+            // تغییر نوع شخص (مثلاً لید ← مشتری) دسترسی ثبتِ نوع تازه را هم می‌خواهد
+            if (array_key_exists('personType', $in) && person_entity($in['personType']) !== $pe) need($pdo, person_entity($in['personType']) . '.create');
+        } else need($pdo, person_entity($in['personType'] ?? 'customer') . '.create');
+        // شخص تازه بدون مسئول، به ثبت‌کننده سپرده می‌شود (تا در «موارد خودش» دیده شود)
+        $ownerId = !empty($in['ownerId']) ? (int)$in['ownerId'] : (empty($in['id']) ? (int)$_SESSION['user_id'] : null);
         $channelId = !empty($in['channelId']) ? (int)$in['channelId'] : null;
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("
@@ -80,19 +93,22 @@ switch ($action) {
     case 'customers_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, 'persons__delete');
+        $st = $pdo->prepare("SELECT person_type, owner_user_id FROM customers WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]); $old = $st->fetch();
+        if (!$old) fail('شخص یافت نشد', 404);
+        $pe = person_entity($old['person_type']);
+        need($pdo, "$pe.delete"); need_scope($pdo, $pe, $old['owner_user_id']);
         $stmt = $pdo->prepare("DELETE FROM customers WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok' => true]);
     }
 
-    case 'purchases_list': {
-        require_login();
+    case 'purchases_list': {   // سوابق خرید قدیمی اشخاص (پیش از فاکتور)
+        need($pdo, ['customer.view', 'lead.view', 'saleInvoice.view']);
         reply($pdo->query("SELECT * FROM customer_purchases ORDER BY id DESC")->fetchAll());
     }
 
     case 'purchases_save': {
-        require_login();
+        need($pdo, 'saleInvoice.create');
         $in = input();
         $stmt = $pdo->prepare("INSERT INTO customer_purchases (customer_id, amount, product, year, month, day) VALUES (?,?,?,?,?,?)");
         $stmt->execute([(int)$in['customerId'], (int)$in['amount'], $in['product'] ?? '', $in['year'], $in['month'], $in['day']]);
@@ -100,7 +116,7 @@ switch ($action) {
     }
 
     case 'purchases_delete': {
-        require_login();
+        need($pdo, 'saleInvoice.delete');
         $in = input();
         $stmt = $pdo->prepare("DELETE FROM customer_purchases WHERE id=?");
         $stmt->execute([$in['id']]);
@@ -110,22 +126,25 @@ switch ($action) {
     // ---------- SALES (فروش — فاکتوری) ----------
     // فاکتور نرم‌افزار قبلی: اقلام و مبلغ همان سند حسابداری قبلی است؛ فقط فروشنده، توضیحات و دلایل قابل تغییر است
     case 'sale_meta_save': {
-        require_cap($pdo, 'sales__edit');
+        require_login();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
         $in = input(); $id = (int)($in['id'] ?? 0);
-        $st = $pdo->prepare("SELECT locked_at FROM sales WHERE id=?"); $st->execute([$id]); $row = $st->fetch();
+        $st = $pdo->prepare("SELECT locked_at, doc_type, is_service, owner_user_id, created_by FROM sales WHERE id=?"); $st->execute([$id]); $row = $st->fetch();
         if (!$row) fail('فاکتور یافت نشد', 404);
+        $se = sale_entity($row['doc_type'], $row['is_service']);
+        need($pdo, "$se.edit"); need_scope($pdo, $se, $row['owner_user_id'], $row['created_by']);
         if (!empty($row['locked_at'])) fail('این سند تأیید و قفل شده است', 403);
         $pdo->prepare("UPDATE sales SET owner_user_id=?, note=?, product_reason=?, why_us_reason=? WHERE id=?")->execute([!empty($in['ownerId']) ? (int)$in['ownerId'] : null, mb_substr((string)($in['note'] ?? ''), 0, 2000), (string)($in['productReason'] ?? ''), (string)($in['whyUsReason'] ?? ''), $id]);
         reply(['ok' => true]);
     }
     case 'sales_list': {
         require_login();
-        reply($pdo->query("
+        // همهٔ اسناد برای موجودی، بهای تمام‌شده و گزارش‌ها می‌آیند؛ «_v» = در دامنهٔ مشاهدهٔ همان نوع سند (فهرست‌ها و پروفایل‌ها)
+        reply(scope_flag($pdo->query("
             SELECT s.*, c.name AS customer_name, u.full_name AS owner_name
             FROM sales s LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN users u ON u.id = s.owner_user_id
             ORDER BY s.id DESC
-        ")->fetchAll());
+        ")->fetchAll(), fn($r) => sale_entity($r['doc_type'] ?? 'invoice', $r['is_service'] ?? 0), fn($r) => [$r['owner_user_id'] ?? null, $r['created_by'] ?? null]));
     }
     case 'sale_items_list': {
         require_login();
@@ -134,7 +153,15 @@ switch ($action) {
     case 'sales_save': {
         require_login();
         $in = input();
-        require_cap($pdo, !empty($in['id']) ? 'sales__edit' : ['sales__add', 'persons__purchase']);
+        $newEntity = sale_entity(in_array($in['docType'] ?? '', ['invoice', 'proforma', 'return'], true) ? $in['docType'] : 'invoice', $in['isService'] ?? 0);
+        if (!empty($in['id'])) {
+            $st = $pdo->prepare("SELECT doc_type, is_service, owner_user_id, created_by FROM sales WHERE id=?"); $st->execute([(int)$in['id']]); $os = $st->fetch();
+            if (!$os) fail('فاکتور یافت نشد', 404);
+            $oe = sale_entity($os['doc_type'], $os['is_service']);
+            need($pdo, "$oe.edit"); need_scope($pdo, $oe, $os['owner_user_id'], $os['created_by']);
+            // تبدیل پیش‌فاکتور به فاکتور: «تبدیل» در پیش‌فاکتور و «ثبت» در فاکتور
+            if ($newEntity !== $oe) { if ($oe === 'proforma') need($pdo, 'proforma.convert'); need($pdo, "$newEntity.create"); }
+        } else need($pdo, "$newEntity.create");
         if (empty($in['items']) || !is_array($in['items'])) fail('حداقل یک ردیف کالا لازم است', 400);
         // قفل دوره (حسابداری › تنظیمات) فاکتور فروش را هم می‌گیرد
         if (function_exists('fin_lock_key') && ($lk = fin_lock_key($pdo))) {
@@ -230,7 +257,10 @@ switch ($action) {
     case 'sales_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, 'sales__delete');
+        $st = $pdo->prepare("SELECT doc_type, is_service, owner_user_id, created_by FROM sales WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]); $os = $st->fetch();
+        if (!$os) fail('فاکتور یافت نشد', 404);
+        $oe = sale_entity($os['doc_type'], $os['is_service']);
+        need($pdo, "$oe.delete"); need_scope($pdo, $oe, $os['owner_user_id'], $os['created_by']);
         // دریافت‌های این فاکتور حذف نمی‌شوند؛ پیش‌دریافتِ مشتری می‌مانند
         try { $pdo->prepare("UPDATE fin_transactions SET sale_id=NULL WHERE sale_id=?")->execute([$in['id']]); } catch (PDOException $e) {}
         $pdo->prepare("DELETE FROM customer_purchases WHERE sale_id=?")->execute([$in['id']]);

@@ -5,13 +5,13 @@ require_once __DIR__ . '/site_lib.php';
 
 switch ($action) {
     case 'site_unread': {   // تعداد پیام‌های خوانده‌نشده برای نشان روی منو
-        require_cap($pdo, ['site__chat']);
+        need($pdo, 'siteChat.reply');
         try { reply(['n' => (int)$pdo->query("SELECT COALESCE(SUM(unread_agent),0) FROM site_chats WHERE status='open'")->fetchColumn(),
             'chats' => (int)$pdo->query("SELECT COUNT(*) FROM site_chats WHERE status='open' AND unread_agent>0")->fetchColumn()]); }
         catch (PDOException $e) { reply(['n' => 0, 'chats' => 0]); }
     }
     case 'site_chats_list': {
-        require_cap($pdo, ['site', 'site__chat']);
+        need($pdo, 'siteChat.view');
         try {
             $rows = $pdo->query("SELECT c.*, (SELECT text FROM site_chat_messages m WHERE m.chat_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_text,
                 (SELECT COUNT(*) FROM site_chat_messages m WHERE m.chat_id=c.id) AS n FROM site_chats c ORDER BY c.last_at DESC LIMIT 500")->fetchAll();
@@ -20,14 +20,14 @@ switch ($action) {
         } catch (PDOException $e) { reply([]); }
     }
     case 'site_chat_get': {
-        require_cap($pdo, ['site', 'site__chat']);
+        need($pdo, 'siteChat.view');
         $id = (int)($_GET['id'] ?? 0); $after = (int)($_GET['after'] ?? 0);
         $st = $pdo->prepare("SELECT id, sender, user_id, kind, text, created_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id"); $st->execute([$id, $after]);
-        if (has_cap($pdo, 'site__chat')) $pdo->prepare("UPDATE site_chats SET unread_agent=0 WHERE id=?")->execute([$id]);
+        if (has_cap($pdo, 'siteChat.reply')) $pdo->prepare("UPDATE site_chats SET unread_agent=0 WHERE id=?")->execute([$id]);
         reply(['messages' => $st->fetchAll()]);
     }
     case 'site_chat_reply': {
-        require_cap($pdo, 'site__chat');
+        need($pdo, 'siteChat.reply');
         $in = input(); $id = (int)($in['id'] ?? 0);
         $kind = ($in['kind'] ?? '') === 'form_request' ? 'form_request' : 'text';
         $text = mb_substr(trim((string)($in['text'] ?? '')), 0, 2000);
@@ -38,14 +38,14 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'site_chat_status': {
-        require_cap($pdo, 'site__chat');
+        need($pdo, 'siteChat.reply');
         $in = input();
         $pdo->prepare("UPDATE site_chats SET status=? WHERE id=?")->execute([($in['status'] ?? '') === 'closed' ? 'closed' : 'open', (int)($in['id'] ?? 0)]);
         reply(['ok' => true]);
     }
     // ثبت دستی لید از یک گفتگو (وقتی مشتری شماره را در متن گفتگو داده)
     case 'site_chat_lead': {
-        require_cap($pdo, 'site__chat');
+        need($pdo, 'siteChat.lead');
         $in = input(); $id = (int)($in['id'] ?? 0);
         $mobile = site_mobile($in['mobile'] ?? ''); if ($mobile === '') fail('شمارهٔ موبایل درست نیست');
         $name = site_clean($in['name'] ?? '', 150); $product = site_clean($in['product'] ?? '', 150);
@@ -57,13 +57,13 @@ switch ($action) {
         reply(['ok' => true, 'leadId' => $lid]);
     }
     case 'site_forms_list': {
-        require_cap($pdo, 'site');
+        need($pdo, 'siteForm.view');
         try { reply($pdo->query("SELECT id, kind, name, mobile, product, page, chat_id, customer_id, lead_id, day_key, created_at FROM site_forms ORDER BY id DESC LIMIT 2000")->fetchAll()); }
         catch (PDOException $e) { reply([]); }
     }
     // گزارش سایت در بازهٔ [a, b] (کلید تاریخ شمسی)
     case 'site_report': {
-        require_cap($pdo, 'site');
+        need($pdo, ['report.site', 'siteForm.view']);
         $a = (int)($_GET['a'] ?? 0); $b = (int)($_GET['b'] ?? 99999999);
         $q = function ($sql) use ($pdo, $a, $b) { $st = $pdo->prepare($sql); $st->execute([$a, $b]); return $st->fetchAll(); };
         try {
@@ -80,7 +80,7 @@ switch ($action) {
     }
     // گزارش عملکرد گفتگو: هر گفتگو با زمان اولین پیام بازدیدکننده و اولین پاسخ کارشناس (بازهٔ میلادی from..to)
     case 'site_chat_stats': {
-        require_cap($pdo, 'site');
+        need($pdo, ['report.site', 'siteChat.view']);
         $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['from'] ?? '')) ? $_GET['from'] : '2000-01-01';
         $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['to'] ?? '')) ? $_GET['to'] : '2100-01-01';
         try {
@@ -94,7 +94,7 @@ switch ($action) {
         } catch (PDOException $e) { reply([]); }
     }
     case 'site_settings_save': {
-        require_cap($pdo, 'site__settings');
+        need($pdo, 'siteSettings.edit');
         $in = input(); $cur = site_cfg($pdo);
         $v = [
             'enabled' => !empty($in['enabled']), 'chat' => !empty($in['chat']),
@@ -110,8 +110,8 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'site_settings_get': {
-        require_cap($pdo, 'site');
-        $c = site_cfg($pdo); if (!has_cap($pdo, 'site__settings')) unset($c['key']);
+        need($pdo, ['siteSettings.view', 'siteChat.view']);
+        $c = site_cfg($pdo); if (!has_cap($pdo, 'siteSettings.edit')) unset($c['key']);
         reply($c);
     }
 }

@@ -21,7 +21,8 @@ switch ($action) {
     // ---------- مالی: دریافت و پرداخت، حساب‌ها، سرفصل‌ها، بودجه (add_finance.sql) ----------
     // کاربری که «همهٔ واحدها» ندارد فقط حساب‌ها، تراکنش‌ها و بودجهٔ واحد خودش را می‌بیند و ثبت می‌کند.
     case 'fin_data': {
-        require_cap($pdo, 'finance');
+        need($pdo, ['receipt.view', 'payment.view', 'transfer.view', 'cheque.view', 'finAccount.view', 'finCategory.view', 'budget.view', 'journal.view', 'coa.view',
+            'approval.view', 'payroll.view', 'finSettings.view', 'asset.view', 'report.treasury', 'report.statements', 'report.sales', 'report.purchase', 'report.stock', 'report.hr']);
         $all = fin_all_units($pdo);
         $my = fin_my_unit($pdo);
         $out = ['ready' => true, 'myUnit' => $my, 'allUnits' => $all];
@@ -59,6 +60,12 @@ switch ($action) {
         } catch (PDOException $e) {
             $out = ['ready' => false, 'myUnit' => $my, 'allUnits' => $all, 'categories' => [], 'settings' => [], 'accounts' => [], 'transactions' => [], 'budgets' => []];
         }
+        // «_v» = در دامنهٔ مشاهدهٔ همان نوع سند (دریافت، پرداخت، انتقال؛ چک‌ها با «چک»)؛ بقیه فقط برای مانده‌ها و گزارش‌ها
+        $out['transactions'] = scope_flag($out['transactions'] ?? [], fn($r) => $r['kind'], fn($r) => [$r['created_by'] ?? null]);
+        $chq = can($pdo, 'cheque.view') ? scope_ids($pdo, 'cheque') : [];
+        foreach ($out['transactions'] as &$t) $t['_vc'] = ($t['method'] ?? '') === 'cheque' && $chq !== [] && in_scope($chq, $t['created_by'] ?? null) ? 1 : 0;
+        unset($t);
+        if (!empty($out['journals'])) $out['journals'] = scope_flag($out['journals'], fn($r) => 'journal', fn($r) => [$r['created_by'] ?? null]);
         reply($out);
     }
     // نرخ مالیات بر ارزش افزوده برای فرم فروش (کاربر فروش ممکن است دسترسی مالی نداشته باشد)
@@ -68,18 +75,25 @@ switch ($action) {
         reply(['vatRate' => $v === false ? null : (float)$v]);
     }
     case 'fin_txn_save': {
+        require_login();
         $in = input();
         $id = (int)($in['id'] ?? 0);
         $old = null;
+        $kind = in_array($in['kind'] ?? '', ['receipt', 'payment', 'transfer'], true) ? $in['kind'] : fail('نوع سند نامعتبر است');
         if ($id) {
-            require_cap($pdo, ['finance__edit', 'finance__record']);
             $st = $pdo->prepare("SELECT * FROM fin_transactions WHERE id=?"); $st->execute([$id]);
             $old = $st->fetch();
             if (!$old) fail('سند یافت نشد', 404);
-            if (!has_cap($pdo, 'finance__edit') && (int)$old['created_by'] !== (int)$_SESSION['user_id']) fail('فقط سندهای ثبت‌شدهٔ خودتان را می‌توانید ویرایش کنید', 403);
+            // فقط تغییر وضعیت چک (پاس، برگشت، خرج) با «تغییر وضعیت چک» هم ممکن است
+            $chequeOnly = $old['method'] === 'cheque' && can($pdo, 'cheque.status') && $kind === $old['kind'] && (int)($in['amount'] ?? 0) === (int)$old['amount']
+                && (int)($in['accountId'] ?? 0) === (int)$old['account_id'] && (int)($in['personId'] ?? 0) === (int)$old['person_id'] && (int)($in['categoryId'] ?? 0) === (int)$old['category_id'];
+            if (!$chequeOnly) {
+                need($pdo, $old['kind'] . '.edit');
+                if ($kind !== $old['kind']) need($pdo, "$kind.create");
+                if ((int)$old['created_by'] !== (int)$_SESSION['user_id']) { need($pdo, 'finScope.others'); need_scope($pdo, $old['kind'], $old['created_by']); }
+            }
             if ($old['unit_id'] !== null && !fin_all_units($pdo) && (int)$old['unit_id'] !== fin_my_unit($pdo)) fail('این سند مربوط به واحد دیگری است', 403);
-        } else require_cap($pdo, 'finance__record');
-        $kind = in_array($in['kind'] ?? '', ['receipt', 'payment', 'transfer'], true) ? $in['kind'] : fail('نوع سند نامعتبر است');
+        } else need($pdo, "$kind.create");
         $amount = (int)($in['amount'] ?? 0);
         if ($amount <= 0) fail('مبلغ را وارد کنید');
         if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ را انتخاب کنید');
@@ -131,12 +145,13 @@ switch ($action) {
         } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
     }
     case 'fin_txn_delete': {
-        require_cap($pdo, ['finance__edit', 'finance__record']);
+        require_login();
         $in = input();
         $st = $pdo->prepare("SELECT * FROM fin_transactions WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]);
         $old = $st->fetch();
         if (!$old) reply(['ok' => true]);
-        if (!has_cap($pdo, 'finance__edit') && (int)$old['created_by'] !== (int)$_SESSION['user_id']) fail('فقط سندهای ثبت‌شدهٔ خودتان را می‌توانید حذف کنید', 403);
+        need($pdo, $old['kind'] . '.delete');
+        if ((int)$old['created_by'] !== (int)$_SESSION['user_id']) { need($pdo, 'finScope.others'); need_scope($pdo, $old['kind'], $old['created_by']); }
         if ($old['unit_id'] !== null && !fin_all_units($pdo) && (int)$old['unit_id'] !== fin_my_unit($pdo)) fail('این سند مربوط به واحد دیگری است', 403);
         $lock = fin_lock_key($pdo);
         if ($lock && (int)$old['date_key'] <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند و قابل حذف نیستند');
@@ -144,7 +159,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'fin_account_save': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, !empty(input()['id']) ? 'finAccount.edit' : 'finAccount.create');
         $in = input();
         $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 120);
         if ($name === '') fail('نام حساب را وارد کنید');
@@ -162,7 +177,7 @@ switch ($action) {
         } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
     }
     case 'fin_account_delete': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, 'finAccount.delete');
         $in = input();
         $st = $pdo->prepare("SELECT COUNT(*) FROM fin_transactions WHERE account_id=? OR to_account_id=?"); $st->execute([(int)$in['id'], (int)$in['id']]);
         if ((int)$st->fetchColumn()) fail('این حساب گردش دارد و حذف نمی‌شود — به‌جای حذف، غیرفعالش کنید');
@@ -170,7 +185,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'fin_category_save': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, !empty(input()['id']) ? 'finCategory.edit' : 'finCategory.create');
         $in = input();
         $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 120);
         if ($name === '') fail('نام سرفصل را وارد کنید');
@@ -191,9 +206,10 @@ switch ($action) {
     }
     // ---------- سند حسابداری دستی (0012): سربرگ + ردیف‌های متوازن ----------
     case 'fin_journal_save': {
-        require_cap($pdo, 'finance__settings');
-        if (!fin_all_units($pdo)) fail('سند دستی فقط با دسترسی همهٔ واحدها');
         $in = input();
+        need($pdo, !empty($in['id']) ? 'journal.edit' : 'journal.create');
+        if (!fin_all_units($pdo)) fail('سند دستی فقط با دسترسی همهٔ واحدها');
+        if (!empty($in['id'])) { $st = $pdo->prepare("SELECT created_by FROM fin_journals WHERE id=?"); $st->execute([(int)$in['id']]); need_scope($pdo, 'journal', $st->fetchColumn()); }
         if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ سند را انتخاب کنید');
         $dk = fin_date_key($in['year'], $in['month'], $in['day']);
         $lock = fin_lock_key($pdo);
@@ -233,10 +249,13 @@ switch ($action) {
         reply(['ok' => true, 'id' => $id]);
     }
     case 'fin_journal_delete': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, 'journal.delete');
+        if (!fin_all_units($pdo)) fail('سند دستی فقط با دسترسی همهٔ واحدها');
         $in = input(); $id = (int)($in['id'] ?? 0);
-        $st = $pdo->prepare("SELECT date_key FROM fin_journals WHERE id=?"); $st->execute([$id]);
-        $old = $st->fetchColumn(); if ($old === false) fail('سند یافت نشد', 404);
+        $st = $pdo->prepare("SELECT date_key, created_by FROM fin_journals WHERE id=?"); $st->execute([$id]);
+        $jr = $st->fetch(); if (!$jr) fail('سند یافت نشد', 404);
+        need_scope($pdo, 'journal', $jr['created_by']);
+        $old = $jr['date_key'];
         $lock = fin_lock_key($pdo);
         if ($lock && (int)$old <= $lock) fail('این سند در دورهٔ قفل‌شده است');
         $pdo->prepare("DELETE FROM fin_journal_lines WHERE journal_id=?")->execute([$id]);
@@ -245,7 +264,7 @@ switch ($action) {
     }
     // ---------- تأیید اسناد (تطبیق با صورت‌حساب بانک): فقط مدیر مالی ----------
     case 'fin_txn_approve': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, 'approval.reconcile');
         $in = input();
         $ids = array_values(array_filter(array_map('intval', (array)($in['ids'] ?? []))));
         if (!$ids) fail('سندی انتخاب نشده');
@@ -255,7 +274,7 @@ switch ($action) {
     }
     // ---------- درخت حساب‌ها (0011): گروه (۱ رقم) و کل (۲ رقم)؛ معین‌ها همان سرفصل‌ها هستند ----------
     case 'fin_coa_save': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, 'coa.edit');
         $in = input();
         $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 120);
         $code = preg_replace('/\D/', '', fa2en((string)($in['code'] ?? '')));
@@ -278,7 +297,7 @@ switch ($action) {
         } catch (PDOException $e) { fail('این کد قبلاً استفاده شده است (یا به‌روزرسانی دیتابیس 0011 اجرا نشده)'); }
     }
     case 'fin_coa_delete': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, 'coa.edit');
         $in = input();
         $st = $pdo->prepare("SELECT code FROM fin_coa WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]);
         $code = $st->fetchColumn(); if ($code === false) fail('حساب یافت نشد', 404);
@@ -289,7 +308,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'fin_category_delete': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, 'finCategory.delete');
         $in = input();
         $cid = (int)($in['id'] ?? 0);
         $st = $pdo->prepare("SELECT (SELECT COUNT(*) FROM fin_transactions WHERE category_id=?) + (SELECT COUNT(*) FROM fin_categories WHERE parent_id=?) + (SELECT COUNT(*) FROM fin_categories WHERE id=? AND sys IS NOT NULL)");
@@ -300,14 +319,14 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'fin_category_reorder': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, 'finCategory.edit');
         $in = input();
         $st = $pdo->prepare("UPDATE fin_categories SET sort_order=? WHERE id=?");
         foreach ((array)($in['order'] ?? []) as $i => $cid) $st->execute([$i + 1, (int)$cid]);
         reply(['ok' => true]);
     }
     case 'fin_account_reorder': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, 'finAccount.edit');
         $in = input();
         $st = $pdo->prepare("UPDATE fin_accounts SET sort_order=? WHERE id=?");
         foreach ((array)($in['order'] ?? []) as $i => $aid) $st->execute([$i + 1, (int)$aid]);
@@ -315,7 +334,7 @@ switch ($action) {
     }
     // بودجه: چند خانه (سرفصل × ماه) از یک سال و یک واحد؛ unitId = 0 → کل شرکت (بودجهٔ درآمد)
     case 'fin_budget_save': {
-        require_cap($pdo, 'finance__budget');
+        need($pdo, 'budget.edit');
         $in = input();
         $year = fa2en($in['year'] ?? '');
         $unit = (int)($in['unitId'] ?? 0);
@@ -333,7 +352,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'fin_settings_save': {
-        require_cap($pdo, 'finance__settings');
+        need($pdo, 'finSettings.edit');
         $in = input();
         $allowed = ['vatRate', 'lockYear', 'lockMonth', 'lockDay', 'incomeTaxRate', 'costMethod'];
         try {

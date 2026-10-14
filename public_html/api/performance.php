@@ -26,7 +26,8 @@ switch ($action) {
     case 'activities_save': {
         require_login();
         $in = input();
-        if (!empty($in['id'])) require_cap($pdo, ['activities__edit', 'activities__protocol']); else require_cap($pdo, !empty($in['parentId']) ? 'activities__addstep' : 'activities__add');
+        // ویرایش دستورالعملِ یک مرحله هم همین‌جا ذخیره می‌شود
+        need($pdo, !empty($in['id']) ? ['process.edit', 'protocol.edit'] : 'process.create');
         $parentId = !empty($in['parentId']) ? (int)$in['parentId'] : null;
         $stepOrder = isset($in['stepOrder']) && $in['stepOrder'] !== '' ? (int)$in['stepOrder'] : null;
         $protocolId = !empty($in['protocolId']) ? (int)$in['protocolId'] : null;
@@ -65,7 +66,7 @@ switch ($action) {
     case 'activities_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, 'activities__delete');
+        need($pdo, 'process.delete');
         $chk = $pdo->prepare("SELECT COUNT(*) c FROM activity_logs WHERE activity_id=? AND result LIKE '%\"status\":\"in_progress\"%'");
         $chk->execute([$in['id']]);
         if ($chk->fetch()['c'] > 0) fail('این فرایند در حال اجراست و قابل حذف نیست — ابتدا اجرای آن را لغو کنید', 409);
@@ -82,7 +83,7 @@ switch ($action) {
     case 'protocols_save': {
         require_login();
         $in = input();
-        require_cap($pdo, 'activities__protocol');
+        need($pdo, !empty($in['id']) ? 'protocol.edit' : 'protocol.create');
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE protocols SET title=?, body=? WHERE id=?");
             $stmt->execute([$in['title'], $in['body'] ?? '', $in['id']]);
@@ -110,7 +111,7 @@ switch ($action) {
     case 'protocols_set_form': {
         require_login();
         $in = input();
-        require_cap($pdo, 'activities__protocol');
+        need($pdo, 'protocol.edit');
         $formKey = trim((string)($in['formKey'] ?? ''));
         try {
             $pdo->prepare("UPDATE protocols SET form_key=? WHERE id=?")->execute([$formKey !== '' ? mb_substr($formKey, 0, 60) : null, (int)($in['id'] ?? 0)]);
@@ -123,7 +124,7 @@ switch ($action) {
     case 'protocols_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, 'activities__protocol');
+        need($pdo, 'protocol.delete');
         $chk = $pdo->prepare("SELECT COUNT(*) c FROM activities WHERE protocol_id=?");
         $chk->execute([$in['id']]);
         if ($chk->fetch()['c'] > 0) fail('این پروتکل روی یک یا چند فعالیت استفاده شده است — ابتدا آن‌ها را جدا کنید', 409);
@@ -147,7 +148,7 @@ switch ($action) {
     case 'checklists_save': {
         require_login();
         $in = input();
-        require_cap($pdo, 'activities__protocol');
+        need($pdo, !empty($in['id']) ? 'checklist.edit' : 'checklist.create');
         $items = is_array($in['items'] ?? null) ? json_encode(array_values($in['items']), JSON_UNESCAPED_UNICODE) : '[]';
         if (!empty($in['id'])) {
             $pdo->prepare("UPDATE checklists SET title=?, items=? WHERE id=?")->execute([$in['title'], $items, (int)$in['id']]);
@@ -162,7 +163,7 @@ switch ($action) {
     case 'checklists_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, 'activities__protocol');
+        need($pdo, 'checklist.delete');
         $chk = $pdo->prepare("SELECT (SELECT COUNT(*) FROM activities WHERE checklist_id=?) + (SELECT COUNT(*) FROM form_links WHERE checklist_id=?) c");
         $chk->execute([$in['id'], $in['id']]);
         if ($chk->fetch()['c'] > 0) fail('این چک‌لیست روی یک یا چند فعالیت یا فرم استفاده شده است — ابتدا آن‌ها را جدا کنید', 409);
@@ -180,7 +181,7 @@ switch ($action) {
     case 'custom_forms_save': {
         require_login();
         $in = input();
-        require_cap($pdo, ['activityForms', 'activities__edit']);
+        need($pdo, !empty($in['id']) ? 'form.edit' : 'form.create');
         $fields = json_encode(array_values(is_array($in['fields'] ?? null) ? $in['fields'] : []), JSON_UNESCAPED_UNICODE);
         if (!empty($in['id'])) {
             $pdo->prepare("UPDATE custom_forms SET title=?, fields=? WHERE id=?")->execute([$in['title'], $fields, (int)$in['id']]);
@@ -195,7 +196,7 @@ switch ($action) {
     case 'custom_forms_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, ['activityForms', 'activities__delete']);
+        need($pdo, 'form.delete');
         $pdo->prepare("DELETE FROM custom_forms WHERE id=?")->execute([(int)$in['id']]);
         try { $pdo->prepare("DELETE FROM form_links WHERE form_key=?")->execute(['cf:' . (int)$in['id']]); } catch (PDOException $e) {}
         reply(['ok' => true]);
@@ -210,7 +211,7 @@ switch ($action) {
     case 'app_form_fields_save': {
         require_login();
         $in = input();
-        require_cap($pdo, ['activityForms', 'activities__edit']);
+        need($pdo, 'form.edit');
         $key = mb_substr(trim((string)($in['formKey'] ?? '')), 0, 60);
         if ($key === '') fail('کلید فرم لازم است');
         $fields = json_encode(array_values(is_array($in['fields'] ?? null) ? $in['fields'] : []), JSON_UNESCAPED_UNICODE);
@@ -226,8 +227,9 @@ switch ($action) {
             reply($stmt->fetchAll());
         } catch (PDOException $e) { reply([]); }
     }
-    case 'form_values_save': {
+    case 'form_values_save': {   // مقدار فیلدهای اضافهٔ فرم یک سند؛ ثبت‌کنندهٔ همان سند آن را می‌فرستد
         require_login();
+        if (!perm_set($pdo) && ($_SESSION['role_id'] ?? '') !== 'admin') fail('دسترسی این کار را ندارید', 403);
         $in = input();
         $key = mb_substr(trim((string)($in['formKey'] ?? '')), 0, 60);
         $rid = mb_substr(trim((string)($in['recordId'] ?? '')), 0, 40);
@@ -246,7 +248,7 @@ switch ($action) {
 
     // بازبینی یک فرم (کنترل مدرک): نسخه یکی بالا می‌رود، تاریخ و بازبین ثبت می‌شود (0016)
     case 'form_review': {
-        require_cap($pdo, 'activities__protocol');
+        need($pdo, ['form.edit', 'protocol.edit']);
         $key = mb_substr(trim((string)(input()['formKey'] ?? '')), 0, 60);
         if ($key === '') fail('کلید فرم لازم است');
         $t = getCurrentPersianYMD_server(); $d = $t[0] . '/' . (array_search($t[1], FIN_MONTHS, true) + 1) . '/' . $t[2];
@@ -258,7 +260,7 @@ switch ($action) {
     case 'form_links_set': {
         require_login();
         $in = input();
-        require_cap($pdo, 'activities__protocol');
+        need($pdo, ['form.edit', 'protocol.edit', 'checklist.edit']);
         $key = mb_substr(trim((string)($in['formKey'] ?? '')), 0, 60);
         if ($key === '') fail('کلید فرم لازم است');
         $field = ($in['kind'] ?? '') === 'checklist' ? 'checklist_id' : 'protocol_id';
@@ -271,18 +273,27 @@ switch ($action) {
         require_login();
         $rows = $pdo->query("SELECT * FROM activity_logs ORDER BY id")->fetchAll();
         foreach ($rows as &$r) { $r['result'] = act_result($r); unset($r['result_big']); } unset($r);
-        reply($rows);
+        // «_v» = در دامنهٔ مشاهدهٔ بخش همان اجرا (فرم خدمات، نظرسنجی، کمپین یا اجرای فرایند)
+        reply(scope_flag($rows, fn($r) => run_entity($pdo, $r['activity_id']), fn($r) => run_owners($r)));
     }
 
     case 'activity_logs_save': {
         require_login();
         $in = input();
+        $re = run_entity($pdo, (int)($in['activityId'] ?? 0));
         if (!empty($in['id'])) {
+            $st = $pdo->prepare("SELECT * FROM activity_logs WHERE id=?"); $st->execute([(int)$in['id']]); $ol = $st->fetch();
+            if (!$ol) fail('اجرا یافت نشد', 404);
+            $ol['result'] = act_result($ol);
+            // مسئولِ یک مرحله کار خودش را در اجرا ثبت می‌کند حتی بدون «ویرایش»
+            $mine = in_array((int)$_SESSION['user_id'], array_map('intval', array_filter(run_owners($ol))), true);
+            if (!$mine) { need($pdo, run_entity($pdo, $ol['activity_id']) . '.edit'); need_scope($pdo, run_entity($pdo, $ol['activity_id']), ...run_owners($ol)); }
             $stmt = $pdo->prepare("UPDATE activity_logs SET activity_id=?, log_date=?, note=? WHERE id=?");
             $stmt->execute([$in['activityId'], $in['date'], $in['note'] ?? '', $in['id']]);
             act_result_write($pdo, (int)$in['id'], $in['result'] ?? '');
             reply(['ok' => true, 'id' => (int)$in['id']]);
         } else {
+            need($pdo, "$re.create");
             $stmt = $pdo->prepare("INSERT INTO activity_logs (activity_id, log_date, user_id, note, result) VALUES (?,?,?,?,?)");
             $stmt->execute([$in['activityId'], $in['date'], $_SESSION['user_id'], $in['note'] ?? '', '']);
             $nid = (int)$pdo->lastInsertId();
@@ -292,8 +303,12 @@ switch ($action) {
     }
 
     case 'activity_logs_delete': {
-        require_cap($pdo, ['activities__rundelete', 'activities__delete']);
+        require_login();
         $in = input();
+        $st = $pdo->prepare("SELECT * FROM activity_logs WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]); $ol = $st->fetch();
+        if (!$ol) reply(['ok' => true]);
+        $ol['result'] = act_result($ol);
+        need($pdo, run_entity($pdo, $ol['activity_id']) . '.delete'); need_scope($pdo, run_entity($pdo, $ol['activity_id']), ...run_owners($ol));
         $stmt = $pdo->prepare("DELETE FROM activity_logs WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok' => true]);
@@ -308,7 +323,7 @@ switch ($action) {
     case 'meetings_save': {
         require_login();
         $in = input();
-        require_cap($pdo, !empty($in['id']) ? 'meetings__edit' : 'meetings__add');
+        need($pdo, !empty($in['id']) ? 'meeting.edit' : 'meeting.create');
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE meetings SET year=?, month=?, day=?, department=?, title=?, attendees=?, summary=? WHERE id=?");
             $stmt->execute([$in['year'], $in['month'], $in['day'], $in['department'], $in['title'] ?? '', $in['attendees'] ?? '', $in['summary'] ?? '', $in['id']]);
@@ -323,7 +338,7 @@ switch ($action) {
     case 'meetings_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, 'meetings__delete');
+        need($pdo, 'meeting.delete');
         $stmt = $pdo->prepare("DELETE FROM meetings WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok' => true]);
@@ -336,7 +351,7 @@ switch ($action) {
         $st = $pdo->prepare("SELECT owner_user_id, queue_position_id, queued FROM meeting_actions WHERE id=?"); $st->execute([$id]); $t = $st->fetch();
         if (!$t) fail('کار یافت نشد', 404);
         if (!(int)$t['queued']) fail('این کار را همکار دیگری برداشته است');
-        if (!in_array((int)$t['queue_position_id'], my_position_ids($pdo), true) && !has_cap($pdo, 'meetingActionsAdmin__viewall')) fail('این کار در صف سمت شما نیست', 403);
+        if (!in_array((int)$t['queue_position_id'], my_position_ids($pdo), true) && !has_cap($pdo, 'task.assign')) fail('این کار در صف سمت شما نیست', 403);
         $up = $pdo->prepare("UPDATE meeting_actions SET owner_user_id=?, queued=0 WHERE id=? AND queued=1"); $up->execute([$uid, $id]);
         if (!$up->rowCount()) fail('این کار را همکار دیگری برداشته است');
         reply(['ok' => true]);
@@ -347,7 +362,7 @@ switch ($action) {
         $st = $pdo->prepare("SELECT owner_user_id, queue_position_id, created_by_user_id FROM meeting_actions WHERE id=?"); $st->execute([$id]); $t = $st->fetch();
         if (!$t) fail('کار یافت نشد', 404);
         // صاحب کار، سازنده، مدیر سمتِ صف (دارندهٔ سمت بالادست) یا کسی که همهٔ تسک‌ها را می‌بیند
-        $ok = (int)$t['owner_user_id'] === $uid || (int)$t['created_by_user_id'] === $uid || has_cap($pdo, 'meetingActionsAdmin__viewall') || has_cap($pdo, 'hr__manage');
+        $ok = (int)$t['owner_user_id'] === $uid || (int)$t['created_by_user_id'] === $uid || has_cap($pdo, 'task.assign');
         if (!$ok && $t['queue_position_id']) { try { $p = $pdo->prepare("SELECT parent_id FROM hr_positions WHERE id=?"); $p->execute([(int)$t['queue_position_id']]); $ok = in_array((int)$p->fetchColumn(), my_position_ids($pdo), true); } catch (PDOException $e) {} }
         if (!$ok) fail('ارجاع این کار با صاحب کار یا مدیر است', 403);
         if ($to) $pdo->prepare("UPDATE meeting_actions SET owner_user_id=?, queued=0 WHERE id=?")->execute([$to, $id]);
@@ -361,7 +376,7 @@ switch ($action) {
         if (mb_strlen($reason) < 3) fail('دلیل رد کار را بنویسید');
         $st = $pdo->prepare("SELECT owner_user_id FROM meeting_actions WHERE id=?"); $st->execute([$id]); $o = $st->fetchColumn();
         if ($o === false) fail('کار یافت نشد', 404);
-        if ((int)$o !== (int)$_SESSION['user_id'] && !has_cap($pdo, 'meetingActionsAdmin__viewall')) fail('فقط مسئول کار می‌تواند آن را رد کند', 403);
+        if ((int)$o !== (int)$_SESSION['user_id'] && !has_cap($pdo, 'task.assign')) fail('فقط مسئول کار می‌تواند آن را رد کند', 403);
         $pdo->prepare("UPDATE meeting_actions SET status='done', done_at=NOW(), reject_reason=? WHERE id=?")->execute([mb_substr($reason, 0, 1000), $id]);
         reply(['ok' => true]);
     }
@@ -372,7 +387,7 @@ switch ($action) {
         if (mb_strlen($reason) < 3) fail('دلیل برگرداندن را بنویسید');
         $st = $pdo->prepare("SELECT * FROM meeting_actions WHERE id=?"); $st->execute([$id]); $t = $st->fetch();
         if (!$t || $t['case_type'] !== 'run') fail('این کار مرحلهٔ فرایند نیست');
-        if ((int)$t['owner_user_id'] !== (int)$_SESSION['user_id'] && !has_cap($pdo, 'meetingActionsAdmin__viewall')) fail('فقط مسئول کار می‌تواند آن را برگرداند', 403);
+        if ((int)$t['owner_user_id'] !== (int)$_SESSION['user_id'] && !has_cap($pdo, 'task.assign')) fail('فقط مسئول کار می‌تواند آن را برگرداند', 403);
         $st = $pdo->prepare("SELECT * FROM activity_logs WHERE id=?"); $st->execute([(int)$t['case_id']]); $log = $st->fetch();
         $data = $log ? json_decode(act_result($log), true) : null; if (!is_array($data)) fail('اجرای فرایند یافت نشد');
         $defs = process_stages($pdo, $log['activity_id']); $sid = (int)$t['source_activity_id'];
@@ -392,18 +407,18 @@ switch ($action) {
     // کاربرهای زیرمجموعهٔ کاربر فعلی (طبق چارت سمت‌ها در منابع انسانی)
     case 'task_sub_users': {
         require_login();
-        reply(has_cap($pdo, 'meetingActionsAdmin__subs') ? task_sub_users($pdo) : []);
+        reply(has_cap($pdo, 'task.team') || has_cap($pdo, 'task.all') ? task_sub_users($pdo) : []);
     }
     case 'meeting_actions_list': {
         require_login();
         routines_materialize($pdo);   // کارهای دوره‌ای که موعدشان رسیده (0017)
         runs_advance($pdo);           // گام بعدی فرایندهای در جریان (0018)
-        if (has_cap($pdo, 'meetingActionsAdmin__viewall')) reply(tasks_without_page_runs($pdo, $pdo->query("SELECT * FROM meeting_actions ORDER BY id DESC")->fetchAll()));
+        if (has_cap($pdo, 'task.all')) reply(tasks_without_page_runs($pdo, $pdo->query("SELECT * FROM meeting_actions ORDER BY id DESC")->fetchAll()));
         // Without «مشاهدهٔ تسک‌های همه»: own/observed/created tasks, plus tasks that belong to a meeting/process/objective
         // (those pages are gated by their own permissions and show every participant's tasks).
         $uid = (int)$_SESSION['user_id'];
         // «مشاهدهٔ تسک‌های زیرمجموعه»: تسک‌هایی که مسئولشان در سمت‌های زیر سمت این کاربر است هم می‌آید
-        $subs = has_cap($pdo, 'meetingActionsAdmin__subs') ? array_map(fn($u) => (int)$u['id'], task_sub_users($pdo)) : [];
+        $subs = has_cap($pdo, 'task.team') ? array_map(fn($u) => (int)$u['id'], task_sub_users($pdo)) : [];
         $subSql = $subs ? ' OR owner_user_id IN (' . implode(',', $subs) . ')' : '';
         try {
             $stmt = $pdo->prepare("SELECT * FROM meeting_actions WHERE owner_user_id=? OR observer_user_id=? OR created_by_user_id=? OR origin_type IS NOT NULL$subSql ORDER BY id DESC");
@@ -424,7 +439,7 @@ switch ($action) {
         $st = $pdo->prepare("SELECT id, owner_user_id, status FROM meeting_actions WHERE id=?"); $st->execute([$id]); $a = $st->fetch();
         if (!$a) fail('تسک پیدا نشد', 404);
         $me = (int)$_SESSION['user_id'];
-        if ((int)$a['owner_user_id'] !== $me && !has_cap($pdo, 'meetingActionsAdmin__edit')) fail('فقط مسئول همین تسک یا کسی که ویرایش تسک‌ها را دارد می‌تواند ارجاع دهد', 403);
+        if ((int)$a['owner_user_id'] !== $me && !has_cap($pdo, 'task.assign')) fail('فقط مسئول همین تسک یا کسی که ویرایش تسک‌ها را دارد می‌تواند ارجاع دهد', 403);
         if (($a['status'] ?? '') === 'done') fail('تسک انجام‌شده را نمی‌شود ارجاع داد');
         $u = $pdo->prepare("SELECT id, full_name FROM users WHERE id=? AND active=1"); $u->execute([$to]); $target = $u->fetch();
         if (!$target) fail('کاربر مقصد را انتخاب کنید');
@@ -441,8 +456,15 @@ switch ($action) {
         $in = input();
         // کار در صف (0017) مسئول ندارد: ستون owner همان مقدار قبلی می‌ماند
         if (!empty($in['id']) && !(int)($in['ownerId'] ?? 0)) { $st = $pdo->prepare("SELECT owner_user_id FROM meeting_actions WHERE id=?"); $st->execute([(int)$in['id']]); $in['ownerId'] = (int)$st->fetchColumn(); }
-        if (!empty($in['id'])) require_cap($pdo, ['meetingActionsAdmin__edit', 'meetingActionsAdmin__status', 'meetings__addaction', 'meetings__status', 'myMeetingActions__status']);
-        elseif (($in['originType'] ?? null) !== 'activity_process' || !empty($in['observerId'])) require_cap($pdo, ['meetingActionsAdmin__add', 'myMeetingActions__add', 'meetings__addaction', 'okr__addaction', 'activities__refer']);
+        if (!empty($in['id'])) {
+            // مسئول تسک وضعیت و گزارش خودش را عوض می‌کند (با «تغییر وضعیت»)؛ ویرایش بقیهٔ تسک‌ها «ویرایش» و دامنه می‌خواهد
+            $st = $pdo->prepare("SELECT owner_user_id, created_by_user_id, observer_user_id FROM meeting_actions WHERE id=?"); $st->execute([(int)$in['id']]); $ot = $st->fetch();
+            if (!$ot) fail('تسک پیدا نشد', 404);
+            $mineT = in_array((int)$_SESSION['user_id'], [(int)$ot['owner_user_id'], (int)$ot['created_by_user_id']], true);
+            if ($mineT) need($pdo, ['task.edit', 'task.status']);
+            else { need($pdo, ['task.edit', 'task.status']); need_scope($pdo, 'task', $ot['owner_user_id'], $ot['created_by_user_id'], $ot['observer_user_id']); }
+        }
+        elseif (($in['originType'] ?? null) !== 'activity_process' || !empty($in['observerId'])) need($pdo, ['task.create', 'run.refer']);
         $meetingId = !empty($in['meetingId']) ? (int)$in['meetingId'] : null;
         $processId = !empty($in['processId']) ? (int)$in['processId'] : null;
         $krId = !empty($in['krId']) ? (int)$in['krId'] : null;
@@ -477,7 +499,7 @@ switch ($action) {
     case 'meeting_action_form_save': {
         require_login();
         $in = input();
-        require_cap($pdo, ['myMeetingActions__report', 'meetingActionsAdmin__report', 'meetings__report']);
+        need($pdo, 'task.report');
         if (empty($in['id'])) reply(['error' => 'شناسه لازم است'], 400);
         $stmt = $pdo->prepare("UPDATE meeting_actions SET form_data=? WHERE id=?");
         $stmt->execute([$in['formData'] ?? null, (int)$in['id']]);
@@ -486,11 +508,11 @@ switch ($action) {
 
     // ---------- PROCESSES (فرایندها) ----------
     case 'processes_list': {
-        require_login();
+        need($pdo, 'process.view');
         reply($pdo->query("SELECT * FROM processes ORDER BY id DESC")->fetchAll());
     }
     case 'processes_save': {
-        require_login();
+        need($pdo, 'process.edit');
         $in = input();
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE processes SET department=?, title=?, description=? WHERE id=?");
@@ -503,7 +525,7 @@ switch ($action) {
         }
     }
     case 'processes_delete': {
-        require_login();
+        need($pdo, 'process.delete');
         $in = input();
         $stmt = $pdo->prepare("DELETE FROM processes WHERE id=?");
         $stmt->execute([$in['id']]);
@@ -512,7 +534,7 @@ switch ($action) {
 
     // ---------- PROCESS RUNS (اجرای فرایند + سوابق) ----------
     case 'process_runs_list': {
-        require_login();
+        need($pdo, 'run.view');
         $processId = !empty($_GET['process_id']) ? (int)$_GET['process_id'] : null;
         $sql = "
             SELECT r.*, u.full_name AS started_by_name,
@@ -530,7 +552,7 @@ switch ($action) {
     }
 
     case 'process_run_start': {
-        require_login();
+        need($pdo, 'run.create');
         $in = input();
         $processId = (int)($in['processId'] ?? 0);
         $process = $pdo->prepare("SELECT * FROM processes WHERE id=?");
@@ -558,7 +580,7 @@ switch ($action) {
     }
 
     case 'process_run_get': {
-        require_login();
+        need($pdo, 'run.view');
         $runId = (int)($_GET['id'] ?? 0);
         $run = get_process_run($pdo, $runId);
         if (!$run) fail('اجرا یافت نشد', 404);
@@ -566,7 +588,7 @@ switch ($action) {
     }
 
     case 'process_run_step_update': {
-        require_login();
+        need($pdo, 'run.edit');
         $in = input();
         $stepRowId = (int)($in['id'] ?? 0);
         if (array_key_exists('done', $in)) {
@@ -585,7 +607,7 @@ switch ($action) {
     }
 
     case 'process_run_finish': {
-        require_login();
+        need($pdo, 'run.edit');
         $in = input();
         $stmt = $pdo->prepare("UPDATE process_runs SET status='done', finished_year=?, finished_month=?, finished_day=? WHERE id=?");
         $stmt->execute([$in['year'], $in['month'], $in['day'], $in['id']]);
@@ -593,7 +615,7 @@ switch ($action) {
     }
 
     case 'process_run_delete': {
-        require_login();
+        need($pdo, 'run.delete');
         $in = input();
         $pdo->prepare("DELETE FROM process_runs WHERE id=?")->execute([$in['id']]);
         reply(['ok' => true]);
@@ -607,7 +629,7 @@ switch ($action) {
     case 'okr_objectives_save': {
         require_login();
         $in = input();
-        require_cap($pdo, !empty($in['id']) ? 'okr__editobj' : 'okr__addobj');
+        need($pdo, !empty($in['id']) ? 'objective.edit' : 'objective.create');
         $baseline = ($in['baseline'] ?? '') !== '' ? $in['baseline'] : null;
         $target = ($in['target'] ?? '') !== '' ? $in['target'] : null;
         $current = ($in['current'] ?? '') !== '' ? $in['current'] : null;
@@ -624,7 +646,7 @@ switch ($action) {
     case 'okr_objectives_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, 'okr__deleteobj');
+        need($pdo, 'objective.delete');
         $stmt = $pdo->prepare("DELETE FROM okr_objectives WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok'=>true]);
@@ -632,7 +654,7 @@ switch ($action) {
     case 'okr_objectives_reorder': {
         require_login();
         $in = input();
-        require_cap($pdo, 'okr__editobj');
+        need($pdo, 'objective.edit');
         $stmt = $pdo->prepare("UPDATE okr_objectives SET sort_order=? WHERE id=?");
         foreach ($in['order'] as $item) {
             $stmt->execute([(int)$item['sortOrder'], (int)$item['id']]);

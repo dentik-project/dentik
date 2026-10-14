@@ -17,7 +17,7 @@ switch ($action) {
     }
 
     case 'channel_data_save': {
-        require_login();
+        need($pdo, 'channel.stats');
         $rows = input(); // array of {channel, year, month, ad_spend, visitors, leads, sales_count, sales_amount}
         $stmt = $pdo->prepare("
             INSERT INTO channel_data (channel, year, month, ad_spend, visitors, leads, sales_count, sales_amount)
@@ -46,7 +46,7 @@ switch ($action) {
     }
 
     case 'ads_save': {
-        require_login();
+        need($pdo, !empty(input()['id']) ? 'ad.edit' : 'ad.create');
         $in = input();
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE ads SET year=?, month=?, day=?, channel=?, cost=?, type=?, output=?, note=? WHERE id=?");
@@ -59,7 +59,7 @@ switch ($action) {
     }
 
     case 'ads_delete': {
-        require_login();
+        need($pdo, 'ad.delete');
         $in = input();
         $stmt = $pdo->prepare("DELETE FROM ads WHERE id=?");
         $stmt->execute([$in['id']]);
@@ -73,7 +73,7 @@ switch ($action) {
     }
 
     case 'mkt_channels_reorder': {
-        require_login();
+        need($pdo, 'channel.edit');
         $in = input();
         $stmt = $pdo->prepare("UPDATE mkt_channels SET sort_order=? WHERE id=?");
         foreach ($in['order'] as $item) {
@@ -83,7 +83,7 @@ switch ($action) {
     }
 
     case 'mkt_channels_save': {
-        require_login();
+        need($pdo, !empty(input()['id']) ? 'channel.edit' : 'channel.create');
         $in = input();
         $isAcq = array_key_exists('isAcquisition', $in) ? (!empty($in['isAcquisition']) ? 1 : 0) : 1;
         if (!empty($in['id'])) {
@@ -98,7 +98,7 @@ switch ($action) {
     }
 
     case 'mkt_channels_delete': {
-        require_login();
+        need($pdo, 'channel.delete');
         $in = input();
         $stmt = $pdo->prepare("SELECT COUNT(*) c FROM customers WHERE channel_id=?");
         $stmt->execute([$in['id']]);
@@ -120,7 +120,7 @@ switch ($action) {
     case 'channel_stats_save': {
         require_login();
         $in = input();
-        require_cap($pdo, ['customers__channelstats', 'customers__chupload']);
+        need($pdo, ['channel.stats', 'channel.import']);
         // ردیف قدیمیِ همین ماه که سالش با ارقام فارسی ذخیره شده، به ارقام انگلیسی منتقل می‌شود تا تکراری ساخته نشود
         $faYear = strtr((string)$in['year'], ['0'=>'۰','1'=>'۱','2'=>'۲','3'=>'۳','4'=>'۴','5'=>'۵','6'=>'۶','7'=>'۷','8'=>'۸','9'=>'۹']);
         if ($faYear !== $in['year']) {
@@ -144,7 +144,7 @@ switch ($action) {
     case 'mkt_ads_save': {
         require_login();
         $in = input();
-        require_cap($pdo, !empty($in['id']) ? ['ads__edit', 'customers__editad'] : ['ads__add', 'customers__addad', 'customers__adupload']);
+        need($pdo, !empty($in['id']) ? 'ad.edit' : ['ad.create', 'ad.import']);
         $campaignId = !empty($in['campaignId']) ? (int)$in['campaignId'] : null;
         $inputVal = ($in['input'] !== '' && isset($in['input'])) ? (int)$in['input'] : null;
         if (!empty($in['id'])) {
@@ -164,7 +164,7 @@ switch ($action) {
         reply($pdo->query("SELECT * FROM ad_types ORDER BY sort_order, name")->fetchAll());
     }
     case 'ad_types_reorder': {
-        require_login();
+        need($pdo, 'mktSettings.edit');
         $in = input();
         $stmt = $pdo->prepare("UPDATE ad_types SET sort_order=? WHERE id=?");
         foreach ($in['order'] as $item) {
@@ -173,7 +173,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'ad_types_save': {
-        require_login();
+        need($pdo, 'mktSettings.edit');
         $in = input();
         if (!empty($in['id'])) {
             $old = $pdo->prepare("SELECT name FROM ad_types WHERE id=?");
@@ -196,7 +196,7 @@ switch ($action) {
         }
     }
     case 'ad_types_delete': {
-        require_login();
+        need($pdo, 'mktSettings.edit');
         $in = input();
         $row = $pdo->prepare("SELECT name FROM ad_types WHERE id=?");
         $row->execute([$in['id']]);
@@ -214,7 +214,7 @@ switch ($action) {
     case 'mkt_ads_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, ['ads__delete', 'customers__deletead']);
+        need($pdo, 'ad.delete');
         $stmt = $pdo->prepare("DELETE FROM mkt_ads WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok' => true]);
@@ -230,7 +230,7 @@ switch ($action) {
         }
     }
     case 'campaigns_save': {
-        require_login();
+        need($pdo, !empty(input()['id']) ? 'campaign.edit' : 'campaign.create');
         $in = input();
         if (!empty($in['id'])) {
             $id = (int)$in['id'];
@@ -258,7 +258,7 @@ switch ($action) {
         reply($pdo->query("SELECT * FROM campaign_fields ORDER BY sort_order, id")->fetchAll());
     }
     case 'campaign_fields_save': {
-        require_login();
+        need($pdo, 'campaign.edit');
         $in = input();
         $fields = is_array($in['fields'] ?? null) ? $in['fields'] : [];
         $keep = [];
@@ -282,7 +282,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'campaigns_delete': {
-        require_login();
+        need($pdo, 'campaign.delete');
         $in = input();
         $stmt = $pdo->prepare("DELETE FROM campaigns WHERE id=?");
         $stmt->execute([$in['id']]);
@@ -295,7 +295,7 @@ switch ($action) {
         reply($pdo->query("SELECT * FROM segment_groups ORDER BY sort_order, id")->fetchAll());
     }
     case 'segment_groups_save': {
-        require_login();
+        need($pdo, 'brand.edit');
         $in = input();
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE segment_groups SET name=? WHERE id=?");
@@ -309,7 +309,7 @@ switch ($action) {
         }
     }
     case 'segment_groups_delete': {
-        require_login();
+        need($pdo, 'brand.edit');
         $in = input();
         $segIds = $pdo->prepare("SELECT id FROM customer_segments WHERE group_id=?");
         $segIds->execute([$in['id']]);
@@ -321,7 +321,7 @@ switch ($action) {
         reply(['ok'=>true]);
     }
     case 'segment_groups_reorder': {
-        require_login();
+        need($pdo, 'brand.edit');
         $in = input();
         $stmt = $pdo->prepare("UPDATE segment_groups SET sort_order=? WHERE id=?");
         foreach ($in['order'] as $item) {
@@ -335,7 +335,7 @@ switch ($action) {
         reply($segments);
     }
     case 'segments_reorder': {
-        require_login();
+        need($pdo, 'brand.edit');
         $in = input();
         $stmt = $pdo->prepare("UPDATE customer_segments SET sort_order=? WHERE id=?");
         foreach ($in['order'] as $item) {
@@ -344,7 +344,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'segments_save': {
-        require_login();
+        need($pdo, 'brand.edit');
         $in = input();
         $groupId = !empty($in['groupId']) ? (int)$in['groupId'] : null;
         if (!empty($in['id'])) {
@@ -358,7 +358,7 @@ switch ($action) {
         }
     }
     case 'segments_delete': {
-        require_login();
+        need($pdo, 'brand.edit');
         $in = input();
         $pdo->prepare("DELETE FROM customer_segment_members WHERE segment_id=?")->execute([$in['id']]);
         $pdo->prepare("DELETE FROM customer_segments WHERE id=?")->execute([$in['id']]);
@@ -389,7 +389,7 @@ switch ($action) {
         reply($row);
     }
     case 'branding_save': {
-        require_login();
+        need($pdo, 'brand.edit');
         $in = input();
         $stmt = $pdo->prepare("UPDATE branding_doc SET extra=?, updated_year=?, updated_month=?, updated_day=? WHERE id=1");
         $stmt->execute([
@@ -402,7 +402,7 @@ switch ($action) {
         reply($pdo->query("SELECT * FROM branding_fields ORDER BY sort_order, id")->fetchAll());
     }
     case 'branding_fields_save': {
-        require_login();
+        need($pdo, 'brand.edit');
         $in = input();
         $fields = is_array($in['fields'] ?? null) ? $in['fields'] : [];
         $keep = [];
@@ -425,14 +425,17 @@ switch ($action) {
 
     // ---------- بازاریابی (آزمایشی): جدول‌های جانبی mk_* (database/migrations/add_marketing_lab.sql) ----------
     case 'mk_data': {
-        require_cap($pdo, 'marketingLab');
+        need($pdo, ['opportunity.view', 'crmAction.view', 'note.view', 'campaign.view', 'ad.view', 'channel.view', 'report.crm', 'report.mkt']);
         $out = ['ready' => true];
         // سوابق انجام‌شده و یادداشت‌ها با هر فرصت جدا گرفته می‌شوند (mk_history)؛ اینجا فقط اقدام‌های انجام‌نشده
         foreach (['leads' => 'SELECT id, name, phone, year, month, day, channel_id, campaign_id, ad_id, product_id, owner_user_id, stage, status, follow_n, follow_long, lost_reason, customer_id, note, product_ids, opp_kind, close_year, close_month, close_day, interest, legacy_ref, legacy_owner, source_detail FROM mk_leads ORDER BY id DESC',
                   'channel_meta' => 'SELECT * FROM mk_channel_meta', 'ad_meta' => 'SELECT * FROM mk_ad_meta',
                   'campaign_meta' => 'SELECT * FROM mk_campaign_meta', 'attribution' => 'SELECT * FROM mk_attribution', 'settings' => 'SELECT * FROM mk_settings',
                   'interactions' => 'SELECT id, lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id, legacy_user, created_at FROM mk_interactions WHERE done=0 ORDER BY id'] as $k => $sql) {
-            try { $out[$k] = $pdo->query($sql)->fetchAll(); }
+            try { $out[$k] = $pdo->query($sql)->fetchAll();
+                // «_v» = در دامنهٔ مشاهدهٔ فرصت/اقدام (فهرست‌ها)؛ بقیه برای گزارش‌ها و شمارش‌ها
+                if ($k === 'leads') $out[$k] = scope_flag($out[$k], fn($r) => 'opportunity', fn($r) => [$r['owner_user_id'] ?? null, $r['created_by'] ?? null]);
+                if ($k === 'interactions') $out[$k] = scope_flag($out[$k], fn($r) => 'crmAction', fn($r) => [$r['user_id'] ?? null]); }
             catch (PDOException $e) {
                 // پیش از اجرای 0027 ستون source_detail نیست
                 try { $out[$k] = $k === 'leads' ? $pdo->query(str_replace(', source_detail', '', $sql))->fetchAll() : []; if ($k !== 'leads') $out['ready'] = false; }
@@ -444,17 +447,17 @@ switch ($action) {
     // سوابق کامل (همهٔ اقدام‌ها و یادداشت‌ها) یک فرصت یا همهٔ فرصت‌های یک شخص
     // CRM › اقدام: همهٔ اقدام‌های انجام‌نشده + اقدام‌هایی که سررسیدشان در بازهٔ [a, b] است (کلید تاریخ شمسی)
     case 'mk_interactions_list': {
-        require_cap($pdo, 'marketingLab');
+        need($pdo, ['crmAction.view', 'report.crm']);
         $a = (int)($_GET['a'] ?? 0); $b = (int)($_GET['b'] ?? 99999999);
         $k = "(i.due_year*10000 + FIELD(i.due_month,'" . implode("','", FIN_MONTHS) . "')*100 + i.due_day)";
         $st = $pdo->prepare("SELECT i.id, i.lead_id, i.kind, i.text, i.due_year, i.due_month, i.due_day, i.due_time, i.done, i.done_at, i.user_id, i.legacy_user, i.created_at, l.name AS lead_name, l.customer_id, l.owner_user_id AS lead_owner
             FROM mk_interactions i LEFT JOIN mk_leads l ON l.id=i.lead_id WHERE i.done=0 OR ($k BETWEEN ? AND ?) ORDER BY i.id DESC LIMIT 6000");
         $st->execute([$a, $b]);
-        reply($st->fetchAll());
+        reply(scope_flag($st->fetchAll(), fn($r) => 'crmAction', fn($r) => [$r['user_id'] ?? null]));
     }
     // CRM › یادداشت: یادداشت‌های فرصت‌ها و اشخاص در بازهٔ تاریخ ثبت (میلادی، از مرورگر)
     case 'mk_notes_list': {
-        require_cap($pdo, 'marketingLab');
+        need($pdo, 'note.view');
         $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['from'] ?? '')) ? $_GET['from'] : '2000-01-01';
         $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['to'] ?? '')) ? $_GET['to'] : '2100-01-01';
         $st = $pdo->prepare("SELECT n.id, n.entity_type, n.entity_id, n.text, n.user_id, n.legacy_user, n.created_at,
@@ -462,10 +465,10 @@ switch ($action) {
             FROM notes n LEFT JOIN mk_leads l ON n.entity_type='opportunity' AND l.id=n.entity_id LEFT JOIN customers c ON n.entity_type='person' AND c.id=n.entity_id
             WHERE n.entity_type IN ('opportunity','person') AND n.created_at BETWEEN ? AND ? ORDER BY n.id DESC LIMIT 6000");
         $st->execute([$from . ' 00:00:00', $to . ' 23:59:59']);
-        reply($st->fetchAll());
+        reply(array_values(array_filter(scope_flag($st->fetchAll(), fn($r) => 'note', fn($r) => [$r['user_id'] ?? null]), fn($r) => $r['_v'])));
     }
     case 'mk_history': {
-        require_cap($pdo, 'marketingLab');
+        need($pdo, ['opportunity.view', 'crmAction.view', 'note.view', 'customer.view', 'lead.view']);
         if (!empty($_GET['customer'])) { $st = $pdo->prepare("SELECT id FROM mk_leads WHERE customer_id=?"); $st->execute([(int)$_GET['customer']]); $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); }
         else $ids = [(int)($_GET['id'] ?? 0)];
         $ids = array_values(array_filter($ids));
@@ -474,13 +477,21 @@ switch ($action) {
         if (!empty($_GET['customer'])) { $st = $pdo->prepare("SELECT id, entity_type, entity_id, text, user_id, legacy_user, created_at FROM notes WHERE entity_type='person' AND entity_id=? ORDER BY id"); $st->execute([(int)$_GET['customer']]); $pn = $st->fetchAll(); }
         if (!$ids) reply(['ids' => [], 'interactions' => [], 'notes' => [], 'person_notes' => $pn]);
         $in = implode(',', $ids);
+        $histNotes = fn($rows) => can($pdo, 'note.view') ? array_values(array_filter(scope_flag($rows, fn($r) => 'note', fn($r) => [$r['user_id'] ?? null]), fn($r) => $r['_v'])) : [];
+        $pn = $histNotes($pn);
         reply(['ids' => $ids, 'person_notes' => $pn,
-            'interactions' => $pdo->query("SELECT id, lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id, legacy_user, created_at FROM mk_interactions WHERE lead_id IN ($in) ORDER BY id")->fetchAll(),
-            'notes' => $pdo->query("SELECT id, entity_type, entity_id, text, user_id, legacy_user, created_at FROM notes WHERE entity_type='opportunity' AND entity_id IN ($in) ORDER BY id")->fetchAll()]);
+            'interactions' => !can($pdo, 'crmAction.view') ? [] : array_values(array_filter(scope_flag($pdo->query("SELECT id, lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id, legacy_user, created_at FROM mk_interactions WHERE lead_id IN ($in) ORDER BY id")->fetchAll(), fn($r) => 'crmAction', fn($r) => [$r['user_id'] ?? null]), fn($r) => $r['_v'])),
+            'notes' => $histNotes($pdo->query("SELECT id, entity_type, entity_id, text, user_id, legacy_user, created_at FROM notes WHERE entity_type='opportunity' AND entity_id IN ($in) ORDER BY id")->fetchAll())]);
     }
     case 'mk_leads_save': {
-        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
         $in = input();
+        if (!empty($in['id'])) {
+            $st = $pdo->prepare("SELECT owner_user_id, created_by FROM mk_leads WHERE id=?"); $st->execute([(int)$in['id']]); $ol = $st->fetch();
+            if (!$ol) fail('فرصت یافت نشد', 404);
+            need($pdo, 'opportunity.edit'); need_scope($pdo, 'opportunity', $ol['owner_user_id'], $ol['created_by']);
+        } else need($pdo, 'opportunity.create');
+        // فرصت تازه بدون مسئول، به ثبت‌کننده سپرده می‌شود
+        if (empty($in['id']) && empty($in['ownerId'])) $in['ownerId'] = (int)$_SESSION['user_id'];
         $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 150);
         if ($name === '' && !empty($in['customerId'])) {
             $st = $pdo->prepare("SELECT name FROM customers WHERE id=?"); $st->execute([(int)$in['customerId']]); $name = (string)($st->fetchColumn() ?: '');
@@ -522,9 +533,12 @@ switch ($action) {
         } catch (PDOException $e) { fail('جدول‌های فرصت به‌روز نیستند — مهاجرت‌های دیتابیس را اجرا کنید', 500); }
     }
     case 'mk_leads_delete': {
-        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
+        need($pdo, 'opportunity.delete');
         $in = input();
         $lid = (int)($in['id'] ?? 0);
+        $st = $pdo->prepare("SELECT owner_user_id, created_by FROM mk_leads WHERE id=?"); $st->execute([$lid]); $ol = $st->fetch();
+        if (!$ol) fail('فرصت یافت نشد', 404);
+        need_scope($pdo, 'opportunity', $ol['owner_user_id'], $ol['created_by']);
         $pdo->prepare("DELETE FROM mk_leads WHERE id=?")->execute([$lid]);
         try { $pdo->prepare("DELETE FROM mk_interactions WHERE lead_id=?")->execute([$lid]); } catch (PDOException $e) {}
         try { $pdo->prepare("DELETE FROM notes WHERE entity_type='opportunity' AND entity_id=?")->execute([$lid]); } catch (PDOException $e) {}
@@ -533,8 +547,16 @@ switch ($action) {
     // اقدام‌های یک فرصت. انجام شدن یک تماس/پیام/پیگیری در مرحلهٔ «پیگیری» شمارندهٔ پیگیری را یکی بالا می‌برد؛
     // انجام شدن هپی‌کال، هپی‌کال بعدی را ۶ ماه بعد می‌گذارد.
     case 'mk_interactions_save': {
-        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
+        require_login();
         $in = input();
+        if (!empty($in['id'])) {
+            $st = $pdo->prepare("SELECT user_id, done, kind, text FROM mk_interactions WHERE id=?"); $st->execute([(int)$in['id']]); $oi = $st->fetch();
+            if (!$oi) fail('اقدام یافت نشد', 404);
+            // فقط «انجام شد» زدن با «انجام‌شده زدن» هم ممکن است
+            $onlyDone = can($pdo, 'crmAction.done') && ($in['kind'] ?? '') === $oi['kind'] && (string)($in['text'] ?? '') === (string)$oi['text'];
+            if (!$onlyDone) need($pdo, 'crmAction.edit');
+            need_scope($pdo, 'crmAction', $oi['user_id']);
+        } else need($pdo, 'crmAction.create');
         $kinds = ['تماس', 'پیام', 'واتس‌آپ', 'پیگیری', 'مراجعه', 'جلسه', 'هپی کال', 'سایر'];
         $kind = in_array($in['kind'] ?? '', $kinds, true) ? $in['kind'] : 'تماس';
         $done = !empty($in['done']) ? 1 : 0;
@@ -571,15 +593,21 @@ switch ($action) {
         } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('جدول اقدام‌ها به‌روز نیست — مهاجرت‌های دیتابیس را اجرا کنید', 500); }
     }
     case 'mk_interactions_delete': {
-        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
+        need($pdo, 'crmAction.delete');
         $in = input();
+        $st = $pdo->prepare("SELECT user_id FROM mk_interactions WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]); $oi = $st->fetch();
+        if ($oi) need_scope($pdo, 'crmAction', $oi['user_id']);
         try { $pdo->prepare("DELETE FROM mk_interactions WHERE id=?")->execute([(int)($in['id'] ?? 0)]); } catch (PDOException $e) {}
         reply(['ok' => true]);
     }
     // بانک یادداشت‌ها: هر یادداشت به یک موجودیت وصل است (فعلاً فرصت و شخص)
     case 'notes_save': {
-        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
         $in = input();
+        if (!empty($in['id'])) {
+            $st = $pdo->prepare("SELECT user_id FROM notes WHERE id=?"); $st->execute([(int)$in['id']]); $on = $st->fetch();
+            if (!$on) fail('یادداشت یافت نشد', 404);
+            need($pdo, 'note.edit'); need_scope($pdo, 'note', $on['user_id']);
+        } else need($pdo, 'note.create');
         $type = in_array($in['entityType'] ?? '', ['opportunity', 'person'], true) ? $in['entityType'] : null;
         $text = trim((string)($in['text'] ?? ''));
         if (!$type || $text === '') fail('یادداشت نامعتبر است');
@@ -593,13 +621,15 @@ switch ($action) {
         } catch (PDOException $e) { fail('جدول یادداشت‌ها ساخته نشده — add_opportunities.sql را اجرا کنید', 500); }
     }
     case 'notes_delete': {
-        require_cap($pdo, ['marketingLab__leads', 'marketingLab__manage']);
+        need($pdo, 'note.delete');
         $in = input();
+        $st = $pdo->prepare("SELECT user_id FROM notes WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]); $on = $st->fetch();
+        if ($on) need_scope($pdo, 'note', $on['user_id']);
         try { $pdo->prepare("DELETE FROM notes WHERE id=?")->execute([(int)($in['id'] ?? 0)]); } catch (PDOException $e) {}
         reply(['ok' => true]);
     }
     case 'mk_channel_meta_save': {
-        require_cap($pdo, 'marketingLab__manage');
+        need($pdo, 'channel.edit');
         $in = input();
         try {
             $pdo->prepare("INSERT INTO mk_channel_meta (channel_id, grp, is_paid) VALUES (?,?,?) ON DUPLICATE KEY UPDATE grp=VALUES(grp), is_paid=VALUES(is_paid)")
@@ -608,7 +638,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'mk_ad_meta_save': {
-        require_cap($pdo, 'marketingLab__manage');
+        need($pdo, 'ad.edit');
         $in = input();
         try {
             $pdo->prepare("INSERT INTO mk_ad_meta (ad_id, campaign_id, impressions, clicks) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE campaign_id=VALUES(campaign_id), impressions=VALUES(impressions), clicks=VALUES(clicks)")
@@ -617,7 +647,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'mk_campaign_meta_save': {
-        require_cap($pdo, 'marketingLab__manage');
+        need($pdo, ['campaign.edit', 'campaign.create']);
         $in = input();
         $ids = function ($v) { return implode(',', array_filter(array_map('intval', is_array($v) ? $v : []))); };
         try {
@@ -636,7 +666,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'mk_attribution_save': {
-        require_cap($pdo, 'marketingLab__manage');
+        need($pdo, ['campaign.edit', 'opportunity.edit']);
         $in = input();
         $cid = (int)($in['customerId'] ?? 0);
         $ch = !empty($in['channelId']) ? (int)$in['channelId'] : null;
@@ -648,7 +678,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'mk_settings_save': {
-        require_cap($pdo, 'marketingLab__manage');
+        need($pdo, 'mktSettings.edit');
         $in = input();
         $k = mb_substr(trim((string)($in['key'] ?? '')), 0, 60);
         if ($k === '') fail('کلید لازم است');

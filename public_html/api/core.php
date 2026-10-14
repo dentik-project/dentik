@@ -164,23 +164,110 @@ function users_guard_admin_target($pdo, $userId, $newRoleId) {
         }
     }
 }
+// دسترسی‌های نقش فعلی، یک بار در هر درخواست (برای هر نقش جدا، چون پیش‌نمایش نقش را عوض می‌کند)
+function perm_set($pdo) {
+    static $cache = [];
+    $role = $_SESSION['role_id'] ?? '';
+    if (!isset($cache[$role])) $cache[$role] = array_flip(user_permissions($pdo, $role));
+    return $cache[$role];
+}
 function has_cap($pdo, $key) {
     if (($_SESSION['role_id'] ?? null) === 'admin') return true;
-    $stmt = $pdo->prepare("SELECT allowed FROM role_permissions WHERE role_id=? AND page_id=?");
-    $stmt->execute([$_SESSION['role_id'] ?? '', $key]);
-    $row = $stmt->fetch();
-    if ($row) return (int)$row['allowed'] === 1;
-    // no row: an 'inherit' key follows its page; everything else stays denied (as before)
-    foreach (perm_inherit_rows($pdo, $_SESSION['role_id'] ?? '') as $r) {
-        if ($r['perm_key'] === $key) return has_cap($pdo, $r['parent_key']);
-    }
-    return false;
+    return isset(perm_set($pdo)[$key]);
 }
-// Fine-grained capability check (keys are the "page__cap" ids from the permissions page); any one of $keys is enough.
+// Fine-grained capability check; any one of $keys is enough.
 function require_cap($pdo, $keys) {
     require_login();
     foreach ((array)$keys as $k) if (has_cap($pdo, $k)) return;
     fail('دسترسی این کار را ندارید', 403);
+}
+
+// ---------- دسترسی‌های بخش‌ها (migration 0043): کلید «<بخش>.<فعالیت>»، مثل saleInvoice.edit ----------
+// هر بخش فقط یک بار تعریف شده و هر جا آن بخش استفاده شود همان کلید بررسی می‌شود (فهرست: tools/permissions/catalog.py).
+function can($pdo, $keys) { foreach ((array)$keys as $k) if (has_cap($pdo, $k)) return true; return false; }
+function need($pdo, $keys) { require_cap($pdo, $keys); }
+// کاربرهای «تیم»: خود کاربر و کاربرهای زیرمجموعه‌اش در چارت سازمانی منابع انسانی (تا هر عمق)
+function team_user_ids($pdo) {
+    static $ids = null;
+    if ($ids !== null) return $ids;
+    $uid = (int)($_SESSION['user_id'] ?? 0); $ids = [$uid];
+    try {
+        $pos = $pdo->query("SELECT id, parent_id FROM hr_positions")->fetchAll();
+        $queue = my_position_ids($pdo); $under = [];
+        while ($queue) { $p = array_shift($queue); foreach ($pos as $r) if ((int)$r['parent_id'] === (int)$p && !isset($under[(int)$r['id']])) { $under[(int)$r['id']] = 1; $queue[] = (int)$r['id']; } }
+        if ($under) {
+            $in = implode(',', array_map('intval', array_keys($under)));
+            $ids = array_values(array_unique(array_merge($ids, array_map('intval', $pdo->query("SELECT user_id FROM hr_employees WHERE position_id IN ($in) AND user_id IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN)))));
+        }
+    } catch (PDOException $e) {}
+    return $ids;
+}
+// دامنهٔ مشاهدهٔ یک بخش: null = همه؛ وگرنه شناسهٔ کاربرهایی که موارد آن‌ها دیده می‌شود (خودش، یا خودش و تیمش)
+function scope_ids($pdo, $entity) {
+    if (has_cap($pdo, "$entity.all")) return null;
+    if (has_cap($pdo, "$entity.team")) return team_user_ids($pdo);
+    return [(int)($_SESSION['user_id'] ?? 0)];
+}
+// شرط SQL دامنه روی یک یا چند ستون مالک (هر کدام برابر یکی از کاربرها باشد کافی است)
+function scope_sql($ids, $cols) {
+    if ($ids === null) return '1=1';
+    $in = implode(',', array_map('intval', $ids ?: [0]));
+    return '(' . implode(' OR ', array_map(fn($c) => "$c IN ($in)", (array)$cols)) . ')';
+}
+// مورد باید در دامنهٔ کاربر باشد (برای ویرایش و حذف موارد دیگران «مشاهدهٔ تیم» یا «مشاهدهٔ همه» لازم است)
+function need_scope($pdo, $entity, ...$owners) {
+    if (!in_scope(scope_ids($pdo, $entity), ...$owners)) fail('این مورد مربوط به شخص دیگری است و در دامنهٔ دسترسی شما نیست', 403);
+}
+// پرچم «_v» روی هر ردیف: آیا در دامنهٔ مشاهدهٔ بخش خودش هست (فهرست‌ها و پروفایل‌ها فقط این ردیف‌ها را نشان می‌دهند؛
+// ردیف‌های دیگر فقط برای محاسبه‌های بخش‌های دیگر — موجودی، گزارش‌ها — می‌آیند)
+function scope_flag(array $rows, callable $entityOf, callable $ownersOf) {
+    $memo = [];
+    foreach ($rows as &$r) {
+        $e = $entityOf($r);
+        if (!array_key_exists($e, $memo)) $memo[$e] = can($GLOBALS['pdo'], "$e.view") ? scope_ids($GLOBALS['pdo'], $e) : [];
+        $r['_v'] = ($memo[$e] !== [] && in_scope($memo[$e], ...$ownersOf($r))) ? 1 : 0;
+    }
+    unset($r);
+    return $rows;
+}
+// بخشِ هر سند فروش و هر شخص
+function sale_entity($docType, $isService) {
+    if ($docType === 'proforma') return 'proforma';
+    if ($docType === 'return') return 'saleReturn';
+    return !empty($isService) ? 'serviceInvoice' : 'saleInvoice';
+}
+function purchase_entity($docType) { return $docType === 'return' ? 'purchaseReturn' : 'purchaseInvoice'; }
+function stock_entity($kind) { return ['opening' => 'stockOpening', 'in' => 'stockIn', 'out' => 'stockOut', 'transfer' => 'stockTransfer'][$kind] ?? 'stockCount'; }
+// بخشِ هر اجرای فرایند: فرم خدمات، نظرسنجی، کمپین یا اجرای فرایند عمومی (همان قاعدهٔ برنامه: system_key، وگرنه اولین عنوان مشابه)
+function run_entity($pdo, $activityId) {
+    static $map = null;
+    if ($map === null) {
+        $map = [];
+        try {
+            $tops = $pdo->query("SELECT id, title, system_key FROM activities WHERE parent_id IS NULL ORDER BY department, title")->fetchAll();
+            foreach (['services' => ['serviceForm', ['خدمات پس از فروش', 'خدمات']], 'campaigns' => ['campaign', ['برگزاری کمپین بازاریابی', 'کمپین']], 'surveys' => ['survey', ['نظرسنجی']]] as $key => [$ent, $needles]) {
+                $hit = null;
+                foreach ($tops as $t) if (($t['system_key'] ?? '') === $key) { $hit = $t; break; }
+                if (!$hit) foreach ($needles as $n) { foreach ($tops as $t) if (mb_strpos((string)$t['title'], $n) !== false) { $hit = $t; break 2; } }
+                if ($hit && !isset($map[(int)$hit['id']])) $map[(int)$hit['id']] = $ent;
+            }
+        } catch (PDOException $e) {}
+    }
+    return $map[(int)$activityId] ?? 'run';
+}
+// مالکان یک اجرا: شروع‌کننده و مسئول هر مرحله
+function run_owners($row) {
+    $o = [$row['user_id'] ?? null];
+    $d = json_decode((string)($row['result'] ?? ''), true);
+    if (is_array($d) && is_array($d['steps'] ?? null)) foreach ($d['steps'] as $st) if (!empty($st['assignedUserId'])) $o[] = $st['assignedUserId'];
+    return $o;
+}
+function person_entity($type) { return in_array($type, ['lead', 'supplier'], true) ? $type : 'customer'; }
+// آیا یک ردیف (با شناسه‌های مالکش) در دامنهٔ مشاهدهٔ کاربر است
+function in_scope($ids, ...$owners) {
+    if ($ids === null) return true;
+    foreach ($owners as $o) if ($o !== null && $o !== '' && in_array((int)$o, $ids, true)) return true;
+    return false;
 }
 // customers.person_type / referrer_id — only touched when the client sends them.
 function save_person_extras($pdo, $id, $in) {
@@ -459,7 +546,7 @@ function save_product_stock_flag($pdo, $id, $in, $recode = true) {
         try { $pdo->prepare("UPDATE products SET warehouse_ids=? WHERE id=?")->execute([$ids !== '' && !empty($in['isStock']) ? $ids : null, $id]); } catch (PDOException $e) {}
     }
 }
-function fin_all_units($pdo) { return has_cap($pdo, 'finance__allunits'); }
+function fin_all_units($pdo) { return has_cap($pdo, 'finScope.allUnits'); }
 function fin_account_ok($pdo, $accountId) {
     $st = $pdo->prepare("SELECT unit_id FROM fin_accounts WHERE id=?");
     $st->execute([(int)$accountId]);
@@ -494,7 +581,7 @@ function fin_budget_spent($pdo, $cat, $unitId, $year, $uptoKey, $txnId, $purchas
     return $spent;
 }
 function fin_budget_guard($pdo, $catId, $unitId, $year, $dk, $amount, $id, $purchaseId = 0) {
-    if (!$catId || has_cap($pdo, 'finance__overbudget')) return;
+    if (!$catId || has_cap($pdo, 'payment.overbudget')) return;
     $st = $pdo->prepare("SELECT id, ctrl, type, name, sys FROM fin_categories WHERE id=?");
     $st->execute([$catId]);
     $cat = $st->fetch();

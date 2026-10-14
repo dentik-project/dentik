@@ -10,7 +10,7 @@ switch ($action) {
     }
     // یکدست کردن نام کالاها: فقط نام کالا؛ ردیف فاکتورها نام زمان ثبت خودشان را نگه می‌دارند
     case 'products_rename': {
-        require_cap($pdo, 'products__edit');
+        need($pdo, 'product.edit');
         $st = $pdo->prepare("UPDATE products SET name=? WHERE id=?"); $n = 0;
         foreach ((array)(input()['items'] ?? []) as $it) { $name = mb_substr(trim((string)($it['name'] ?? '')), 0, 150); if ($name === '') continue; $st->execute([$name, (int)($it['id'] ?? 0)]); $n += $st->rowCount(); }
         reply(['ok' => true, 'n' => $n]);
@@ -18,7 +18,7 @@ switch ($action) {
     case 'products_save': {
         require_login();
         $in = input();
-        require_cap($pdo, !empty($in['id']) ? 'products__edit' : ['products__add', 'sales__add']);
+        need($pdo, !empty($in['id']) ? 'product.edit' : 'product.create');
         $priceUsd = ($in['priceUsd'] ?? '') !== '' ? $in['priceUsd'] : null;
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE products SET category=?, name=?, price=?, price_usd=? WHERE id=?");
@@ -42,7 +42,7 @@ switch ($action) {
     }
     // برنامهٔ خرید: مقدار اصلاح‌شدهٔ خرید هر کالا برای یک ماه (در table_settings با کلید plan:سال-ماه)
     case 'purchase_plan_save': {
-        require_cap($pdo, 'purchasing');
+        need($pdo, 'purchasePlan.edit');
         $in = input(); $key = 'plan:' . preg_replace('/[^0-9-]/', '', fa2en((string)($in['period'] ?? '')));
         if ($key === 'plan:') fail('ماه نامعتبر است');
         $q = []; foreach ((array)($in['qty'] ?? []) as $pid => $v) if ($v !== '' && $v !== null) $q[(string)(int)$pid] = max(0, (float)fa2en((string)$v));
@@ -57,7 +57,7 @@ switch ($action) {
     case 'bulk_price_update': {
         require_login();
         $in = input(); // {rate, prices: [{id, price}], year, month, day}
-        require_cap($pdo, 'products__edit');
+        need($pdo, 'product.price');
         $stmt = $pdo->prepare("UPDATE products SET price=? WHERE id=?");
         foreach ($in['prices'] as $p) {
             $stmt->execute([(int)$p['price'], (int)$p['id']]);
@@ -69,7 +69,7 @@ switch ($action) {
     case 'products_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, 'products__delete');
+        need($pdo, 'product.delete');
         $stmt = $pdo->prepare("DELETE FROM products WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok' => true]);
@@ -84,7 +84,7 @@ switch ($action) {
     case 'product_categories_save': {
         require_login();
         $in = input();
-        require_cap($pdo, ['products__add', 'products__edit']);
+        need($pdo, !empty($in['id']) ? 'productCategory.edit' : 'productCategory.create');
         if (!empty($in['id'])) {
             $old = $pdo->prepare("SELECT name FROM product_categories WHERE id=?");
             $old->execute([$in['id']]);
@@ -108,7 +108,7 @@ switch ($action) {
     case 'product_categories_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, 'products__edit');
+        need($pdo, 'productCategory.delete');
         $row = $pdo->prepare("SELECT name FROM product_categories WHERE id=?");
         $row->execute([$in['id']]);
         $name = $row->fetchColumn();
@@ -122,12 +122,12 @@ switch ($action) {
     }
 
     // ---------- PRODUCT SOURCING DECISIONS ----------
-    case 'sourcing_list': {
-        require_login();
+    case 'sourcing_list': {   // تصمیم‌های تأمین (برنامهٔ خرید)
+        need($pdo, 'purchasePlan.view');
         reply($pdo->query("SELECT * FROM sourcing_decisions ORDER BY id DESC")->fetchAll());
     }
     case 'sourcing_save': {
-        require_login();
+        need($pdo, 'purchasePlan.edit');
         $in = input();
         $productId = !empty($in['productId']) ? (int)$in['productId'] : null;
         $segmentId = !empty($in['segmentId']) ? (int)$in['segmentId'] : null;
@@ -143,13 +143,13 @@ switch ($action) {
         }
     }
     case 'sourcing_delete': {
-        require_login();
+        need($pdo, 'purchasePlan.edit');
         $in = input();
         $pdo->prepare("DELETE FROM sourcing_decisions WHERE id=?")->execute([$in['id']]);
         reply(['ok'=>true]);
     }
     case 'sourcing_set_status': {
-        require_login();
+        need($pdo, 'purchasePlan.edit');
         $in = input();
         $pdo->prepare("UPDATE sourcing_decisions SET status=? WHERE id=?")->execute([$in['status'], $in['id']]);
         reply(['ok'=>true]);
@@ -161,7 +161,7 @@ switch ($action) {
     case 'okr_krs_save': {
         require_login();
         $in = input();
-        require_cap($pdo, !empty($in['id']) ? 'okr__editkr' : 'okr__addkr');
+        need($pdo, !empty($in['id']) ? 'objective.edit' : 'objective.create');
         $ownerId = !empty($in['ownerId']) ? (int)$in['ownerId'] : null;
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE okr_key_results SET title=?, unit=?, baseline=?, target=?, current_value=?, owner_user_id=?, from_year=?, from_month=?, from_day=?, to_year=?, to_month=?, to_day=? WHERE id=?");
@@ -176,7 +176,7 @@ switch ($action) {
     case 'okr_krs_delete': {
         require_login();
         $in = input();
-        require_cap($pdo, 'okr__deletekr');
+        need($pdo, 'objective.delete');
         $stmt = $pdo->prepare("DELETE FROM okr_key_results WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok'=>true]);
@@ -190,7 +190,7 @@ switch ($action) {
     case 'meeting_action_logs_save': {
         require_login();
         $in = input();
-        require_cap($pdo, ['myMeetingActions__report', 'meetingActionsAdmin__report', 'meetings__report']);
+        need($pdo, 'task.report');
         $stmt = $pdo->prepare("INSERT INTO meeting_action_logs (action_id, year, month, day, note) VALUES (?,?,?,?,?)");
         $stmt->execute([(int)$in['actionId'], $in['year'], $in['month'], $in['day'], $in['note']]);
         reply(['ok' => true]);
@@ -206,7 +206,7 @@ switch ($action) {
         if (!empty($task['origin_type'])) fail('این تسک از جای دیگری ارجاع داده شده و قابل حذف نیست', 409);
         // A user may always delete a task they created; anyone else's needs «حذف تسک دیگران».
         $isCreator = isset($task['created_by_user_id']) && (int)$task['created_by_user_id'] === (int)$_SESSION['user_id'];
-        if (!$isCreator) require_cap($pdo, 'meetingActionsAdmin__delete');
+        if (!$isCreator) { need($pdo, 'task.delete'); need_scope($pdo, 'task', $task['owner_user_id'] ?? null, $task['created_by_user_id'] ?? null, $task['observer_user_id'] ?? null); }
         $stmt = $pdo->prepare("DELETE FROM meeting_actions WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok' => true]);
@@ -215,12 +215,12 @@ switch ($action) {
     // ---------- خرید و انبار (add_purchases_inventory.sql) ----------
     // بانک تأمین‌کنندگان (0026)
     case 'supplier_profiles_list': {
-        require_cap($pdo, ['purchasing', 'persons']);
+        need($pdo, ['supplier.view', 'purchaseInvoice.view']);
         try { $out = []; foreach ($pdo->query("SELECT customer_id, data, updated_at FROM supplier_profiles")->fetchAll() as $r) $out[] = ['customerId' => (int)$r['customer_id'], 'data' => json_decode((string)$r['data'], true) ?: [], 'updatedAt' => $r['updated_at']]; reply($out); }
         catch (PDOException $e) { reply([]); }
     }
     case 'supplier_profile_save': {
-        require_cap($pdo, ['purchasing__record', 'persons__edit']);
+        need($pdo, 'supplier.edit');
         $in = input(); $cid = (int)($in['customerId'] ?? 0); if (!$cid) fail('تأمین‌کننده مشخص نیست');
         $json = json_encode(is_array($in['data'] ?? null) ? $in['data'] : [], JSON_UNESCAPED_UNICODE); if (strlen($json) > 100000) fail('اطلاعات خیلی بزرگ است');
         try { $pdo->prepare("INSERT INTO supplier_profiles (customer_id, data, updated_by) VALUES (?,?,?) ON DUPLICATE KEY UPDATE data=VALUES(data), updated_by=VALUES(updated_by)")->execute([$cid, $json, $_SESSION['user_id'] ?? null]); }
@@ -231,7 +231,7 @@ switch ($action) {
     // ورود سریال کالاهای موجود از اکسل: هر ردیف = یک واحد موجود (کالا، انبار، سریال)؛ سریال تکراریِ موجود در انبار رد می‌شود.
     // کالایی که سریال گرفت «سریال‌دار» می‌شود. حرکت ورود با مرجع «si:دسته» ثبت می‌شود (موجودی کالا عوض نمی‌شود)
     case 'serials_import': {
-        require_cap($pdo, ['products', 'purchasing__adjust']);
+        need($pdo, 'serial.import');
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
         $rows = (array)(input()['rows'] ?? []); if (!$rows) fail('ردیفی با سریال در فایل نیست');
         [$y, $m, $d] = getCurrentPersianYMD_server(); $dk = fin_date_key($y, $m, $d); $ref = 'si:' . date('ymdHis');
@@ -264,12 +264,13 @@ switch ($action) {
         reply(['ready' => true, 'serials' => $rows, 'moves' => $moves]);
     }
     case 'inv_data': {
-        require_cap($pdo, ['purchasing', 'finance']);
+        // خرید و اسناد انبار برای موجودی، بهای تمام‌شده و حسابداری لازم‌اند؛ «_v» = در دامنهٔ مشاهدهٔ همان نوع سند
+        need($pdo, ['purchaseInvoice.view', 'purchaseReturn.view', 'stock.view', 'stockIn.view', 'stockOut.view', 'stockOpening.view', 'stockCount.view', 'stockTransfer.view', 'asset.view', 'receipt.view', 'payment.view', 'report.stock', 'report.purchase', 'report.statements']);
         $out = ['ready' => true];
         try {
-            $out['purchases'] = $pdo->query("SELECT * FROM fin_purchases ORDER BY date_key DESC, id DESC")->fetchAll();
+            $out['purchases'] = scope_flag($pdo->query("SELECT * FROM fin_purchases ORDER BY date_key DESC, id DESC")->fetchAll(), fn($r) => purchase_entity($r['doc_type'] ?? 'invoice'), fn($r) => [$r['created_by'] ?? null]);
             $out['items'] = $pdo->query("SELECT * FROM fin_purchase_items ORDER BY purchase_id, id")->fetchAll();
-            $out['adjust'] = $pdo->query("SELECT * FROM fin_stock_adjust ORDER BY date_key, id")->fetchAll();
+            $out['adjust'] = scope_flag($pdo->query("SELECT * FROM fin_stock_adjust ORDER BY date_key, id")->fetchAll(), fn($r) => stock_entity($r['kind']), fn($r) => [$r['created_by'] ?? null]);
             try { $out['warehouses'] = $pdo->query("SELECT * FROM warehouses ORDER BY sort_order, id")->fetchAll(); } catch (PDOException $e) { $out['warehouses'] = []; }
             $out['paid'] = $pdo->query("SELECT purchase_id, SUM(IF(status='done', amount, 0)) AS paid, SUM(IF(status='done', 0, amount)) AS open FROM fin_transactions WHERE purchase_id IS NOT NULL GROUP BY purchase_id")->fetchAll();
             // a purchase from the old software (0020): what was paid there
@@ -289,7 +290,7 @@ switch ($action) {
     // موجودی هر کالا (برای هشدار فروش بیش از موجودی؛ کاربر فروش هم می‌خواند)
     // بهای واحد موجودی اول دوره‌ای که بدون قیمت از نرم‌افزار قبلی آمده (فقط ردیف‌های opening با بهای صفر)
     case 'inv_opening_cost_save': {
-        require_cap($pdo, ['purchasing__cost', 'purchasing__adjust']);
+        need($pdo, 'stockOpening.edit');
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
         $st = $pdo->prepare("UPDATE fin_stock_adjust SET unit_cost=? WHERE id=? AND kind='opening' AND (unit_cost IS NULL OR unit_cost=0)"); $n = 0;
         foreach ((array)(input()['rows'] ?? []) as $r) { $c = (float)fa2en((string)($r['unitCost'] ?? 0)); if ($c > 0) { $st->execute([$c, (int)($r['id'] ?? 0)]); $n += $st->rowCount(); } }
@@ -336,7 +337,7 @@ switch ($action) {
         catch (PDOException $e) { reply([]); }
     }
     case 'warehouse_save': {
-        require_cap($pdo, 'purchasing__adjust');
+        need($pdo, !empty(input()['id']) ? 'warehouse.edit' : 'warehouse.create');
         $in = input();
         $name = trim(mb_substr((string)($in['name'] ?? ''), 0, 100));
         if ($name === '') fail('نام انبار را وارد کنید');
@@ -355,7 +356,7 @@ switch ($action) {
         reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
     }
     case 'warehouse_delete': {
-        require_cap($pdo, 'purchasing__adjust');
+        need($pdo, 'warehouse.delete');
         $id = (int)(input()['id'] ?? 0);
         $main = inv_main_wh($pdo);
         if ($id === $main) fail('انبار اصلی حذف نمی‌شود؛ می‌توانید نامش را عوض کنید');
@@ -367,9 +368,17 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'inv_purchase_save': {
-        require_cap($pdo, 'purchasing__record');
+        require_login();
         $in = input();
         $id = (int)($in['id'] ?? 0);
+        $pe = purchase_entity(($in['docType'] ?? '') === 'return' ? 'return' : 'invoice');
+        if ($id) {
+            $st = $pdo->prepare("SELECT doc_type, created_by FROM fin_purchases WHERE id=?"); $st->execute([$id]); $op = $st->fetch();
+            if (!$op) fail('فاکتور یافت نشد', 404);
+            $oe = purchase_entity($op['doc_type']);
+            need($pdo, "$oe.edit"); need_scope($pdo, $oe, $op['created_by']);
+            if ($oe !== $pe) need($pdo, "$pe.create");
+        } else need($pdo, "$pe.create");
         $supplier = (int)($in['supplierId'] ?? 0);
         if (!$supplier) fail('تأمین‌کننده را انتخاب کنید');
         if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ را انتخاب کنید');
@@ -437,9 +446,12 @@ switch ($action) {
         reply(['ok' => true, 'id' => $id]);
     }
     case 'inv_purchase_delete': {
-        require_cap($pdo, 'purchasing__record');
+        require_login();
         $in = input();
         $pid = (int)($in['id'] ?? 0);
+        $st = $pdo->prepare("SELECT doc_type, created_by FROM fin_purchases WHERE id=?"); $st->execute([$pid]); $op = $st->fetch();
+        if (!$op) fail('فاکتور یافت نشد', 404);
+        need($pdo, purchase_entity($op['doc_type']) . '.delete'); need_scope($pdo, purchase_entity($op['doc_type']), $op['created_by']);
         $st = $pdo->prepare("SELECT date_key FROM fin_purchases WHERE id=?"); $st->execute([$pid]);
         $dk = $st->fetchColumn();
         $lock = fin_lock_key($pdo);
@@ -452,8 +464,9 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'inv_adjust_save': {
-        require_cap($pdo, 'purchasing__adjust');
         $in = input();
+        $ae = stock_entity(($in['kind'] ?? '') === 'opening' ? 'opening' : 'adjust');
+        need($pdo, !empty($in['id']) ? "$ae.edit" : "$ae.create");
         $qty = round((float)fa2en($in['qty'] ?? 0), 2);
         if (!(int)($in['productId'] ?? 0) || !$qty) fail('کالا و تعداد را وارد کنید');
         if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ را انتخاب کنید');
@@ -474,10 +487,12 @@ switch ($action) {
         } catch (PDOException $e) { fail('جدول‌های انبار ساخته نشده‌اند — add_purchases_inventory.sql را اجرا کنید', 500); }
     }
     case 'inv_adjust_delete': {
-        require_cap($pdo, 'purchasing__adjust');
+        require_login();
         $in = input();
-        $st = $pdo->prepare("SELECT date_key FROM fin_stock_adjust WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]);
-        $dk = $st->fetchColumn();
+        $st = $pdo->prepare("SELECT date_key, kind, created_by FROM fin_stock_adjust WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]);
+        $ar = $st->fetch(); if (!$ar) fail('سند یافت نشد', 404);
+        need($pdo, stock_entity($ar['kind']) . '.delete'); need_scope($pdo, stock_entity($ar['kind']), $ar['created_by']);
+        $dk = $ar['date_key'];
         $lock = fin_lock_key($pdo);
         if ($dk !== false && $lock && (int)$dk <= $lock) fail('این سند در دورهٔ قفل‌شده است');
         $pdo->prepare("DELETE FROM fin_stock_adjust WHERE id=?")->execute([(int)($in['id'] ?? 0)]);
@@ -485,10 +500,11 @@ switch ($action) {
     }
     // ---------- اسناد انبار: موجودی اول دوره، ورود، خروج، انتقال، انبارگردانی (چندردیفی؛ ردیف‌های یک سند doc_no مشترک دارند) ----------
     case 'inv_move_save': {
+        require_login();
         $in = input();
         $kinds = ['opening', 'in', 'out', 'transfer', 'count'];
         $kind = in_array($in['kind'] ?? '', $kinds, true) ? $in['kind'] : fail('نوع سند نامعتبر است');
-        require_cap($pdo, $kind === 'transfer' ? 'purchasing__transfer' : 'purchasing__adjust');
+        need($pdo, stock_entity($kind) . (!empty($in['doc']) ? '.edit' : '.create'));
         if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ را انتخاب کنید');
         $year = fa2en($in['year']);
         $dk = fin_date_key($in['year'], $in['month'], $in['day']);
@@ -514,7 +530,7 @@ switch ($action) {
             if (!$oldRows) fail('سند یافت نشد', 404);
             foreach ($oldRows as $r) {
                 if ($lock && (int)$r['date_key'] <= $lock) fail('این سند در دورهٔ قفل‌شده است');
-                if (($r['kind'] === 'transfer') !== ($kind === 'transfer')) require_cap($pdo, 'purchasing__transfer');
+                need($pdo, stock_entity($r['kind']) . '.edit'); need_scope($pdo, stock_entity($r['kind']), $r['created_by']);
             }
         }
         $skip = $oldRows && $oldRows[0]['doc_no'] !== null ? [$oldRows[0]['year'], $oldRows[0]['doc_no']] : null;
@@ -560,12 +576,13 @@ switch ($action) {
         reply(['ok' => true, 'year' => $year, 'docNo' => $docNo]);
     }
     case 'inv_move_delete': {
+        require_login();
         $in = input();
-        if (!empty($in['docNo'])) { $st = $pdo->prepare("SELECT id, kind, date_key FROM fin_stock_adjust WHERE year=? AND doc_no=?"); $st->execute([fa2en($in['year'] ?? ''), (int)$in['docNo']]); }
-        else { $st = $pdo->prepare("SELECT id, kind, date_key FROM fin_stock_adjust WHERE id=? AND doc_no IS NULL"); $st->execute([(int)($in['id'] ?? 0)]); }
+        if (!empty($in['docNo'])) { $st = $pdo->prepare("SELECT id, kind, date_key, created_by FROM fin_stock_adjust WHERE year=? AND doc_no=?"); $st->execute([fa2en($in['year'] ?? ''), (int)$in['docNo']]); }
+        else { $st = $pdo->prepare("SELECT id, kind, date_key, created_by FROM fin_stock_adjust WHERE id=? AND doc_no IS NULL"); $st->execute([(int)($in['id'] ?? 0)]); }
         $rows = $st->fetchAll();
         if (!$rows) fail('سند یافت نشد', 404);
-        require_cap($pdo, $rows[0]['kind'] === 'transfer' ? 'purchasing__transfer' : 'purchasing__adjust');
+        need($pdo, stock_entity($rows[0]['kind']) . '.delete'); need_scope($pdo, stock_entity($rows[0]['kind']), $rows[0]['created_by']);
         $lock = fin_lock_key($pdo);
         foreach ($rows as $r) if ($lock && (int)$r['date_key'] <= $lock) fail('این سند در دورهٔ قفل‌شده است');
         $del = $pdo->prepare("DELETE FROM fin_stock_adjust WHERE id=?");
