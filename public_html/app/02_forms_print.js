@@ -7,7 +7,7 @@
 /* چک‌لیست هر فرم (form_links) — داخل خود فرم نمایش داده می‌شود */
 function formChecklists(key){ const l = key && FORM_LINKS[key]; const c = l && l.checklist ? checklistById(l.checklist) : null; return c ? [c] : []; }
 function stdFormTitle(o){ return o.isEdit ? `${o.entity}${o.name? ` — ${String(o.name).replace(/</g,'&lt;')}` : ''}` : `ثبت ${o.entity}`; }
-/* ویرایش = ذخیرهٔ خودکار: در حالت ویرایش دکمهٔ ذخیره نیست؛ اگر چیزی تغییر کرده باشد، هنگام بستن (✕، کلیک بیرون، Esc) ذخیره می‌شود.
+/* ذخیره فقط با دکمهٔ «ذخیره»؛ «بستن» (دکمه، کلیک بیرون، Esc، Back) ذخیره نمی‌کند و اگر تغییری هست اول تأیید می‌گیرد (stdFormDismiss).
    فقط فرم‌هایی که دکمهٔ «اقدام» دارند (saveLabel، مثل «محاسبه» یا «ثبت فروش») دکمه را نگه می‌دارند.
    فرم‌هایی که بعد از ذخیره باز می‌مانند (stayOpen) باید در صورت موفقیت true برگردانند. */
 const SF_REG = {}, SF_DIRTY = {};
@@ -73,7 +73,7 @@ function stdFormHtml(o){
       <div class="sf-body">${o.body}${extraHtml}</div>
       ${o.readOnly || !o.onSave ? '' : `<div class="sf-ifoot"><button type="button" class="btn secondary small" onclick="stdFormCancel('${key}')">انصراف</button><button type="button" class="btn small sf-save" onclick="${o.onSave}">${o.saveLabel||'ثبت'}</button></div>`}
     </div>`;
-  return `<div class="modal-bg" ${o.z?`style="z-index:${o.z}"`:''} onclick="if(event.target===this)${close}">
+  return `<div class="modal-bg" ${o.z?`style="z-index:${o.z}"`:''} onclick="if(event.target===this)stdFormDismiss('${key}')">
     <div class="modal tf-clean sf" data-sf="${key}" style="${width}max-width:94vw" onclick="event.stopPropagation()">
       <div class="sf-head">
         <div class="sf-row1">
@@ -83,7 +83,7 @@ function stdFormHtml(o){
       </div>
       <div class="sf-body">${o.body}${extraHtml}</div>
       <div class="sf-foot"><span class="sf-foot-hint"></span>
-        <button type="button" class="btn secondary" title="${auto ? 'بستن (تغییرات ذخیره می‌شود)' : 'بستن'}" onclick="${close}">بستن</button>${o.footExtra||''}
+        <button type="button" class="btn secondary" title="بستن بدون ذخیره" onclick="stdFormDismiss('${key}')">بستن</button>${o.footExtra||''}
         ${o.readOnly || !o.onSave ? '' : `<button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ذخیره' : (o.saveLabel||'ثبت')}</button>`}
       </div>
     </div>
@@ -218,6 +218,15 @@ function stdFormCancel(key){ const r = SF_REG[key]; if(!r) return; SF_DIRTY[key]
    اگر ذخیره انجام نشد (خطا یا فیلد ناقص) می‌پرسد که بدون ذخیره بسته شود یا نه — فرم هیچ‌وقت بی‌جواب نمی‌ماند. */
 const SF_CLOSING = {};
 function sfBusy(key, on){ const el = document.querySelector(`.sf[data-sf="${key}"]`); if(el) el.classList.toggle('sf-busy', !!on); }
+/* «بستن» (دکمه، Esc، Back): بدون ذخیره؛ اگر تغییری هست اول تأیید می‌گیرد. ذخیره فقط با دکمهٔ ذخیره */
+function stdFormDismiss(key){
+  const r = SF_REG[key]; if(!r || SF_CLOSING[key]) return false;
+  const b = r.xfRef!==undefined ? XF_BUF[r.xfRef] : null;
+  if((SF_DIRTY[key] || (b && b.dirty)) && !confirm('تغییرات این فرم ذخیره نشده است. بدون ذخیره بسته شود؟')) return false;
+  if(b){ XF_BUF[r.xfRef] = null; }
+  SF_DIRTY[key] = false; window[r.onClose]();
+  return true;
+}
 async function stdFormClose(key){
   const r = SF_REG[key]; if(!r || SF_CLOSING[key]) return;
   const closeFn = window[r.onClose];
@@ -253,7 +262,7 @@ document.addEventListener('keydown', e=>{
   if(e.key!=='Escape' || e.defaultPrevented) return;
   const all = document.querySelectorAll('.sf[data-sf]'); if(!all.length) return;
   if(document.querySelector('.row-menu-panel')) return;
-  e.preventDefault(); stdFormClose(all[all.length-1].dataset.sf);
+  e.preventDefault(); stdFormDismiss(all[all.length-1].dataset.sf);
 });
 function closeFormChecklist(){ state.formChecklistKey = null; render(); }
 function formChecklistModalHtml(){

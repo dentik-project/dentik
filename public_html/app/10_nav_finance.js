@@ -219,15 +219,36 @@ function finActual(c, unitId, year, m1, m2){
   });
   return r;
 }
+/* سرفصل بودجه = سرفصل والد: عملکردش جمع خودش و زیرسرفصل‌هایش است (بودجه را می‌شود فقط روی والد گذاشت، بی‌نیاز از ریزِ هزینه‌ها) */
+function finFamily(c){ return c.type==='expense' ? [c.id, ...FIN.cats.filter(k=>k.parentId===c.id).map(k=>k.id)] : [c.id]; }
+function finActualRoll(c, unitId, year, m1, m2){
+  const r = { done:0, open:0 };
+  finFamily(c).forEach(id=>{ const k = finCat(id); if(!k) return; const a = finActual(k, unitId, year, m1, m2); r.done += a.done; r.open += a.open; });
+  return r;
+}
+/* سرفصلی که بودجهٔ یک سرفصل را نگه می‌دارد: خودش، وگرنه والدش (اگر والد بودجه دارد) */
+function finBudgetHolder(catId, unitId, year){
+  const has = id => FIN.budgets.some(b=>b.catId===id && b.unitId===unitId && b.year===year);
+  const c = finCat(catId); if(!c) return null;
+  if(has(c.id)) return c;
+  const p = c.parentId ? finCat(c.parentId) : null;
+  return p && has(p.id) ? p : null;
+}
 /* وضعیت بودجه برای فرم پرداخت (انباشته تا پایان ماهِ پرداخت) */
 function finBudgetStatus(catId, unitId, year, m, exceptId, exceptPurchaseId){
-  const c = finCat(catId);
-  if(!c || !['expense','purchase'].includes(c.type) || !unitId || !FIN.budgets.some(b=>b.catId===catId && b.unitId===unitId && b.year===year)) return null;
-  const budget = finBudgetSum(catId, unitId, year, 1, m);
+  unitId = +unitId || 0;
+  const c0 = finCat(catId);
+  if(!c0 || !['expense','purchase'].includes(c0.type)) return null;
+  /* بودجهٔ شرکت (بدون واحد) هم کنترل می‌شود: اسناد بدون واحد زیر همان حساب می‌شوند */
+  const c = finBudgetHolder(catId, unitId, year); if(!c) return null;
+  const fam = finFamily(c), budget = finBudgetSum(c.id, unitId, year, 1, m);
+  /* از اولین ماهِ بودجه‌دار (بودجه‌ای که از میانهٔ سال گذاشته شده، هزینهٔ ماه‌های قبل را نمی‌شمارد) */
+  const m0 = Math.min(...FIN.budgets.filter(b=>b.catId===c.id && b.unitId===unitId && b.year===year).map(b=>b.month));
+  if(m < m0) return null;
   let done = 0, open = 0;
-  FIN.txns.forEach(t=>{ if(t.kind!=='payment' || t.catId!==catId || t.unitId!==unitId || t.year!==year || finMonthOf(t)>m || t.id===exceptId) return; if(finDone(t)) done += t.amount; else open += t.amount; });
-  INV.purchases.forEach(p=>{ if(p.id===exceptPurchaseId || p.unitId!==unitId || p.year!==year || Math.floor((p.key%10000)/100)>m) return;
-    invItemsOf(p.id).forEach(i=>{ if(c.type==='purchase' ? i.kind==='stock' : (i.kind==='expense' && i.catId===catId)) done += invLineNet(i); }); });
+  FIN.txns.forEach(t=>{ if(t.kind!=='payment' || !fam.includes(t.catId) || (+t.unitId||0)!==unitId || t.year!==year || finMonthOf(t)>m || finMonthOf(t)<m0 || t.id===exceptId) return; if(finDone(t)) done += t.amount; else open += t.amount; });
+  INV.purchases.forEach(p=>{ const pm = Math.floor((p.key%10000)/100); if(p.id===exceptPurchaseId || (+p.unitId||0)!==unitId || p.year!==year || pm>m || pm<m0) return;
+    invItemsOf(p.id).forEach(i=>{ if(c.type==='purchase' ? i.kind==='stock' : (i.kind==='expense' && fam.includes(i.catId))) done += invLineNet(i); }); });
   return { cat:c, budget, done, open, left: budget - done - open };
 }
 function finPctClass(p){ return p>1 ? 'over' : p>=.9 ? 'warn' : 'ok'; }
@@ -529,15 +550,20 @@ function finBudgetHtml(){
   const unit = finScopeUnit();
   /* بودجهٔ درآمد در سطح کل شرکت (unitId = 0) است و با هر واحد انتخاب‌شده هم دیده و ویرایش می‌شود */
   const showIncome = FIN.allUnits || !unit;
-  const canEditExp = perm('budget.edit') && !!unit, canEditInc = perm('budget.edit') && FIN.allUnits;
+  /* بودجهٔ هزینه برای هر واحد، یا با «همهٔ واحدها» برای کل شرکت (اسناد بدون واحد) */
+  const canEditExp = perm('budget.edit') && (!!unit || FIN.allUnits), canEditInc = perm('budget.edit') && FIN.allUnits;
   const nowM = (()=>{ const t = getCurrentPersianYMD(); return t.year===year ? MONTHS.indexOf(t.month)+1 : (parseFa(year) < parseFa(t.year) ? 12 : 0); })();
   const uFilter = unit || null;
   const mUnit = dbUnit(Math.max(1, ...FIN.budgets.map(b=>b.amount)));
-  const rowsOf = type => finCatTree([type], false).filter(x=>x.c.active || FIN.budgets.some(b=>b.catId===x.c.id && b.year===year));
-  const budOf = (c, m) => c.type==='income' ? finBudgetCell(c.id, 0, year, m) : unit ? finBudgetCell(c.id, unit, year, m) : finBudgetSum(c.id, null, year, m, m);
+  /* زیرسرفصل‌های یک سرفصل بودجه‌دار (سرفصل بودجه) پیش‌فرض پنهان‌اند؛ عملکردشان در ردیف والد جمع می‌شود */
+  const budYear = id => FIN.budgets.some(b=>b.catId===id && b.year===year);
+  const folded = x => x.depth && !state.finBudDetail && budYear(x.c.parentId) && !budYear(x.c.id);
+  const nFolded = finCatTree(['expense'], false).filter(folded).length;
+  const rowsOf = type => finCatTree([type], false).filter(x=>(x.c.active || budYear(x.c.id)) && !folded(x));
+  const budOf = (c, m) => c.type==='income' ? finBudgetCell(c.id, 0, year, m) : unit ? finBudgetCell(c.id, unit, year, m) : mode==='plan' && canEditExp ? finBudgetCell(c.id, 0, year, m) : finBudgetSum(c.id, null, year, m, m);
   const head = `<thead><tr><th class="fin-bt-name">سرفصل</th>${MONTHS.map(m=>`<th>${m}</th>`).join('')}<th>جمع سال</th></tr></thead>`;
   const cellIn = (c, m, val, editable) => editable
-    ? `<input class="fin-bcell num" inputmode="numeric" placeholder="—" value="${val? fmtNum(val) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="finBudSet(${c.id},${m},this.value,${c.type==='income'?0:unit})"/>`
+    ? `<input class="fin-bcell num" inputmode="numeric" placeholder="—" value="${val? fmtNum(val) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="finBudSet(${c.id},${m},this.value,${c.type==='income'?0:(unit||0)})"/>`
     : `<span class="num">${val? fmtNum(val) : '—'}</span>`;
   const ctlCell = (bud, act) => {
     const p = bud ? (act.done+act.open)/bud : (act.done+act.open ? 2 : 0);
@@ -554,21 +580,26 @@ function finBudgetHtml(){
       const cells = MONTHS.map((mn, i)=>{
         const m = i+1, bud = budOf(c, m); sum += bud; tot[m] += bud;
         if(mode==='plan') return `<td>${cellIn(c, m, bud, editable)}</td>`;
-        const act = finActual(c, uFilter, year, m, m); yAct.done += act.done; yAct.open += act.open; tAct[m].done += act.done; tAct[m].open += act.open;
+        /* ردیف والد = خودش + زیرسرفصل‌ها؛ جمع کل فقط از سهم خود هر سرفصل (بدون دوباره‌شماری) */
+        const act = finActualRoll(c, uFilter, year, m, m); yAct.done += act.done; yAct.open += act.open;
         return `<td>${ctlCell(bud, act)}</td>`;
       }).join('');
-      tot[0] += sum; tAct[0].done += yAct.done; tAct[0].open += yAct.open;
+      tot[0] += sum;
       const last = mode==='plan'
-        ? (editable ? `<input class="fin-bcell fin-bsum num" inputmode="numeric" title="مبلغ سالانه — به‌طور مساوی بین ۱۲ ماه پخش می‌شود" value="${sum? fmtNum(sum) : ''}" placeholder="سالانه" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="finBudSpread(${c.id},this.value,${c.type==='income'?0:unit})"/>` : `<b class="num">${sum? fmtNum(sum) : '—'}</b>`)
+        ? (editable ? `<input class="fin-bcell fin-bsum num" inputmode="numeric" title="مبلغ سالانه — به‌طور مساوی بین ۱۲ ماه پخش می‌شود" value="${sum? fmtNum(sum) : ''}" placeholder="سالانه" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="finBudSpread(${c.id},this.value,${c.type==='income'?0:(unit||0)})"/>` : `<b class="num">${sum? fmtNum(sum) : '—'}</b>`)
         : ctlCell(sum, yAct);
       return `<tr><td class="fin-bt-name ${depth?'fin-child':''}">${c.name}${c.ctrl? ' <span class="fin-ctrl" data-hint="سرفصل کنترلی: پرداخت بیش از بودجه مجاز نیست">●</span>' : ''}</td>${cells}<td class="fin-bt-sum">${last}</td></tr>`;
     }).join('');
+    if(mode!=='plan') finCatTree([type], false).forEach(({c})=>MONTHS.forEach((mn, i)=>{ const own = finActual(c, uFilter, year, i+1, i+1);
+      tAct[i+1].done += own.done; tAct[i+1].open += own.open; tAct[0].done += own.done; tAct[0].open += own.open; }));
     const foot = `<tr class="fin-bt-tot"><td class="fin-bt-name">جمع ${title}</td>${MONTHS.map((mn,i)=>`<td>${mode==='plan' ? `<span class="num">${tot[i+1]? fmtNum(tot[i+1]) : '—'}</span>` : ctlCell(tot[i+1], tAct[i+1])}</td>`).join('')}<td class="fin-bt-sum">${mode==='plan' ? `<b class="num">${fmtNum(tot[0])}</b>` : ctlCell(tot[0], tAct[0])}</td></tr>`;
     return `<tr class="fin-bt-group"><td colspan="14">${title}</td></tr>${body}${foot}`;
   };
   const tools = `${finUnitPicker('همهٔ واحدها')}${pgSelectHtml('finBudYear', YEARS.slice(-4).concat([faDigits(parseFa(YEARS[YEARS.length-1])+1)]).map(y=>[y,y]), year, "state.finBudYear='%V%';render()")}
     <div class="inv-mode fin-budmode dt-right"><button type="button" class="${mode==='control'?'on':''}" onclick="setFinBudMode('control')">کنترل بودجه</button><button type="button" class="${mode==='plan'?'on':''}" onclick="setFinBudMode('plan')">بودجه‌ریزی</button></div>
-    ${mode==='plan' && (canEditExp || canEditInc) ? `<button class="btn secondary small" onclick="finBudCopyPrev()">کپی از سال قبل</button>` : ''}`;
+    ${nFolded || state.finBudDetail ? `<button class="btn secondary small" onclick="state.finBudDetail=!state.finBudDetail;render()">${state.finBudDetail ? 'فقط سرفصل‌های بودجه' : `نمایش ریزسرفصل‌ها (${fmtNum(nFolded)})`}</button>` : ''}
+    ${mode==='plan' && (canEditExp || canEditInc) ? `<button class="btn secondary small" onclick="finBudCopyPrev()">کپی از سال قبل</button>` : ''}
+    ${mode==='plan' && canEditExp && FIN.allUnits && perm('finCategory.create') && perm('finCategory.edit') ? `<button class="btn small" onclick="openBudPropose()" title="بودجهٔ ماه‌های آینده بر اساس هزینه‌های ۳ ماه گذشته، در چند سرفصل اصلی">پیشنهاد بودجه</button>` : ''}`;
   const hint = mode==='plan'
     ? (unit ? `بودجهٔ هزینهٔ واحد «${finUnitName(unit)}» (واحد دیگر را از بالا انتخاب کنید) و بودجهٔ درآمد کل شرکت، به تومان. هر خانه یا «جمع سال» را وارد کنید؛ جمع سال به‌طور مساوی بین ماه‌ها پخش می‌شود. با تغییر هر خانه ذخیره می‌شود.${perm('budget.edit') ? '' : ' (دسترسی ویرایش بودجه ندارید.)'}`
       : BUSINESS_UNITS.length ? `جمع بودجهٔ همهٔ واحدها. برای ورود یا تغییر بودجهٔ هزینه، واحد را از بالا انتخاب کنید (بودجهٔ هزینهٔ هر واحد جداست)؛ بودجهٔ درآمد کل شرکت همین‌جا ویرایش می‌شود.` : `ابتدا در «واحدها» یک واحد تعریف کنید؛ بودجهٔ هزینه برای هر واحد جداست.`)
@@ -807,7 +838,7 @@ function dbFinBudgetHtml(){
   const t = getCurrentPersianYMD(), m = MONTHS.indexOf(t.month)+1, unit = finScopeUnit() || null;
   const rows = finCatTree(['expense','purchase'], false).map(({c})=>{
     const bud = unit ? finBudgetSum(c.id, unit, t.year, 1, m) : finBudgetSum(c.id, null, t.year, 1, m);
-    const a = finActual(c, unit, t.year, 1, m);
+    const a = finActualRoll(c, unit, t.year, 1, m);
     return { c, bud, used: a.done + a.open, done:a.done };
   }).filter(r=>r.bud).sort((x,y)=>y.used/y.bud - x.used/x.bud).slice(0, 6);
   return dbCard(`مصرف بودجه تا پایان ${t.month}`, !FIN.loaded ? dbEmpty('در حال دریافت…') : rows.length ? rows.map(r=>{ const p = r.used/r.bud;

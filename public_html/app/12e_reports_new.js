@@ -293,7 +293,7 @@ function rptBudgetVarHtml(){
   const P = rptPeriod(), y = String(Math.floor(P.a/10000) || parseFa(fiscalYear())), m1 = Math.max(1, Math.floor(P.a%10000/100)), m2 = Math.floor(P.b/10000)===+y ? Math.min(12, Math.floor(P.b%10000/100)) : 12;
   const unit = finScopeUnit() || null;
   const catIds = [...new Set(FIN.budgets.filter(b=>b.year===y || parseFa(b.year)===+y).map(b=>b.catId))];
-  const rows = catIds.map(id=>{ const c = finCat(id); if(!c) return null; const budget = finBudgetSum(id, unit, FIN.budgets.find(b=>b.catId===id).year, m1, m2), a = finActual(c, unit, FIN.budgets.find(b=>b.catId===id).year, m1, m2);
+  const rows = catIds.map(id=>{ const c = finCat(id); if(!c) return null; const budget = finBudgetSum(id, unit, FIN.budgets.find(b=>b.catId===id).year, m1, m2), a = finActualRoll(c, unit, FIN.budgets.find(b=>b.catId===id).year, m1, m2);
     const actual = a.done, inc = c.type==='income'; return { c, budget, actual, open:a.open, v: inc ? actual - budget : budget - actual, inc }; }).filter(r=>r && (r.budget || r.actual));
   const pct = r => r.budget ? r.actual/r.budget : null;
   const cols = [

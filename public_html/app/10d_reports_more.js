@@ -76,8 +76,10 @@ function rptBudgetHtml(){
   const y = rptYear('rptBudYear'), unit = finScopeUnit() || null, t = getCurrentPersianYMD();
   const upto = +state.rptBudUpto || (y===t.year ? MONTHS.indexOf(t.month)+1 : 12);
   const typeL = { income:'درآمد', expense:'هزینه', purchase:'خرید کالا' };
-  const list = finCatTree(['income','expense','purchase'], false).map(({ c, depth })=>{
-    const budget = finBudgetSum(c.id, unit, y, 1, upto), a = finActual(c, unit, y, 1, upto);
+  /* سرفصل والدِ بودجه‌دار عملکرد زیرسرفصل‌هایش را هم می‌گیرد و زیرسرفصل‌هایش جدا نمی‌آیند (جمع دوباره شمرده نمی‌شود) */
+  const budgeted = id => FIN.budgets.some(b=>b.catId===id && (b.year===y || parseFa(b.year)===+y));
+  const list = finCatTree(['income','expense','purchase'], false).filter(({ c })=>!(c.parentId && budgeted(c.parentId))).map(({ c, depth })=>{
+    const budget = finBudgetSum(c.id, unit, y, 1, upto), a = budgeted(c.id) ? finActualRoll(c, unit, y, 1, upto) : finActual(c, unit, y, 1, upto);
     return { c, depth, budget, done:a.done, open:a.open }; }).filter(r=>r.budget || r.done || r.open);
   const pctOf = r => r.budget ? (r.done + r.open)/r.budget : null;
   const tone = r => { const p = pctOf(r); if(p===null) return 'n'; if(r.c.type==='income') return p>=1 ? 'g' : p>=.9 ? 'a' : 'r'; const k = finPctClass(p); return k==='over' ? 'r' : k==='warn' ? 'a' : 'g'; };

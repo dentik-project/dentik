@@ -458,6 +458,25 @@ function dbMyPageRunsHtml(){
       <div class="db-li-main"><span class="db-li-t">${r.proc.title}</span><span class="db-li-s">در مرحلهٔ شما</span></div>
       <span class="db-li-v">${fmtNum(r.n)} اجرا</span></div>`).join('')}</div>` : dbEmpty('اجرایی در مرحلهٔ شما نیست'));
 }
+/* کارتابل: همهٔ اجراهای در جریان فرایندها که مرحلهٔ جاری‌شان با من است، به ترتیب قدیمی‌ترین */
+function myKartableRuns(){
+  const me = state.authUser ? String(state.authUser.id) : '';
+  const procs = new Map(ACTIVITIES.filter(a=>!a.parentId).map(a=>[a.id, a]));
+  return ACTIVITY_LOGS.filter(l=>l.result && procs.has(l.activityId) && inScope(l)).map(l=>{
+    let d = null; try{ d = JSON.parse(l.result); }catch(e){} if(!d || Array.isArray(d) || status3(d.status)==='done') return null;
+    const proc = procs.get(l.activityId), it = { log:l, data:d };
+    if(runCurOwnerId(proc, it)!==me) return null;
+    return { log:l, proc, title:d.title || proc.title, step:runCurTitle(proc, it) };
+  }).filter(Boolean).sort((a,b)=>a.log.id-b.log.id);
+}
+function dbKartableHtml(){
+  if(!state.dbRunsLoaded){ state.dbRunsLoaded = true; loadActivityLogs().then(r=>{ ACTIVITY_LOGS = r; render(); }); }
+  const rows = myKartableRuns();
+  const dt = v => String(v||'').split('-').reverse().map(x=>/^\d+$/.test(x) ? fmtNum(+x) : x).join(' ');
+  return dbCard(`کارتابل${rows.length ? ` <span class="db-muted num">${fmtNum(rows.length)}</span>` : ''}`, rows.length ? `<div class="db-list db-scroll">${rows.map(r=>`<div class="db-li" onclick="openActivityRunLog(${r.log.id})">
+      <div class="db-li-main"><span class="db-li-t">${r.title}</span><span class="db-li-s">${r.proc.title}${r.step && r.step!==r.title ? ' · ' + r.step : ''}</span></div>
+      <span class="db-li-v db-muted">${dt(r.log.date)}</span></div>`).join('')}</div>` : dbEmpty('فرایندی در کارتابل شما نیست'));
+}
 function dbRecentMeetingsHtml(){
   const rows = MEETINGS.slice().sort((a,b)=>compareYMD(b.year,b.month,b.day,a.year,a.month,a.day)).slice(0,6);
   return dbCard('جلسات اخیر', rows.length ? `<div class="db-list">${rows.map(m=>{ const n = MEETING_ACTIONS.filter(a=>a.meetingId===m.id).length;
@@ -538,7 +557,7 @@ function dbKpiHrHtml(){
 const DB_SECTIONS = [['mgmt','مدیریت و تسک‌ها'],['mkt','بازاریابی'],['sales','فروش'],['hr','منابع انسانی'],['fin','مالی']];
 /* هر ویجت سازمانی داشبورد دسترسی جدای خودش را دارد («dash.شناسه» در گروه «داشبورد» صفحهٔ دسترسی‌ها)؛ بی آن، هر کس فقط
    داشبورد خودش را می‌بیند: تسک‌های من، فرایندهای من، و از شاخص‌های مدیریت و منابع انسانی فقط بخش‌های شخصی. */
-const DASH_PERSONAL = ['myTasks','myRuns'];
+const DASH_PERSONAL = ['myTasks','kartable'];
 function dashAllowed(id){ return DASH_PERSONAL.includes(id) || hasPerm('dash.' + id); }
 function dashboardWidgetDefs(){
   const hrOk = typeof HR!=='undefined' && (canHrAny() || (HR.loaded && HR.ready && !!HR.me));
@@ -549,7 +568,7 @@ function dashboardWidgetDefsAll(){
   return [
     { id:'kpiMgmt', sec:'mgmt', label:'شاخص‌های مدیریت', span:12, ok:true, html:dbKpiMgmtHtml },
     { id:'myTasks', sec:'mgmt', label:'تسک‌های من', span:4, ok:true, html:myTasksBoxHtml },
-    { id:'myRuns', sec:'mgmt', label:'در صفحه‌های فرایند', span:4, ok:ACTIVITIES.some(a=>!a.parentId && a.runPlace==='page'), html:dbMyPageRunsHtml },
+    { id:'kartable', sec:'mgmt', label:'کارتابل', span:6, ok:true, html:dbKartableHtml },
     { id:'okr', sec:'mgmt', label:'پیشرفت اهداف', span:4, ok:perm('objective.view'), html:dbOkrHtml },
     { id:'meetList', sec:'mgmt', label:'جلسات اخیر', span:4, ok:perm('meeting.view'), html:dbRecentMeetingsHtml },
     { id:'kpiMkt', sec:'mkt', label:'شاخص‌های مارکتینگ', span:12, ok:(canPersons() || canSales() || canMk()), html:dbKpiMktHtml },
@@ -610,7 +629,10 @@ function dashboardHtml(){
   if(!ws.length) return hrPunchSliderHtml() + `<div class="dt-empty-box">${ICO.inbox}<span>همهٔ ویجت‌ها خاموش‌اند — از آیکون کنار «داشبورد» روشنشان کنید</span></div>`;
   /* هر بخش: عنوان + شبکهٔ ویجت‌هایش */
   return hrPunchSliderHtml() + mobileHomeHtml() + DB_SECTIONS.map(([id, title])=>{ const W = ws.filter(w=>w.sec===id); if(!W.length) return '';
-    return `<section class="db-sec"><div class="db-sec-h">${title}</div><div class="db-grid">${W.map(w=>`<div class="db-cell db-w-${w.id}" style="grid-column:span ${w.span}">${w.html()}</div>`).join('')}</div></section>`; }).join('');
+    /* ویجت‌ها دوتا دوتا در هر ردیف؛ اگر تعدادشان فرد باشد آخری تمام‌عرض می‌شود */
+    const half = W.filter(w=>w.span<12), last = half.length % 2 ? half[half.length-1] : null;
+    const span = w => w.span>=12 || w===last ? 12 : 6;
+    return `<section class="db-sec"><div class="db-sec-h">${title}</div><div class="db-grid">${W.map(w=>`<div class="db-cell db-w-${w.id}" style="grid-column:span ${span(w)}">${w.html()}</div>`).join('')}</div></section>`; }).join('');
 }
 let DASHBOARD_LOADED_AT = 0;
 function maybeLoadDashboardData(force){

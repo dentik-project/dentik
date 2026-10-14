@@ -30,6 +30,9 @@ const hrSeedMissing = () => hrSeedProcesses().filter(p=>!ACTIVITIES.some(a=>!a.p
 function hrSeedBtnHtml(){
   if(!(perm('process.create') || (state.authUser && state.authUser.roleId==='admin'))) return '';
   const n = hrSeedMissing().length; if(!n) return '';
+  /* بار اول خودکار وارد می‌شوند (یک بار برای همیشه؛ اگر بعداً حذف شدند دوباره ساخته نمی‌شوند و دکمه برای افزودن دستی می‌ماند) */
+  const S = appSettings();
+  if(S.loaded && !(S.seeds||{}).hr && ACTIVITIES.length && !HR_SEED_AUTO){ HR_SEED_AUTO = true; setTimeout(()=>hrSeedImport(true), 0); }
   return `<button type="button" class="btn secondary" onclick="hrSeedImport()" title="فرایندهای منابع انسانی بخش آزمایشی با مراحل، دستورالعمل، چک‌لیست و فرم">افزودن فرایندهای منابع انسانی (${fmtNum(n)})</button>`;
 }
 /* نوع فیلدهای بخش آزمایشی ← فیلدهای فرم اجرا */
@@ -44,9 +47,10 @@ function hrSeedField(stepId, f){
   if(f.type==='person') return Object.assign(base, { type:'select', optionsSource:'users', size:'half' });
   return Object.assign(base, { type:'short_text' });
 }
-async function hrSeedImport(){
+let HR_SEED_AUTO = false;
+async function hrSeedImport(auto){
   const L = hrSeedMissing(); if(!L.length) return;
-  if(!confirm(`${fmtNum(L.length)} فرایند منابع انسانی ساخته شود؟\n${L.map(p=>'• ' + p.title).join('\n')}`)) return;
+  if(!auto && !confirm(`${fmtNum(L.length)} فرایند منابع انسانی ساخته شود؟\n${L.map(p=>'• ' + p.title).join('\n')}`)) return;
   const dept = DEPARTMENTS.includes('منابع انسانی') ? 'منابع انسانی' : (DEPARTMENTS.find(d=>d.includes('انسانی')) || '');
   const md = t => typeof bpmMd==='function' ? bpmMd(t||'') : String(t||'');
   const empty = { scheduleType:'', schYear:'', schMonth:'', schDay:'', weekday:'', monthDay:'', processStartCondition:'', timeFrom:'', timeTo:'', kpi:'', active:true, ownerRoleId:'' };
@@ -63,7 +67,9 @@ async function hrSeedImport(){
           stepOrder:order++, dueDays: s.days ? String(s.days) : '' }));
       }
     }
-    await loadActivities(); showToast(`${fmtNum(L.length)} فرایند منابع انسانی اضافه شد`); render();
+    const seeds = Object.assign({}, APP_SET.seeds||{}, { hr:1 });
+    try{ await api('app_settings_save', {method:'POST', body:{ key:'seeds', value:seeds }}); APP_SET.seeds = seeds; }catch(e){}
+    await loadActivities(); showToast(`${fmtNum(L.length)} فرایند منابع انسانی به فرایندهای چندمرحله‌ای اضافه شد`); render();
   }catch(e){ alert((e && e.message) || 'ساخت فرایندها کامل نشد'); await loadActivities(); render(); }
 }
 

@@ -20,7 +20,7 @@ const PD_OPEN = {};
 function pdSection(key, ico, title, tools, body, defOpen, sub){
   const open = PD_OPEN[key]!==undefined ? PD_OPEN[key] : !!defOpen;
   return `<details class="pd-box pd-coll" ${open?'open':''} ontoggle="PD_OPEN['${key}']=this.open">
-    <summary class="pd-head"><span class="pd-chev">‹</span><span class="pd-ico">${ico}</span><span>${title}</span>${sub ? `<i class="pd-sub">${sub}</i>` : ''}<span class="pd-htools" onclick="event.stopPropagation();event.preventDefault()">${tools||''}</span></summary>
+    <summary class="pd-head"><span class="pd-chev"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></span><span class="pd-ico">${ico}</span><span>${title}</span>${sub ? `<i class="pd-sub">${sub}</i>` : ''}<span class="pd-htools" onclick="event.stopPropagation();event.preventDefault()">${tools||''}</span></summary>
     <div class="pd-cbody">${body}</div></details>`;
 }
 /* هر باکس: بالا دو فیلد — راست «بانک» (جست‌وجو و انتخاب مورد موجود؛ ✕ ظریف برای جدا کردن)، چپ عنوان مورد جدید

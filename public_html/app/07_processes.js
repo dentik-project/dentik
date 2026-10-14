@@ -863,21 +863,22 @@ function processAddEditModalHtml(a, isEdit){
   const mode = state.acTimingMode || ((a && a.scheduleType) ? 'date' : 'process');
   const staged = (state.acStageMode || (a && a.runMode) || 'unified')==='staged' || (a && sortedSteps(a.id).length>0);
   const sel = (v, cur) => String(v)===String(cur) ? 'selected' : '';
-  /* چیدمان: عنوان ← نوع و واحد ← مسئولیت (سمت یا شخص) ← زمان انجام ← (چندمرحله‌ای) رفتن به مرحلهٔ بعد و محل اجرا */
+  /* چیدمان: عنوان ← واحد و مسئول ← نوع و زمان انجام ← (چندمرحله‌ای) رفتن به مرحلهٔ بعد */
   return stdFormHtml({ entity:'فرایند', isEdit:isEdit, name:a? a.title : '', width:a? (pdIsStaged(a) ? 980 : 680) : 520, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
       <div class="field"><label>عنوان</label><input id="ac-title" value="${a?a.title:''}" placeholder="مثلاً: خدمات پس از فروش"/></div>
       <div class="sf-row">
+        <div class="field"><label>واحد</label><select id="ac-dept">${DEPARTMENTS.map(d=>`<option ${a&&a.department===d?'selected':''}>${d}</option>`).join('')}</select></div>
+        <div class="field"><label>مسئول</label><select id="ac-owner-role"><option value="">صاحب پرونده (کسی که فرایند را شروع می‌کند)</option>${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${sel(u.id, a && a.ownerRoleId)}>${u.fullName}</option>`).join('')}</select></div>
+      </div>
+      <div class="sf-row">
         <div class="field"><label>نوع</label><select id="ac-run-mode" onchange="setAcStageMode(this.value)">
           <option value="unified" ${!staged?'selected':''}>تک‌مرحله‌ای</option><option value="staged" ${staged?'selected':''}>چندمرحله‌ای</option></select></div>
-        <div class="field"><label>واحد</label><select id="ac-dept">${DEPARTMENTS.map(d=>`<option ${a&&a.department===d?'selected':''}>${d}</option>`).join('')}</select></div>
+        <div class="field"><label>زمان انجام</label>
+          <div class="seg2"><button type="button" class="${mode==='process'?'on':''}" onclick="setAcTimingMode('process')">به درخواست کاربر</button><button type="button" class="${mode==='date'?'on':''}" onclick="setAcTimingMode('date')">در تاریخ مشخص</button></div>
+        </div>
       </div>
-      <div class="field"><label>مسئول</label><select id="ac-owner-role"><option value="">صاحب پرونده (کسی که فرایند را شروع می‌کند)</option>${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${sel(u.id, a && a.ownerRoleId)}>${u.fullName}</option>`).join('')}</select></div>
-      <div class="field"><label>زمان انجام</label>
-        <div class="seg2"><button type="button" class="${mode==='process'?'on':''}" onclick="setAcTimingMode('process')">به درخواست کاربر</button><button type="button" class="${mode==='date'?'on':''}" onclick="setAcTimingMode('date')">در تاریخ مشخص</button></div>
-        ${mode==='date'? `<div style="margin-top:8px">${scheduleFieldHtml('ac-sched', a)}</div>` : ''}
-      </div>
-      ${staged ? `<div class="field"><label>رفتن به مرحلهٔ بعد</label><select id="ac-advance"><option value="manual" ${(!a||a.advanceMode!=='auto')?'selected':''}>دستی</option><option value="auto" ${a&&a.advanceMode==='auto'?'selected':''}>خودکار، با تکمیل مرحله</option></select></div>
-      </div>` : ''}`) });
+      ${mode==='date'? `<div class="field">${scheduleFieldHtml('ac-sched', a)}</div>` : ''}
+      ${staged ? `<div class="field"><label>رفتن به مرحلهٔ بعد</label><select id="ac-advance"><option value="manual" ${(!a||a.advanceMode!=='auto')?'selected':''}>دستی</option><option value="auto" ${a&&a.advanceMode==='auto'?'selected':''}>خودکار، با تکمیل مرحله</option></select></div>` : ''}`) });
 }
 function activityModalHtml(){
   if(!state.activityModal) return '';

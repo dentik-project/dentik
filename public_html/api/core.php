@@ -631,32 +631,48 @@ function fin_lock_key($pdo) {
 }
 // پرداخت یا خرید از سرفصلِ «کنترلی» بیش از بودجهٔ انباشتهٔ واحد تا پایان همان ماه مجاز نیست (مگر با دسترسی پرداخت بیش از بودجه)
 // مصرف = پرداخت‌ها با همان سرفصل + ردیف‌های فاکتور خرید (هزینه با همان سرفصل؛ کالا برای سرفصل «خرید کالا») بدون مالیات
-function fin_budget_spent($pdo, $cat, $unitId, $year, $uptoKey, $txnId, $purchaseId) {
-    $st = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fin_transactions WHERE kind='payment' AND category_id=? AND unit_id=? AND year=? AND date_key<=? AND id<>?");
-    $st->execute([$cat['id'], (int)$unitId, $year, $uptoKey, (int)$txnId]);
+// $fam = شناسهٔ سرفصل بودجه و زیرسرفصل‌هایش؛ اسناد بدون واحد زیر واحد ۰ (بودجهٔ کل شرکت) حساب می‌شوند
+function fin_budget_spent($pdo, $cat, $unitId, $year, $uptoKey, $txnId, $purchaseId, $fam = null, $fromKey = 0) {
+    $fam = implode(',', array_map('intval', $fam ?: [(int)$cat['id']]));
+    $st = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fin_transactions WHERE kind='payment' AND category_id IN ($fam) AND COALESCE(unit_id,0)=? AND year=? AND date_key>=? AND date_key<=? AND id<>?");
+    $st->execute([(int)$unitId, $year, (int)$fromKey, $uptoKey, (int)$txnId]);
     $spent = (int)$st->fetchColumn();
     try {
-        $cond = $cat['sys'] === 'stock' ? "i.kind='stock'" : "i.kind='expense' AND i.category_id=" . (int)$cat['id'];
-        $st = $pdo->prepare("SELECT COALESCE(SUM(i.qty*i.unit_cost - i.discount),0) FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE $cond AND p.unit_id=? AND p.year=? AND p.date_key<=? AND p.id<>?");
-        $st->execute([(int)$unitId, $year, $uptoKey, (int)$purchaseId]);
+        $cond = $cat['sys'] === 'stock' ? "i.kind='stock'" : "i.kind='expense' AND i.category_id IN ($fam)";
+        $st = $pdo->prepare("SELECT COALESCE(SUM(i.qty*i.unit_cost - i.discount),0) FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE $cond AND COALESCE(p.unit_id,0)=? AND p.year=? AND p.date_key>=? AND p.date_key<=? AND p.id<>?");
+        $st->execute([(int)$unitId, $year, (int)$fromKey, $uptoKey, (int)$purchaseId]);
         $spent += (int)round($st->fetchColumn());
     } catch (PDOException $e) {}
     return $spent;
 }
+// سرفصلی که بودجه ندارد ولی والدش بودجه دارد، زیر بودجهٔ والد کنترل می‌شود
 function fin_budget_guard($pdo, $catId, $unitId, $year, $dk, $amount, $id, $purchaseId = 0) {
     if (!$catId || has_cap($pdo, 'payment.overbudget')) return;
-    $st = $pdo->prepare("SELECT id, ctrl, type, name, sys FROM fin_categories WHERE id=?");
-    $st->execute([$catId]);
-    $cat = $st->fetch();
-    if (!$cat || (int)$cat['ctrl'] !== 1 || !in_array($cat['type'], ['expense', 'purchase'], true)) return;
-    $st = $pdo->prepare("SELECT COUNT(*) FROM fin_budgets WHERE year=? AND category_id=? AND unit_id=?");
-    $st->execute([$year, $catId, (int)$unitId]);
-    if (!(int)$st->fetchColumn()) return;
+    $get = $pdo->prepare("SELECT id, parent_id, ctrl, type, name, sys FROM fin_categories WHERE id=?");
+    $has = $pdo->prepare("SELECT COUNT(*) FROM fin_budgets WHERE year=? AND category_id=? AND unit_id=?");
+    $get->execute([$catId]); $cat = $get->fetch();
+    if (!$cat || !in_array($cat['type'], ['expense', 'purchase'], true)) return;
+    $has->execute([$year, $cat['id'], (int)$unitId]);
+    if (!(int)$has->fetchColumn()) {
+        if (empty($cat['parent_id'])) return;
+        $get->execute([(int)$cat['parent_id']]); $cat = $get->fetch();
+        if (!$cat) return;
+        $has->execute([$year, $cat['id'], (int)$unitId]);
+        if (!(int)$has->fetchColumn()) return;
+    }
+    if ((int)$cat['ctrl'] !== 1) return;
+    $fam = [(int)$cat['id']];
+    if ($cat['type'] === 'expense') { $q = $pdo->prepare("SELECT id FROM fin_categories WHERE parent_id=?"); $q->execute([(int)$cat['id']]); foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $k) $fam[] = (int)$k; }
     $m = intdiv($dk % 10000, 100);
     $st = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fin_budgets WHERE year=? AND category_id=? AND unit_id=? AND month<=?");
-    $st->execute([$year, $catId, (int)$unitId, $m]);
+    $st->execute([$year, $cat['id'], (int)$unitId, $m]);
     $budget = (int)$st->fetchColumn();
-    $spent = fin_budget_spent($pdo, $cat, $unitId, $year, (int)$year * 10000 + $m * 100 + 99, $id, $purchaseId);
+    // از اولین ماهِ بودجه‌دار شمرده می‌شود (بودجه‌ای که از میانهٔ سال گذاشته شده، هزینه‌های ماه‌های قبل را نمی‌شمارد)
+    $st = $pdo->prepare("SELECT MIN(month) FROM fin_budgets WHERE year=? AND category_id=? AND unit_id=?");
+    $st->execute([$year, $cat['id'], (int)$unitId]);
+    $m0 = (int)$st->fetchColumn() ?: 1;
+    if ($m < $m0) return;
+    $spent = fin_budget_spent($pdo, $cat, $unitId, $year, (int)$year * 10000 + $m * 100 + 99, $id, $purchaseId, $fam, (int)$year * 10000 + $m0 * 100);
     if ($spent + $amount > $budget) fail('این مبلغ از بودجهٔ «' . $cat['name'] . '» بیشتر است — مانده: ' . number_format(max(0, $budget - $spent)) . ' تومان');
 }
 
