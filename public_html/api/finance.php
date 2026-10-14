@@ -2,6 +2,21 @@
 // Dentik API — مالی: دریافت و پرداخت، حساب‌ها، سرفصل‌ها، بودجه
 // Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
 
+// سرفصل‌های واحد (0042): unit_ids = فهرست واحدهایی که این سرفصل را در فرم دریافت/پرداخت می‌بینند
+function fin_cat_units_save($pdo, $id, $in) {
+    if (!array_key_exists('unitIds', $in)) return;
+    $ids = implode(',', array_values(array_unique(array_filter(array_map('intval', (array)$in['unitIds'])))));
+    try { $pdo->prepare("UPDATE fin_categories SET unit_ids=? WHERE id=?")->execute([$ids !== '' ? $ids : null, $id]); } catch (PDOException $e) {}
+}
+function fin_cat_allowed($pdo, $catId) {
+    if (fin_all_units($pdo)) return true;
+    $u = fin_my_unit($pdo);
+    try { $rows = $pdo->query("SELECT id, parent_id, unit_ids FROM fin_categories WHERE unit_ids IS NOT NULL AND unit_ids<>''")->fetchAll(); } catch (PDOException $e) { return true; }
+    $mine = array_filter($rows, fn($r) => in_array($u, array_map('intval', explode(',', $r['unit_ids'])), true));
+    if (!$mine) return true;
+    foreach ($mine as $r) if ((int)$r['id'] === $catId || (int)$r['parent_id'] === $catId) return true;
+    return false;
+}
 switch ($action) {
     // ---------- مالی: دریافت و پرداخت، حساب‌ها، سرفصل‌ها، بودجه (add_finance.sql) ----------
     // کاربری که «همهٔ واحدها» ندارد فقط حساب‌ها، تراکنش‌ها و بودجهٔ واحد خودش را می‌بیند و ثبت می‌کند.
@@ -85,6 +100,7 @@ switch ($action) {
         $person = ($kind !== 'transfer' && !empty($in['personId'])) ? (int)$in['personId'] : null;
         $sale = ($kind === 'receipt' && !empty($in['saleId'])) ? (int)$in['saleId'] : null;
         // سند تازهٔ دریافت/پرداخت بدون طرف حساب (شخص، یا سرفصل هزینه/درآمد) ثبت نمی‌شود؛ سندهای قدیمی (مثلاً تغییر وضعیت) مثل قبل
+        if ($cat && !(!empty($old) && (int)$old['category_id'] === $cat) && !fin_cat_allowed($pdo, $cat)) fail('این سرفصل برای واحد شما تعریف نشده است', 403);
         if ($kind !== 'transfer' && !$person && !$cat && empty($in['id'])) fail('طرف حساب (شخص یا سرفصل) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود');
         // وضعیت‌های چک: در جریان (پاس‌نشده)، انجام/پاس شده، خرج شده (انتقالی)، عودت، برگشتی
         $status = in_array($in['status'] ?? '', ['pending', 'in_progress', 'done', 'spent', 'returned', 'bounced'], true) ? $in['status'] : 'done';
@@ -164,10 +180,12 @@ switch ($action) {
             if (!empty($in['id'])) {
                 $vals[] = (int)$in['id'];
                 $pdo->prepare("UPDATE fin_categories SET name=?, type=IF(sys IS NULL, ?, type), parent_id=?, code=?, ctrl=?, active=? WHERE id=?")->execute($vals);
+                fin_cat_units_save($pdo, (int)$in['id'], $in);
                 reply(['ok' => true, 'id' => (int)$in['id']]);
             }
             $vals[] = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM fin_categories")->fetchColumn();
             $pdo->prepare("INSERT INTO fin_categories (name, type, parent_id, code, ctrl, active, sort_order) VALUES (?,?,?,?,?,?,?)")->execute($vals);
+            fin_cat_units_save($pdo, (int)$pdo->lastInsertId(), $in);
             reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
         } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
     }

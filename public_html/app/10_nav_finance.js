@@ -34,7 +34,14 @@ const FIN_METHODS = [['transfer','انتقال / کارت به کارت'],['card
 const FIN_ACC_KINDS = [['bank','بانک'],['cash','صندوق'],['petty','تنخواه']];
 const FIN_CAT_TYPES = [['expense','هزینه'],['income','درآمد'],['balance','ترازنامه‌ای (آورده، وام، پیش‌پرداخت)']];
 const finCan = k => can('finance', k);
-function finMapCats(rows){ return (rows||[]).map(c=>({ id:+c.id, parentId: c.parent_id? +c.parent_id : 0, name:c.name||'', type:c.type||'expense', code:c.code||'', ctrl:+c.ctrl===1, sys:c.sys||'', active:+c.active!==0, sortOrder:+c.sort_order||0 })); }
+function finMapCats(rows){ return (rows||[]).map(c=>({ unitIds:String(c.unit_ids||'').split(',').map(Number).filter(Boolean), id:+c.id, parentId: c.parent_id? +c.parent_id : 0, name:c.name||'', type:c.type||'expense', code:c.code||'', ctrl:+c.ctrl===1, sys:c.sys||'', active:+c.active!==0, sortOrder:+c.sort_order||0 })); }
+/* سرفصل‌های واحد: کاربرِ بدون «همهٔ واحدها» فقط سرفصل‌هایی را می‌بیند که برای واحدش تعیین شده (اگر برای واحدش چیزی تعیین نشده، همه را) */
+function finCatAllowed(c){
+  if(!c || FIN.allUnits) return true;
+  const u = finMyUnitId(), mine = FIN.cats.filter(x=>x.unitIds.includes(u));
+  if(!mine.length) return true;
+  return c.unitIds.includes(u) || mine.some(x=>x.parentId===c.id);
+}
 async function loadFinData(){
   try{
     const d = await api('fin_data');
@@ -354,7 +361,7 @@ function finTxnFormHtml(){
   const accounts = FIN.accounts.filter(a=>a.active || (t && [t.accountId, t.toAccountId].includes(a.id)));
   const accOpts = list => list.map(a=>[a.id, finAccLabel(a)]);
   const catTypes = kind==='payment' ? ['expense','balance'] : ['income','balance'];
-  const catOpts = finCatTree(catTypes, true).filter(x=>x.c.sys!=='sales').map(x=>`<option value="${x.c.id}" ${curCat===x.c.id?'selected':''}>${x.depth? '— ' : ''}${x.c.name}</option>`).join('');
+  const catOpts = finCatTree(catTypes, true).filter(x=>x.c.sys!=='sales' && (finCatAllowed(x.c) || x.c.id===curCat)).map(x=>`<option value="${x.c.id}" ${curCat===x.c.id?'selected':''}>${x.depth? '— ' : ''}${x.c.name}</option>`).join('');
   const person = state.finTxnPerson;
   const sales = person ? SALES.filter(s=>+s.customerId===+person).map(s=>({ s, left: saleTotal(s.id) - finSalePaid(s.id, t? t.id : 0) - finSaleOpen(s.id, t? t.id : 0) })).filter(x=>x.left>0 || +x.s.id===state.finTxnSale) : [];
   const purchases = kind==='payment' && person ? INV.purchases.filter(p=>p.supplierId===+person).map(p=>{ const pd = invPaid(p.id); const own = t && t.purchaseId===p.id ? t.amount : 0;
@@ -709,12 +716,15 @@ function finCatFormHtml(){
     ${typeof coaPathOf==='function' && coaPathOf(codeNow) ? `<div class="tf-note" style="margin:-4px 0 10px">در درخت حساب‌ها: ${coaPathOf(codeNow)}</div>` : ''}
     ${type==='purchase' ? '' : `<div class="field"><label>زیرمجموعهٔ</label>${mkSelectHtml('fc-parent', parents.map(p=>[p.id, p.name]), c ? c.parentId : '', '— سرفصل اصلی —')}</div>`}
     ${type==='expense' || type==='purchase' ? `<div class="field"><label>کنترل بودجه</label><label class="fin-check"><input type="checkbox" id="fc-ctrl" ${c && c.ctrl ? 'checked' : ''}/> کنترلی — پرداخت بیش از بودجه مجاز نباشد</label></div>` : ''}
+    ${type!=='purchase' && BUSINESS_UNITS.length ? `<div class="field"><label>واحدهایی که در فرم دریافت/پرداخت این سرفصل را می‌بینند</label><div class="fc-units" style="display:flex;flex-wrap:wrap;gap:6px 14px">${BUSINESS_UNITS.map(u=>`<label class="fin-check"><input type="checkbox" class="fc-unit" value="${u.id}" ${c && c.unitIds.includes(+u.id) ? 'checked' : ''}/> ${String(u.name).replace(/</g,'&lt;')}</label>`).join('')}</div>
+      <div class="tf-note" style="margin-top:4px">هیچ‌کدام = برای همه. کاربر واحدی که برایش سرفصل تعیین شده، فقط همان سرفصل‌ها را می‌بیند (مثلاً بازاریابی فقط سرفصل‌های بازاریابی). کاربر با دسترسی «همهٔ واحدها» همه را می‌بیند.</div></div>` : ''}
     ${isEdit ? `<div class="field"><label>وضعیت</label><label class="fin-check"><input type="checkbox" id="fc-active" ${c.active?'checked':''}/> فعال (در فرم‌ها قابل انتخاب)</label></div>` : ''}` });
 }
 async function saveFinCat(){
   const v = id => (document.getElementById(id)||{}).value || '';
   const name = v('fc-name').trim(); if(!name){ alert('نام سرفصل را وارد کنید.'); return; }
   const body = { name, type:v('fc-type'), code:readLatinNum('fc-code'), parentId:v('fc-parent'), ctrl: !!(document.getElementById('fc-ctrl')||{}).checked };
+  if(document.querySelector('.fc-units')) body.unitIds = [...document.querySelectorAll('.fc-unit:checked')].map(x=>+x.value);
   if(state.finCatForm!=='new'){ body.id = state.finCatForm; body.active = !!(document.getElementById('fc-active')||{}).checked; }
   try{ await api('fin_category_save', {method:'POST', body}); await loadFinData(); closeFinCat(); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
