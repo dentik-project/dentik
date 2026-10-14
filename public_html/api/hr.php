@@ -461,4 +461,40 @@ switch ($action) {
         foreach (['leavePerMonth', 'workStart', 'workEnd', 'defaultShiftId', 'bonusWeights', 'officeIps', 'ipRestrict'] as $k) if (array_key_exists($k, $in)) $st->execute([$k, is_array($in[$k]) ? json_encode($in[$k]) : mb_substr(fa2en((string)$in[$k]), 0, 500)]);
         reply(['ok' => true]);
     }
+    // ---------- بانک رزومه (0041) ----------
+    case 'hr_resumes_list': {
+        require_cap($pdo, ['hr__resumes', 'hr__manage']);
+        try { reply(['ready' => true, 'rows' => $pdo->query("SELECT * FROM hr_resumes ORDER BY id DESC")->fetchAll()]); }
+        catch (PDOException $e) { reply(['ready' => false, 'rows' => []]); }
+    }
+    case 'hr_resume_save': {
+        require_login();
+        $in = input();
+        $id = (int)($in['id'] ?? 0); $runId = (int)($in['runId'] ?? 0);
+        // از فرم اجرای فرایند «ارزیابی داوطلب» (بدون دسترسی بانک رزومه): فقط ثبت تازه برای همان اجرا، یک بار
+        $fromRun = !$id && $runId && !has_cap($pdo, 'hr__resumes') && !has_cap($pdo, 'hr__manage');
+        if ($fromRun) {
+            $st = $pdo->prepare("SELECT COUNT(*) FROM activity_logs WHERE id=?"); $st->execute([$runId]);
+            if (!(int)$st->fetchColumn()) fail('اجرای فرایند یافت نشد', 404);
+        } elseif (!has_cap($pdo, 'hr__resumes') && !has_cap($pdo, 'hr__manage')) fail('دسترسی این کار را ندارید', 403);
+        $name = mb_substr(trim((string)($in['fullName'] ?? '')), 0, 150);
+        if ($name === '') fail('نام داوطلب را بنویسید');
+        if (!$id && $runId) {
+            $st = $pdo->prepare("SELECT id FROM hr_resumes WHERE run_id=? LIMIT 1"); $st->execute([$runId]);
+            $ex = (int)$st->fetchColumn(); if ($ex) { if ($fromRun) reply(['ok' => true, 'id' => $ex, 'existed' => true]); $id = $ex; }
+        }
+        $s = fn($k, $n) => mb_substr(trim((string)($in[$k] ?? '')), 0, $n) ?: null;
+        $status = in_array($in['status'] ?? '', ['bank', 'contacted', 'hired', 'archived'], true) ? $in['status'] : 'bank';
+        $vals = [$name, $s('phone', 30) ? fa2en($s('phone', 30)) : null, $s('email', 120), $s('positionTitle', 150), (int)($in['positionId'] ?? 0) ?: null, $s('source', 80), $runId ?: null,
+            $s('score', 20), $status, $s('note', 4000), $s('filePath', 255), $s('fileName', 255)];
+        $cols = "full_name=?, phone=?, email=?, position_title=?, position_id=?, source=?, run_id=?, score=?, status=?, note=?, file_path=?, file_name=?";
+        if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_resumes SET $cols WHERE id=?")->execute($vals); }
+        else { $vals[] = (int)$_SESSION['user_id']; $pdo->prepare("INSERT INTO hr_resumes SET $cols, created_by=?")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        reply(['ok' => true, 'id' => $id]);
+    }
+    case 'hr_resume_delete': {
+        require_cap($pdo, ['hr__resumes', 'hr__manage']);
+        $pdo->prepare("DELETE FROM hr_resumes WHERE id=?")->execute([(int)(input()['id'] ?? 0)]);
+        reply(['ok' => true]);
+    }
 }

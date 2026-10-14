@@ -54,6 +54,7 @@ async function loadFinData(){
         debitRial: l.debit_rial===null||l.debit_rial===undefined ? null : +l.debit_rial, creditRial: l.credit_rial===null||l.credit_rial===undefined ? null : +l.credit_rial })) }));
     FIN.payroll = digitsIn(d.payroll||[]).map(p=>({ year:p.year, month:p.month, key:+p.date_key||0, employeeId:+p.employee_id, personId:+p.person_id||0, name:p.full_name||'', unitId:+p.unit_id||0,
       salary:+p.salary||0, commission:+p.commission||0, bonus:+p.bonus||0, advance:+p.advance||0, net:+p.net||0 }));
+    if(d.assets && typeof assetMap==='function') assetMap(d.assets, d.assetEvents);
     FIN.coa = (d.coa||[]).map(c=>({ id:+c.id, code:String(c.code), name:c.name||'', level:+c.level||String(c.code).length }));
     if(FIN.settings.vatRate!==undefined) FIN_VAT = +FIN.settings.vatRate||0;
   }catch(e){ FIN.ready = false; }

@@ -458,6 +458,7 @@ function pageActivitiesTab(){
     ${pgSelectHtml('actDept', [['all','همهٔ واحدها'], ...DEPARTMENTS.map(d=>[d,d])], deptTab, "changeActDeptTab('%V%')")}
     ${pgSelectHtml('actOwner', [['','همه مسئول‌ها'], ...ROLES.map(r=>[r.id,r.name])], f.owner||'', "changeActFilter('owner','%V%')")}
     ${dtSearchBoxHtml('activities', cols)}
+    ${typeof hrSeedBtnHtml==='function' ? hrSeedBtnHtml() : ''}
     <button class="btn" onclick="openActivityModal()">+ افزودن</button>`, body:`
   ${dentikTable('activities', {
     cols, list, paging:false, actionsWidth:64, emptyText:'فرایندی یافت نشد',

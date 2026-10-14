@@ -126,6 +126,8 @@ function rptLedger(){
       if(p.advance) L.push(ln(RPT_ACC.advance, RPT_ACC.advance[1] + who, 0, p.advance, { pid:p.personId }));
       L.push(ln(RPT_ACC.payroll, RPT_ACC.payroll[1] + who, 0, p.net, { pid:p.personId })); });
     E.push({ key:+k, doc:`حقوق ${R[0].month} ${faDigits(R[0].year)}`, desc:`${fmtNum(R.length)} نفر`, kind:'payroll', lines:L }); });
+  /* اموال (0041): تحصیل، استهلاک ماهانه، کاهش ارزش، تجدید ارزیابی و واگذاری */
+  if(typeof assetLedgerEntries==='function') assetLedgerEntries(E, ln);
   E.forEach(e=>{ e.lines = e.lines.map(jrNorm).filter(l=>l.debit || l.credit); jrTitle(e, salesAcc[0]); });
   E.sort((x, y)=>x.key-y.key);
   E.forEach((e, i)=>{ e.no = i+1; e.lines.forEach(l=>{ l.entry = e; }); });

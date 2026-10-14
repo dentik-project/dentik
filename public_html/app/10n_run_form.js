@@ -73,5 +73,6 @@ async function runDoneNext(idx){
   await toggleUnifiedRunStep(idx);
   const next = ACTIVITY_RUN_STEPS.findIndex((x, i)=>i>idx && !computeStepDone(x));
   if(next>0) state.runSel = next;
+  if(typeof hrAfterStepDone==='function') await hrAfterStepDone(idx);
   render();
 }

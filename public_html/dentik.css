@@ -2532,3 +2532,8 @@ details.pd-coll > summary.pd-head{ margin-bottom:0; }
 .bp-refer{ width:26px !important; height:26px !important; border-radius:50% !important; }
 .bp-refer.on{ background:#111 !important; color:#fff !important; border-color:#111 !important; }
 .bp-run .bp-panel .bp-block .field{ margin-bottom:10px; }
+/* اموال */
+.as-sum{ display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; padding:10px 12px; margin-bottom:12px; background:var(--surface-2, #f6f7f9); border:1px solid var(--border); border-radius:10px; font-size:13px; }
+.as-sum b{ margin-right:4px; }
+.fin-jr tr.as-yr td{ background:var(--surface-2, #f6f7f9); }
+.fin-jr tr.as-yr.cur td{ background:#eef5ff; }

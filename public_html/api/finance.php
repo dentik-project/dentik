@@ -23,6 +23,10 @@ switch ($action) {
                     $out['payroll'] = $pdo->query("SELECT p.year, p.month, p.date_key, p.employee_id, p.salary, p.commission, p.bonus, p.advance, p.net, e.person_id, e.full_name, pos.unit_id
                         FROM hr_payroll p JOIN hr_employees e ON e.id=p.employee_id LEFT JOIN hr_positions pos ON pos.id=e.position_id WHERE p.approved=1 ORDER BY p.date_key, p.employee_id")->fetchAll();
                 } catch (PDOException $e) { $out['payroll'] = []; }
+                try {   // اموال (0041) — سندهای خرید، استهلاک، کاهش ارزش و واگذاری در دفتر کل
+                    $out['assets'] = $pdo->query("SELECT * FROM fin_assets ORDER BY acq_key, id")->fetchAll();
+                    $out['assetEvents'] = $pdo->query("SELECT * FROM fin_asset_events ORDER BY date_key, id")->fetchAll();
+                } catch (PDOException $e) { $out['assets'] = []; $out['assetEvents'] = []; }
             }
             if ($all) {
                 $out['accounts'] = $pdo->query("SELECT * FROM fin_accounts ORDER BY sort_order, id")->fetchAll();

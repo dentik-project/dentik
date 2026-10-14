@@ -31,6 +31,7 @@ const DOMAINS = {
     ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
     ['adjust','گردش کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
     ['cardex','کاردکس کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invCardexPageHtml)],
+    ['assets','اموال', ()=>hasPerm('purchasing__assets') || (hasPerm('purchasing') && hasPerm('finance')), 'purchasing', ()=>pageAssetsTab()],
   ]},
   /* محصول: اطلاعات پایهٔ کالاها و خدمات (جدول جدا)، دسته‌بندی و سریال */
   prod: { title:'محصول', key:'prodTab', setter:'setProdTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
