@@ -4,7 +4,6 @@
    و بازدید صفحه‌ها روزانه جمع می‌شود. */
 let SITE = { chats:[], chatsAt:0, forms:null, msgs:{}, cfg:null, report:null, reportKey:'', unread:0 };
 const siteEsc = x => String(x===null||x===undefined ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-const siteCan = k => hasPerm(k) || (state.authUser && state.authUser.roleId==='admin');
 function siteTime(t){ if(!t) return ''; const f = isoToFaDateTime(t); return f.time || ''; }
 function siteWhen(t){ if(!t) return ''; const f = isoToFaDateTime(t), today = isoToFaDateTime(new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0, 19).replace('T', ' ')).date; return f.date===today ? f.time : f.date; }
 const siteChatName = c => c.name || (c.mobile ? faDigits(c.mobile) : `بازدیدکنندهٔ ${faDigits(c.id)}`);
@@ -18,7 +17,7 @@ async function siteLoadMsgs(id){
 /* نشان پیام‌های خوانده‌نشده روی منو + اعلان، هر ۲۰ ثانیه */
 let SITE_TIMER = null;
 function siteBadgeLoop(){
-  if(SITE_TIMER || !state.authUser || !siteCan('site__chat')) return;
+  if(SITE_TIMER || !state.authUser || !perm('siteChat.view')) return;
   const tick = async ()=>{
     if(!state.authUser){ clearInterval(SITE_TIMER); SITE_TIMER = null; return; }
     try{ const r = await api('site_unread'); const n = +r.n||0;
@@ -57,7 +56,7 @@ function pageSiteChats(){
       <div class="sc-sub"><span>${siteEsc(String(c.last_text||'').slice(0, 60))}</span>${c.unread ? `<i class="num">${fmtNum(c.unread)}</i>` : ''}</div></button>`).join('') || '<div class="tf-note" style="padding:14px">گفتگویی نیست</div>';
   let thread = '<div class="sc-empty">یک گفتگو را انتخاب کنید</div>';
   if(sel){
-    const ms = SITE.msgs[sel.id] || [], can = siteCan('site__chat');
+    const ms = SITE.msgs[sel.id] || [], can = perm('siteChat.reply');
     const who = id => (userById(String(id))||{}).fullName || 'کارشناس';
     const bubbles = ms.map(m=> m.kind==='form' ? `<div class="sc-sys">✓ اطلاعات تماس ثبت شد: ${siteEsc(m.text)}</div>`
       : `<div class="sc-b ${m.sender==='visitor' ? 'v' : 'a'}">${m.kind==='form_request' ? '<span class="sc-tag">درخواست اطلاعات تماس</span>' : ''}${siteEsc(m.text)}<span class="sc-t">${m.sender==='agent' ? who(m.user_id)+' · ' : ''}<span class="num">${siteTime(m.created_at)}</span></span></div>`).join('');
@@ -142,7 +141,7 @@ const decodeURIComponentSafe = s => { try{ return decodeURIComponent(s); }catch(
 /* ---- نصب و تنظیمات ---- */
 function pageSiteInstall(){
   if(!SITE.cfg){ api('site_settings_get').then(c=>{ SITE.cfg = c; render(); }).catch(e=>{ SITE.cfg = { error:e.message }; render(); }); return pageShell({ title:'نصب روی سایت', body:'<div class="tf-note">در حال خواندن…</div>' }); }
-  const c = SITE.cfg, ed = siteCan('site__settings'), dis = ed ? '' : 'disabled';
+  const c = SITE.cfg, ed = perm('siteSettings.edit'), dis = ed ? '' : 'disabled';
   if(c.error) return pageShell({ title:'نصب روی سایت', body:`<div class="card card-pad">${siteEsc(c.error)}</div>` });
   const base = location.origin + location.pathname.replace(/[^/]*$/, '');
   const code = c.key ? `<\x73cript src="${base}site.js" data-key="${c.key}" defer><\/script>` : '';
@@ -181,11 +180,11 @@ async function siteSaveSettings(newKey){
 ICO.globe = ICO.globe || '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
 function setSiteTab(t){ state.siteTab = t; render(); }
 /* ======================= ثبت در منو: بعد از منابع انسانی ======================= */
-DOMAINS.site = { title:'سایت', key:'siteTab', setter:'setSiteTab', pre:()=>{ if(!MK.loaded && hasPerm('marketingLab')) loadMkData().then(render); }, tabs:[
-  ['chats','گفتگوها', ()=>siteCan('site') || siteCan('site__chat'), 'site', ()=>pageSiteChats()],
-  ['forms','فرم‌ها', ()=>siteCan('site'), 'site', ()=>pageSiteForms()],
-  ['report','گزارش سایت', ()=>siteCan('site'), 'site', ()=>pageSiteReport()],
-  ['install','تنظیمات', ()=>siteCan('site__settings') || siteCan('site'), 'site', ()=>pageSiteInstall()],
+DOMAINS.site = { title:'سایت', key:'siteTab', setter:'setSiteTab', pre:()=>{ if(!MK.loaded && canMk()) loadMkData().then(render); }, tabs:[
+  ['chats','گفتگوها', ()=>perm('siteChat.view'), 'site', ()=>pageSiteChats()],
+  ['forms','فرم‌ها', ()=>perm('siteForm.view'), 'site', ()=>pageSiteForms()],
+  ['report','گزارش سایت', ()=>perm('report.site'), 'site', ()=>pageSiteReport()],
+  ['install','تنظیمات', ()=>perm('siteSettings.view'), 'site', ()=>pageSiteInstall()],
 ]};
 HUB_TAB_KEY.site = 'siteTab';
-DOMAINS.reports.tabs.splice(Math.max(0, DOMAINS.reports.tabs.findIndex(t=>t[0]==='crm') + 1), 0, ['site','ارتباطات', ()=>siteCan('site'), 'site', ()=>pageSiteReport()]);
+DOMAINS.reports.tabs.splice(Math.max(0, DOMAINS.reports.tabs.findIndex(t=>t[0]==='crm') + 1), 0, ['site','ارتباطات', ()=>perm('report.site'), 'site', ()=>pageSiteReport()]);

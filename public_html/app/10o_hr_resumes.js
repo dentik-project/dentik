@@ -28,7 +28,7 @@ function hrSeedProcesses(){
 }
 const hrSeedMissing = () => hrSeedProcesses().filter(p=>!ACTIVITIES.some(a=>!a.parentId && a.title===p.title));
 function hrSeedBtnHtml(){
-  if(!(hasPerm('activities__add') || (state.authUser && state.authUser.roleId==='admin'))) return '';
+  if(!(perm('process.create') || (state.authUser && state.authUser.roleId==='admin'))) return '';
   const n = hrSeedMissing().length; if(!n) return '';
   return `<button type="button" class="btn secondary" onclick="hrSeedImport()" title="فرایندهای منابع انسانی بخش آزمایشی با مراحل، دستورالعمل، چک‌لیست و فرم">افزودن فرایندهای منابع انسانی (${fmtNum(n)})</button>`;
 }
@@ -116,7 +116,7 @@ async function loadResumes(){
   HRR.loaded = true;
 }
 function resumesEnsure(){ if(!HRR.loaded && !HRR.loading){ HRR.loading = true; loadResumes().then(()=>{ HRR.loading = false; render(); }); } }
-const hrrCan = () => hasPerm('hr__resumes') || hasPerm('hr__manage');
+const hrrCan = () => perm('resume.edit') || perm('resume.create');
 const hrrNum = x => String(x||'').replace(/[0-9]/g, d=>'۰۱۲۳۴۵۶۷۸۹'[d]).replace('.', '٫');
 const hrrEsc = x => String(x===undefined||x===null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 function hrrDate(x){ try{ const d = String(x||'').slice(0, 10); if(!d) return ''; const p = isoToPersianYMD(d); return p ? fmtDateShort(p.day, p.month, p.year) : ''; }catch(e){ return ''; } }
@@ -211,5 +211,5 @@ async function resumeEvaluate(id){
 (function(){
   const T = DOMAINS.hr && DOMAINS.hr.tabs; if(!T) return;
   const i = T.findIndex(t=>t[0]==='chart');
-  T.splice(i>=0 ? i+1 : T.length, 0, ['resumes','بانک رزومه', ()=>hasPerm('hr__resumes') || hasPerm('hr__manage'), 'hr', ()=>hrResumesHtml()]);
+  T.splice(i>=0 ? i+1 : T.length, 0, ['resumes','بانک رزومه', ()=>perm('resume.view'), 'hr', ()=>hrResumesHtml()]);
 })();

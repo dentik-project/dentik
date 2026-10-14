@@ -13,7 +13,7 @@ const CO_FIELDS = {
   legal: [['name','نام شرکت'],['nationalId','شناسهٔ ملی'],['economicCode','کد اقتصادی'],['regNo','شمارهٔ ثبت'],['phone','تلفن'],['postal','کد پستی'],['address','نشانی']],
 };
 const BUYER_FIELDS = [['name','نام خریدار'],['nationalId','کد ملی / شناسهٔ ملی'],['economicCode','کد اقتصادی'],['phone','تلفن'],['postal','کد پستی'],['address','نشانی']];
-const canCompany = () => hasPerm('settingsCompany') || (state.authUser && state.authUser.roleId==='admin');
+const canCompany = () => perm('company.edit');
 
 /* ---- تنظیمات › اطلاعات شرکت ---- */
 function settingsCompanyHtml(){
@@ -81,7 +81,7 @@ function pageWarrantiesTab(){
       match:(r,v)=> v==='active' ? r.active : v==='expired' ? !r.active : r.active && r.left<=30, sort:r=>r.left, text:r=>r.active ? 'فعال' : 'منقضی',
       cell:r=>r.active ? stPill(`فعال · ${fmtNum(r.left)} روز`, r.left<=30 ? 'a' : 'g') : stPill('منقضی','r') },
   ];
-  const canDef = hasPerm('sales__warranty') || (state.authUser && state.authUser.roleId==='admin');
+  const canDef = perm('warranty.edit') || (state.authUser && state.authUser.roleId==='admin');
   return pageShell({ title:'گارانتی', tableKey:'warranties', tools:`${dtSearchBoxHtml('warranties', cols)}${canDef ? `<button class="btn" onclick="openWarrantyTypes()">+ تعریف گارانتی</button>` : ''}`, body:`
     ${dentikTable('warranties', { cols, list, emptyText: WARRANTIES.length ? 'هنوز گارانتی‌ای روی فاکتوری ثبت نشده' : 'اول از «+» نوع گارانتی‌ها را تعریف کنید؛ بعد در فرم فروش برای هر ردیف گارانتی انتخاب می‌شود', rowClick:r=>`openSaleDetailModal(${r.sale.id})` })}
     <div class="tf-note">گارانتی هر کالا در فرم فروش (ستون «گارانتی») انتخاب می‌شود و از تاریخ فاکتور شروع می‌شود؛ کارت گارانتی با شرایطش همراه فاکتور پرینت می‌شود.</div>` });

@@ -73,7 +73,7 @@ function docRoNote(o){
   if(o && o.legacy) return 'این سند از نرم‌افزار قبلی منتقل شده و جزو دفاتر همان دوره است؛ فقط قابل مشاهده و پرینت است.';
   return '';
 }
-const docCanLock = () => hasPerm('finance__lock') || (state.authUser && state.authUser.roleId==='admin');
+const docCanLock = () => perm('approval.lock') || (state.authUser && state.authUser.roleId==='admin');
 /* ابزارهای سربرگ: کپی و قفل */
 function docToolsHtml(type, o){
   if(!o) return '';

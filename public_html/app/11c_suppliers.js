@@ -36,7 +36,7 @@ function pageSuppliersTab(){
     { id:'sum', label:'جمع خرید (تومان)', sort:c=>(st[c.id]||{}).sum||0, text:c=>(st[c.id]||{}).sum||0, cell:c=>`<span class="num">${fmtNum((st[c.id]||{}).sum||0)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((s,c)=>s+((st[c.id]||{}).sum||0), 0))}</span>` },
     { id:'last', label:'آخرین خرید', sort:c=>(st[c.id]||{}).last||0, text:c=>(st[c.id]||{}).last||'', cell:c=>(st[c.id]||{}).last ? `<span class="num">${personDateKey((st[c.id]||{}).last)}</span>` : '—' },
   ];
-  return pageShell({ title:'بانک تأمین‌کنندگان', tableKey:'suppliers', tools:`${dtSearchBoxHtml('suppliers', cols)}${hasPerm('persons') ? `<button class="btn" onclick="openCustomerModal(false, 'supplier')">+ تأمین‌کننده</button>` : ''}`, body:`
+  return pageShell({ title:'بانک تأمین‌کنندگان', tableKey:'suppliers', tools:`${dtSearchBoxHtml('suppliers', cols)}${canPersons() ? `<button class="btn" onclick="openCustomerModal(false, 'supplier')">+ تأمین‌کننده</button>` : ''}`, body:`
     ${dentikTable('suppliers', { cols, list, totals:true, emptyText:'تأمین‌کننده‌ای ثبت نشده', rowClick:c=>`openSupplierProfile(${c.id})` })}
     <div class="tf-note">نام، تلفن و نشانی همان پروندهٔ شخص است؛ بقیهٔ اطلاعات (برند، دسته، رابط، حساب، شرایط پرداخت و تحویل، امتیاز) با زدن روی هر ردیف.</div>` });
 }
@@ -46,7 +46,7 @@ function supplierProfileHtml(){
   if(!state.suppForm) return '';
   const c = custById(state.suppForm); if(!c){ state.suppForm = null; return ''; }
   if(!SUPP.loaded) return '';
-  const d = SUPP.map[c.id] || {}, ro = !(hasPerm('purchasing__record') || hasPerm('persons__edit') || (state.authUser && state.authUser.roleId==='admin'));
+  const d = SUPP.map[c.id] || {}, ro = !perm('supplier.edit');
   const dis = ro ? 'disabled' : '', st = supplierStats()[c.id] || { n:0, sum:0, last:0 };
   const cats = [...new Set(PRODUCTS.map(p=>p.category).filter(Boolean))].sort((a, b)=>a.localeCompare(b, 'fa'));
   const input = ([k, l, type, ph]) => type==='select'

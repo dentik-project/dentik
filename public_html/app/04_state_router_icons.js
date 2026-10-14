@@ -124,7 +124,7 @@ function nav(page, fromMenu){
   page = state.page;
   navLoad(page);
   (DOMAIN_LOADS[page]||[]).forEach(navLoad);
-  if(page==='settingsHub' && hasPerm('finance')) finEnsure();
+  if(page==='settingsHub' && canFin()) finEnsure();
   render();
 }
 function navResetTabs(page){
@@ -145,7 +145,7 @@ function navLoad(page){
   }
   if(page==='marketingLab'){ loadMkData().then(render); }
   if(page==='finance'){ Promise.all([loadFinData(), loadInvData(), loadCustomers(), loadSales(), loadProducts(), loadBusinessUnits()]).then(render); }
-  if(page==='purchasing'){ Promise.all([loadInvData(), hasPerm('finance') ? loadFinData() : null, loadCustomers(), loadSales(), loadProducts(), loadBusinessUnits()]).then(render); }
+  if(page==='purchasing'){ Promise.all([loadInvData(), canFin() ? loadFinData() : null, loadCustomers(), loadSales(), loadProducts(), loadBusinessUnits()]).then(render); }
   if(page==='persons'||page==='products'||page==='sales'||page==='ads'||page==='customers'||page==='customerReports'||page==='marketingHub'||page==='marketingLab'||page==='salesHub'||page==='services'){
     Promise.all([loadCustomers(), loadUsersAndRoles(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadProducts(), loadProductCategories(), loadSales(), loadAdTypes(), loadSegments(), loadBranding(), loadSourcingDecisions(), loadPriceSettings(), loadActivities(), loadMeetingActions()]).then(async()=>{ ACTIVITY_LOGS = await loadActivityLogs(); render(); });
   }

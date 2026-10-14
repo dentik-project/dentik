@@ -127,7 +127,7 @@ function rptStockAtHtml(mode){
   const list = invStockProducts().map(p=>{ const s = st[p.id]; if(!s) return null; const rows = s.rows.filter(e=>e.key<=endK); if(!rows.length) return null;
     const last = rows[rows.length-1], w = {}; rows.forEach(e=>{ w[e.wh] = (w[e.wh]||0) + e.qty; });
     return { p, w, qty:last.balance, avg:last.avg, last:last.last, value:Math.max(0, last.balance)*last.unit }; }).filter(r=>r && (Math.round(r.qty*100) || Object.values(r.w).some(v=>Math.round(v*100))));
-  const cost = invCan('cost') && mode==='value', byWh = mode==='wh' && whMany();
+  const cost = perm('product.cost') && mode==='value', byWh = mode==='wh' && whMany();
   const cols = [
     { id:'cat', label:'دسته', filter:true, sort:r=>r.p.category||'', text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
@@ -141,7 +141,7 @@ function rptStockAtHtml(mode){
 }
 /* اختلاف انبارگردانی: هر ردیف شمارش با موجودی سیستم، شمارش‌شده، اختلاف و ارزش اختلاف */
 function rptCountDiffHtml(){
-  const P = rptPeriod(), cost = invCan('cost');
+  const P = rptPeriod(), cost = perm('product.cost');
   const list = invCompute().ev.filter(e=>e.type==='count' && e.key>=P.a && e.key<=P.b && !e.toSide).map(e=>({ e, name:(invProduct(e.pid)||{}).name || '—', diff:e.qty, value:e.qty*(e.unitCost||0) }));
   const cols = [
     { id:'date', label:'تاریخ', sort:r=>r.e.key, text:r=>rptDate(r.e.key), cell:r=>`<span class="num">${rptDate(r.e.key)}</span>` },
@@ -162,7 +162,7 @@ function rptCountDiffHtml(){
 /* خروج‌های بدون فروش به تفکیک علت */
 /* تحلیل ABC: الف = کالاهایی که ۸۰٪ اول را می‌سازند، ب = ۱۵٪ بعدی، ج = بقیه (جای سه گزارش ۲۰٪ قبلی) */
 function rptAbcHtml(){
-  const P = rptPeriod(), cost = invCan('cost');
+  const P = rptPeriod(), cost = perm('product.cost');
   /* معیارها: پرفروش (مبلغ فروش خالص)، پرتعداد، پرسود (سود ناخالص)، پرسود-پرفروش (جمع سهم از فروش و سهم از سود) */
   const opts = [['net','پرفروش'], ['qty','پرتعداد'], ...(cost ? [['gp','پرسود'], ['both','پرسود-پرفروش']] : [])], by = rptMode('rptAbcBy', opts);
   const byL = { net:'فروش خالص', qty:'تعداد فروش', gp:'سود ناخالص', both:'سهم فروش و سود' }[by];
@@ -205,7 +205,7 @@ function rptPurchasesBySupplierHtml(){
 /* ======================= فروش و مشتریان ======================= */
 const rptExpertOf = s => s.ownerName || ((APP_USERS.find(u=>String(u.id)===String(s.ownerId))||{}).fullName) || '—';
 function rptSalesByCustomerHtml(){
-  const P = rptPeriod(), fin = FIN.loaded && hasPerm('finance'), by = {};
+  const P = rptPeriod(), fin = FIN.loaded && canFin(), by = {};
   rptSaleLines(P.a, P.b).forEach(l=>{ const id = +l.s.customerId||0, r = by[id] || (by[id] = { id, name: l.s.customerName || rptPersonName(id), inv:new Set(), qty:0, net:0, tax:0, total:0, last:0 });
     r.inv.add(l.s.id); r.qty += l.qty; r.net += l.net; r.tax += l.tax; r.total += l.total; r.last = Math.max(r.last, l.k); });
   const list = Object.values(by); list.forEach(r=>{ r.paid = fin ? rptSum([...r.inv], id=>finSalePaid(id)) : 0; });
@@ -328,10 +328,10 @@ function rptOkrHtml(){
 
 /* ======================= ثبت در گروه‌ها و زیرگروه‌ها ======================= */
 (function(){
-  const G = RPT_GROUPS, fin = ()=>true, pur = ()=>hasPerm('purchasing'), sal = ()=>hasPerm('sales');
+  const G = RPT_GROUPS, fin = ()=>true, pur = ()=>canInv(), sal = ()=>canSales();
   const add = (g, after, items) => { const i = G[g].items.findIndex(x=>x[0]===after); G[g].items.splice(i<0 ? G[g].items.length : i+1, 0, ...items); };
   add('product', 'profit', [['abc','تحلیل ABC', ()=>sal() || pur(), rptAbcHtml]]);
-  add('product', 'stock', [['stockAt','موجودی تعدادی', pur, rptStockQtyHtml], ['stockValue','موجودی مبلغی', ()=>pur() && invCan('cost'), rptStockValueHtml], ['stockWh','موجودی به تفکیک انبار', ()=>pur() && whMany(), rptStockWhHtml]]);
+  add('product', 'stock', [['stockAt','موجودی تعدادی', pur, rptStockQtyHtml], ['stockValue','موجودی مبلغی', ()=>pur() && perm('product.cost'), rptStockValueHtml], ['stockWh','موجودی به تفکیک انبار', ()=>pur() && whMany(), rptStockWhHtml]]);
   add('product', 'dead', [['countDiff','اختلاف انبارگردانی', pur, rptCountDiffHtml]]);
   add('product', 'purInvoice', [['purSupplier','خرید به تفکیک تأمین‌کننده', pur, rptPurchasesBySupplierHtml]]);
   add('sale', 'byExpert', [['byCustomer','فروش به تفکیک مشتری', sal, rptSalesByCustomerHtml], ['discounts','تخفیف‌ها', sal, rptDiscountsHtml],
@@ -341,9 +341,9 @@ function rptOkrHtml(){
   add('finance', 'units', [['budget','بودجه در برابر عملکرد', fin, rptBudgetHtml], ['vat','مالیات بر ارزش افزوده', fin, rptVatHtml]]);
   const acc = G.finance.items.find(x=>x[0]==='accounts'); if(acc) acc[1] = 'دفتر کل';
   G.perf = { key:'repPerfTab', items:[
-    ['tasks','تسک‌ها به تفکیک مسئول', ()=>hasPerm('meetingActionsAdmin'), rptTasksByOwnerHtml],
-    ['runs','اجرای فرایندها', ()=>hasPerm('activities'), rptProcessRunsHtml],
-    ['okr','پیشرفت اهداف', ()=>hasPerm('okr'), rptOkrHtml],
+    ['tasks','تسک‌ها به تفکیک مسئول', ()=>perm('task.view'), rptTasksByOwnerHtml],
+    ['runs','اجرای فرایندها', ()=>perm('process.view'), rptProcessRunsHtml],
+    ['okr','پیشرفت اهداف', ()=>perm('objective.view'), rptOkrHtml],
   ]};
 })();
 /* ======================= هزینه‌ها به تفکیک سرفصل ======================= */
@@ -370,24 +370,24 @@ function rptExpensesHtml(){
 /* گزارش‌های گروه‌های قبلی با شناسه‌شان؛ تب‌ها از همین‌ها ساخته می‌شوند */
 const RPT_ITEM = {};
 ['product','sale','finance','perf'].forEach(g=>RPT_GROUPS[g].items.forEach(it=>{ RPT_ITEM[it[0]] = it; }));
-const finRpt = () => hasPerm('finance') && FIN.allUnits;
+const finRpt = () => FIN.allUnits || !FIN.loaded;
 const mkRpt = fn => ()=>{ if(!MK.loaded) loadMkData().then(render); return fn(); };
 Object.assign(RPT_ITEM, {
   expenses:['expenses','به تفکیک سرفصل', ()=>true, rptExpensesHtml],
   /* مارکتینگ */
-  mkDash:['mkDash','داشبورد', ()=>hasPerm('marketingLab'), mkRpt(()=>mkOverviewHtml()), true],
+  mkDash:['mkDash','داشبورد', ()=>canMk(), mkRpt(()=>mkOverviewHtml()), true],
   funnel:['funnel','قیف فروش', ()=>funnelReportAllowed(), ()=>pageSalesFunnel()],
-  mkOverall:['mkOverall','گزارش جامع', ()=>hasPerm('marketingLab'), mkRpt(()=>mkReportsHtml())],
-  mkCampaigns:['mkCampaigns','کمپین‌ها', ()=>hasPerm('marketingLab'), mkRpt(()=>mkCampaignsHtml(true))],
-  mkAds:['mkAds','تبلیغات‌ها', ()=>hasPerm('marketingLab'), mkRpt(()=>mkAdsHtml(true))],
-  mkChannels:['mkChannels','کانال‌ها', ()=>hasPerm('customerReports'), ()=>pageCustomerReports('channels')],
+  mkOverall:['mkOverall','گزارش جامع', ()=>canMk(), mkRpt(()=>mkReportsHtml())],
+  mkCampaigns:['mkCampaigns','کمپین‌ها', ()=>canMk(), mkRpt(()=>mkCampaignsHtml(true))],
+  mkAds:['mkAds','تبلیغات‌ها', ()=>canMk(), mkRpt(()=>mkAdsHtml(true))],
+  mkChannels:['mkChannels','کانال‌ها', ()=>permAny(['report.sales','report.mkt']), ()=>pageCustomerReports('channels')],
   /* فروش: گزارش جامع (ماهانهٔ لید، مشتری، فروش و هزینهٔ جذب) */
-  overall:['overall','گزارش جامع', ()=>hasPerm('customerReports'), ()=>pageCustomerReports('comprehensive')],
+  overall:['overall','گزارش جامع', ()=>permAny(['report.sales','report.mkt']), ()=>pageCustomerReports('comprehensive')],
   /* مالی */
   pl:['pl','سود و زیان', ()=>true, rptPlHtml],
   wcTurn:['wcTurn','سرعت گردش سرمایه', ()=>true, rptWcTurnHtml],
   incomeTax:['incomeTax','مالیات بر عملکرد', ()=>true, rptIncomeTaxHtml],
-  bottleneck:['bottleneck','گلوگاه فرایندها', ()=>hasPerm('activities'), ()=>rptBottleneckHtml()],
+  bottleneck:['bottleneck','گلوگاه فرایندها', ()=>perm('process.view'), ()=>rptBottleneckHtml()],
 });
 /* نام‌های کوتاه در زیرتب‌ها (عنوان تب اصلی موضوع را می‌گوید) */
 const RPT_LABELS = {
@@ -416,8 +416,9 @@ const RPT_TABS = [
 ];
 (function(){
   RPT_TABS.forEach(([id, , ids])=>{ RPT_GROUPS[id] = { key:'rep'+id[0].toUpperCase()+id.slice(1)+'Tab', items: ids.map(x=>RPT_ITEM[x]).filter(Boolean).map(it=>{ const c = it.slice(); if(RPT_LABELS[c[0]]) c[1] = RPT_LABELS[c[0]]; return c; }) }; });
-  DOMAINS.reports.tabs = RPT_TABS.map(([id, label, ids, gate, leaf])=>[id, label, ()=>(!gate || gate()) && rptGroupVisible(id), leaf || 'purchasing',
-    ()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); return gate ? finReady(()=>pageRptGroup(id)) : pageRptGroup(id); }]);
+  /* هر گروه گزارش یک تیک دارد (گزارش › <گروه>) */
+  DOMAINS.reports.tabs = RPT_TABS.map(([id, label, ids, gate, leaf])=>[id, label, ()=>perm('report.' + id) && (!gate || gate()) && rptGroupVisible(id), leaf || 'purchasing',
+    ()=>{ invEnsure(); if(canFin()) finEnsure(); return gate ? finReady(()=>pageRptGroup(id)) : pageRptGroup(id); }]);
 })();
 
 /* ======================= داشبورد هر تب گزارش =======================
@@ -431,7 +432,7 @@ function rptDash(title, tiles, panels, tools){
 const rptInP = (P, s) => { const k = finKey(s.year, s.month, s.day); return k>=P.a && k<=P.b; };
 const RPT_DASH = {
   sales(){
-    const P = rptPeriod(), L = rptSaleLines(P.a, P.b), inv = SALES.filter(s=>s.docType==='invoice' && rptInP(P, s) && rptSvcOk(s)), fin = FIN.loaded && hasPerm('finance');
+    const P = rptPeriod(), L = rptSaleLines(P.a, P.b), inv = SALES.filter(s=>s.docType==='invoice' && rptInP(P, s) && rptSvcOk(s)), fin = FIN.loaded && canFin();
     const net = rptSum(L, l=>l.net), tot = rptSum(inv, s=>saleTotal(s.id)), disc = rptSum(L, l=>l.disc);
     const byP = {}, byC = {}, byE = {}, byM = {};
     L.forEach(l=>{ byP[l.pname] = (byP[l.pname]||0) + l.net; const c = l.s.customerName||'—'; byC[c] = (byC[c]||0) + l.net; const e = rptExpertOf(l.s); byE[e] = (byE[e]||0) + l.net; const m = l.s.month; byM[m] = (byM[m]||0) + l.net; });
@@ -442,7 +443,7 @@ const RPT_DASH = {
        rdList('فروش به تفکیک کارشناس', rdTop(byE, 8).map(([k, v])=>[k, fmtToman(v), v])), rdList('فروش ماهانه', MONTHS.filter(m=>byM[m]).map(m=>[m, fmtToman(byM[m]), byM[m]]))]);
   },
   stock(){
-    const P = rptPeriod(), endK = rptEndKey(P), cost = invCan('cost'), { st } = invCompute();
+    const P = rptPeriod(), endK = rptEndKey(P), cost = perm('product.cost'), { st } = invCompute();
     const rows = invStockProducts().map(p=>{ const s = st[p.id]; const R = s ? s.rows.filter(e=>e.key<=endK) : []; const last = R[R.length-1]; return { p, q: last ? last.balance : 0, v: last ? Math.max(0, last.balance)*last.unit : 0 }; });
     const byV = {}, byCat = {}; rows.forEach(r=>{ if(r.v) byV[r.p.name] = r.v; byCat[r.p.category||'—'] = (byCat[r.p.category||'—']||0) + (cost ? r.v : Math.max(0, r.q)); });
     const outs = rows.filter(r=>r.q<=0).map(r=>[r.p.name, invQtyFmt(r.q), 1]);

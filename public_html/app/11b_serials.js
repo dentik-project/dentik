@@ -93,7 +93,7 @@ function pageSerialsTab(){
     { id:'out', label:'خروج / فروش', sort:s=>(lastOut(s)||{}).key||0, text:s=>{ const m = lastOut(s); return m ? serialRefInfo(m.ref).label : ''; }, cell:s=>{ const m = lastOut(s); return m ? `${serialRefInfo(m.ref).label} <span class="fin-dim num">${serKeyDate(m.key)}</span>` : '—'; } },
     { id:'cust', label:'مشتری', filter:true, text:s=>serParty((lastOut(s)||{}).partyId), cell:s=>serParty((lastOut(s)||{}).partyId)||'—' },
   ];
-  const canImp = hasPerm('products') || (typeof invCan==='function' && invCan('adjust'));
+  const canImp = perm('serial.import');
   const impTools = canImp ? `<button type="button" class="icon-only-btn" title="دانلود اکسل کالاهای موجود (برای واردکردن سریال)" onclick="serialExportStock()">${ICO.download}</button>
     <input type="file" id="ser-imp" accept=".xlsx,.xls" style="display:none" onchange="serialImportFile(this)"/><button type="button" class="icon-only-btn" title="ورود سریال‌ها از اکسل" onclick="document.getElementById('ser-imp').click()">${ICO.upload}</button>` : '';
   return pageShell({ title:'سریال‌ها', tableKey:'serials', tools:dtSearchBoxHtml('serials', cols) + impTools, body:`

@@ -46,7 +46,7 @@ function pageSurveysTab(){
   const dk = 'run_surveys';
   if(!state[dk+'RangeMode']){ const t = getCurrentPersianYMD(); state[dk+'RangeMode'] = 'year'; state[dk+'DateFrom'] = {year:t.year, month:MONTHS[0], day:'۱'}; state[dk+'DateTo'] = {year:t.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))}; }
   return processRunListPageHtml({
-    title:'نظرسنجی‌ها', tableKey:'surveys', proc:surveyProc(), canManage:hasPerm('surveys'), itemLabel:PROCESS_RUN_PAGES.surveys.itemLabel,
+    title:'نظرسنجی‌ها', tableKey:'surveys', proc:surveyProc(), canManage:seeAny('survey'), itemLabel:PROCESS_RUN_PAGES.surveys.itemLabel,
     emptyProcMsg:PROCESS_RUN_PAGES.surveys.notFoundMsg, emptyListMsg:'هنوز نظرسنجی‌ای ثبت نشده',
   });
 }
@@ -78,4 +78,4 @@ function rptSurveysByExpertHtml(){
   ];
   return rptShell('نظرسنجی به تفکیک کارشناس', `${rptNote('کارشناس = کارشناس فاکتور فروشِ نظرسنجی؛ اگر فاکتوری انتخاب نشده، کارشناس مسئول مشتری. NPS = درصد ۹ و ۱۰ منهای درصد ۰ تا ۶.')}${dentikTable('rptSurveysByExpert', { cols, list, totals:true, emptyText:'در این بازه نظرسنجی‌ای نیست' })}`);
 }
-RPT_GROUPS.sale.items.splice(3, 0, ['surveys','نظرسنجی به تفکیک کارشناس', ()=>hasPerm('surveys'), rptSurveysByExpertHtml]);
+RPT_GROUPS.sale.items.splice(3, 0, ['surveys','نظرسنجی به تفکیک کارشناس', ()=>seeAny('survey'), rptSurveysByExpertHtml]);

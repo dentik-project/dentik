@@ -7,15 +7,15 @@ const MENU_KEY = 'menu:main';
 const MENU_ORDER_VER = 8;
 /* فرم‌هایی که می‌شود به منو اضافه کرد (باز کردن فرم ثبتِ رکورد جدید) */
 const MENU_FORMS = {
-  sale:     { label:'ثبت فروش', ok:()=>hasPerm('sales'), load:()=>Promise.all([loadCustomers(), loadProducts(), loadSales(), loadUsersAndRoles()]), open:()=>openSaleModal() },
-  customer: { label:'ثبت مشتری', ok:()=>hasPerm('persons'), load:()=>loadMktChannels(), open:()=>openCustomerModal() },
-  product:  { label:'ثبت محصول', ok:()=>hasPerm('products'), load:()=>Promise.all([loadProducts(), loadProductCategories()]), open:()=>openProductModal() },
-  task:     { label:'ثبت تسک', ok:()=>hasAnyPerm(['meetingActionsAdmin','myMeetingActions']), load:()=>loadUsersAndRoles(), open:()=>openMeetingActionModal() },
-  meeting:  { label:'ثبت جلسه', ok:()=>hasPerm('meetings'), load:()=>loadUsersAndRoles(), open:()=>openMeetingModal() },
-  ad:       { label:'ثبت تبلیغ', ok:()=>hasPerm('ads'), load:()=>Promise.all([loadMktChannels(), loadAdTypes(), loadMktAds()]), open:()=>openMktAdModal() },
-  purchase: { label:'ثبت خرید', ok:()=>invCan('record'), load:()=>Promise.all([loadInvData(), loadCustomers(), loadProducts(), hasPerm('finance') ? loadFinData() : null]), open:()=>openInvPurchase('new') },
-  finPayment: { label:'ثبت پرداخت', ok:()=>finCan('record'), load:()=>Promise.all([loadFinData(), loadCustomers(), loadSales()]), open:()=>openFinTxn('new','payment') },
-  finReceipt: { label:'ثبت دریافت', ok:()=>finCan('record'), load:()=>Promise.all([loadFinData(), loadCustomers(), loadSales()]), open:()=>openFinTxn('new','receipt') },
+  sale:     { label:'ثبت فروش', ok:()=>perm('saleInvoice.create'), load:()=>Promise.all([loadCustomers(), loadProducts(), loadSales(), loadUsersAndRoles()]), open:()=>openSaleModal() },
+  customer: { label:'ثبت مشتری', ok:()=>perm('customer.create'), load:()=>loadMktChannels(), open:()=>openCustomerModal() },
+  product:  { label:'ثبت محصول', ok:()=>perm('product.create'), load:()=>Promise.all([loadProducts(), loadProductCategories()]), open:()=>openProductModal() },
+  task:     { label:'ثبت تسک', ok:()=>perm('task.create'), load:()=>loadUsersAndRoles(), open:()=>openMeetingActionModal() },
+  meeting:  { label:'ثبت جلسه', ok:()=>perm('meeting.create'), load:()=>loadUsersAndRoles(), open:()=>openMeetingModal() },
+  ad:       { label:'ثبت تبلیغ', ok:()=>perm('ad.create'), load:()=>Promise.all([loadMktChannels(), loadAdTypes(), loadMktAds()]), open:()=>openMktAdModal() },
+  purchase: { label:'ثبت خرید', ok:()=>perm('purchaseInvoice.create'), load:()=>Promise.all([loadInvData(), loadCustomers(), loadProducts(), canFin() ? loadFinData() : null]), open:()=>openInvPurchase('new') },
+  finPayment: { label:'ثبت پرداخت', ok:()=>perm('payment.create'), load:()=>Promise.all([loadFinData(), loadCustomers(), loadSales()]), open:()=>openFinTxn('new','payment') },
+  finReceipt: { label:'ثبت دریافت', ok:()=>perm('receipt.create'), load:()=>Promise.all([loadFinData(), loadCustomers(), loadSales()]), open:()=>openFinTxn('new','receipt') },
   feedback: { label:'ثبت پیشنهاد بهبود', ok:()=>true, load:()=>Promise.resolve(), open:()=>openFeedbackModal() },
 };
 /* تب‌های هر بخش (برای تنظیم ترتیب/نام/پنهان‌بودن) */
@@ -186,18 +186,18 @@ function globalSearchResults(){
     if(x.label.toLowerCase().includes(q)) out.push({type:'صفحه', label:x.label, sub:'', onclick:`goToGlobalResult('${x.page}')`});
     if(d) domainTabs(x.page).forEach(t=>{ if(String(t[1]).toLowerCase().includes(q)) out.push({type:'صفحه', label:t[1], sub:x.label, onclick:`goToGlobalResult('${x.page}','${d.key}','${t[0]}')`}); }); });
   if(typeof RPT_GROUPS!=='undefined') domainTabs('reports').forEach(t=>{ const G = RPT_GROUPS[t[0]]; if(G) G.items.filter(it=>it[0]!=='dash' && it[2]() && String(it[1]).toLowerCase().includes(q)).forEach(it=>out.push({type:'گزارش', label:it[1], sub:t[1], onclick:`state['${G.key}']='${it[0]}';goToGlobalResult('reports','repTab','${t[0]}')`})); });
-  if(hasAnyPerm(['persons','sales'])) CUSTOMERS.filter(c=>!c.mergedInto && srchMatch([c.name, c.phone, c.company], q)).slice(0,5)
+  if((canPersons() || canSales())) CUSTOMERS.filter(c=>!c.mergedInto && srchMatch([c.name, c.phone, c.company], q)).slice(0,5)
     .forEach(c=>out.push({type:'شخص', label:c.name, sub:c.phone?faDigits(c.phone):'', onclick:`closeGlobalSearch();openCustomerProfile(${c.id})`}));
   /* سریال کالا */
   if(q.length>=3 && (serialsEnsure(), SER.loaded)) SER.list.filter(s=>s.serial.toLowerCase().includes(toLatinDigits(q))).slice(0,5)
     .forEach(s=>out.push({type:'سریال', label:s.serial, sub:(PRODUCTS.find(p=>+p.id===s.productId)||{}).name||'', onclick:`closeGlobalSearch();openSerial(${s.id})`}));
-  if(hasPerm('meetingActionsAdmin')) MEETING_ACTIONS.filter(a=>srchMatch(a.title||a.description||'', q)).slice(0,5)
+  if(perm('task.view')) MEETING_ACTIONS.filter(a=>srchMatch(a.title||a.description||'', q)).slice(0,5)
     .forEach(a=>out.push({type:'تسک', label:a.title||a.description, sub:a.department||'', onclick:`goToGlobalResult('meetingActionsAdmin','tasksViewTab','list')`}));
-  if(hasPerm('activities')) ACTIVITIES.filter(a=>!a.parentId && srchMatch(a.title, q)).slice(0,5)
+  if(perm('process.view')) ACTIVITIES.filter(a=>!a.parentId && srchMatch(a.title, q)).slice(0,5)
     .forEach(a=>out.push({type:'فرایند', label:a.title, sub:a.department||'', onclick:`goToGlobalResult('activities')`}));
-  if(hasPerm('campaigns')) campaignRunsList().filter(c=>c.name.toLowerCase().includes(q)).slice(0,5)
+  if(perm('campaign.view')) campaignRunsList().filter(c=>c.name.toLowerCase().includes(q)).slice(0,5)
     .forEach(c=>out.push({type:'کمپین', label:c.name, sub:'', onclick:`goToGlobalResult('marketingHub','marketingHubTab','campaigns')`}));
-  if(hasPerm('meetings')) MEETINGS.filter(m=>srchMatch(m.title||'', q)).slice(0,5)
+  if(perm('meeting.view')) MEETINGS.filter(m=>srchMatch(m.title||'', q)).slice(0,5)
     .forEach(m=>out.push({type:'جلسه', label:m.title||m.department, sub:fmtDateShort(m.day,m.month,m.year), onclick:`goToGlobalResult('meetings')`}));
   return out.slice(0,18);
 }
@@ -328,7 +328,7 @@ function render(){
   SALE_SYNCED = false;
   let content;
   normalizeLegacyPage();
-  state.leaf = null; state.permTab = null; state.rptSvcMode = null;
+  state.leaf = null; state.rptSvcMode = null;
   /* صفحه‌های قدیمی (نام‌شان در لینک‌ها و کد) را normalizeLegacyPage به تب حوزه‌شان برده است */
   if(DOMAINS[state.page]) content = pageDomain(state.page);
   else if(state.page==='settingsHub') content = pageSettingsHub();
@@ -392,7 +392,6 @@ const LOADER_TTL = 90000;
   if(state.authUser){ const r = parseRouteHash(location.hash); if(r && routeAllowed(r.page)){ const k = HUB_TAB_KEY[r.page]; if(k && r.tab) state[k] = r.tab; if(r.page!==state.page) nav(r.page); } }
   render();
   if(boot) boot.then(()=>{ applyRolePreviewFromUrl(); render(); }).catch(()=>render());
-  if(state.authUser && (state.authUser.permissions||[]).includes('@tabs')){ state.permRegAsked = true; loadPermRegistry().then(render); }
   if(state.authUser && !PREVIEW_UID){ setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); setTimeout(siteBadgeLoop, 5000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
 })();
 /* دسترسی آنلاین: هر دقیقه و با برگشتن به پنجره، نقش و دسترسی‌ها دوباره از سرور خوانده می‌شود؛ اگر عوض شده باشد منو و صفحه بی‌خروج تازه می‌شوند */
@@ -405,7 +404,7 @@ async function permsRefresh(force){
     const sig = x => `${x.roleId}|${x.department||''}|${(x.permissions||[]).slice().sort().join(',')}`;
     if(sig(u)===sig(state.authUser)) return;
     Object.assign(state.authUser, { roleId:u.roleId, department:u.department, permissions:u.permissions||[] });
-    if(typeof NAV_MAIN!=='undefined' && state.page && !routeAllowed(state.page)){ const perms = state.authUser.permissions; state.page = perms.includes('myMeetingActions') ? 'myMeetingActions' : (perms[0] || 'myMeetingActions'); }
+    if(typeof NAV_MAIN!=='undefined' && state.page && !routeAllowed(state.page)){ state.page = landingPage(); }
     showToast('دسترسی‌های شما به‌روز شد'); render();
   }catch(e){}
 }

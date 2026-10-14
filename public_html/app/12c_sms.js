@@ -17,7 +17,7 @@ function smsChips(k, opts){
 function smsParts(t){ const n = [...String(t||'')].length, fa = /[^\x00-\x7F]/.test(t||''); const one = fa ? 70 : 160, many = fa ? 67 : 153; return n===0 ? 0 : n<=one ? 1 : Math.ceil(n/many); }
 function smsGroupHtml(){
   smsPre();
-  const f = smsF(), canSend = hasPerm('sms__send'), S = appSettings();
+  const f = smsF(), canSend = perm('smsMessage.send'), S = appSettings();
   const people = CUSTOMERS.filter(c=>!c.mergedInto && !['supplier','employee'].includes(c.personType));
   const count = (pred) => people.filter(pred).length;
   const cities = {}; people.forEach(c=>{ const x = (c.city||'').trim(); if(x && /[\u0600-\u06FFA-Za-z]/.test(x)) cities[x] = (cities[x]||0) + 1; });
@@ -90,9 +90,9 @@ function smsSettingsHtml(){ return pageShell({ title:'تنظیمات پیامک'
 
 function setSmsTab(t){ state.smsTab = t; render(); }
 DOMAINS.sms = { title:'پیامک', key:'smsTab', setter:'setSmsTab', pre:smsPre, tabs:[
-  ['group','ارسال گروهی', ()=>hasPerm('sms__send'), 'sms', ()=>smsGroupHtml()],
-  ['birthday','تبریک تولد', ()=>hasPerm('sms'), 'sms', ()=>mkBirthdayHtml()],
-  ['log','گزارش ارسال‌ها', ()=>hasPerm('sms'), 'sms', ()=>smsLogHtml()],
-  ['settings','تنظیمات', ()=>hasPerm('sms__settings') || canCompany(), 'sms', ()=>smsSettingsHtml()],
+  ['group','ارسال گروهی', ()=>perm('smsMessage.send'), 'sms', ()=>smsGroupHtml()],
+  ['birthday','تبریک تولد', ()=>perm('smsMessage.view'), 'sms', ()=>mkBirthdayHtml()],
+  ['log','گزارش ارسال‌ها', ()=>perm('smsMessage.view'), 'sms', ()=>smsLogHtml()],
+  ['settings','تنظیمات', ()=>perm('smsSettings.view'), 'sms', ()=>smsSettingsHtml()],
 ]};
 HUB_TAB_KEY.sms = 'smsTab';

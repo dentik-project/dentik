@@ -1080,7 +1080,15 @@ function harvestActivityRunTitle(){
   if(el) state.activityRunTitle = el.value;
 }
 /* حذف اجرای فرایند (کمپین، خدمات، …): دسترسی «حذف اجرای فرایند» یا «حذف» فرایندها */
-function canDeleteRun(){ return hasPerm('activities__rundelete') || hasPerm('activities__delete') || (state.authUser && state.authUser.roleId==='admin'); }
+/* بخشِ هر اجرای فرایند (همان قاعدهٔ سرور): فرم خدمات، نظرسنجی، کمپین یا اجرای فرایند */
+function runEntityOf(activityId){
+  const id = +activityId, is = f => { try{ const p = f(); return !!p && +p.id===id; }catch(e){ return false; } };
+  if(is(()=>servicesProcess())) return 'serviceForm';
+  if(is(()=>PROCESS_RUN_PAGES.surveys && PROCESS_RUN_PAGES.surveys.getProc())) return 'survey';
+  if(is(()=>PROCESS_RUN_PAGES.campaigns.getProc())) return 'campaign';
+  return 'run';
+}
+function canDeleteRun(){ const log = ACTIVITY_LOGS.find(l=>l.id===state.activityRunLogId); return permRow(runEntityOf(state.activityRunModal), 'delete', log); }
 function openActivityRunLog(logId){
   const log = ACTIVITY_LOGS.find(l=>l.id===logId);
   if(!log) return;
@@ -1536,7 +1544,7 @@ function unifiedRunStepBlockHtml(idx, s, opts){
     ? `<span class="desk-check ${stepDone?'done':''}" title="وضعیت از تسک ارجاع‌شده خوانده می‌شود" style="cursor:default">${stepDone?ICO.checkmark:''}</span>`
     : `<span class="desk-check ${s.manualDone?'done':''}" title="${s.manualDone?'برگرداندن':'انجام شد'}" style="cursor:pointer" onclick="toggleUnifiedRunStep(${idx})">${s.manualDone?ICO.checkmark:''}</span>`;
   const dueLabel = s.dueDay ? fmtDateShort(s.dueDay, s.dueMonth, s.dueYear) : '';
-  const canRefer = hasPerm('activities__refer') && state.activityRunStatus==='in_progress';
+  const canRefer = perm('run.refer') && state.activityRunStatus==='in_progress';
   const referHtml = task
     ? `<button type="button" class="icon-only-btn" title="ارجاع‌شده — ${ACTION_STATUS_LABEL[task.status]||''} (مشاهدهٔ تسک)" style="width:24px;height:24px;border-radius:50%;flex:none;background:#111;color:#fff;border-color:#111" onclick="referRunStep(${idx})">${ICO.refer}</button>`
     : (canRefer && !s.manualDone ? `<button type="button" class="icon-only-btn" title="ارجاع این مرحله به‌صورت تسک" style="width:24px;height:24px;border-radius:50%;flex:none" onclick="referRunStep(${idx})">${ICO.refer}</button>` : '');

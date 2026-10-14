@@ -2,7 +2,7 @@
 
 /* منوی اصلی: داشبورد و حوزه‌های کاری (DOMAINS در 10a_domains.js)؛ گزارش‌ها، تیکت و تنظیمات (NAV_BOTTOM) جدا، پایین منو */
 const NAV_MAIN = [
-  ['myMeetingActions','داشبورد',ICO.dash, ()=>hasPerm('myMeetingActions')],
+  ['myMeetingActions','داشبورد',ICO.dash, ()=>perm('dash.view')],
   ['perf','کارها',ICO.target, ()=>domainVisible('perf')],
   ['person','شخص',ICO.user, ()=>domainVisible('person')],
   ['crm','ارتباط مشتری',ICO.people||ICO.users, ()=>domainVisible('crm')],
@@ -14,9 +14,9 @@ const NAV_MAIN = [
   ['prod','محصول',ICO.tag, ()=>domainVisible('prod')],
   ['finance','مالی',ICO.wallet, ()=>domainVisible('finance')],
   ['acct','حسابداری',ICO.doc, ()=>domainVisible('acct')],
-  ['feedbackAdmin','تیکت',ICO.support, ()=>hasPerm('feedbackAdmin')],
+  ['feedbackAdmin','تیکت',ICO.support, ()=>perm('ticket.view')],
   ['reports','گزارش',ICO.report, ()=>domainVisible('reports')],
-  ['settingsHub','تنظیمات',ICO.settings, ()=>hasAnyPerm(['users','roles','businessUnits','mktChannelsAdmin','adTypesSettings','settingsCalendar','activityAudit','tablesSettings','menuSettings'])],
+  ['settingsHub','تنظیمات',ICO.settings, ()=>permAny(['user.view','role.view','businessUnit.view','channel.view','mktSettings.view','calendarSettings.view','audit.view','system.view','company.view','smsSettings.view','siteSettings.view','warehouse.view','finSettings.view','hrSettings.view'])],
 ];
 
 /* ======================= مالی: دریافت و پرداخت، حساب‌ها، بودجه =======================
@@ -33,7 +33,8 @@ const FIN_KINDS = [['receipt','دریافت'],['payment','پرداخت'],['trans
 const FIN_METHODS = [['transfer','انتقال / کارت به کارت'],['card','کارتخوان'],['cash','نقد'],['cheque','چک']];
 const FIN_ACC_KINDS = [['bank','بانک'],['cash','صندوق'],['petty','تنخواه']];
 const FIN_CAT_TYPES = [['expense','هزینه'],['income','درآمد'],['balance','ترازنامه‌ای (آورده، وام، پیش‌پرداخت)']];
-const finCan = k => can('finance', k);
+/* ثبت سند مالی از نوع داده‌شده (دریافت/پرداخت/انتقال) */
+const finCanCreate = kind => perm(`${kind}.create`);
 function finMapCats(rows){ return (rows||[]).map(c=>({ unitIds:String(c.unit_ids||'').split(',').map(Number).filter(Boolean), id:+c.id, parentId: c.parent_id? +c.parent_id : 0, name:c.name||'', type:c.type||'expense', code:c.code||'', ctrl:+c.ctrl===1, sys:c.sys||'', active:+c.active!==0, sortOrder:+c.sort_order||0 })); }
 /* سرفصل‌های واحد: کاربرِ بدون «همهٔ واحدها» فقط سرفصل‌هایی را می‌بیند که برای واحدش تعیین شده (اگر برای واحدش چیزی تعیین نشده، همه را) */
 function finCatAllowed(c){
@@ -44,11 +45,12 @@ function finCatAllowed(c){
 }
 async function loadFinData(){
   try{
+    if(!canFin()) throw new Error('no access');
     const d = await api('fin_data');
     FIN.ready = d.ready!==false; FIN.myUnit = +d.myUnit||0; FIN.allUnits = !!d.allUnits;
     FIN.accounts = (d.accounts||[]).map(a=>({ id:+a.id, name:a.name||'', kind:a.kind||'bank', unitId: a.unit_id? +a.unit_id : 0, accountNo:a.account_no||'', opening:+a.opening_balance||0, active:+a.active!==0, sortOrder:+a.sort_order||0 }));
     FIN.cats = finMapCats(d.categories);
-    FIN.txns = digitsIn(d.transactions||[]).map(t=>({ id:+t.id, docNo:+t.doc_no||0, kind:t.kind, year:t.year, month:t.month, day:t.day, key:+t.date_key||0, amount:+t.amount||0,
+    FIN.txns = digitsIn(d.transactions||[]).map(t=>({ _v: t._v===undefined ? 1 : +t._v, _vc: +t._vc===1, id:+t.id, docNo:+t.doc_no||0, kind:t.kind, year:t.year, month:t.month, day:t.day, key:+t.date_key||0, amount:+t.amount||0,
       accountId: t.account_id? +t.account_id : 0, toAccountId: t.to_account_id? +t.to_account_id : 0, personId: t.person_id? +t.person_id : 0, catId: t.category_id? +t.category_id : 0,
       unitId: t.unit_id? +t.unit_id : 0, saleId: t.sale_id? +t.sale_id : 0, purchaseId: t.purchase_id? +t.purchase_id : 0, method:t.method||'transfer', refNo:t.ref_no||'', chequeNo:t.cheque_no||'',
       dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), rawStatus:t.status||'', note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'',
@@ -56,7 +58,7 @@ async function loadFinData(){
     FIN.budgets = digitsIn(d.budgets||[]).map(b=>({ year:b.year, month:+b.month, catId:+b.category_id, unitId:+b.unit_id||0, amount:+b.amount||0 }));
     FIN.settings = d.settings || {};
     const jl = d.journalLines || [];
-    FIN.journals = digitsIn(d.journals||[]).map(j=>({ id:+j.id, lockedAt:j.locked_at||'', docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.legacy_desc||j.description||'', legacy: +j.legacy===1, legacyRef: j.legacy_ref||'',
+    FIN.journals = digitsIn(d.journals||[]).map(j=>({ _v: j._v===undefined ? 1 : +j._v, id:+j.id, lockedAt:j.locked_at||'', docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.legacy_desc||j.description||'', legacy: +j.legacy===1, legacyRef: j.legacy_ref||'',
       lines: jl.filter(l=>+l.journal_id===+j.id).map(l=>({ code:String(l.code), name:l.name||'', personId: l.person_id ? +l.person_id : 0, unitId: l.unit_id ? +l.unit_id : 0, debit:+l.debit||0, credit:+l.credit||0, note:l.note||'',
         debitRial: l.debit_rial===null||l.debit_rial===undefined ? null : +l.debit_rial, creditRial: l.credit_rial===null||l.credit_rial===undefined ? null : +l.credit_rial })) }));
     FIN.payroll = digitsIn(d.payroll||[]).map(p=>({ year:p.year, month:p.month, key:+p.date_key||0, employeeId:+p.employee_id, personId:+p.person_id||0, name:p.full_name||'', unitId:+p.unit_id||0,
@@ -247,7 +249,7 @@ function finUnitPicker(allLabel){
 function finTxnsHtml(kind){
   kind = ['receipt','payment','transfer'].includes(kind) ? kind : 'receipt';
   const P = finPeriod();
-  const scope = finTxnsInScope().filter(t=>t.kind===kind);
+  const scope = finTxnsInScope().filter(t=>t.kind===kind && inScope(t));
   const list = scope.filter(t=>t.key>=P.a && t.key<=P.b);
   const kindLabel = mkLabel(FIN_KINDS, kind);
   const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
@@ -265,7 +267,7 @@ function finTxnsHtml(kind){
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:t=>docUserName(t.createdBy), cell:t=>docUserName(t.createdBy)||'—' },
   ];
   const tk = 'finTxns_'+kind;
-  return pageShell({ title:kindLabel, tableKey:tk, tools:`${finUnitPicker()}${dateFilterDropdownHtml('fin')}${dtToolsHtml(tk, cols)}${finCan('record')? `<button class="btn" onclick="openFinTxn('new','${kind}')">+ ثبت ${kindLabel}</button>` : ''}`,
+  return pageShell({ title:kindLabel, tableKey:tk, tools:`${finUnitPicker()}${dateFilterDropdownHtml('fin')}${dtToolsHtml(tk, cols)}${finCanCreate(kind)? `<button class="btn" onclick="openFinTxn('new','${kind}')">+ ثبت ${kindLabel}</button>` : ''}`,
     body:`${finNotes()}${dentikTable(tk, { cols, list, totals:true, lockType:'txn', emptyText:`در این دوره سند ${kindLabel} ثبت نشده`, rowClick:t=>`openFinTxn(${t.id})` })}` });
 }
 
@@ -321,16 +323,17 @@ async function finTxnUpload(el){
 }
 function finTxnRemoveFile(){ finTxnHarvest(); state.finTxnFile = null; SF_DIRTY.closeFinTxn = true; render(); }
 function finTxnCanEdit(t){
-  if(!t) return finCan('record');
+  if(!t) return finCanCreate(state.finTxnKind || 'receipt');
   if(t.legacy || t.lockedAt) return false;
   if(finLockKey() && t.key<=finLockKey()) return false;
-  return finCan('edit') || (finCan('record') && state.authUser && t.createdBy===String(state.authUser.id));
+  if(!perm(`${t.kind}.edit`) || !inScope(t)) return false;
+  return perm('finScope.others') || (state.authUser && t.createdBy===String(state.authUser.id));
 }
 function finBudgetBarHtml(st, amount){
   if(!st) return '';
   const used = st.done + st.open + (amount||0), p = st.budget ? used/st.budget : (used ? 2 : 0);
   const after = st.left - (amount||0);
-  const block = after<0 && st.cat.ctrl && !finCan('overbudget');
+  const block = after<0 && st.cat.ctrl && !perm('payment.overbudget');
   return `<div class="fin-bud ${after<0?'is-over':''}">
     <div class="fin-bud-h"><span>بودجهٔ «${st.cat.name}»${FIN.allUnits? ` — ${finUnitName(+((document.getElementById('ft-unit')||{}).value)||finScopeUnit())}` : ''} تا پایان این ماه</span><b class="num">${fmtNum(Math.max(0, st.left))} <small>مانده از ${fmtNum(st.budget)}</small></b></div>
     <div class="fin-bar"><i class="${finPctClass(p)}" style="width:${Math.min(100, Math.round(p*100))}%"></i></div>
@@ -429,7 +432,7 @@ async function saveFinTxn(){
   const year = v('cal-date-year-fintx'), month = v('cal-date-month-fintx');
   if(kind==='payment' && catId){
     const st = finBudgetStatus(+catId, +unitId, year, MONTHS.indexOf(month)+1, isEdit ? state.finTxnForm : 0, 0);
-    if(st && st.left - amount < 0 && st.cat.ctrl && !finCan('overbudget')){ alert(`این پرداخت از بودجهٔ «${st.cat.name}» بیشتر است و این سرفصل کنترلی است.\nمانده بودجه: ${fmtNum(Math.max(0, st.left))} تومان`); return; }
+    if(st && st.left - amount < 0 && st.cat.ctrl && !perm('payment.overbudget')){ alert(`این پرداخت از بودجهٔ «${st.cat.name}» بیشتر است و این سرفصل کنترلی است.\nمانده بودجه: ${fmtNum(Math.max(0, st.left))} تومان`); return; }
   }
   const body = { kind, amount, year, month, day, accountId:v('ft-account'), toAccountId: kind==='transfer' ? v('ft-to') : '', unitId, categoryId:catId, personId,
     saleId: kind==='receipt' ? (state.finTxnSale||'') : '', purchaseId: kind==='payment' ? (state.finTxnPurchase||'') : '', method:v('ft-method'), refNo:readLatinNum('ft-ref'), chequeNo:readLatinNum('ft-cheque'),
@@ -463,7 +466,7 @@ function finAccountsHtml(){
     { id:'balance', label:'موجودی (تومان)', sort:a=>finAccBalance(a.id), cell:a=>{ const b = finAccBalance(a.id); return `<span class="num fin-amt ${b<0?'fin-a-payment':''}">${b<0?'−':''}${fmtNum(Math.abs(b))}</span>`; },
       total:L=>fmtNum(L.reduce((s,a)=>s+finAccBalance(a.id), 0)) },
   ];
-  return pageShell({ title:'حساب‌ها', tableKey:'finAccounts', tools:`${finUnitPicker()}${dtToolsHtml('finAccounts', cols)}${finCan('settings')? `<button class="btn" onclick="openFinAccount('new')">+ حساب جدید</button>` : ''}`,
+  return pageShell({ title:'حساب‌ها', tableKey:'finAccounts', tools:`${finUnitPicker()}${dtToolsHtml('finAccounts', cols)}${perm('finAccount.create')? `<button class="btn" onclick="openFinAccount('new')">+ حساب جدید</button>` : ''}`,
     body:`${finNotes()}${dentikTable('finAccounts', { cols, list, totals:true, emptyText:'هنوز حسابی تعریف نشده', rowClick:a=>`openFinAccount(${a.id})` })}` });
 }
 function openFinAccount(id){ sfForgetInputs('closeFinAccount'); state.finAccForm = id==='new' ? 'new' : +id; render(); }
@@ -473,7 +476,7 @@ function finAccountFormHtml(){
   const isEdit = state.finAccForm!=='new';
   const a = isEdit ? finAcc(state.finAccForm) : null;
   if(isEdit && !a){ state.finAccForm = null; return ''; }
-  const ro = !finCan('settings'), dis = ro ? 'disabled' : '';
+  const ro = !perm('finAccount.edit'), dis = ro ? 'disabled' : '';
   let ledger = '';
   if(a){
     let run = a.opening;
@@ -526,7 +529,7 @@ function finBudgetHtml(){
   const unit = finScopeUnit();
   /* بودجهٔ درآمد در سطح کل شرکت (unitId = 0) است و با هر واحد انتخاب‌شده هم دیده و ویرایش می‌شود */
   const showIncome = FIN.allUnits || !unit;
-  const canEditExp = finCan('budget') && !!unit, canEditInc = finCan('budget') && FIN.allUnits;
+  const canEditExp = perm('budget.edit') && !!unit, canEditInc = perm('budget.edit') && FIN.allUnits;
   const nowM = (()=>{ const t = getCurrentPersianYMD(); return t.year===year ? MONTHS.indexOf(t.month)+1 : (parseFa(year) < parseFa(t.year) ? 12 : 0); })();
   const uFilter = unit || null;
   const mUnit = dbUnit(Math.max(1, ...FIN.budgets.map(b=>b.amount)));
@@ -567,7 +570,7 @@ function finBudgetHtml(){
     <div class="inv-mode fin-budmode dt-right"><button type="button" class="${mode==='control'?'on':''}" onclick="setFinBudMode('control')">کنترل بودجه</button><button type="button" class="${mode==='plan'?'on':''}" onclick="setFinBudMode('plan')">بودجه‌ریزی</button></div>
     ${mode==='plan' && (canEditExp || canEditInc) ? `<button class="btn secondary small" onclick="finBudCopyPrev()">کپی از سال قبل</button>` : ''}`;
   const hint = mode==='plan'
-    ? (unit ? `بودجهٔ هزینهٔ واحد «${finUnitName(unit)}» (واحد دیگر را از بالا انتخاب کنید) و بودجهٔ درآمد کل شرکت، به تومان. هر خانه یا «جمع سال» را وارد کنید؛ جمع سال به‌طور مساوی بین ماه‌ها پخش می‌شود. با تغییر هر خانه ذخیره می‌شود.${finCan('budget') ? '' : ' (دسترسی ویرایش بودجه ندارید.)'}`
+    ? (unit ? `بودجهٔ هزینهٔ واحد «${finUnitName(unit)}» (واحد دیگر را از بالا انتخاب کنید) و بودجهٔ درآمد کل شرکت، به تومان. هر خانه یا «جمع سال» را وارد کنید؛ جمع سال به‌طور مساوی بین ماه‌ها پخش می‌شود. با تغییر هر خانه ذخیره می‌شود.${perm('budget.edit') ? '' : ' (دسترسی ویرایش بودجه ندارید.)'}`
       : BUSINESS_UNITS.length ? `جمع بودجهٔ همهٔ واحدها. برای ورود یا تغییر بودجهٔ هزینه، واحد را از بالا انتخاب کنید (بودجهٔ هزینهٔ هر واحد جداست)؛ بودجهٔ درآمد کل شرکت همین‌جا ویرایش می‌شود.` : `ابتدا در «واحدها» یک واحد تعریف کنید؛ بودجهٔ هزینه برای هر واحد جداست.`)
     : `هر خانه: هزینهٔ انجام‌شده (${mUnit.word}) و نوار مصرف بودجه (با تعهدشده‌ها). برای جزئیات، نشانگر را روی خانه نگه دارید. درآمد فروش = مبلغ فاکتورها پس از تخفیف و بدون مالیات.`;
   return pageShell({ title:'بودجه', tools, body:`${finNotes()}
@@ -657,7 +660,7 @@ function fiscalSettingsCard(){
       <div class="tf-note" style="margin:0 0 10px">سال مالی از فروردین تا اسفند است. انتخاب‌گر «سال مالی» کنار منو از «اولین سال مالی» تا سال جاری را نشان می‌دهد؛ هر سالی که سند دارد اینجا باید باشد تا گزارش‌ها و فهرست‌هایش دیده شود.
         ${books ? `<br>دفاتر حسابداری (سند افتتاحیه) از <b class="num">${faDigits(String(books).replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3'))}</b> شروع می‌شود؛ اسناد پیش از آن (فاکتورها و دریافت‌های دیدار از ۱۳۹۸) سابقه‌اند و در گزارش‌های فروش و پروندهٔ مشتری دیده می‌شوند ولی سند حسابداری ندارند.` : ''}</div>
       <div style="display:flex;gap:10px;align-items:flex-end"><div class="field" style="max-width:180px;margin:0"><label>اولین سال مالی</label><select id="fs-fyfirst">${opts}</select></div>
-        ${finCan('settings') ? `<button class="btn" onclick="saveFiscalSettings()">ذخیرهٔ سال مالی</button>` : ''}</div>
+        ${perm('finSettings.edit') ? `<button class="btn" onclick="saveFiscalSettings()">ذخیرهٔ سال مالی</button>` : ''}</div>
     </div>`;
 }
 function finSettingsOtherHtml(){
@@ -759,7 +762,7 @@ async function finSetStatus(id, status){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 function finChequesHtml(){
-  const all = finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer');
+  const all = finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer' && (t._vc || state.authUser.roleId==='admin'));
   const show = state.finChqShow || 'open';
   const list = all.filter(t=>show==='all' || chqStatusOf(t)==='pending').sort((a,b)=>(finDueDays(a)??1e9)-(finDueDays(b)??1e9) || b.id-a.id);
   const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
@@ -777,7 +780,7 @@ function finChequesHtml(){
   const canAct = t => finTxnCanEdit(t);
   return pageShell({ title:'چک‌ها', tableKey:'finCheques', tools:`${finUnitPicker()}
       <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finChqShow='open';render()">پاس نشده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finChqShow='all';render()">همه</button></div>
-      ${dtToolsHtml('finCheques', cols)}${finCan('record')? `<button class="btn" onclick="finNewCheque()">+ ثبت چک</button>` : ''}`,
+      ${dtToolsHtml('finCheques', cols)}${permAny(['receipt.create','payment.create'])? `<button class="btn" onclick="finNewCheque()">+ ثبت چک</button>` : ''}`,
     body:`${finNotes()}<div class="tf-note" style="margin-bottom:10px">چک همان دریافت یا پرداختی است که روشش «چک» است. تا وصول یا پاس نشده «در حال انجام» است و روی موجودی حساب اثر ندارد؛ با «وصول شد / پاس شد» انجام‌شده می‌شود. چک برگشتی را «انجام‌نشده» کنید و در شرح بنویسید.</div>
     ${dentikTable('finCheques', { cols, list, lockType:'txn', emptyText: show==='open' ? 'چک در جریانی نیست' : 'چکی ثبت نشده', rowClick:t=>`openFinTxn(${t.id})`,
       rowActions:t=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">${canAct(t) ? `<select class="chq-st" title="تغییر وضعیت چک" onchange="finSetStatus(${t.id}, this.value==='pending' ? 'in_progress' : this.value)">${CHQ_STATUS.map(([k,l])=>`<option value="${k}" ${chqStatusOf(t)===k?'selected':''}>${l}</option>`).join('')}</select>` : ''}
@@ -826,14 +829,14 @@ function dbFinUpcomingHtml(){
 /* ---- فاکتور فروش: دریافت‌ها و مانده (برای کسی که دسترسی مالی دارد) ---- */
 /* بخش «دریافت» فرم فروش: کارت خلاصه (مبلغ فاکتور، دریافت‌شده، در جریان، مانده) با نوار پیشرفت و فهرست دریافت‌ها */
 function finSalePayHtml(sale){
-  if(!sale || !hasPerm('finance')) return '';
+  if(!sale || !canFin()) return '';
   finEnsure();
   if(!FIN.loaded || !FIN.ready) return '';
   const total = saleTotal(sale.id), paid = finSalePaid(sale.id), open = finSaleOpen(sale.id), left = Math.max(0, total - paid - open);
   const recs = FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+sale.id).sort((a, b)=>b.key-a.key);
   const pct = v => total ? Math.min(100, Math.round(v/total*1000)/10) : 0;
   const st = paid >= total && total ? ['تسویه شده','g'] : paid + open >= total && total ? ['در جریان وصول','a'] : paid ? ['بخشی دریافت شده','a'] : ['دریافت نشده','r'];
-  const can = left>0 && finCan('record');
+  const can = left>0 && perm('receipt.create');
   const tile = (l, v, cls) => `<div class="sp-tile ${cls||''}"><span>${l}</span><b class="num">${fmtNum(v)}</b></div>`;
   return `<div class="sp-card" data-print="دریافت‌ها">
     <div class="sp-head"><div class="sp-title">${ICO.wallet||''}<span>دریافت‌ها</span>${stPill(st[0], st[1])}</div>

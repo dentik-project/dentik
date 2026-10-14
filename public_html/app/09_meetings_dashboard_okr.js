@@ -192,7 +192,7 @@ function canDeleteTask(id){
   const a = MEETING_ACTIONS.find(x=>x.id===id);
   if(!a || isTaskDelegated(a)) return false;
   if(a.createdBy && state.authUser && a.createdBy===String(state.authUser.id)) return true;
-  return can('meetingActionsAdmin','delete');
+  return perm('task.delete');
 }
 async function deleteMeetingAction(id){
   const a = MEETING_ACTIONS.find(x=>x.id===id);
@@ -505,7 +505,7 @@ function dbKpiMgmtHtml(){
   }
   return dbKpiRow([dbKpi('تسک‌های باز من', fmtNum(open.filter(a=>a.ownerId===myId).length), `${fmtNum(open.filter(a=>a.ownerId===myId && isActionOverdue(a)).length)} با تأخیر`),
     dbKpi('تسک‌های باز سازمان', fmtNum(open.length), `${fmtNum(late.length)} با تأخیر`), dbKpi(`انجام‌شده — ${P.label}`, per.length ? `${fmtNum(Math.round(done/per.length*100))}٪` : '—', `${fmtNum(done)} از ${fmtNum(per.length)} تسک موعددار`),
-    ...(hasPerm('okr') ? [dbKpi('پیشرفت اهداف', okr===null ? '—' : `${fmtNum(okr)}٪`, `${fmtNum(OKR_KRS.length)} نتیجهٔ کلیدی`)] : [])]);
+    ...(perm('objective.view') ? [dbKpi('پیشرفت اهداف', okr===null ? '—' : `${fmtNum(okr)}٪`, `${fmtNum(OKR_KRS.length)} نتیجهٔ کلیدی`)] : [])]);
 }
 function dbKpiMktHtml(){
   const P = dashPeriodMonths(), inMonths = (ms, y, m)=> ms.some(x=>x.year===y && x.month===m);
@@ -513,7 +513,7 @@ function dbKpiMktHtml(){
   const newCust = CUSTOMERS.filter(c=>P.cur.some(m=>custNewIn(c, m.year, m.month))).length, prevCust = CUSTOMERS.filter(c=>P.prev.some(m=>custNewIn(c, m.year, m.month))).length;
   const adCost = P.cur.reduce((t, x)=>t + mkAdsSum(()=>true, x.year, x.month), 0), prevAd = P.prev.reduce((t, x)=>t + mkAdsSum(()=>true, x.year, x.month), 0);
   return dbKpiRow([dbKpi('مشتری جدید', fmtNum(newCust), dbDelta(newCust, prevCust, P.prevLabel), `کل مشتریان: ${fmtNum(CUSTOMERS.length)}`),
-    ...(hasPerm('ads') || hasPerm('marketingLab') ? [dbKpi('هزینهٔ تبلیغات', fmtToman(adCost), dbDelta(adCost, prevAd, P.prevLabel)),
+    ...(perm('ad.view') || canMk() ? [dbKpi('هزینهٔ تبلیغات', fmtToman(adCost), dbDelta(adCost, prevAd, P.prevLabel)),
       dbKpi('هزینهٔ جذب هر مشتری', newCust && adCost ? fmtToman(adCost/newCust) : '—', 'هزینهٔ تبلیغات ÷ مشتری جدید'),
       dbKpi('بازده تبلیغات (ROAS)', adCost ? `${(Math.round(rev/adCost*10)/10).toLocaleString('fa-IR')} برابر` : '—', 'فروش ÷ هزینهٔ تبلیغات')] : [])]);
 }
@@ -521,7 +521,7 @@ function dbKpiSalesHtml(){
   const P = dashPeriodMonths(), cur = salesInMonths(P.cur), prev = salesInMonths(P.prev);
   const rev = cur.reduce((s,x)=>s+saleTotal(x.id),0), prevRev = prev.reduce((s,x)=>s+saleTotal(x.id),0);
   const avg = cur.length ? rev/cur.length : 0, prevAvg = prev.length ? prevRev/prev.length : 0;
-  const due = hasPerm('finance') && FIN.loaded ? cur.reduce((s,x)=>s+Math.max(0, saleTotal(x.id) - finSalePaid(x.id)), 0) : null;
+  const due = canFin() && FIN.loaded ? cur.reduce((s,x)=>s+Math.max(0, saleTotal(x.id) - finSalePaid(x.id)), 0) : null;
   return dbKpiRow([dbKpi(`فروش ${P.label}`, fmtToman(rev), dbDelta(rev, prevRev, P.prevLabel)), dbKpi('تعداد فاکتور', fmtNum(cur.length), dbDelta(cur.length, prev.length, P.prevLabel)),
     dbKpi('میانگین مبلغ فاکتور', fmtToman(avg), dbDelta(avg, prevAvg, P.prevLabel)), ...(due===null ? [] : [dbKpi('دریافت‌نشده', fmtToman(due), 'مانده فاکتورهای همین دوره')])]);
 }
@@ -531,7 +531,7 @@ function dbKpiHrHtml(){
   const t = getCurrentPersianYMD(), tk = finKey(t.year, t.month, t.day), act = HR.employees.filter(e=>e.active && !e.limited);
   const today = HR.attendance.filter(a=>a.key===tk && ['present','remote','mission'].includes(a.kind));
   const me = hrMe(), bal = me ? hrLeaveBalance(me) : null, inbox = hrInbox().length;
-  return dbKpiRow([...((HR.all || hasPerm('hr')) && dashAllowed('kpiHr') ? [dbKpi('کارمندان فعال', fmtNum(act.length), ''), dbKpi('حاضر امروز', fmtNum(today.length), `${fmtNum(today.filter(a=>hrLate(a)>0).length)} با تأخیر`)] : []),
+  return dbKpiRow([...((HR.all || canHrAny()) && dashAllowed('kpiHr') ? [dbKpi('کارمندان فعال', fmtNum(act.length), ''), dbKpi('حاضر امروز', fmtNum(today.length), `${fmtNum(today.filter(a=>hrLate(a)>0).length)} با تأخیر`)] : []),
     dbKpi('کارتابل تأیید', fmtNum(inbox), 'درخواست مرخصی و مساعده'), ...(bal ? [dbKpi('مانده مرخصی من', `${hrDays(bal.left)} روز`, '')] : [])]);
 }
 /* بخش‌های داشبورد به ترتیب: مدیریت و تسک‌ها › مارکتینگ › فروش › منابع انسانی › مالی؛ span = عرض در شبکهٔ ۱۲ ستونی */
@@ -541,30 +541,30 @@ const DB_SECTIONS = [['mgmt','مدیریت و تسک‌ها'],['mkt','بازار
 const DASH_PERSONAL = ['myTasks','myRuns'];
 function dashAllowed(id){ return DASH_PERSONAL.includes(id) || hasPerm('dash.' + id); }
 function dashboardWidgetDefs(){
-  const hrOk = typeof HR!=='undefined' && (hasPerm('hr') || (HR.loaded && HR.ready && !!HR.me));
+  const hrOk = typeof HR!=='undefined' && (canHrAny() || (HR.loaded && HR.ready && !!HR.me));
   return dashboardWidgetDefsAll().map(w=>DASH_PERSONAL.includes(w.id) || w.id==='kpiMgmt' || w.id==='kpiHr' ? w : Object.assign(w, { ok: w.ok && dashAllowed(w.id) }));
 }
 function dashboardWidgetDefsAll(){
-  const hrOk = typeof HR!=='undefined' && (hasPerm('hr') || (HR.loaded && HR.ready && !!HR.me));
+  const hrOk = typeof HR!=='undefined' && (canHrAny() || (HR.loaded && HR.ready && !!HR.me));
   return [
     { id:'kpiMgmt', sec:'mgmt', label:'شاخص‌های مدیریت', span:12, ok:true, html:dbKpiMgmtHtml },
     { id:'myTasks', sec:'mgmt', label:'تسک‌های من', span:4, ok:true, html:myTasksBoxHtml },
     { id:'myRuns', sec:'mgmt', label:'در صفحه‌های فرایند', span:4, ok:ACTIVITIES.some(a=>!a.parentId && a.runPlace==='page'), html:dbMyPageRunsHtml },
-    { id:'okr', sec:'mgmt', label:'پیشرفت اهداف', span:4, ok:hasPerm('okr'), html:dbOkrHtml },
-    { id:'meetList', sec:'mgmt', label:'جلسات اخیر', span:4, ok:hasPerm('meetings'), html:dbRecentMeetingsHtml },
-    { id:'kpiMkt', sec:'mkt', label:'شاخص‌های مارکتینگ', span:12, ok:hasAnyPerm(['persons','sales','ads','marketingLab']), html:dbKpiMktHtml },
-    { id:'funnel', sec:'mkt', label:'قیف فروش', span:7, ok:hasAnyPerm(['ads','customers','sales']), html:dbFunnelHtml },
-    { id:'channels', sec:'mkt', label:'مشتریان بر اساس شیوهٔ آشنایی', span:5, ok:hasAnyPerm(['persons','customerReports','sales']), html:dbChannelsHtml },
-    { id:'kpiSales', sec:'sales', label:'شاخص‌های فروش', span:12, ok:hasPerm('sales'), html:dbKpiSalesHtml },
-    { id:'trend', sec:'sales', label:'روند فروش ماهانه', span:8, ok:hasPerm('sales'), html:dbTrendHtml },
-    { id:'productShare', sec:'sales', label:'سهم محصولات از فروش', span:4, ok:hasPerm('sales'), html:dbProductShareHtml },
-    { id:'topProducts', sec:'sales', label:'مقایسهٔ محصولات پرفروش', span:4, ok:hasPerm('sales'), html:dbTopProductsHtml },
-    { id:'sellers', sec:'sales', label:'عملکرد کارشناسان', span:4, ok:hasPerm('sales'), html:dbSellersHtml },
-    { id:'saleList', sec:'sales', label:'آخرین فروش‌ها', span:4, ok:hasPerm('sales'), html:dbRecentSalesHtml },
+    { id:'okr', sec:'mgmt', label:'پیشرفت اهداف', span:4, ok:perm('objective.view'), html:dbOkrHtml },
+    { id:'meetList', sec:'mgmt', label:'جلسات اخیر', span:4, ok:perm('meeting.view'), html:dbRecentMeetingsHtml },
+    { id:'kpiMkt', sec:'mkt', label:'شاخص‌های مارکتینگ', span:12, ok:(canPersons() || canSales() || canMk()), html:dbKpiMktHtml },
+    { id:'funnel', sec:'mkt', label:'قیف فروش', span:7, ok:(canMk() || canSales()), html:dbFunnelHtml },
+    { id:'channels', sec:'mkt', label:'مشتریان بر اساس شیوهٔ آشنایی', span:5, ok:(canPersons() || canSales()), html:dbChannelsHtml },
+    { id:'kpiSales', sec:'sales', label:'شاخص‌های فروش', span:12, ok:canSales(), html:dbKpiSalesHtml },
+    { id:'trend', sec:'sales', label:'روند فروش ماهانه', span:8, ok:canSales(), html:dbTrendHtml },
+    { id:'productShare', sec:'sales', label:'سهم محصولات از فروش', span:4, ok:canSales(), html:dbProductShareHtml },
+    { id:'topProducts', sec:'sales', label:'مقایسهٔ محصولات پرفروش', span:4, ok:canSales(), html:dbTopProductsHtml },
+    { id:'sellers', sec:'sales', label:'عملکرد کارشناسان', span:4, ok:canSales(), html:dbSellersHtml },
+    { id:'saleList', sec:'sales', label:'آخرین فروش‌ها', span:4, ok:canSales(), html:dbRecentSalesHtml },
     { id:'kpiHr', sec:'hr', label:'شاخص‌های منابع انسانی', span:12, ok:hrOk, html:dbKpiHrHtml },
-    { id:'finCash', sec:'fin', label:'موجودی نقد و بانک', span:4, ok:hasPerm('finance'), html:dbFinCashHtml },
-    { id:'finBudget', sec:'fin', label:'مصرف بودجه', span:4, ok:hasPerm('finance'), html:dbFinBudgetHtml },
-    { id:'finUpcoming', sec:'fin', label:'دریافت و پرداخت‌های پیش رو', span:4, ok:hasPerm('finance'), html:dbFinUpcomingHtml },
+    { id:'finCash', sec:'fin', label:'موجودی نقد و بانک', span:4, ok:canFin(), html:dbFinCashHtml },
+    { id:'finBudget', sec:'fin', label:'مصرف بودجه', span:4, ok:canFin(), html:dbFinBudgetHtml },
+    { id:'finUpcoming', sec:'fin', label:'دریافت و پرداخت‌های پیش رو', span:4, ok:canFin(), html:dbFinUpcomingHtml },
   ];
 }
 function dashboardRowsFromSaved(saved){ return null; }
@@ -619,7 +619,7 @@ function maybeLoadDashboardData(force){
   return loadDashboardData();
 }
 function loadDashboardData(){
-  return Promise.all([loadSales(), loadProducts(), loadCustomers(), loadMktAds(), loadActivities(), loadOkrObjectives(), loadOkrKrs(), loadMktChannels(), loadMeetings(), loadMeetingActions(), hasPerm('finance') ? loadFinData() : null, hasPerm('finance') || hasPerm('purchasing') ? loadInvData() : null])
+  return Promise.all([loadSales(), loadProducts(), loadCustomers(), loadMktAds(), loadActivities(), loadOkrObjectives(), loadOkrKrs(), loadMktChannels(), loadMeetings(), loadMeetingActions(), canFin() ? loadFinData() : null, canFin() || canInv() ? loadInvData() : null])
     .then(async()=>{ ACTIVITY_LOGS = await loadActivityLogs(); });
 }
 

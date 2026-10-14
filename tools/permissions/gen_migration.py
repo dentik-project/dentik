@@ -6,6 +6,7 @@ def has(k): return f"EXISTS (SELECT 1 FROM role_permissions p WHERE p.role_id=r.
 NOTABS = "NOT " + has('@tabs')
 def atom(a):
     a = a.strip()
+    if a == 'ALL': return '1=1'
     if a.startswith('@'): return f"({NOTABS} OR {has(a)})"
     return has(a)
 def cond(rule): return ' OR '.join('(' + ' AND '.join(atom(x) for x in term.split('&')) + ')' for term in rule.split('|'))

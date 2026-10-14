@@ -2,7 +2,7 @@
 # DENTIK permission catalog v2 — the single source for migration 0043 and the review page.
 # Each entity: key, title, actions, specials, used_in, table, owner (scoped entities only), map {action: rule}.
 # Standard actions: view (own items for scoped entities), team, all, create, edit, delete, print, pdf, excel, import.
-# Rule DSL (old effective access): terms joined by '|', atoms joined by '&'.
+# Rule DSL (old effective access): terms joined by '|', atoms joined by '&'; 'ALL' = every role.
 #   atom 'key'      -> role has old key
 #   atom '@d.t'     -> role has no per-tab rows, or has tab @d.t
 #   atom '@d.t:cap' -> role has no per-tab rows, or has tab-cap @d.t:cap
@@ -77,7 +77,7 @@ M = [
   E('campaign', 'کمپین', 'view create edit delete', 'بازاریابی › کمپین', 'activity_logs + mk_campaign_meta',
     dict(view='marketingLab', create='marketingLab__manage|campaigns', edit='marketingLab__manage', delete='marketingLab__manage|activities__rundelete|activities__delete')),
   E('ad', 'تبلیغ', 'view create edit delete excel import', 'بازاریابی › تبلیغات؛ داشبورد', 'mkt_ads, mk_ad_meta',
-    dict(view='marketingLab|ads', create='ads__add|customers__addad|marketingLab__manage', edit='ads__edit|customers__editad|marketingLab__manage',
+    dict(view='marketingLab', create='ads__add|customers__addad|marketingLab__manage', edit='ads__edit|customers__editad|marketingLab__manage',
          delete='ads__delete|customers__deletead', excel='customers__addownload|marketingLab', **{'import': 'customers__adupload|marketingLab__manage'})),
   E('channel', 'کانال بازاریابی', 'view create edit delete excel import', 'بازاریابی › کانال؛ تنظیمات › کانال‌ها', 'mkt_channels, channel_stats, mk_channel_meta',
     dict(view='marketingLab|mktChannelsAdmin', create='customers__channelmgmt|mktChannelsAdmin|marketingLab__manage', edit='customers__channelmgmt|mktChannelsAdmin|marketingLab__manage',
@@ -188,17 +188,17 @@ M = [
  ]),
  ('منابع انسانی', [
   E('attendance', 'حضور و غیاب', 'view team all create edit delete excel import', 'منابع انسانی › حضور و غیاب', 'hr_attendance',
-    dict(view='hr', team='hr', all=HRALL, create='hr', edit='hr', delete='hr', excel='hr', **{'import': 'hr__manage'}), owner='خود کارمند'),
+    dict(view='hr', team='ALL', all=HRALL, create='ALL', edit='ALL', delete='ALL', excel='hr', **{'import': 'hr__manage'}), owner='خود کارمند'),
   E('shift', 'شیفت و تقویم کاری', 'view create edit delete', 'منابع انسانی › شیفت', 'hr_shifts, hr_shift_days, hr_emp_week, hr_holidays',
     dict(view='hr', create='hr__manage', edit='hr__manage', delete='hr__manage')),
   E('leave', 'مرخصی', 'view team all create edit delete', 'منابع انسانی › مرخصی؛ کارتابل تأیید', 'hr_leaves',
-    dict(view='hr', team='hr', all=HRALL, create='hr', edit='hr', delete='hr', approve='hr|hr__approve'), [('approve', 'تأیید و رد')], owner='خود کارمند'),
+    dict(view='hr', team='ALL', all=HRALL, create='ALL', edit='ALL', delete='ALL', approve='ALL'), [('approve', 'تأیید و رد')], owner='خود کارمند'),
   E('advance', 'مساعده', 'view team all create edit delete', 'منابع انسانی › مساعده؛ کارتابل تأیید', 'hr_advances',
-    dict(view='hr', team='hr', all=HRALL, create='hr', edit='hr', delete='hr', approve='hr|hr__approve'), [('approve', 'تأیید و رد')], owner='خود کارمند'),
+    dict(view='hr', team='ALL', all=HRALL, create='ALL', edit='ALL', delete='ALL', approve='ALL'), [('approve', 'تأیید و رد')], owner='خود کارمند'),
   E('bonus', 'پاداش خلق ارزش', 'view create edit delete', 'منابع انسانی › پاداش', 'hr_bonus, hr_bonus_periods',
     dict(view='hr__payroll', create='hr__payroll', edit='hr__payroll', delete='hr__payroll', approve='hr__payroll'), [('approve', 'تأیید دوره')]),
   E('employee', 'کارمند', 'view team all create edit delete', 'منابع انسانی › کارمند؛ شخص › کارمند', 'hr_employees',
-    dict(view='hr', team='hr', all=HRALL, create='hr__manage', edit='hr__manage', delete='hr__manage'), owner='خود کارمند'),
+    dict(view='hr', team='ALL', all=HRALL, create='hr__manage', edit='hr__manage', delete='hr__manage'), owner='خود کارمند'),
   E('position', 'سمت و چارت سازمانی', 'view create edit delete', 'منابع انسانی › سمت، چارت', 'hr_positions',
     dict(view='hr', create='hr__manage', edit='hr__manage', delete='hr__manage')),
   E('resume', 'بانک رزومه', 'view create edit delete', 'منابع انسانی › بانک رزومه؛ فرایند ارزیابی داوطلب', 'hr_resumes',
@@ -212,10 +212,10 @@ M = [
  ]),
  ('گزارش', [
   E('report', 'گزارش‌ها', 'excel pdf', 'گزارش', '—',
-    dict(perf='meetingActionsAdmin&@reports.perf', crm='marketingLab&@reports.crm', site='site&@reports.site', mkt='marketingLab&@reports.mkt',
-         sales='sales&@reports.sales', services='sales&@reports.services', purchase='purchasing&@reports.purchase', stock='purchasing&@reports.stock',
+    dict(perf='meetingActionsAdmin&@reports.perf|activities&@reports.perf|okr&@reports.perf', crm='marketingLab&@reports.crm|sales&@reports.crm|surveys&@reports.crm|ads&@reports.crm|customerReports&@reports.crm', site='site&@reports.site', mkt='marketingLab&@reports.mkt|ads&@reports.mkt|customers&@reports.mkt|customerReports&@reports.mkt',
+         sales='sales&@reports.sales', services='sales&@reports.services', purchase='purchasing&@reports.purchase', stock='purchasing&@reports.stock|sales&@reports.stock',
          treasury='finance&finance__allunits&@reports.treasury', statements='finance&finance__allunits&@reports.statements', hr='hr__payroll&@reports.hr',
-         excel='customerReports__download|meetingActionsAdmin|marketingLab|sales|purchasing|finance|hr__payroll', pdf='customerReports__pdf|meetingActionsAdmin|marketingLab|sales|purchasing|finance|hr__payroll'),
+         excel='meetingActionsAdmin|activities|okr|marketingLab|ads|customers|customerReports|surveys|sales|purchasing|products|finance|hr__payroll|site', pdf='meetingActionsAdmin|activities|okr|marketingLab|ads|customers|customerReports|surveys|sales|purchasing|products|finance|hr__payroll|site'),
     [('perf', 'گزارش کارها'), ('crm', 'گزارش ارتباط مشتری'), ('site', 'گزارش ارتباطات'), ('mkt', 'گزارش بازاریابی'), ('sales', 'گزارش فروش'),
      ('services', 'گزارش خدمات'), ('purchase', 'گزارش خرید'), ('stock', 'گزارش انبار'), ('treasury', 'گزارش مالی'), ('statements', 'گزارش حسابداری'), ('hr', 'گزارش منابع انسانی')]),
  ]),
@@ -227,7 +227,7 @@ M = [
   E('user', 'کاربر', 'view create edit delete', 'تنظیمات › کاربرها', 'users',
     dict(view='users', create='users__adduser', edit='users__edituser', delete='users__deleteuser', status='users__userstatus'), [('status', 'فعال و غیرفعال کردن')]),
   E('role', 'نقش و دسترسی', 'view create edit delete', 'تنظیمات › نقش‌ها', 'roles, role_permissions',
-    dict(view='roles|users__permissions', create='users__addrole', edit='users__editrole', delete='users__deleterole', permissions='users__permissions', preview='users__permissions'),
+    dict(view='roles', create='users__addrole', edit='users__editrole', delete='users__deleterole', permissions='users__permissions', preview='users__permissions'),
     [('permissions', 'تنظیم دسترسی نقش‌ها'), ('preview', 'مشاهدهٔ نرم‌افزار به‌جای یک کاربر')]),
   E('audit', 'تاریخچهٔ تغییرات', 'view', 'تنظیمات › تاریخچه؛ «سوابق» هر سند', 'activity_audit_log', dict(view='activityAudit')),
   E('system', 'منوها، جدول‌ها و تست سرعت', 'view edit', 'تنظیمات › سیستم (دیتابیس فقط مدیر سیستم)', 'table_settings',

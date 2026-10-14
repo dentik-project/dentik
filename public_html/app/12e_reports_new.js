@@ -180,7 +180,7 @@ DT_RIGHT_SELECTS.push('rnNpsYear');
 /* ---------- کالا و خرید ---------- */
 /* گردش موجودی و روزهای موجودی (DIO): بهای فروش‌رفته ÷ میانگین ارزش موجودی */
 function rptDioHtml(){
-  const P = rptPeriod(), { st } = invCompute(), days = Math.max(1, (rnKeyDay(P.b) ?? finTodayNum()) - (rnKeyDay(P.a) ?? finTodayNum()) + 1), costOk = invCan('cost');
+  const P = rptPeriod(), { st } = invCompute(), days = Math.max(1, (rnKeyDay(P.b) ?? finTodayNum()) - (rnKeyDay(P.a) ?? finTodayNum()) + 1), costOk = perm('product.cost');
   const valAt = (s, k) => { const L = s.rows.filter(e=>e.key<=k); const e = L[L.length-1]; return e ? Math.max(0, e.balance)*e.unit : 0; };
   const rows = invStockProducts().map(p=>{ const s = st[p.id]; if(!s) return null;
     const cogs = s.rows.filter(e=>e.type==='sale' && e.key>=P.a && e.key<=P.b).reduce((t, e)=>t + (-e.qty)*e.unitCost, 0), sold = s.rows.filter(e=>e.type==='sale' && e.key>=P.a && e.key<=P.b).reduce((t, e)=>t - e.qty, 0);
@@ -419,7 +419,7 @@ function rptMkCostCatHtml(){
 /* ---------- ثبت در تب‌های گزارش ---------- */
 (function(){
   const add = (g, after, it) => { const G = RPT_GROUPS[g]; if(!G) return; const i = after ? G.items.findIndex(x=>x[0]===after) : -1; G.items.splice(i<0 ? G.items.length : i + 1, 0, it); };
-  const mk = () => hasPerm('marketingLab'), sal = () => hasPerm('sales'), pur = () => hasPerm('purchasing'), hrP = () => typeof HR!=='undefined';
+  const mk = () => canMk(), sal = () => canSales(), pur = () => canInv(), hrP = () => typeof HR!=='undefined';
   add('crm', 'funnel', ['stageConv','تبدیل مراحل', mk, rptStageConvHtml, true]);
   add('crm', 'stageConv', ['forecast','پیش‌بینی فروش', mk, rptSalesForecastHtml, true]);
   add('crm', 'forecast', ['lost','دلایل از دست رفتن', mk, rptLostReasonsHtml, true]);
@@ -427,11 +427,11 @@ function rptMkCostCatHtml(){
   add('crm', 'speed', ['rfm','تحلیل RFM', sal, rptRfmHtml, true]);
   add('crm', 'newRepeat', ['cohort','کوهورت', sal, rptCohortHtml, true]);
   add('crm', 'cohort', ['clv','ارزش مشتری', ()=>sal() && mk(), rptClvHtml, true]);
-  add('crm', null, ['nps','روند NPS', ()=>hasPerm('surveys'), rptNpsTrendHtml, true]);
+  add('crm', null, ['nps','روند NPS', ()=>seeAny('survey'), rptNpsTrendHtml, true]);
   add('mkt', 'mkAds', ['mkCostCat','هزینه به تفکیک دسته', mk, rptMkCostCatHtml, true]);
   add('stock', 'abc', ['dio','گردش موجودی', pur, rptDioHtml, true]);
   add('stock', 'dio', ['reorder','نقطهٔ سفارش', pur, rptReorderHtml, true]);
-  add('stock', 'reorder', ['marginCat','حاشیهٔ سود دسته', ()=>invCan('cost'), rptMarginByCatHtml, true]);
+  add('stock', 'reorder', ['marginCat','حاشیهٔ سود دسته', ()=>perm('product.cost'), rptMarginByCatHtml, true]);
   add('purchase', null, ['purPrice','روند قیمت خرید', pur, rptPurPriceHtml, true]);
   add('statements', 'profit', ['breakEven','سربه‌سر', ()=>true, rptBreakEvenHtml, true]);
   add('statements', 'balance', ['ratios','نسبت‌های مالی', ()=>true, rptRatiosHtml, true]);
@@ -439,8 +439,8 @@ function rptMkCostCatHtml(){
   add('hr', 'attendance', ['absence','غیبت و تأخیر', hrP, ()=>hrReady(rptAbsenceHtml), true]);
   add('hr', 'leaves', ['leaveBal','مانده مرخصی', hrP, ()=>hrReady(rptLeaveBalHtml), true]);
   add('hr', 'payroll', ['staffCost','هزینهٔ نیرو', hrP, ()=>hrReady(rptStaffCostHtml), true]);
-  add('perf', 'tasks', ['onTime','تسک به‌موقع', ()=>hasPerm('meetingActionsAdmin'), rptTasksOnTimeHtml, true]);
+  add('perf', 'tasks', ['onTime','تسک به‌موقع', ()=>perm('task.view'), rptTasksOnTimeHtml, true]);
   /* ارتباطات: «سایت» و «گفتگو» دو گزارش یک تب */
-  RPT_GROUPS.site = { key:'repSiteTab', items:[['site','سایت', ()=>siteCan('site'), ()=>pageSiteReport(), true], ['chat','عملکرد گفتگو', ()=>siteCan('site'), rptChatPerfHtml, true]] };
+  RPT_GROUPS.site = { key:'repSiteTab', items:[['site','سایت', ()=>perm('report.site'), ()=>pageSiteReport(), true], ['chat','عملکرد گفتگو', ()=>perm('report.site'), rptChatPerfHtml, true]] };
   const t = DOMAINS.reports.tabs.find(x=>x[0]==='site'); if(t) t[4] = ()=>pageRptGroup('site');
 })();

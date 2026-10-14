@@ -125,11 +125,11 @@ function assetLedgerEntries(E, ln){
 }
 
 /* ---- صفحهٔ اموال ---- */
-const assetCan = () => hasPerm('purchasing__assets') || (state.authUser && state.authUser.roleId==='admin');
+const assetCan = () => perm('asset.edit');
 const assetUserName = id => (APP_USERS.find(u=>String(u.id)===String(id))||{}).fullName || '';
 function pageAssetsTab(){
   assetsEnsure();
-  if(hasPerm('finance')) finEnsure();
+  if(canFin()) finEnsure();
   const N = new Map(ASSETS.list.map(a=>[a.id, assetNow(a)]));
   const cols = [
     { id:'code', label:'کد', keepDigits:true, filter:true, sort:a=>a.code, text:a=>a.code, cell:a=>`<span class="num">${assetEsc(a.code)}</span>` },
@@ -149,7 +149,7 @@ function pageAssetsTab(){
       text:a=>N.get(a.id).disposed ? 'واگذارشده' : 'در اختیار', cell:a=>N.get(a.id).disposed ? stPill('واگذارشده','n') : stPill('در اختیار','g') },
   ];
   const ready = ASSETS.ready;
-  return pageShell({ title:'اموال', tableKey:'assets', tools:`${dtToolsHtml('assets', cols)}${assetCan() && ready ? `<button class="btn" onclick="openAsset('new')">+ دارایی</button>` : ''}`, body:`
+  return pageShell({ title:'اموال', tableKey:'assets', tools:`${dtToolsHtml('assets', cols)}${perm('asset.create') && ready ? `<button class="btn" onclick="openAsset('new')">+ دارایی</button>` : ''}`, body:`
     ${!ready ? `<div class="tf-note tf-keep">جدول اموال هنوز ساخته نشده — migration 0041 را اجرا کنید.</div>` : ''}
     ${dentikTable('assets', { cols, list:ASSETS.list.slice().sort((a, b)=>b.acqKey-a.acqKey || b.id-a.id), emptyText: ASSETS.loaded ? 'هنوز دارایی‌ای ثبت نشده — با «+» اولین دارایی (مثلاً لپ‌تاپ، میز، دستگاه) را ثبت کنید.' : 'در حال دریافت…', rowClick:a=>`openAsset(${a.id})` })}
     <div class="tf-note">ارزش دفتری = بها − استهلاک انباشته − کاهش ارزش انباشته، تا امروز. استهلاک ماهانه، کاهش ارزش، تجدید ارزیابی و واگذاری خودکار در دفتر کل (حساب‌های ۱۲۵۰، ۱۲۵۸، ۱۲۵۹، ۶۹۵۰) ثبت می‌شود و همین عددها را تغییر می‌دهد.
@@ -181,7 +181,7 @@ function assetSetTab(t){ assetRead(); state.assetTab = t; render(); }
 function assetToggleDisp(on){ assetRead(); const F = state.assetForm; F.disposed = on; if(on && !F.dispYear){ const t = getCurrentPersianYMD(); Object.assign(F, { dispYear:t.year, dispMonth:t.month, dispDay:t.day }); } render(); }
 function assetFormHtml(){
   const F = state.assetForm; if(!F) return '';
-  const isEdit = !!F.id, can = assetCan(), money = (id, v, ph) => `<input id="${id}" class="num" inputmode="numeric" value="${v ? fmtNum(v) : ''}" placeholder="${ph||'۰'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" ${can ? '' : 'disabled'}/>`;
+  const isEdit = !!F.id, can = isEdit ? perm('asset.edit') : perm('asset.create'), money = (id, v, ph) => `<input id="${id}" class="num" inputmode="numeric" value="${v ? fmtNum(v) : ''}" placeholder="${ph||'۰'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" ${can ? '' : 'disabled'}/>`;
   const txt = (id, v, ph) => `<input id="${id}" value="${assetEsc(v)}" placeholder="${ph||''}" ${can ? '' : 'disabled'}/>`;
   const accOpts = sel => `<option value="">— انتخاب حساب —</option>` + (FIN.accounts||[]).filter(a=>a.active!==false || a.id===sel).map(a=>`<option value="${a.id}" ${a.id===sel ? 'selected' : ''}>${assetEsc(a.name)}</option>`).join('');
   const sups = CUSTOMERS.filter(c=>!c.mergedInto && (c.personType==='supplier' || c.id===F.supplierId));
@@ -268,7 +268,7 @@ async function deleteAssetEvent(id){
   if(!confirm('این رویداد حذف شود؟')) return;
   try{ await api('asset_event_delete', {method:'POST', body:{id}}); await assetReload(); render(); }catch(e){ alert(e.message || 'حذف نشد'); }
 }
-async function assetReload(){ await loadAssets(); if(FIN.loaded && hasPerm('finance')) await loadFinData(); RPT_MEMO = null; }
+async function assetReload(){ await loadAssets(); if(FIN.loaded && canFin()) await loadFinData(); RPT_MEMO = null; }
 async function saveAsset(){
   assetRead();
   const F = state.assetForm; if(!F) return;

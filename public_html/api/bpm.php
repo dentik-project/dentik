@@ -4,7 +4,7 @@
 // Included by api.php; reply() and fail() end the request.
 
 function bpm_can_edit($pdo) { return has_cap($pdo, 'process.edit'); }
-function bpm_can_use($pdo) { return has_cap($pdo, 'process.view'); }
+function bpm_can_use($pdo) { return has_cap($pdo, 'process.view') || has_cap($pdo, 'protocol.view'); }
 function bpm_json($v) { $s = json_encode($v, JSON_UNESCAPED_UNICODE); if ($s === false || strlen($s) > 4000000) fail('محتوا بیش از اندازه است'); return $s; }
 
 switch ($action) {

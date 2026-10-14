@@ -2,7 +2,7 @@
    گروه (۱ رقم، مثل ۶ هزینه‌ها) › حساب کل (۲ رقم، مثل ۶۱ هزینه‌های عملیاتی) › حساب معین (۴ رقم، مثل ۶۱۲۰ اجاره).
    گروه و کل در جدول fin_coa (migration 0011)؛ معین‌ها همان سرفصل‌ها (fin_categories) و حساب‌های سیستمی دفتر کل (RPT_ACC)‌اند
    و با دو رقم اول کدشان زیر حساب کل می‌نشینند. مدیر مالی (دسترسی «تنظیمات مالی») گروه، کل و معین اضافه، ویرایش و حذف می‌کند. */
-const coaCan = () => finCan('settings');
+const coaCan = () => perm('coa.edit');
 const COA_TYPE_BY_GROUP = { 1:'balance', 2:'balance', 3:'balance', 4:'income' };
 const coaTypeOf = code => COA_TYPE_BY_GROUP[String(code)[0]] || 'expense';
 /* معین‌ها: سرفصل‌ها + حساب‌های سیستمی که سرفصل هم‌کد ندارند */
@@ -207,7 +207,7 @@ async function deleteFinJournal(id){
 function setFinApvSub(t){ state.finApvSub = t; render(); }
 function finApproveHtml(){
   /* تأیید اسناد: تطبیق بانکی (تأیید دریافت و پرداخت با صورت‌حساب بانک) و قفل اسناد (مدیر مالی) */
-  const subs = [finCan('settings') ? ['bank','تطبیق بانکی'] : null, docCanLock() ? ['lock','قفل اسناد'] : null].filter(Boolean);
+  const subs = [perm('approval.reconcile') ? ['bank','تطبیق بانکی'] : null, perm('approval.lock') ? ['lock','قفل اسناد'] : null].filter(Boolean);
   const sub = subs.some(x=>x[0]===state.finApvSub) ? state.finApvSub : subs[0][0];
   const tabs = subs.length > 1 ? stdTabsHtml(subs, sub, 'setFinApvSub') : '';
   if(sub==='lock') return finLockDocsHtml(tabs);

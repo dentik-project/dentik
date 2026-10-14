@@ -278,13 +278,13 @@ function pagePersons(type){
   const ptype = PERSON_TYPES.some(t=>t[0]===type) ? type : 'customer';
   state.personsType = ptype;
   const key = 'persons_'+ptype;
-  const list = CUSTOMERS.filter(c=>personTypeOf(c)===ptype).filter(c=>{
+  const list = CUSTOMERS.filter(c=>personTypeOf(c)===ptype && inScope(c)).filter(c=>{
     if(ptype!=='lead') return true;   /* بازهٔ تاریخ آشنایی فقط برای لیدها */
     if(state.personsDateFrom && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateFrom.year,state.personsDateFrom.month,state.personsDateFrom.day) < 0) return false;
     if(state.personsDateTo && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateTo.year,state.personsDateTo.month,state.personsDateTo.day) > 0) return false;
     return true;
   });
-  const S = personStats(), fin = hasPerm('finance') && FIN.loaded;
+  const S = personStats(), fin = canFin() && FIN.loaded;
   const C = {
     company: { id:'company', label:'شرکت', strong:true, align:'right', sort:c=>c.company||c.name, text:c=>c.company||'', cell:c=>c.company||'—' },
     name: { id:'name', label: ptype==='supplier' ? 'نام و نام‌خانوادگی (رابط)' : 'نام و نام‌خانوادگی', strong:ptype!=='supplier', align:'right', sort:c=>c.name, text:c=>c.name||'', cell:c=>c.name },
@@ -392,7 +392,7 @@ function isoToPersianYMD(str){
 function customerTransactions(c){
   const name = (c.name||'').trim(), out = [];
   /* فرصت‌ها و سوابقشان (یادداشت‌ها و تعامل‌ها) */
-  if(hasPerm('marketingLab') && MK.loaded){
+  if(canMk() && MK.loaded){
     /* سوابق فرصت‌های شخص یک بار از سرور گرفته می‌شود (mk_history) */
     if(!MK.custHist[c.id] && !MK.custHist['p'+c.id]){ MK.custHist['p'+c.id] = 1; loadMkHistory({ customer:c.id }).then(()=>render()).catch(()=>{}); }
     MK.leads.filter(o=>o.customerId===c.id).forEach(o=>{
@@ -407,9 +407,9 @@ function customerTransactions(c){
       out.push({ y:pd.year, m:pd.month, d:pd.day, kind:'یادداشت', title:n.text, meta:n.legacyUser||((userById(n.userId)||{}).fullName||''), open:'' }); });
   }
   /* دریافت‌ها و پرداخت‌ها */
-  if(hasPerm('finance') && FIN.loaded) FIN.txns.filter(t=>t.personId===c.id).forEach(t=>out.push({ y:t.year, m:t.month, d:t.day, kind:finKindLabel(t.kind), title:`${finSubject(t)}${t.note? ' — '+t.note : ''}`,
+  if(canFin() && FIN.loaded) FIN.txns.filter(t=>t.personId===c.id).forEach(t=>out.push({ y:t.year, m:t.month, d:t.day, kind:finKindLabel(t.kind), title:`${finSubject(t)}${t.note? ' — '+t.note : ''}`,
     meta:`${t.status!=='done'? statusBadge3(t.status)+' ' : ''}${finAmountHtml(t)}`, open:`openFinTxn(${t.id})` }));
-  if((hasPerm('finance') || hasPerm('purchasing')) && INV.loaded) INV.purchases.filter(p=>p.supplierId===c.id).forEach(p=>out.push({ y:p.year, m:p.month, d:p.day, kind:'خرید',
+  if((canFin() || canInv()) && INV.loaded) INV.purchases.filter(p=>p.supplierId===c.id).forEach(p=>out.push({ y:p.year, m:p.month, d:p.day, kind:'خرید',
     title: invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، ') || 'خرید',
     meta:`<span class="num" style="font-weight:700">${fmtNum(invPurchaseTotal(p.id))}</span>`, open:`openInvPurchase(${p.id})` }));
   SALES.filter(s=>s.customerId===c.id).forEach(s=>out.push({ y:s.year, m:s.month, d:s.day, kind:'فروش', title: saleItemsFor(s.id).map(i=>i.productName).filter(Boolean).join('، ') || 'فروش', meta:`<span class="num" style="font-weight:700">${fmtNum(saleTotal(s.id))}</span>`, open:`openSaleDetailModal(${s.id})` }));
@@ -435,11 +435,11 @@ function personHistoryModalHtml(){
   const c = CUSTOMERS.find(x=>x.id===state.personHistoryId);
   if(!c){ state.personHistoryId = null; return ''; }
   if(!FORM_VALUES.task) loadFormValues('task').then(()=>{ if(state.personHistoryId) render(); });
-  if(hasPerm('marketingLab') && !MK.loaded && !MK.loading){ MK.loading = true; loadMkData().then(()=>{ MK.loading = false; if(state.personHistoryId) render(); }); }
-  if(hasPerm('finance')) finEnsure();
-  if(hasPerm('purchasing')) invEnsure();
+  if(canMk() && !MK.loaded && !MK.loading){ MK.loading = true; loadMkData().then(()=>{ MK.loading = false; if(state.personHistoryId) render(); }); }
+  if(canFin()) finEnsure();
+  if(canInv()) invEnsure();
   const list = customerTransactions(c);
-  const bal = hasPerm('finance') && FIN.loaded && FIN.ready ? finPersonBalance(c.id) : null;
+  const bal = canFin() && FIN.loaded && FIN.ready ? finPersonBalance(c.id) : null;
   return stdFormHtml({ entity:'سوابق', isEdit:true, name:c.name, width:520, readOnly:true, onClose:'closePersonHistory', links:personActionsBtn(c), body:`
       ${bal!==null && (bal || SALES.some(s=>+s.customerId===c.id)) ? `<div class="ph-bal" data-print="مانده حساب">مانده حساب: ${bal ? `<b class="num ${bal>0?'fin-a-payment':'fin-a-receipt'}">${fmtNum(Math.abs(bal))}</b> تومان ${bal>0?'بدهکار':'بستانکار'}` : '<b>تسویه</b>'}</div>` : ''}
       <div class="ph-list" data-print="سوابق">
@@ -660,7 +660,7 @@ function openSaleDetailModal(id){ state.salesMenuOpenId = null; openSaleModal(nu
 /* ===== قالب پرینت فاکتور (قابل ویرایش) =====
    قالب HTML با جای‌نگهدارها؛ نسخهٔ ۲ (مینیمال، فروشنده و خریدار از اطلاعات شرکت) در table_settings با کلید tpl:saleInvoice2 ذخیره می‌شود؛
    خود قالب و پر کردنش در app/10j_company_warranty.js است. */
-function canEditInvoiceTpl(){ return hasPerm('sales__invoicetpl') || (state.authUser && state.authUser.roleId==='admin'); }
+function canEditInvoiceTpl(){ return perm('invoiceTemplate.edit') || (state.authUser && state.authUser.roleId==='admin'); }
 function printSale(id){ openSalePrint(id, 'print'); }
 /* از داخل فرم: اگر تغییری ذخیره نشده، اول ذخیره و بعد پرینت/PDF */
 async function saleFormPrint(mode){
@@ -906,7 +906,7 @@ function saleActionsHtml(sale, dt, items){
   const whVal = (document.getElementById('sale-wh')||{}).value || (sale ? whOf(sale.warehouseId) : whLast());
   const whSel = WAREHOUSES.length ? `<div class="field sa-wh"><label>انبار</label>${whSelectHtml('sale-wh', whVal, state.saleModalViewOnly ? 'disabled' : '')}</div>` : '';
   if(dt==='proforma') return `<div class="sa-panel open" data-k="feedback" style="display:none">${saleFeedbackFieldsHtml(sale)}${whSel}</div>`;
-  const a = state.saleAct, fin = hasPerm('finance') && typeof finCan==='function' && finCan('record');
+  const a = state.saleAct, fin = perm('receipt.create');
   const btn = (k, l, dis, hint) => `<button type="button" class="sa-btn ${a===k?'on':''}" data-k="${k}" ${dis ? `disabled title="${hint}"` : ''} onclick="saleAct('${k}')">${ICO.plus}<span>${l}</span></button>`;
   const lines = (items||[]).map((it, idx)=>({ it, idx })).filter(x=>x.it.productId || x.it.productName);
   const stockOn = state.saleStockMove!==false, stockLines = lines.filter(x=>{ const p = invProduct(x.it.productId); return p && p.isStock!==false; });
@@ -918,7 +918,7 @@ function saleActionsHtml(sale, dt, items){
       return `<div><span>${mkEsc((invProduct(x.it.productId)||{}).name || x.it.productName)}</span>${saleWarrantySelectHtml(x.idx, x.it)}<span class="fin-dim">${w ? `${fmtNum(w.months)} ماه` : ''}</span></div>`; }).join('')}</div>
       <div class="de-hint">گارانتی از تاریخ فاکتور شروع می‌شود و کارتش با فاکتور پرینت می‌شود.</div>` : '<div class="sp-empty">اول کالاها را وارد کنید.</div>';
   /* نظرسنجی و برگشت از فروش: دکمه‌های همین ردیف (برگشت آخرین دکمه) */
-  const survey = sale && dt==='invoice' && hasPerm('surveys') && typeof surveyProc==='function' && surveyProc() ? `<button type="button" class="sa-btn" onclick="startSurveyForSale(${sale.id})">${ICO.plus}<span>نظرسنجی</span></button>` : '';
+  const survey = sale && dt==='invoice' && seeAny('survey') && typeof surveyProc==='function' && surveyProc() ? `<button type="button" class="sa-btn" onclick="startSurveyForSale(${sale.id})">${ICO.plus}<span>نظرسنجی</span></button>` : '';
   const ret = sale && dt==='invoice' ? `<button type="button" class="sa-btn" onclick="startSaleReturn(${sale.id})">${ICO.plus}<span>برگشت از فروش</span></button>` : '';
   const inlineRec = a==='receipt' && state.finTxnForm ? (()=>{ SF_INLINE = true; try{ return finTxnFormHtml(); } finally { SF_INLINE = false; } })() : '';
   return `<div class="sa-bar">${btn('receipt', 'دریافت', !sale || dt!=='invoice' || !fin, !sale ? 'اول فاکتور را ذخیره کنید' : 'دسترسی ثبت دریافت ندارید')}${btn('stock', dt==='return' ? 'حوالهٔ ورود' : 'حواله')}${dt==='return' ? '' : btn('warranty', 'گارانتی')}${btn('feedback', 'بازخورد')}${survey}${ret}</div>

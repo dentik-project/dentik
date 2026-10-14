@@ -48,7 +48,7 @@ function runPanelHtml(idx, a, multi){
   const checklistHtml = task ? checklistBlockHtml('task', task.id, items, checks, true) : checklistBlockHtml('run', idx, items, checks, false);
   const done = idx>0 && computeStepDone(s);
   const dueLabel = s.dueDay ? fmtDateShort(s.dueDay, s.dueMonth, s.dueYear) : '';
-  const canRefer = hasPerm('activities__refer') && state.activityRunStatus==='in_progress' && !isDraft;
+  const canRefer = perm('run.refer') && state.activityRunStatus==='in_progress' && !isDraft;
   const tools = idx===0 ? '' : `<div class="bp-stools">
       ${dateFilterDropdownHtml(`rundue_${idx}`, { single:true, compact:true, title:'مهلت انجام', label:dueLabel, labelHasValue:!!s.dueDay, onPick:(from)=>{ setRunStepDueDate(idx, from); } })}
       ${runStepAssigneeHtml(idx, s)}

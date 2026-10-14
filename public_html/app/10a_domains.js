@@ -6,87 +6,88 @@
 const DOMAINS = {
   /* کارها: کار روزانه (تسک، تقویم) تا برنامه‌ریزی (جلسه، هدف، فرایند) — «مدیریت» قبلی اینجا آمده */
   perf: { title:'کارها', key:'perfTab', setter:'setPerfTab', tabs:[
-    ['tasks','تسک', ()=>hasPerm('meetingActionsAdmin'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'list'; return pageMeetingActionsAdmin(); }, 'hide'],
-    ['calendar','تقویم', ()=>hasPerm('meetingActionsAdmin'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'calendar'; return pageMeetingActionsAdmin(); }, 'hide'],
-    ['okr','هدف', ()=>hasPerm('okr'), 'okr', ()=>pageOkr()],
-    ['meetings','جلسه', ()=>hasPerm('meetings'), 'meetings', ()=>pageMeetings()],
+    ['tasks','تسک', ()=>perm('task.view'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'list'; return pageMeetingActionsAdmin(); }, 'hide'],
+    ['calendar','تقویم', ()=>perm('task.view'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'calendar'; return pageMeetingActionsAdmin(); }, 'hide'],
+    ['okr','هدف', ()=>perm('objective.view'), 'okr', ()=>pageOkr()],
+    ['meetings','جلسه', ()=>perm('meeting.view'), 'meetings', ()=>pageMeetings()],
     /* فرایند و اسناد آن (پروتکل، فرم، چک‌لیست) در زیرتب‌ها؛ تب «اجرا» فعلاً از منو برداشته شده (pageRunsTab) */
-    ['processes','فرایند', ()=>hasPerm('activities'), 'activities', ()=>pageDocsTab(true) + activitiesModalsHtml()],
+    ['processes','فرایند', ()=>perm('process.view'), 'activities', ()=>pageDocsTab(true) + activitiesModalsHtml()],
     /* سیستم فرایند جدید و مینیمال (app/09b_bpm.js)؛ اگر تأیید شد جای «فرایند» را می‌گیرد */
-    ['lab','آزمایشی', ()=>hasPerm('activities') || hasPerm('meetingActionsAdmin'), 'activities', ()=>pageBpm()],
+    ['lab','آزمایشی', ()=>perm('process.view') || perm('protocol.view'), 'activities', ()=>pageBpm()],
   ]},
-  person: { title:'شخص', key:'personTab', setter:'setPersonTab', pre:()=>{ if(hasPerm('finance')){ finEnsure(); invEnsure(); } if(hasPerm('marketingLab') && !MK.loaded) loadMkData().then(render); if(hasPerm('hr') && typeof hrEnsure==='function') hrEnsure(); }, tabs:[
-    ['lead','لید', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('lead')],
-    ['customer','مشتری', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('customer')],
-    ['supplier','تأمین‌کننده', ()=>hasPerm('persons'), 'persons', ()=>pagePersons('supplier')],
+  person: { title:'شخص', key:'personTab', setter:'setPersonTab', pre:()=>{ if(canFin()){ finEnsure(); invEnsure(); } if(canMk() && !MK.loaded) loadMkData().then(render); if(canHrAny() && typeof hrEnsure==='function') hrEnsure(); }, tabs:[
+    ['lead','لید', ()=>seeAny('lead'), 'persons', ()=>pagePersons('lead')],
+    ['customer','مشتری', ()=>seeAny('customer'), 'persons', ()=>pagePersons('customer')],
+    ['supplier','تأمین‌کننده', ()=>seeAny('supplier'), 'persons', ()=>pagePersons('supplier')],
     /* کارمند: همان جدول کارکنان منابع انسانی (برای کسی که منابع انسانی را می‌بیند) */
-    ['employee','کارمند', ()=>hasPerm('persons'), 'persons', ()=>hasPerm('hr') ? hrReady(hrEmployeesHtml) : pagePersons('employee')],
+    /* اشخاص از نوع کارمند: با پروندهٔ کارمندی (منابع انسانی) جدول کارکنان، وگرنه فهرست شخص‌ها با دسترسی «مشتری» */
+    ['employee','کارمند', ()=>perm('employee.all') || seeAny('customer'), 'persons', ()=>perm('employee.all') ? hrReady(hrEmployeesHtml) : pagePersons('employee')],
   ]},
   /* تأمین: فاکتورهای خرید + کالا و انبار (حواله، انبار، کالا، دسته‌بندی، موجودی، گردش، برنامهٔ خرید) */
   /* محصول: کالا و انبار (بعد از شخص)؛ تأمین فقط خرید و برنامهٔ تأمین */
   /* کالا (کالا و انبار در یک منو): اول کار روزانهٔ انبار، بعد اطلاعات پایه */
   /* انبار: حواله، انبارها، موجودی و گردش کالا */
-  goods: { title:'انبار', key:'goodsTab', setter:'setGoodsTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
-    ['docs','سند انبار', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invDocsHtml)],
-    ['warehouses','انبار', ()=>hasPerm('purchasing') && invCan('adjust'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
-    ['adjust','گردش کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invMovesHtml)],
-    ['cardex','کاردکس کالا', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invCardexPageHtml)],
-    ['assets','اموال', ()=>hasPerm('purchasing__assets') || (hasPerm('purchasing') && hasPerm('finance')), 'purchasing', ()=>pageAssetsTab()],
+  goods: { title:'انبار', key:'goodsTab', setter:'setGoodsTab', pre:()=>{ invEnsure(); if(canFin()) finEnsure(); }, tabs:[
+    ['docs','سند انبار', ()=>STOCK_DOC.some(seeAny), 'purchasing', ()=>invReady(invDocsHtml)],
+    ['warehouses','انبار', ()=>perm('warehouse.view'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
+    ['adjust','گردش کالا', ()=>perm('stock.view'), 'purchasing', ()=>invReady(invMovesHtml)],
+    ['cardex','کاردکس کالا', ()=>perm('stock.view'), 'purchasing', ()=>invReady(invCardexPageHtml)],
+    ['assets','اموال', ()=>perm('asset.view'), 'purchasing', ()=>pageAssetsTab()],
   ]},
   /* محصول: اطلاعات پایهٔ کالاها و خدمات (جدول جدا)، دسته‌بندی و سریال */
-  prod: { title:'محصول', key:'prodTab', setter:'setProdTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); }, tabs:[
-    ['products','کالا', ()=>hasPerm('products'), 'products', ()=>{ state.productsKind = 'goods'; return pageProducts(); }],
-    ['services','خدمات', ()=>hasPerm('products'), 'products', ()=>{ state.productsKind = 'services'; return pageProducts(); }],
-    ['categories','دسته‌بندی', ()=>hasPerm('products'), 'products', ()=>pageProductCategoriesTab()],
-    ['serials','سریال', ()=>hasPerm('products') || hasPerm('purchasing') || hasPerm('sales'), 'products', ()=>pageSerialsTab()],
+  prod: { title:'محصول', key:'prodTab', setter:'setProdTab', pre:()=>{ invEnsure(); if(canFin()) finEnsure(); }, tabs:[
+    ['products','کالا', ()=>perm('product.view'), 'products', ()=>{ state.productsKind = 'goods'; return pageProducts(); }],
+    ['services','خدمات', ()=>perm('product.view'), 'products', ()=>{ state.productsKind = 'services'; return pageProducts(); }],
+    ['categories','دسته‌بندی', ()=>perm('product.view'), 'products', ()=>pageProductCategoriesTab()],
+    ['serials','سریال', ()=>perm('serial.view'), 'products', ()=>pageSerialsTab()],
   ]},
   /* خرید: خرید ← برگشت از خرید ← برنامهٔ خرید (در 10h)؛ تأمین‌کننده‌ها در «شخص» */
-  product: { title:'خرید', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(hasPerm('finance')) finEnsure(); if(!SALES.length && hasPerm('sales')) loadSales().then(render); }, tabs:[
-    ['purchases','فاکتور خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPurchasesHtml)],
-    ['returns','برگشت از خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(()=>pageReturnsTab('purchase'))],
+  product: { title:'خرید', key:'invTab', setter:'setInvTab', pre:()=>{ invEnsure(); if(canFin()) finEnsure(); if(!SALES.length && canSales()) loadSales().then(render); }, tabs:[
+    ['purchases','فاکتور خرید', ()=>seeAny('purchaseInvoice'), 'purchasing', ()=>invReady(invPurchasesHtml)],
+    ['returns','برگشت از خرید', ()=>seeAny('purchaseReturn'), 'purchasing', ()=>invReady(()=>pageReturnsTab('purchase'))],
   ]},
   /* معامله: همهٔ اسناد تجاری — پیش‌فاکتور، فاکتور فروش، فاکتور خرید، خدمات و برگشت‌ها */
-  sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); if(hasPerm('marketingLab') && !MK.loaded) loadMkData().then(render); }, tabs:[
-    ['proforma','پیش‌فاکتور', ()=>hasPerm('sales'), 'sales', ()=>pageSales('proforma')],
-    ['sales','فاکتور فروش', ()=>hasPerm('sales'), 'sales', ()=>pageSales('invoice')],
-    ['returns','برگشت از فروش', ()=>hasPerm('sales'), 'sales', ()=>pageReturnsTab('sale')],
+  sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(canFin()) finEnsure(); if(canInv()) invEnsure(); if(canMk() && !MK.loaded) loadMkData().then(render); }, tabs:[
+    ['proforma','پیش‌فاکتور', ()=>seeAny('proforma'), 'sales', ()=>pageSales('proforma')],
+    ['sales','فاکتور فروش', ()=>seeAny('saleInvoice'), 'sales', ()=>pageSales('invoice')],
+    ['returns','برگشت از فروش', ()=>seeAny('saleReturn'), 'sales', ()=>pageReturnsTab('sale')],
   ]},
   /* خدمات: فرم خدمات (فرایند خدمات)، فاکتور خدمات (فاکتوری که همهٔ ردیف‌هایش خدمت است؛ در گزارش‌ها جدا از فروش کالا) و گارانتی */
-  svc: { title:'خدمات', key:'svcTab', setter:'setSvcTab', pre:()=>{ if(hasPerm('finance')) finEnsure(); if(hasPerm('purchasing')) invEnsure(); }, tabs:[
-    ['form','فرم خدمات', ()=>hasPerm('services'), 'services', ()=>pageServicesTab()],
-    ['invoices','فاکتور خدمات', ()=>hasPerm('sales'), 'sales', ()=>pageSales('service')],
-    ['warranties','گارانتی', ()=>hasPerm('sales'), 'sales', ()=>pageWarrantiesTab()],
+  svc: { title:'خدمات', key:'svcTab', setter:'setSvcTab', pre:()=>{ if(canFin()) finEnsure(); if(canInv()) invEnsure(); }, tabs:[
+    ['form','فرم خدمات', ()=>seeAny('serviceForm'), 'services', ()=>pageServicesTab()],
+    ['invoices','فاکتور خدمات', ()=>seeAny('serviceInvoice'), 'sales', ()=>pageSales('service')],
+    ['warranties','گارانتی', ()=>perm('warranty.view'), 'sales', ()=>pageWarrantiesTab()],
   ]},
   /* CRM: فرصت ← اقدام ← یادداشت ← نظرسنجی (بعد از فروش) */
   crm: { title:'ارتباط مشتری', key:'crmTab', setter:'setCrmTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
-    ['leads','فرصت', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkLeadsHtml() + mkFormsHtml()],
-    ['actions','اقدام', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>crmActionsHtml('rest') + mkFormsHtml()],
-    ['notes','یادداشت', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>crmNotesHtml() + mkFormsHtml()],
-    ['surveys','نظرسنجی', ()=>hasPerm('surveys'), 'surveys', ()=>pageSurveysTab()],
-    ['happy','هپی کال', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>crmActionsHtml('happy') + mkFormsHtml()],
+    ['leads','فرصت', ()=>seeAny('opportunity'), 'marketingLab', ()=>mkLeadsHtml() + mkFormsHtml()],
+    ['actions','اقدام', ()=>seeAny('crmAction'), 'marketingLab', ()=>crmActionsHtml('rest') + mkFormsHtml()],
+    ['notes','یادداشت', ()=>seeAny('note'), 'marketingLab', ()=>crmNotesHtml() + mkFormsHtml()],
+    ['surveys','نظرسنجی', ()=>seeAny('survey'), 'surveys', ()=>pageSurveysTab()],
+    ['happy','هپی کال', ()=>seeAny('crmAction'), 'marketingLab', ()=>crmActionsHtml('happy') + mkFormsHtml()],
   ]},
   /* بازاریابی: کمپین، تبلیغات، کانال، برندینگ؛ داشبورد «یک‌نگاه» در گزارش › مارکتینگ */
   mkt: { title:'بازاریابی', key:'mkTab', setter:'setMkTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
-    ['campaigns','کمپین', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkCampaignsHtml() + mkFormsHtml()],
-    ['ads','تبلیغات', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkAdsHtml() + mkFormsHtml()],
-    ['channels','کانال', ()=>hasPerm('marketingLab'), 'marketingLab', ()=>mkChannelsHtml() + mkFormsHtml()],
-    ['brand','برندینگ', ()=>hasPerm('brandingSegmentation'), 'brandingSegmentation', ()=>pageBrandingSegmentation(), 'sub'],
+    ['campaigns','کمپین', ()=>perm('campaign.view'), 'marketingLab', ()=>mkCampaignsHtml() + mkFormsHtml()],
+    ['ads','تبلیغات', ()=>perm('ad.view'), 'marketingLab', ()=>mkAdsHtml() + mkFormsHtml()],
+    ['channels','کانال', ()=>perm('channel.view'), 'marketingLab', ()=>mkChannelsHtml() + mkFormsHtml()],
+    ['brand','برندینگ', ()=>perm('brand.view'), 'brandingSegmentation', ()=>pageBrandingSegmentation(), 'sub'],
   ]},
   finance: { title:'مالی', key:'finTab', setter:'setFinTab', pre:()=>{ finEnsure(); if(FIN.loaded && !SALES.length && !state.finSalesLoaded){ state.finSalesLoaded = true; Promise.all([loadSales(), loadCustomers()]).then(render); } },
     titleSuffix:()=> !FIN.allUnits && finMyUnitId() ? ` — ${finUnitName(finMyUnitId())}` : '', tabs:[
-    ['receipts','دریافت', ()=>hasPerm('finance'), 'finance', ()=>finReady(()=>finTxnsHtml('receipt'))],
-    ['payments','پرداخت', ()=>hasPerm('finance'), 'finance', ()=>finReady(()=>finTxnsHtml('payment'))],
-    ['transfers','انتقال', ()=>hasPerm('finance'), 'finance', ()=>finReady(()=>finTxnsHtml('transfer'))],
-    ['cheques','چک', ()=>hasPerm('finance'), 'finance', ()=>finReady(finChequesHtml)],
-    ['accounts','حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finAccountsHtml)],
-    ['budget','بودجه', ()=>hasPerm('finance'), 'finance', ()=>finReady(finBudgetHtml)],
+    ['receipts','دریافت', ()=>seeAny('receipt'), 'finance', ()=>finReady(()=>finTxnsHtml('receipt'))],
+    ['payments','پرداخت', ()=>seeAny('payment'), 'finance', ()=>finReady(()=>finTxnsHtml('payment'))],
+    ['transfers','انتقال', ()=>seeAny('transfer'), 'finance', ()=>finReady(()=>finTxnsHtml('transfer'))],
+    ['cheques','چک', ()=>seeAny('cheque'), 'finance', ()=>finReady(finChequesHtml)],
+    ['accounts','حساب', ()=>perm('finAccount.view') || perm('finCategory.view'), 'finance', ()=>finReady(finAccountsHtml)],
+    ['budget','بودجه', ()=>perm('budget.view'), 'finance', ()=>finReady(finBudgetHtml)],
   ]},
   /* حسابداری: درخت حساب‌ها (کدینگ سه‌سطحی)، اسناد حسابداری، بودجه و تنظیمات مالی */
-  acct: { title:'حسابداری', key:'acctTab', setter:'setAcctTab', pre:()=>{ finEnsure(); invEnsure(); if(hasPerm('hr__payroll')) hrEnsure(); }, tabs:[
-    ['journal','سند حسابداری', ()=>hasPerm('finance') && FIN.allUnits, 'finance', ()=>finReady(()=>{ RPT_MEMO = null; return rptJournalHtml(true); })],
-    ['payroll','حقوق', ()=>hasPerm('hr__payroll'), 'hr', ()=>{ hrPre(); return hrReady(hrPayrollHtml); }],
-    ['coa','درخت حساب', ()=>hasPerm('finance'), 'finance', ()=>finReady(finCoaHtml)],
-    ['approve','تأیید اسناد', ()=>hasPerm('finance') && (finCan('settings') || docCanLock()), 'finance', ()=>finReady(finApproveHtml)],
+  acct: { title:'حسابداری', key:'acctTab', setter:'setAcctTab', pre:()=>{ finEnsure(); invEnsure(); if(perm('payroll.view')) hrEnsure(); }, tabs:[
+    ['journal','سند حسابداری', ()=>seeAny('journal') && FIN.allUnits, 'finance', ()=>finReady(()=>{ RPT_MEMO = null; return rptJournalHtml(true); })],
+    ['payroll','حقوق', ()=>perm('payroll.view'), 'hr', ()=>{ hrPre(); return hrReady(hrPayrollHtml); }],
+    ['coa','درخت حساب', ()=>perm('coa.view'), 'finance', ()=>finReady(finCoaHtml)],
+    ['approve','تأیید اسناد', ()=>perm('approval.view') && (perm('approval.reconcile') || perm('approval.lock')), 'finance', ()=>finReady(finApproveHtml)],
   ]},
   /* تب‌های گزارش در 10d_reports_more.js (RPT_TABS) ساخته می‌شوند */
   reports: { title:'گزارش', key:'repTab', setter:'setRepTab', tabs:[] },
@@ -119,9 +120,10 @@ const LEGACY_TABS = {
   settingsHub:{ warehouses:['goods','warehouses'] },
 };
 /* قیف فروش قبلاً تب «بازاریابی» قدیمی بود: همان دو شرط (دیدن بازاریابی قدیمی + دیدن قیف) */
-function funnelReportAllowed(){ return hasAnyPerm(['ads','campaigns','customers','customerReports']) && hasAnyPerm(['ads','customers','sales']); }
+function funnelReportAllowed(){ return permAny(['ad.view','report.mkt']) && (canMk() || canSales()); }
 function pageIs(p){ return state.page===p || state.leaf===p; }
-function domainTabs(id){ const keep = state.permTab; state.permTab = null; try{ return DOMAINS[id].tabs.filter(t=>t[2]() && tabPermOk(id, t[0])); } finally { state.permTab = keep; } }
+/* تب دیده می‌شود که کاربر «مشاهدهٔ» بخشِ آن را داشته باشد (شرط هر تب در همان تعریف)؛ حوزه با دست‌کم یک تب در منو می‌آید */
+function domainTabs(id){ return DOMAINS[id].tabs.filter(t=>t[2]()); }
 function domainVisible(id){ return domainTabs(id).length > 0; }
 /* صفحه یا تب قدیمی را به جای تازه‌اش می‌برد؛ true یعنی state.page عوض شد */
 function normalizeLegacyPage(){
@@ -151,7 +153,6 @@ function pageDomain(id){
   if(!shown.find(t=>t[0]===tab)) tab = shown[0] ? shown[0][0] : (tabs[0] ? tabs[0][0] : null);
   const cur = tabs.find(t=>t[0]===tab);
   state.leaf = cur ? cur[3] : null;
-  state.permTab = cur && id!=='reports' ? { base:cur[3], key:tabKey(id, cur[0]) } : null;
   /* حوزهٔ تک‌تب (مثل «خرید») نوار تب ندارد */
   const tabsHtml = tabs.length > 1 ? stdTabsHtml(tabs.map(t=>[t[0], t[1]]), tab, d.setter) : '';
   const title = d.title + (d.titleSuffix ? d.titleSuffix() : '');
@@ -205,7 +206,7 @@ function pageRunsTab(){
   let proc = procs.find(p=>String(p.id)===String(state.runsProcId));
   if(!proc){ const counts = {}; ACTIVITY_LOGS.forEach(l=>{ counts[l.activityId] = (counts[l.activityId]||0) + 1; }); proc = procs.slice().sort((a,b)=>(counts[b.id]||0)-(counts[a.id]||0))[0] || null; }
   const picker = procs.length ? pgSelectHtml('runsProc', procs.map(p=>[String(p.id), p.title]), proc ? String(proc.id) : '', "state.runsProcId='%V%';render()") : '';
-  return processRunListPageHtml({ title:'اجراها', tableKey:'runs', proc, canManage:hasPerm('activities'), itemLabel:'اجرا', extraTools:picker,
+  return processRunListPageHtml({ title:'اجراها', tableKey:'runs', proc, canManage:perm('process.view'), itemLabel:'اجرا', extraTools:picker,
     emptyProcMsg:'هنوز فرایندی تعریف نشده — از تب «فرایندها» بسازید.', emptyListMsg:'این فرایند در این بازه اجرایی ندارد' });
 }
 /* ---- گزارش‌ها › بازاریابی: گزارش بازاریابی و قیف فروش ---- */
@@ -217,7 +218,7 @@ function pageProductCategoriesTab(){
     { id:'name', label:'عنوان', strong:true, sort:c=>c.name, filter:true, text:c=>c.name, cell:c=>c.name },
     { id:'count', label:'تعداد محصول', sort:n, text:n, cell:c=>fmtNum(n(c)) },
   ];
-  const canEdit = can('products','edit') || can('products','add');
+  const canEdit = perm('product.edit') || perm('product.create');
   return pageShell({ title:'دسته‌بندی', tableKey:'productCategories', tools:`${dtSearchBoxHtml('productCategories', cols)}${canEdit ? `<button class="btn" onclick="openSimpleForm('category')">+ دسته‌بندی</button>` : ''}`, body:
     dentikTable('productCategories', { cols, list:PRODUCT_CATEGORIES, emptyText:'دسته‌بندی‌ای تعریف نشده', rowClick: canEdit ? c=>`openSimpleForm('category',${c.id})` : null }) });
 }

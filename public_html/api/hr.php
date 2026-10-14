@@ -19,6 +19,8 @@ function hr_emp_scope($pdo, $entity) {
 // کار روی پروندهٔ یک کارمند: دسترسی همان فعالیت و کارمند در دامنهٔ آن بخش
 function hr_can($pdo, $entity, $act, $empId) {
     if (!has_cap($pdo, "$entity.$act")) return false;
+    // پروندهٔ خودش را (جز درخواست مرخصی و مساعده که جدا بررسی می‌شود) فقط کسی که «همه» را دارد تغییر می‌دهد یا تأیید می‌کند
+    $me = hr_me($pdo); if ($me && (int)$me['id'] === (int)$empId && !has_cap($pdo, "$entity.all")) return false;
     $sc = hr_emp_scope($pdo, $entity);
     return $sc === null || in_array((int)$empId, $sc, true);
 }

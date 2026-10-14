@@ -44,7 +44,7 @@ async function planSetQty(pid, v){
 async function planReset(){ if(!confirm('مقدارهای اصلاح‌شدهٔ این ماه پاک شود و پیشنهاد نرم‌افزار برگردد؟')) return;
   try{ await api('purchase_plan_save', {method:'POST', body:{ period:planPeriod(), qty:{} }}); TABLE_SETTINGS['plan:'+planPeriod()] = {}; render(); }catch(err){ alert(err.message||'خطا'); } }
 function invPlanHtml(){
-  const ed = hasPerm('purchasing'), E = planEdits();
+  const ed = canInv(), E = planEdits();
   const all = planRows().map(r=>{ r.suggest = r.qty; if(E[r.p.id]!==undefined){ r.qty = +E[r.p.id]; r.edited = true; r.amount = r.qty * r.cost; } return r; }), q = v => invQtyFmt(Math.round(v*10)/10);
   const cols = [
     { id:'cat', label:'دسته', filter:true, sort:r=>r.p.category, text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
@@ -59,16 +59,16 @@ function invPlanHtml(){
     { id:'top', label:'سقف موجودی', sort:r=>r.top, text:r=>Math.round(r.top), cell:r=>r.top ? q(r.top) : '—' },
     { id:'qty', label:'مقدار خرید', sort:r=>r.qty, text:r=>r.qty, cell:r=> ed ? `<input class="inv-in num plan-qty" data-no-value-restore inputmode="decimal" value="${r.qty ? faDigits(Math.round(r.qty*100)/100) : ''}" placeholder="—" title="${r.edited ? `پیشنهاد نرم‌افزار: ${q(r.suggest)}` : 'پیشنهاد نرم‌افزار'}" onclick="event.stopPropagation()" onchange="planSetQty(${r.p.id}, this.value)"/>${r.edited ? `<span class="fin-dim plan-sug" title="پیشنهاد نرم‌افزار">${q(r.suggest)}</span>` : ''}` : (r.qty ? `<b>${q(r.qty)}</b>` : '—') },
     { id:'supplier', label:'تأمین‌کننده', filter:true, sort:r=>rptPersonName(r.supId), text:r=>r.supId ? rptPersonName(r.supId) : '', cell:r=>r.supId ? rptPersonName(r.supId) : '—' },
-    ...(invCan('cost') ? [{ id:'cost', label:'آخرین بهای خرید', sort:r=>r.cost, text:r=>Math.round(r.cost), cell:r=>r.cost ? fmtNum(r.cost) : '—' },
+    ...(perm('product.cost') ? [{ id:'cost', label:'آخرین بهای خرید', sort:r=>r.cost, text:r=>Math.round(r.cost), cell:r=>r.cost ? fmtNum(r.cost) : '—' },
       { id:'amount', label:'مبلغ تقریبی', sort:r=>r.amount, text:r=>Math.round(r.amount), cell:r=>r.amount ? fmtNum(r.amount) : '—', total:L=>fmtNum(L.reduce((s, r)=>s + r.amount, 0)) }] : []),
   ];
   const st = getTableState('invPlan'); if(st.filters.level===undefined) st.filters.level = 'buy';
   const t = getCurrentPersianYMD();
   return pageShell({ title:`برنامهٔ خرید ${t.month} ${t.year}`, tableKey:'invPlan', tools:`${dtSearchBoxHtml('invPlan', cols)}${ed && Object.keys(E).length ? `<button class="btn secondary" title="برگرداندن پیشنهاد نرم‌افزار" onclick="planReset()">برگرداندن پیشنهادها</button>` : ''}`, body:`
-    ${dentikTable('invPlan', { cols, list:all, totals:true, emptyText:'کالای انباری ثبت نشده', rowClick: can('products','edit') ? r=>`editProduct(${r.p.id})` : null })}
+    ${dentikTable('invPlan', { cols, list:all, totals:true, emptyText:'کالای انباری ثبت نشده', rowClick: perm('product.edit') ? r=>`editProduct(${r.p.id})` : null })}
     <div class="tf-note">مصرف از فروش و خروج‌های ۱۲ ماه گذشته. نقطهٔ سفارش = مصرف روزانه × زمان تأمین + حداقل موجودی؛ سقف = مصرف روزانه × (۳۰ روز + زمان تأمین) + حداقل موجودی. کالایی که تا ماه بعد به زیر نقطهٔ سفارش می‌رسد خرید پیشنهادی (سقف − موجودی، گردشده به حداقل سفارش) می‌گیرد. حداقل موجودی پیشنهادی برای سطح خدمت ۹۵٪ است. مقدار خرید هر ردیف قابل اصلاح است (برای همین ماه ذخیره می‌شود و پیشنهاد نرم‌افزار کنارش می‌ماند). حداقل موجودی، زمان تأمین، حداقل سفارش و تأمین‌کننده را در فرم هر کالا وارد کنید (روی ردیف بزنید).</div>` });
 }
 (function(){
   /* آخرین تب محصول */
-  DOMAINS.product.tabs.push(['plan','برنامهٔ خرید', ()=>hasPerm('purchasing'), 'purchasing', ()=>invReady(invPlanHtml)]);
+  DOMAINS.product.tabs.push(['plan','برنامهٔ خرید', ()=>perm('purchasePlan.view'), 'purchasing', ()=>invReady(invPlanHtml)]);
 })();

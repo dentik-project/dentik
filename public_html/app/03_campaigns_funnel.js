@@ -154,7 +154,7 @@ function processRunListPageHtml(opts){
   }
   const rf = state[dk+'DateFrom'], rt = state[dk+'DateTo'];
   if(proc){
-    items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result).map(l=>{ let d={}; try{ d=JSON.parse(l.result); }catch(e){} return {log:l, data:d}; })
+    items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result && inScope(l)).map(l=>{ let d={}; try{ d=JSON.parse(l.result); }catch(e){} return {log:l, data:d}; })
       .filter(x=>x.data && !Array.isArray(x.data) && x.data.status)
       .filter(x=>{ const [y,m,d] = (x.log.date||'').split('-'); return !y || dateInRange(y, m, d||'۱', rf, rt); })
       .sort((a,b)=>b.log.id-a.log.id);
@@ -238,7 +238,7 @@ function runPageOf(proc){
 function myPageRuns(){
   const me = state.authUser ? String(state.authUser.id) : '';
   return ACTIVITIES.filter(a=>!a.parentId && a.runPlace==='page').map(proc=>{
-    const items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result).map(l=>{ let d = null; try{ d = JSON.parse(l.result); }catch(e){} return d && !Array.isArray(d) ? { log:l, data:d } : null; })
+    const items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result && inScope(l)).map(l=>{ let d = null; try{ d = JSON.parse(l.result); }catch(e){} return d && !Array.isArray(d) ? { log:l, data:d } : null; })
       .filter(it=>it && status3(it.data.status)!=='done' && runCurOwnerId(proc, it)===me);
     return { proc, n:items.length };
   }).filter(r=>r.n);
@@ -269,7 +269,7 @@ function runBoardHtml(proc, items, nameOf){
     const reason = runFieldByLabel(it.data, /دلیل|علت|مراجعه|مشکل/), done = runFieldByLabel(it.data, /خدمات انجام|انجام‌شده|انجام شده|شرح خدمات|اقدام/);
     const hint = [reason? `دلیل مراجعه: ${reason}` : '', done? `خدمات انجام‌شده: ${done}` : ''].filter(Boolean).join('\n');
     const sub = [ld? fmtDateShort(ld,lm,ly) : '', cust, prod].filter(Boolean);
-    const canAdvance = manual && steps.length && colOf(it)!==last && hasPerm('activities');
+    const canAdvance = manual && steps.length && colOf(it)!==last && perm('process.view');
     return `<div class="mk-card run-card" onclick="openActivityRunLog(${it.log.id})" ${hint? `data-hint="${esc(hint).replace(/\n/g,'&#10;')}"` : ''}>
       <div class="mk-card-t">${nameOf(it)}</div>
       ${sub.length? `<div class="run-sub">${sub.map(x=>`<span>${esc(x)}</span>`).join('<i>·</i>')}</div>` : ''}
@@ -368,7 +368,7 @@ async function deleteProcessRun(logId){
 function servicesProcess(){ return PROCESS_RUN_PAGES.services.getProc(); }
 function pageServicesTab(){
   return processRunListPageHtml({
-    title:'خدمات', tableKey:'services', proc:servicesProcess(), canManage:hasPerm('services'), itemLabel:PROCESS_RUN_PAGES.services.itemLabel,
+    title:'خدمات', tableKey:'services', proc:servicesProcess(), canManage:seeAny('serviceForm'), itemLabel:PROCESS_RUN_PAGES.services.itemLabel,
     emptyProcMsg:'فرایند «خدمات» تعریف نشده — از صفحهٔ فرایندها آن را بسازید.', emptyListMsg:'هنوز خدماتی ثبت نشده',
   });
 }
@@ -378,30 +378,30 @@ function settingsGroups(){
   const isAdmin = !!state.authUser && state.authUser.roleId==='admin';
   return [
     ['general','عمومی', [
-      ['company','اطلاعات شرکت', canCompany(), settingsCompanyHtml],
-      ['units','واحدها', hasPerm('businessUnits'), ()=>settingsBusinessHtml(true, false, false)],
-      ['calendar','تقویم‌ها', hasPerm('settingsCalendar'), settingsCalendarHtml]]],
+      ['company','اطلاعات شرکت', perm('company.view'), settingsCompanyHtml],
+      ['units','واحدها', perm('businessUnit.view'), ()=>settingsBusinessHtml(true, false, false)],
+      ['calendar','تقویم‌ها', perm('calendarSettings.view'), settingsCalendarHtml]]],
     ['access','کاربران و دسترسی', [
-      ['users','کاربرها', hasPerm('users'), ()=>settingsUsersRolesHtml(true, false)],
-      ['roles','نقش‌ها', hasPerm('roles'), ()=>settingsUsersRolesHtml(false, true)],
-      ['audit','تاریخچه', hasPerm('activityAudit'), settingsActivityAuditHtml]]],
+      ['users','کاربرها', perm('user.view'), ()=>settingsUsersRolesHtml(true, false)],
+      ['roles','نقش‌ها', perm('role.view'), ()=>settingsUsersRolesHtml(false, true)],
+      ['audit','تاریخچه', perm('audit.view'), settingsActivityAuditHtml]]],
     ['goods','انبار', [
-      ['warehouses','انبارها', hasPerm('purchasing') && typeof invCan==='function' && invCan('adjust'), ()=>{ invEnsure(); return invReady(settingsWarehousesHtml); }]]],
+      ['warehouses','انبارها', perm('warehouse.view'), ()=>{ invEnsure(); return invReady(settingsWarehousesHtml); }]]],
     ['crm','ارتباط مشتری و بازاریابی', [
-      ['channels','کانال‌ها', hasPerm('mktChannelsAdmin'), ()=>settingsBusinessHtml(false, true, false)],
-      ['adTypes','روش‌های تبلیغات', hasPerm('adTypesSettings'), ()=>settingsBusinessHtml(false, false, true)]]],
+      ['channels','کانال‌ها', perm('channel.view'), ()=>settingsBusinessHtml(false, true, false)],
+      ['adTypes','روش‌های تبلیغات', perm('mktSettings.view'), ()=>settingsBusinessHtml(false, false, true)]]],
     ['comm','ارتباطات', [
-      ['sms','پیامک', hasPerm('sms__settings') || canCompany(), ()=>smsSettingsHtml()],
-      ['site','سایت', typeof siteCan==='function' && (siteCan('site__settings') || siteCan('site')), ()=>pageSiteInstall()]]],
+      ['sms','پیامک', perm('smsSettings.view'), ()=>smsSettingsHtml()],
+      ['site','سایت', perm('siteSettings.view'), ()=>pageSiteInstall()]]],
     ['acct','حسابداری', [
-      ['finance','مالی و حسابداری', hasPerm('finance') && typeof finCan==='function' && finCan('settings'), ()=>{ finEnsure(); return finReady(finSettingsOtherHtml); }]]],
+      ['finance','مالی و حسابداری', perm('finSettings.view'), ()=>{ finEnsure(); return finReady(finSettingsOtherHtml); }]]],
     ['hr','منابع انسانی', [
-      ['hr','منابع انسانی', hasPerm('hr__manage'), ()=>{ hrPre(); return hrReady(hrSettingsHtml); }]]],
+      ['hr','منابع انسانی', perm('hrSettings.view'), ()=>{ hrPre(); return hrReady(hrSettingsHtml); }]]],
     ['system','سیستم', [
-      ['menus','منوها', hasPerm('menuSettings'), settingsMenusHtml],
-      ['tables','جدول‌ها', hasPerm('tablesSettings'), settingsTablesHtml],
+      ['menus','منوها', perm('system.view'), settingsMenusHtml],
+      ['tables','جدول‌ها', perm('system.view'), settingsTablesHtml],
       ['database','دیتابیس', isAdmin, settingsDatabaseHtml],
-      ['speed','تست سرعت', isAdmin || hasPerm('tablesSettings'), speedTestHtml]]],
+      ['speed','تست سرعت', isAdmin || perm('system.view'), speedTestHtml]]],
   ].map(([id, label, subs])=>[id, label, subs.filter(x=>x[2])]).filter(g=>g[2].length);
 }
 function setSettingsSubTab(t){ state.settingsSubTab = t; render(); }
@@ -445,11 +445,11 @@ function settingsUsersRolesHtml(showUsers, showRoles){
   const oldNames = APP_USERS.filter(u=>!/^09\d{9}$/.test(u.username)).length, isAdm = state.authUser && state.authUser.roleId==='admin';
   if(showUsers) return { tools:`${dtToolsHtml('users', userCols)}${oldNames && isAdm ? `<button class="btn secondary" title="شمارهٔ موبایل هر کاربر از پروندهٔ کارمندیِ او برداشته و نام کاربری‌اش می‌شود" onclick="usersMobileFill()">تبدیل ${fmtNum(oldNames)} نام کاربری به موبایل</button>` : ''}<button class="btn" onclick="openUserModal()">+ کاربر</button>`,
     body: dentikTable('users', { cols:userCols, list:APP_USERS, emptyText:'کاربری نیست', rowClick:u=>`editUser('${u.id}')`,
-      ...(can('users','permissions') ? { actionsWidth:84, rowActions:u=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()"><button class="icon-only-btn" title="پیش‌نمایش: نرم‌افزار با نمای این کاربر (تب جدید)" style="width:30px;height:30px" onclick="openUserPreview(${u.id})">${ICO.eye}</button>${u.roleId ? `<button class="icon-only-btn" title="دسترسی‌های این کاربر" style="width:30px;height:30px" onclick="openPermsEditor('${u.roleId}','${u.id}')">${ICO.settings}</button>` : ''}</td>` } : {}) }) };
+      ...(perm('role.permissions') ? { actionsWidth:84, rowActions:u=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()"><button class="icon-only-btn" title="پیش‌نمایش: نرم‌افزار با نمای این کاربر (تب جدید)" style="width:30px;height:30px" onclick="openUserPreview(${u.id})">${ICO.eye}</button>${u.roleId ? `<button class="icon-only-btn" title="دسترسی‌های این کاربر" style="width:30px;height:30px" onclick="openPermsEditor('${u.roleId}','${u.id}')">${ICO.settings}</button>` : ''}</td>` } : {}) }) };
   return { tools:`${dtToolsHtml('roles', roleCols)}<button class="btn" onclick="openRoleModal()">+ نقش</button>`, body:
     dentikTable('roles', { cols:roleCols, list:ROLES, emptyText:'نقشی نیست', actionsWidth:84, rowClick:ro=>`editRole('${ro.id}')`,
       rowActions:ro=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">
-          ${can('users','permissions') ? `<button class="icon-only-btn" title="پیش‌نمایش: نرم‌افزار با نمای کاربرِ این نقش (تب جدید)" style="width:30px;height:30px" onclick="openRolePreview('${ro.id}')">${ICO.eye}</button>
+          ${perm('role.permissions') ? `<button class="icon-only-btn" title="پیش‌نمایش: نرم‌افزار با نمای کاربرِ این نقش (تب جدید)" style="width:30px;height:30px" onclick="openRolePreview('${ro.id}')">${ICO.eye}</button>
           <button class="icon-only-btn" title="تنظیم دسترسی‌ها" style="width:30px;height:30px" onclick="openPermsEditor('${ro.id}')">${ICO.settings}</button>` : ''}</td>` }) };
 }
 function settingsDragHandleCol(){
@@ -843,7 +843,7 @@ async function doLogin(){
   try{
     const user = await api('login', {method:'POST', body:{username, password}});
     state.authUser = user;
-    state.page = user.permissions.includes('myMeetingActions') ? 'myMeetingActions' : (user.permissions.includes('customers') ? 'customers' : (user.permissions[0] || 'myMeetingActions'));
+    state.page = landingPage();
     /* بعد از ورود صفحه همان لحظه می‌آید و فهرست‌ها پشت صحنه می‌رسند */
     render();
     await Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits(), loadWarehouses()]);

@@ -18,9 +18,9 @@ const MK_OBJECTIVES = [['awareness','آگاهی از برند'],['leads','جذب
 const MK_DEFAULT_LOST = ['قیمت بالا','خرید از رقیب','عدم پاسخ‌گویی','نیاز نداشت','موجود نبودن کالا','سایر'];
 const mkEsc = x => String(x||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const mkLabel = (list, k) => (list.find(x=>x[0]===k)||[])[1] || '';
-const mkCanManage = () => hasPerm('marketingLab__manage') || (state.authUser && state.authUser.roleId==='admin');
-const mkCanLeads = () => mkCanManage() || hasPerm('marketingLab__leads');
+
 async function loadMkData(){
+  if(!canMk()){ MK.loaded = true; MK.ready = false; return; }
   try{
     const d = await api('mk_data');
     /* پاسخ تو در تو است؛ ستون‌های تاریخ/تلفن هر ردیف را مثل بقیهٔ API نرمال می‌کنیم */
@@ -28,7 +28,7 @@ async function loadMkData(){
     MK.hist = {}; MK.custHist = {};
     const byKey = (rows, k) => { const o = {}; (rows||[]).forEach(r=>{ o[String(r[k])] = r; }); return o; };
     MK.ready = d.ready!==false;
-    MK.leads = (d.leads||[]).map(l=>({ id:+l.id, name:l.name||'', phone:l.phone||'', year:l.year||'', month:l.month||'', day:l.day||'',
+    MK.leads = (d.leads||[]).map(l=>({ _v: l._v===undefined ? 1 : +l._v, id:+l.id, name:l.name||'', phone:l.phone||'', year:l.year||'', month:l.month||'', day:l.day||'',
       channelId: l.channel_id? String(l.channel_id) : '', campaignId: l.campaign_id? String(l.campaign_id) : '', adId: l.ad_id? String(l.ad_id) : '',
       productId: l.product_id? String(l.product_id) : '', ownerId: l.owner_user_id? String(l.owner_user_id) : '', stage: MK_OLD_STAGE[l.stage] || l.stage || 'consult',
       status: ['won','lost'].includes(l.status) ? l.status : (l.stage==='won' ? 'won' : l.stage==='lost' ? 'lost' : 'open'), followN:+l.follow_n||0, followLong:+l.follow_long===1,
@@ -46,7 +46,7 @@ async function loadMkData(){
     MK.loaded = true;
   }catch(e){ MK.loaded = true; MK.ready = false; showToast(e.message||'خطا در دریافت داده‌های بازاریابی آزمایشی'); }
 }
-const mkIntRow = x => ({ id:+x.id, oppId:+x.lead_id, kind:x.kind||'تماس', text:x.text||'', dueYear:x.due_year||'', dueMonth:x.due_month||'', dueDay:x.due_day||'',
+const mkIntRow = x => ({ _v: x._v===undefined ? 1 : +x._v, id:+x.id, oppId:+x.lead_id, kind:x.kind||'تماس', text:x.text||'', dueYear:x.due_year||'', dueMonth:x.due_month||'', dueDay:x.due_day||'',
   dueTime:x.due_time||'', done:+x.done===1, userId:x.user_id? String(x.user_id) : '', legacyUser:x.legacy_user||'', createdAt:x.created_at||'' });
 const mkNoteRow = n => ({ id:+n.id, entityType:n.entity_type||'', entityId:+n.entity_id, text:n.text||'', userId:n.user_id? String(n.user_id) : '', legacyUser:n.legacy_user||'', createdAt:n.created_at||'' });
 const mkIntDueKey = x => (mkDayNum(x.dueYear, x.dueMonth, x.dueDay)||0)*10000 + (parseInt(toLatinDigits(String(x.dueTime||'').replace(':','')))||0);
@@ -219,7 +219,7 @@ function mkExcelYear(){ state.mktEntryYear = (state.mkDateTo && state.mkDateTo.y
 function mkExcelTools(kind){
   const dl = kind==='ads' ? 'downloadMktAdsSheet()' : 'mkExcelYear();downloadChannelsSheet()';
   const tpl = kind==='ads' ? `<button type="button" class="icon-only-btn" title="دانلود قالب خالی Excel" onclick="downloadMktAdsTemplate()">${ICO.excel||ICO.download}</button>` : '';
-  const up = mkCanManage() ? `<input type="file" id="mk-up-${kind}" accept=".xlsx,.xls" style="display:none" onchange="${kind==='ads' ? 'handleMktAdsUpload(this)' : 'mkExcelYear();handleChannelsUpload(this)'}"/>
+  const up = (kind==='ads' ? perm('ad.import') : perm('channel.import')) ? `<input type="file" id="mk-up-${kind}" accept=".xlsx,.xls" style="display:none" onchange="${kind==='ads' ? 'handleMktAdsUpload(this)' : 'mkExcelYear();handleChannelsUpload(this)'}"/>
     <button type="button" class="icon-only-btn" title="${kind==='ads' ? 'آپلود Excel تبلیغات تازه — هر ردیف یک تبلیغ جدید ثبت می‌شود (برای ورود از «قالب خالی» استفاده کنید)' : 'آپلود Excel آمار ماهانهٔ کانال‌ها (سال پایان بازه)'}" onclick="document.getElementById('mk-up-${kind}').click()">${ICO.upload}</button>` : '';
   return `<button type="button" class="icon-only-btn" title="${kind==='ads' ? 'دانلود Excel تبلیغات' : 'دانلود Excel آمار ماهانهٔ کانال‌ها (سال پایان بازه)'}" onclick="${dl}">${ICO.download}</button>${tpl}${up}`;
 }
@@ -325,7 +325,7 @@ function mkLeadsHtml(){
   const view = viewPref('mkLeads')==='board' ? 'board' : 'list';
   const status = viewPref('mkOppStatus') || 'open';
   const chName = id => id ? mktChannelName(id) : '—';
-  let list = MK.leads.filter(inPeriod);
+  let list = MK.leads.filter(inPeriod).filter(inScope);
   if(view==='list' && status!=='all') list = list.filter(o=>o.status===status);
   /* فیلترهای مهم (آیکون فیلتر، در لیست و کانبان): مسئول، شیوهٔ آشنایی، محصول، مرحله، نوع، اقدام */
   const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b)=>String(a).localeCompare(String(b), 'fa'));
@@ -351,14 +351,14 @@ function mkLeadsHtml(){
   const board = view==='board' ? dtBoardBar('mkLeads', cols, list.filter(o=>o.status!=='lost'), 'فرصت') : null;
   const body = board ? board.bar + mkLeadBoardHtml(board.list) : dentikTable('mkLeads', { cols, list, emptyText:'فرصتی در این دوره نیست', rowClick: o=>`openMkLead(${o.id})` });
   return pageShell({ title:'فرصت‌ها', tools:`${mkPeriodTool()}${viewToggleHtml(view, `setMkLeadView('%V%')`)}${statusTabs}${dtSearchBoxHtml('mkLeads', cols)}
-      ${mkCanManage()? `<button class="icon-only-btn" title="دلایل ازدست‌رفتن" onclick="openMkLostReasons()">${ICO.settings}</button>` : ''}
-      ${mkCanLeads()? `<button class="btn" onclick="openMkLead()">+ فرصت جدید</button>` : ''}`,
+      ${perm('mktSettings.edit')? `<button class="icon-only-btn" title="دلایل ازدست‌رفتن" onclick="openMkLostReasons()">${ICO.settings}</button>` : ''}
+      ${perm('opportunity.create')? `<button class="btn" onclick="openMkLead()">+ فرصت جدید</button>` : ''}`,
     body:`${mkNotReadyHtml()}${body}` });
 }
 /* کانبان: همهٔ مرحله‌ها (فرصت‌های باز و، از «فروش» به بعد، موفق‌ها)؛ «ازدست‌رفته» ناحیهٔ رها کردن هنگام کشیدن.
    رها کردن در «فروش» = موفق و فرم فروش همان شخص */
 function mkLeadBoardHtml(list){
-  const can = mkCanLeads();
+  const can = perm('opportunity.edit');
   const endZones = can ? `<div class="kb-endzones">
       <div class="kb-zone lost" ondragover="mkColOver(event)" ondragleave="this.classList.remove('dnd-over')" ondrop="mkColDrop(event,'lost')">✕ ازدست‌رفته</div>
     </div>` : '';
@@ -445,7 +445,7 @@ function mkLeadFormHtml(){
   if(isEdit && !o){ state.mkLeadForm = null; return ''; }
   if(!state.mkOppProducts) state.mkOppProducts = o ? (o.productIds||[]).map(String) : [];
   const keep = state.mkOppKeep || {}; state.mkOppKeep = null;
-  const ro = !mkCanLeads();
+  const ro = o ? !permRow('opportunity', 'edit', o) : !perm('opportunity.create');
   const person = o ? oppPerson(o) : null;
   const ownerDefault = keep['mko-owner']!==undefined ? keep['mko-owner'] : (o ? o.ownerId : (state.authUser? String(state.authUser.id) : ''));
   const q = x => String(x||'').replace(/"/g,'&quot;');
@@ -586,7 +586,7 @@ function mkInteractionFormHtml(){
   const x = mkIntById(state.mkIntForm);
   if(!x){ state.mkIntForm = null; return ''; }
   const o = MK.leads.find(l=>l.id===x.oppId);
-  const ro = !mkCanLeads();
+  const ro = x.id ? !(permRow('crmAction', 'edit', x) || permRow('crmAction', 'done', x)) : !perm('crmAction.create');
   const t = getCurrentPersianYMD();
   return stdFormHtml({ entity:'اقدام', isEdit:true, name: `${x.kind}${o? ' — '+oppName(o) : ''}`, width:440, z:1300, readOnly:ro, noPrint:true,
     onSave: ro? null : 'saveMkInteraction()', onClose:'closeMkInteraction', onDelete: ro? null : `deleteMkInteraction(${x.id})`,
@@ -650,7 +650,7 @@ function mkCampaignsHtml(rpt){
   ];
   if(rpt) return pageShell({ title:'کمپین‌ها', tools:`${mkPeriodTool()}${dtSearchBoxHtml('rptMkCampaigns', cols)}`, body:`${mkNotReadyHtml()}${dentikTable('rptMkCampaigns', { cols, list:rows, totals:false, emptyText:'کمپینی ثبت نشده' })}
     <div class="tf-note">هزینه، لید، مشتری جدید و فروش هر کمپین در بازهٔ انتخاب‌شده. CPL = هزینه ÷ لید، CAC = هزینه ÷ مشتری جدید، ROAS = فروش ÷ هزینه.</div>` });
-  return pageShell({ title:'کمپین‌ها', tools:`${dtSearchBoxHtml('mkCampaigns', cols)}${hasPerm('campaigns')? `<button class="btn" onclick="startProcessRunNew('campaigns')">+ کمپین جدید</button>` : ''}`,
+  return pageShell({ title:'کمپین‌ها', tools:`${dtSearchBoxHtml('mkCampaigns', cols)}${perm('campaign.create')? `<button class="btn" onclick="startProcessRunNew('campaigns')">+ کمپین جدید</button>` : ''}`,
     body:`${mkNotReadyHtml()}<div class="tf-note" style="margin-bottom:12px">هر کمپین همان اجرای فرایند «برگزاری کمپین» است؛ اینجا هدف، بودجه و نتایجش اضافه شده. مبلغ‌ها به تومان؛ نتایج از ابتدای کمپین تا امروز.</div>
     ${dentikTable('mkCampaigns', { cols, list:rows, emptyText:'کمپینی ثبت نشده', rowClick:r=>`openMkCampaign(${r.id})` })}` });
 }
@@ -688,14 +688,14 @@ function mkCampaignFormHtml(){
   if(!c){ state.mkCampaignForm = null; return ''; }
   const meta = MK.campaignMeta[String(c.id)] || {};
   const m = mkMetrics(MK_ALL[0], MK_ALL[1], {campaignId:c.id});
-  const ro = !mkCanManage();
+  const ro = !perm('campaign.edit');
   const chIds = String(meta.channel_ids||'').split(',').filter(Boolean), prIds = String(meta.product_ids||'').split(',').filter(Boolean);
   const checks = (name, list, sel) => `<div class="mk-checks">${list.map(([v,l])=>`<label><input type="checkbox" name="${name}" value="${v}" ${sel.includes(String(v))?'checked':''} ${ro?'disabled':''}/> ${l}</label>`).join('') || '<span style="color:var(--ink-faint)">—</span>'}</div>`;
   const money = (id, v) => `<input id="${id}" type="text" inputmode="numeric" value="${+v? fmtNum(v) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/>`;
   const today = getCurrentPersianYMD();
   const tgtL = +meta.target_leads, tgtR = +meta.target_revenue;
   return stdFormHtml({ entity:'کمپین', isEdit:true, name:c.name, width:620, readOnly:ro, onSave: ro? null : 'saveMkCampaign()', onClose:'closeMkCampaign',
-    onDelete: canDeleteRun() ? `deleteMkCampaign(${c.id})` : null,
+    onDelete: perm('campaign.delete') ? `deleteMkCampaign(${c.id})` : null,
     links:`<button type="button" class="sf-ico" title="فرم اجرای فرایند کمپین" onclick="stdFormClose('closeMkCampaign').then(()=>openActivityRunLog(${c.id}))">${ICO.activity}</button>`, body:`
     <div class="mk-results" data-print="نتایج">
       <div><span>هزینه</span><b class="num">${fmtNum(Math.round(m.cost))}</b>${+meta.budget? `<i>${mkPct(rate(m.cost, +meta.budget))} از بودجه</i>` : ''}</div>
@@ -761,7 +761,7 @@ function mkAdsHtml(rpt){
   ];
   if(rpt) return pageShell({ title:'تبلیغات', tools:`${mkPeriodTool()}${dtSearchBoxHtml('rptMkAds', cols)}`, body:`${mkNotReadyHtml()}${dentikTable('rptMkAds', { cols, list, totals:true, emptyText:'تبلیغی در این دوره ثبت نشده' })}
     <div class="tf-note">تبلیغ‌های بازهٔ انتخاب‌شده با هزینه، نمایش، کلیک و لید. هزینه، نمایش و کلیکِ تبلیغ چندروزه به نسبت روزهای داخل همین بازه حساب می‌شود (درصد کنار هزینه). CTR = کلیک ÷ نمایش، CPC = هزینه ÷ کلیک، CPM = هزینهٔ هزار نمایش، CPL = هزینه ÷ لید.</div>` });
-  return pageShell({ title:'تبلیغات', tools:`${mkPeriodTool()}${dtSearchBoxHtml('mkAds', cols)}${mkExcelTools('ads')}${mkCanManage()? `<button class="btn" onclick="openMkAd()">+ تبلیغ جدید</button>` : ''}`,
+  return pageShell({ title:'تبلیغات', tools:`${mkPeriodTool()}${dtSearchBoxHtml('mkAds', cols)}${mkExcelTools('ads')}${perm('ad.create')? `<button class="btn" onclick="openMkAd()">+ تبلیغ جدید</button>` : ''}`,
     body:`${mkNotReadyHtml()}<div class="tf-note" style="margin-bottom:12px">همان تبلیغ‌های بخش فعلی؛ کمپین و معیارهای ثابت (نمایش، کلیک) اینجا اضافه می‌شوند. ستون «لید» از لیدهای ثبت‌شده با همین تبلیغ شمرده می‌شود.</div>
     ${dentikTable('mkAds', { cols, list, totals:true, emptyText:'تبلیغی در این دوره ثبت نشده', rowClick:r=>`openMkAd(${r.ad.id})` })}` });
 }
@@ -781,7 +781,7 @@ function mkAdFormHtml(){
   const ad = isEdit ? MKT_ADS.find(x=>String(x.id)===state.mkAdForm) : null;
   if(isEdit && !ad){ state.mkAdForm = null; return ''; }
   const n = ad ? mkAdNums(ad) : {impressions:0, clicks:0};
-  const ro = !mkCanManage();
+  const ro = isEdit ? !perm('ad.edit') : !perm('ad.create');
   const num = (id, v) => `<input id="${id}" type="text" inputmode="numeric" value="${v? fmtNum(v) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" ${ro?'disabled':''}/>`;
   return stdFormHtml({ recordId: ad? ad.id : null, entity:'تبلیغ', isEdit, name: ad? ad.title : '', width:560, readOnly:ro, onSave: ro? null : 'saveMkAd()', onClose:'closeMkAd', body:`
     <div class="field"><label>تاریخ (تک‌روز یا بازه)</label>${dateFilterDropdownHtml('mkAdForm', { label: state.mkAdFormDateFrom? null : 'انتخاب تاریخ', labelHasValue:false })}</div>
@@ -847,7 +847,7 @@ function mkChannelFormHtml(){
   const ch = MKT_CHANNELS.find(x=>x.id===state.mkChannelForm);
   if(!ch){ state.mkChannelForm = null; return ''; }
   const meta = MK.channelMeta[String(ch.id)] || {};
-  const ro = !mkCanManage();
+  const ro = !perm('channel.edit');
   const y = state.mkChannelYear;
   const cell = (m, field) => { const s = channelStatFor(ch.id, y, m); return `<input class="dt-cell-num" type="text" inputmode="numeric" placeholder="۰" value="${s[field]? fmtNum(s[field]) : ''}" ${ro?'disabled':''}
       oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="saveMkChannelStat(${ch.id},'${m}','${field}',this.value)"/>`; };
@@ -881,7 +881,7 @@ function mkAttrFormHtml(){
   if(!c){ state.mkAttrForm = null; return ''; }
   const man = MK.attribution[String(c.id)] || {};
   const auto = mkSourceMap()[c.id] || {};
-  const ro = !mkCanManage();
+  const ro = !perm('campaign.edit');
   return stdFormHtml({ entity:'منبع مشتری', isEdit:true, name:c.name, width:460, readOnly:ro, onSave: ro? null : 'saveMkAttr()', onClose:'closeMkAttr', body:`
     <div class="tf-note">${auto.how==='manual' ? 'منبع این مشتری دستی تعیین شده است. برای برگشت به حالت خودکار هر دو فیلد را خالی کنید.' : `منبع خودکار: <b>${auto.channelId? mktChannelName(auto.channelId) : 'نامشخص'}</b>${auto.campaignId? ' / '+campaignName(auto.campaignId) : ''} (${MK_HOW[auto.how||'none']})`}</div>
     <div class="field"><label>کانال منبع</label>${mkSelectHtml('mkat-channel', MKT_CHANNELS.map(x=>[x.id, x.name]), man.channel_id, 'خودکار', ro?'disabled':'')}</div>

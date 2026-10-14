@@ -297,7 +297,7 @@ async function loadActivityLogs(filters){
   try{
     const q = new URLSearchParams(filters||{}).toString();
     const rows = await api('activity_logs_list' + (q? '&'+q : ''));
-    return rows.map(l=>({id:l.id, activityId:l.activity_id, date:l.log_date, userId:String(l.user_id), note:l.note||'', result:l.result||''}));
+    return rows.map(l=>({_v: l._v===undefined ? 1 : +l._v, id:l.id, activityId:l.activity_id, date:l.log_date, userId:String(l.user_id), note:l.note||'', result:l.result||''}));
   }catch(e){ showToast('خطا در دریافت گزارش‌ها'); return []; }
 }
 async function logActivityApi(body){ return api('activity_logs_save', {method:'POST', body}); }
@@ -337,7 +337,7 @@ async function loadCustomers(){
     const [custRows] = await Promise.all([api('customers_list'), SALES_LOADED ? null : loadSales()]);
     /* شخصی که در شخص دیگری ادغام شده (تکراری؛ 0021) در فهرست‌ها نمی‌آید — سندهایش به همان شخص منتقل شده‌اند */
     CUSTOMERS = custRows.filter(c=>!c.merged_into).map(c=>({
-      id:+c.id, name:c.name, phone:c.phone||'', city:c.city||'', address:c.address||'',
+      _v: c._v===undefined ? 1 : +c._v, id:+c.id, name:c.name, phone:c.phone||'', city:c.city||'', address:c.address||'',
       birthYear:c.birth_year||'', birthMonth:c.birth_month||'', birthDay:c.birth_day||'',
       channelId: c.channel_id? String(c.channel_id) : '',
       acqYear:c.acq_year||'', acqMonth:c.acq_month||'', acqDay:c.acq_day||'',
@@ -397,7 +397,7 @@ function purchasesFromSales(){
 async function loadSales(){
   try{
     const [salesRows, itemRows] = await Promise.all([api('sales_list'), api('sale_items_list')]);
-    const all = salesRows.map(s=>({ docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, id:+s.id, customerId:+s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
+    const all = salesRows.map(s=>({ _v: s._v===undefined ? 1 : +s._v, docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, id:+s.id, customerId:+s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
       legacy: +s.legacy===1, isService: s.is_service===null||s.is_service===undefined ? null : +s.is_service===1, lockedAt: s.locked_at||'', lockedBy: s.locked_by ? String(s.locked_by) : '', createdBy: s.created_by ? String(s.created_by) : '', legacyRef: s.legacy_ref||'', legacyPaid: s.legacy_paid===null||s.legacy_paid===undefined ? null : +s.legacy_paid, printMeta: s.print_meta||'', stockMove: s.stock_move===undefined||s.stock_move===null ? true : +s.stock_move===1 }));
     /* پیش‌فاکتورها جدا نگه داشته می‌شوند تا هیچ محاسبه‌ای (انبار، حساب‌ها، گزارش‌ها) آن‌ها را نبیند؛ برگشت‌ها تعداد منفی دارند و در SALES می‌مانند */
     SALES = all.filter(s=>s.docType!=='proforma'); PROFORMAS = all.filter(s=>s.docType==='proforma');
@@ -443,13 +443,14 @@ function pageSales(docType){
   /* پیش‌فاکتورها هم در همین فهرست‌اند با وضعیت «پیش‌فاکتور» (در جمع مبلغ حساب نمی‌شوند) */
   /* برگشت‌های از فروش هم در فهرست‌اند (مبلغشان منفی است و از جمع کم می‌شود) */
   /* فاکتور خدمات (همهٔ ردیف‌ها خدمت) جدا از فاکتور فروش کالا */
-  const list = (docType==='proforma' ? PROFORMAS : docType==='service' ? SALES.filter(s=>saleIsService(s)) : SALES.filter(s=>(s.docType==='invoice' && !saleIsService(s)) || s.docType==='return')).filter(s=>{
+  /* فقط اسناد در دامنهٔ مشاهدهٔ کاربر (خودش، تیم یا همه) */
+  const list = (docType==='proforma' ? PROFORMAS : docType==='service' ? SALES.filter(s=>saleIsService(s)) : SALES.filter(s=>(s.docType==='invoice' && !saleIsService(s)) || s.docType==='return')).filter(s=>inScope(s) && seeAny(saleEntity(s))).filter(s=>{
     if(state.salesDateFrom && compareYMD(s.year,s.month,s.day, state.salesDateFrom.year,state.salesDateFrom.month,state.salesDateFrom.day) < 0) return false;
     if(state.salesDateTo && compareYMD(s.year,s.month,s.day, state.salesDateTo.year,state.salesDateTo.month,state.salesDateTo.day) > 0) return false;
     return true;
   });
   const prodStr = s => saleItemsFor(s.id).map(i=>i.productName).join('، ');
-  const svBySale = hasPerm('surveys') ? surveyBySale() : {};
+  const svBySale = seeAny('survey') ? surveyBySale() : {};
   const cols = [
     { id:'no', label:'شماره', width:70, sort:s=>+saleNo(s), filter:true, text:s=>String(saleNo(s)), cell:s=>`<span class="num">${s.docType==='proforma' ? '—' : faDigits(saleNo(s))}</span>${s.lockedAt ? `<span class="dt-lock" title="تأیید و قفل‌شده">${DOC_ICO.lock}</span>` : ''}` },
     { id:'date', label:'تاریخ', width:110, range:'date', sort:s=>finKey(s.year,s.month,s.day), text:s=>fmtDateShort(s.day,s.month,s.year), cell:s=>fmtDateShort(s.day,s.month,s.year) },
@@ -460,7 +461,7 @@ function pageSales(docType){
     ...saleMoneyCols(),
     { id:'total', label:'مبلغ (تومان)', width:110, range:'num', sort:s=>saleTotal(s.id), text:s=>String(saleTotal(s.id)), cell:s=>`<span class="num">${fmtNum(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+(a.docType==='proforma' ? 0 : saleTotal(a.id)),0))}</span>` },
     /* وضعیت دریافت (فقط برای کسی که مالی را می‌بیند) */
-    ...(hasPerm('finance') && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده']],
+    ...(canFin() && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده']],
       match:(s,v)=> v==='proforma' || v==='return' ? s.docType===v : s.docType==='invoice' && salePayState(s)===v, sort:s=>s.docType==='proforma' ? -1 : finSalePaid(s.id)/Math.max(1, saleTotal(s.id)),
       text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : ({paid:'تسویه‌شده',part:'بخشی',due:'دریافت‌نشده'})[salePayState(s)],
       cell:s=>{ if(s.docType==='proforma') return stPill('پیش‌فاکتور','b'); if(s.docType==='return') return stPill('برگشت از فروش','r'); if(s.docType!=='invoice') return '<span class="fin-dim">—</span>'; const st = salePayState(s); return st==='paid' ? stPill('تسویه‌شده','g') : st==='part' ? stPill('بخشی','a') : stPill('دریافت‌نشده','r'); } }]
@@ -469,7 +470,7 @@ function pageSales(docType){
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:s=>docUserName(s.createdBy), cell:s=>docUserName(s.createdBy)||'—' },
     { id:'productReason', label:'دلیل انتخاب محصول', align:'right', filter:true, ellipsis:true, text:s=>s.productReason||'', cell:s=>s.productReason||'—' },
     { id:'whyUsReason', label:'دلیل انتخاب ما', align:'right', filter:true, ellipsis:true, text:s=>s.whyUsReason||'', cell:s=>s.whyUsReason||'—' },
-    ...(hasPerm('surveys') && surveyProc() ? [{ id:'survey', label:'نظرسنجی', width:110, filter:'select', options:[['all','همه'],['done','انجام‌شده'],['none','نظرسنجی‌نشده']], match:(s,v)=> v==='done' ? !!svBySale[s.id] : !svBySale[s.id],
+    ...(seeAny('survey') && surveyProc() ? [{ id:'survey', label:'نظرسنجی', width:110, filter:'select', options:[['all','همه'],['done','انجام‌شده'],['none','نظرسنجی‌نشده']], match:(s,v)=> v==='done' ? !!svBySale[s.id] : !svBySale[s.id],
       sort:s=>svBySale[s.id] ? (svBySale[s.id].score||0) : -1, text:s=>svBySale[s.id] ? (svBySale[s.id].score===null ? 'انجام‌شده' : svBySale[s.id].score) : 'نظرسنجی‌نشده',
       cell:s=>{ const r = svBySale[s.id]; return r ? `<a class="cust-link" onclick="event.stopPropagation();openActivityRunLog(${r.log.id})">${r.score===null ? 'انجام‌شده' : faDigits(r.score)+' از ۵'}</a>` : '<span class="fin-dim">نظرسنجی‌نشده</span>'; } }] : []),
   ];
@@ -713,6 +714,7 @@ let PROCESSES = [];
 let OKR_OBJECTIVES = [];
 let OKR_KRS = [];
 async function loadProcesses(){
+  if(!perm('process.view')) return;
   try{ PROCESSES = (await api('processes_list')).map(p=>({id:p.id, department:p.department, title:p.title, description:p.description||''})); }
   catch(e){ showToast('خطا در دریافت فرایندها'); }
 }
@@ -720,6 +722,7 @@ async function saveProcessApi(body){ return api('processes_save', {method:'POST'
 async function deleteProcessApi(id){ return api('processes_delete', {method:'POST', body:{id}}); }
 let PROCESS_RUNS = [];
 async function loadProcessRuns(){
+  if(!perm('run.view')) return;
   try{
     PROCESS_RUNS = (await api('process_runs_list')).map(r=>({
       id:r.id, processId:+r.process_id, status:r.status, startedByName:r.started_by_name||'—',
@@ -818,6 +821,7 @@ async function saveBrandingApi(body){ return api('branding_save', {method:'POST'
 
 let SOURCING_DECISIONS = [];
 async function loadSourcingDecisions(){
+  if(!perm('purchasePlan.view')) return;
   try{ SOURCING_DECISIONS = (await api('sourcing_list')).map(d=>({
     id:d.id, productId:d.product_id?String(d.product_id):'', segmentId:d.segment_id?String(d.segment_id):'',
     decision:d.decision, decisionAmount:d.decision_amount||'', reason:d.reason||'',
@@ -850,7 +854,7 @@ async function checkSession(){
     state.authUser = await api('me');
     if(state.authUser){
       const perms = state.authUser.permissions || [];
-      state.page = perms.includes('myMeetingActions') ? 'myMeetingActions' : (perms.includes('customers') ? 'customers' : (perms[0] || 'myMeetingActions'));
+      state.page = landingPage();
       const savedLayout = state.authUser.dashboardLayout;
       state.dashboardRows = dashboardRowsFromSaved(savedLayout);
       state.dashboardHidden = (savedLayout && Array.isArray(savedLayout.hidden)) ? savedLayout.hidden.slice() : [];
@@ -860,141 +864,138 @@ async function checkSession(){
 function hasPerm(pageId){
   if(!state.authUser) return false;
   if(state.authUser.roleId === 'admin') return true;
-  const P = state.authUser.permissions; if(!(P && P.includes(pageId))) return false;
-  /* دسترسی جدای هر تب: امکانِ (افزودن/ویرایش/حذف/…) صفحه‌ای که تبِ باز از آن است، تیک همان امکان در همین تب را هم می‌خواهد */
-  const T = state.permTab, i = pageId.indexOf('__');
-  if(T && i>0 && pageId.slice(0, i)===T.base && P.includes('@tabs')){
-    /* فقط امکان‌های ثبت‌شده در فهرست دسترسی‌ها تب‌به‌تب‌اند (فهرست یک بار خوانده می‌شود) */
-    if(!PERM_REGISTRY){ if(!state.permRegAsked){ state.permRegAsked = true; loadPermRegistry().then(()=>{ if(PERM_REGISTRY) render(); }); } return true; }
-    if(permRegRow(pageId)) return P.includes(tabCapKey(T.key, pageId.slice(i+2)));
-  }
-  return true;
+  const P = state.authUser.permissions; return !!(P && P.includes(pageId));
 }
-/* کلید دسترسی هر تب: «@حوزه.تب» (مشاهده) و «@حوزه.تب:امکان»؛ ستون page_id سی نویسه است، کلید بلندتر کوتاه (هش) می‌شود */
-function permShortKey(k){ if(k.length<=30) return k; let h = 0; for(const ch of k) h = (h*31 + ch.charCodeAt(0)) >>> 0; return k.slice(0, 21) + '~' + h.toString(36); }
-function tabKey(domain, tab){ return permShortKey(`@${domain}.${tab}`); }
-function tabCapKey(tk, cap){ return permShortKey(`${tk}:${cap}`); }
-/* نقشی که دسترسی‌هایش تب‌به‌تب ذخیره شده («@tabs»): هر تب فقط با تیک خودش دیده می‌شود */
-/* حوزه‌هایی که خودشان در منو نیستند و داخل تبِ حوزهٔ دیگری باز می‌شوند (ارتباطات › سایت / پیامک):
-   تب‌های داخلی‌شان در صفحهٔ دسترسی‌ها ردیف جدا ندارند و از تیکِ همان تبِ والد پیروی می‌کنند */
-const DOMAIN_PARENT_TAB = { site:['comm','site'], sms:['comm','sms'] };
-function tabPermOk(domain, tab){
-  const u = state.authUser; if(!u || u.roleId==='admin') return true;
-  const P = u.permissions || []; if(!P.includes('@tabs') || P.includes(tabKey(domain, tab))) return true;
-  const par = DOMAIN_PARENT_TAB[domain];
-  return !!par && P.includes(tabKey(par[0], par[1]));
+/* صفحهٔ شروع: داشبورد (با دسترسی داشبورد)، وگرنه اولین گزینهٔ منو که کاربر می‌بیند */
+function landingPage(){
+  if(perm('dash.view')) return 'myMeetingActions';
+  try{ const n = (typeof NAV_MAIN!=='undefined' ? NAV_MAIN : []).find(x=>x[0]!=='myMeetingActions' && x[3] && x[3]()); if(n) return n[0]; }catch(e){}
+  return 'myMeetingActions';
 }
 function hasAnyPerm(ids){ return ids.some(id=>hasPerm(id)); }
-/* ---- دسترسی‌های جزئی (افزودن/ویرایش/حذف/...) — کلیدها همان PAGE_CAPS هستند: «page__cap» ---- */
-function can(pid, k){ return hasPerm(`${pid}__${k}`); }
-/* تسک‌ها در چند صفحه تغییر وضعیت/گزارش می‌گیرند؛ دسترسیِ همان صفحه‌ای که کاربر در آن است ملاک است */
-function taskCap(k){
-  if(pageIs('meetings')) return can('meetings', k);
-  if(pageIs('meetingActionsAdmin')) return can('meetingActionsAdmin', k);
-  return can('myMeetingActions', k);
-}
-function adsCap(k){ return can('ads', k) || can('customers', {add:'addad', edit:'editad', delete:'deletead'}[k]); }
+/* ======================= دسترسی‌ها (migration 0043): کلید «<بخش>.<فعالیت>» =======================
+   هر بخش فقط یک بار تعریف شده (فهرست کامل: tools/permissions/catalog.py) و هر جا آن بخش دیده یا ثبت شود همان کلید بررسی می‌شود.
+   perm('warranty.edit') · permAny(['saleInvoice.create','proforma.create']) · seeAny('saleInvoice') = مشاهده (خودش، تیم یا همه) */
+function perm(key){ return hasPerm(key); }
+function permAny(keys){ return keys.some(k=>hasPerm(k)); }
+const seeAny = e => hasPerm(e + '.view');
+/* بخشِ هر سند و هر شخص (همان قاعدهٔ سرور) */
+const saleEntity = s => !s ? 'saleInvoice' : s.docType==='proforma' ? 'proforma' : s.docType==='return' ? 'saleReturn' : s.isService ? 'serviceInvoice' : 'saleInvoice';
+const personEntity = c => { const t = c && typeof c==='object' ? c.personType : c; return t==='lead' || t==='supplier' ? t : 'customer'; };
+const purchaseEntity = p => p && p.docType==='return' ? 'purchaseReturn' : 'purchaseInvoice';
+const stockEntity = kind => ({ opening:'stockOpening', in:'stockIn', out:'stockOut', transfer:'stockTransfer' })[kind] || 'stockCount';
+/* ردیف در دامنهٔ مشاهدهٔ کاربر است؟ (سرور روی هر ردیفِ بخش‌های دامنه‌دار «_v» می‌گذارد؛ ردیف بدون پرچم = همه) */
+const inScope = r => !r || r._v===undefined || +r._v===1;
+/* ویرایش/حذف یک ردیف: دسترسی همان فعالیت و ردیف در دامنهٔ کاربر */
+const permRow = (entity, act, r) => perm(`${entity}.${act}`) && inScope(r);
+function can(pid, k){ return hasPerm(`${pid}.${k}`); }
+/* دسترسی به دادهٔ هر حوزه (همان فهرست سرور در fin_data / inv_data / mk_data) — برای بارگذاری داده و بخش‌های وابسته */
+const FIN_VIEW = ['receipt.view','payment.view','transfer.view','cheque.view','finAccount.view','finCategory.view','budget.view','journal.view','coa.view','approval.view','payroll.view','finSettings.view','asset.view','report.treasury','report.statements','report.sales','report.purchase','report.stock','report.hr'];
+const INV_VIEW = ['purchaseInvoice.view','purchaseReturn.view','stock.view','stockIn.view','stockOut.view','stockOpening.view','stockCount.view','stockTransfer.view','asset.view','receipt.view','payment.view','report.stock','report.purchase','report.statements'];
+const MK_VIEW = ['opportunity.view','crmAction.view','note.view','campaign.view','ad.view','channel.view','report.crm','report.mkt'];
+const SALE_VIEW = ['proforma.view','saleInvoice.view','saleReturn.view','serviceInvoice.view'];
+const PERSON_VIEW = ['lead.view','customer.view','supplier.view'];
+const HR_VIEW = ['attendance.view','shift.view','leave.view','advance.view','bonus.view','employee.view','position.view','resume.view','hrSettings.view'];
+const STOCK_DOC = ['stockIn','stockOut','stockOpening','stockCount','stockTransfer'];
+const canFin = () => permAny(FIN_VIEW), canInv = () => permAny(INV_VIEW), canMk = () => permAny(MK_VIEW);
+const canSales = () => permAny(SALE_VIEW), canPersons = () => permAny(PERSON_VIEW), canHrAny = () => permAny(HR_VIEW);
+/* ثبت سند انبار از هر نوعی که دسترسی‌اش هست */
+const stockKindsCreate = () => ['in','out','opening','count','transfer'].filter(k=>perm(stockEntity(k) + '.create'));
+function taskCap(k){ return perm('task.' + k); }
 /* هر تابعِ عملیاتی که با onclick صدا زده می‌شود ← شرط دسترسی‌اش (آرگومان‌های خود تابع را می‌گیرد) */
 const CAP_GUARDS = {
-  // مشتریان / اشخاص
-  openCustomerModal: ()=> can('persons','add') || can('sales','add'),
-  openCustomerModalForField: ()=> can('persons','add') || can('sales','add'),
-  editCustomer: ()=> can('persons','edit'),
-  deleteCustomer: ()=> can('persons','delete'),
-  handleCustomersUpload: ()=> can('persons','add'),
-  // محصولات
-  openProductModal: ()=> can('products','add') || can('sales','add'),
-  openProductModalForField: ()=> can('products','add'),
-  editProduct: ()=> can('products','edit'),
-  deleteProduct: ()=> can('products','delete'),
-  handleProductsUpload: ()=> can('products','add'),
-  openPriceUpdateModal: ()=> can('products','edit'),
-  deleteProductCategory: ()=> can('products','edit'),
-  // فروش
-  openSaleModal: (customerId, editId, viewOnly)=> viewOnly ? true : editId ? can('sales','edit') : (can('sales','add') || can('persons','purchase')),
-  editSale: ()=> can('sales','edit'),
-  deleteSale: ()=> can('sales','delete'),
-  // تبلیغات
-  openMktAdModal: ()=> adsCap('add'),
-  editMktAd: ()=> adsCap('edit'),
-  deleteMktAd: ()=> adsCap('delete'),
-  handleMktAdsUpload: ()=> can('customers','adupload') || can('ads','add') || mkCanManage(),
-  downloadMktAdsSheet: ()=> can('customers','addownload') || hasPerm('ads') || hasPerm('marketingLab'),
-  // کانال‌ها
-  openChannelMgmt: ()=> can('customers','channelmgmt'),
-  deleteMktChannel: ()=> can('customers','channelmgmt') || hasPerm('mktChannelsAdmin'),
-  toggleChannelAcquisition: ()=> can('customers','channelmgmt') || hasPerm('mktChannelsAdmin'),
-  saveChannelStatApi: ()=> can('customers','channelstats'),
-  handleChannelsUpload: ()=> can('customers','chupload') || mkCanManage(),
-  downloadChannelsSheet: ()=> can('customers','chdownload') || hasPerm('marketingLab'),
-  // گزارش بازاریابی و فروش
-  downloadCustomerReportExcel: ()=> can('customerReports','download'),
-  downloadReportPDF: ()=> pageIs('customerReports') ? can('customerReports','pdf') : pageIs('funnel') ? can('funnel','pdf') : true,
-  // جلسات
-  openMeetingModal: ()=> can('meetings','add'),
-  editMeeting: ()=> can('meetings','edit'),
-  deleteMeeting: ()=> can('meetings','delete'),
-  openMeetingActionModalFor: ()=> can('meetings','addaction'),
-  quickAddActionForMeeting: ()=> can('meetings','addaction'),
-  // تسک‌ها
-  openMeetingActionModal: ()=> pageIs('meetingActionsAdmin') ? can('meetingActionsAdmin','add') : pageIs('meetings') ? can('meetings','addaction') : (can('myMeetingActions','add') || can('meetingActionsAdmin','add')),
-  openActionModalWithOrigin: ()=> pageIs('okr') ? can('okr','addaction') : can('meetingActionsAdmin','add'),
-  editMeetingAction: ()=> pageIs('meetings') ? can('meetings','addaction') : can('meetingActionsAdmin','edit'),
+  // اشخاص: لید، مشتری، تأمین‌کننده هر کدام جدا
+  openCustomerModal: (fromSale, ptype)=> ptype ? perm(personEntity(ptype) + '.create') : permAny(['lead.create','customer.create','supplier.create']),
+  openCustomerModalForField: ()=> perm('customer.create'),
+  editCustomer: id=> { const c = CUSTOMERS.find(x=>x.id===+id); return permRow(personEntity(c), 'edit', c) || seeAny(personEntity(c)); },
+  deleteCustomer: id=> { const c = CUSTOMERS.find(x=>x.id===+id); return permRow(personEntity(c), 'delete', c); },
+  handleCustomersUpload: ()=> permAny(['lead.import','customer.import','supplier.import']),
+  // کالا
+  openProductModal: ()=> perm('product.create'),
+  openProductModalForField: ()=> perm('product.create'),
+  editProduct: ()=> perm('product.edit') || perm('product.view'),
+  deleteProduct: ()=> perm('product.delete'),
+  handleProductsUpload: ()=> perm('product.import'),
+  openPriceUpdateModal: ()=> perm('product.price'),
+  deleteProductCategory: ()=> perm('productCategory.delete'),
+  // اسناد فروش: پیش‌فاکتور، فاکتور، برگشت، فاکتور خدمات
+  openSaleModal: (customerId, editId, viewOnly, opts)=> {
+    if(editId){ const s = saleById(editId); return viewOnly ? seeAny(saleEntity(s)) : (permRow(saleEntity(s), 'edit', s) || seeAny(saleEntity(s))); }
+    const o = opts || {}; return perm(saleEntity({ docType:o.docType, isService:o.service }) + '.create');
+  },
+  editSale: id=> { const s = saleById(id); return permRow(saleEntity(s), 'edit', s); },
+  deleteSale: id=> { const s = saleById(id); return permRow(saleEntity(s), 'delete', s); },
+  // تبلیغات و کانال‌ها
+  openMktAdModal: ()=> perm('ad.create'),
+  editMktAd: ()=> perm('ad.edit') || perm('ad.view'),
+  deleteMktAd: ()=> perm('ad.delete'),
+  handleMktAdsUpload: ()=> perm('ad.import'),
+  downloadMktAdsSheet: ()=> perm('ad.excel'),
+  openChannelMgmt: ()=> perm('channel.edit') || perm('channel.create'),
+  deleteMktChannel: ()=> perm('channel.delete'),
+  toggleChannelAcquisition: ()=> perm('channel.edit'),
+  saveChannelStatApi: ()=> perm('channel.stats'),
+  handleChannelsUpload: ()=> perm('channel.import'),
+  downloadChannelsSheet: ()=> perm('channel.excel'),
+  // گزارش‌ها
+  downloadCustomerReportExcel: ()=> perm('report.excel'),
+  downloadReportPDF: ()=> perm('report.pdf'),
+  downloadReportExcel: ()=> perm('report.excel'),
+  // جلسه
+  openMeetingModal: ()=> perm('meeting.create'),
+  editMeeting: ()=> perm('meeting.edit') || perm('meeting.view'),
+  deleteMeeting: ()=> perm('meeting.delete'),
+  // تسک
+  openMeetingActionModalFor: ()=> perm('task.create'),
+  quickAddActionForMeeting: ()=> perm('task.create'),
+  openMeetingActionModal: ()=> perm('task.create'),
+  openActionModalWithOrigin: ()=> perm('task.create'),
+  editMeetingAction: ()=> perm('task.edit') || perm('task.view'),
   deleteMeetingAction: id=> canDeleteTask(id),
   deleteMeetingActionInline: id=> canDeleteTask(id),
   setTaskStatus: ()=> taskCap('status'),
   quickSetActionStatus: ()=> taskCap('status'),
   toggleActionDoneQuick: ()=> taskCap('status'),
   saveTaskNote: ()=> taskCap('report'),
-  // اهداف
-  openObjectiveModal: ()=> can('okr','addobj'),
-  editObjective: ()=> can('okr','editobj'),
-  deleteObjective: ()=> can('okr','deleteobj'),
-  openKrModal: ()=> can('okr','addkr'),
-  editKrProgress: ()=> can('okr','editkr'),
-  deleteKr: ()=> can('okr','deletekr'),
-  // فرایندها
-  openActivityModal: (parentId)=> parentId ? can('activities','addstep') : can('activities','add'),
-  editActivity: ()=> can('activities','edit'),
-  deleteActivity: ()=> can('activities','delete'),
-  actStepPointerDown: ()=> can('activities','edit'),
-  openChecklistEditor: ()=> can('activities','edit'),
-  openFieldBuilder: ()=> can('activities','edit'),
-  openProtocolEditor: ()=> can('activities','protocol'),
-  saveProtocolEditor: ()=> can('activities','protocol'),
-  editProtoTitle: ()=> can('activities','protocol'),
-  openProtocolBankModal: ()=> can('activities','protocol'),
-  deleteProtocolBankRow: ()=> can('activities','protocol'),
-  openFormLinkModal: ()=> can('activities','protocol'),
-  setProtocolForm: ()=> can('activities','protocol'),
-  openProtocolImport: ()=> can('activities','protocol'),
-  referRunStep: ()=> can('activities','refer'),
-  openLogModal: ()=> can('activityCalendar','log'),
-  openProcessModal: ()=> can('processes','add'),
-  editProcess: ()=> can('processes','edit'),
-  deleteProcess: ()=> can('processes','delete'),
-  // کاربران و نقش‌ها
-  openUserModal: ()=> can('users','adduser'),
-  editUser: ()=> can('users','edituser'),
-  deleteUser: ()=> can('users','deleteuser'),
-  toggleUserActive: ()=> can('users','userstatus'),
-  openRoleModal: ()=> can('users','addrole'),
-  editRole: ()=> can('users','editrole'),
-  deleteRole: ()=> can('users','deleterole'),
-  openPermsEditor: ()=> can('users','permissions'),
-  togglePermission: ()=> can('users','permissions'),
-  toggleRowAllPerms: ()=> can('users','permissions'),
-  toggleGroupPerms: ()=> can('users','permissions'),
-  togglePermKey: ()=> can('users','permissions'),
-  // توسعه نرم‌افزار
-  setFeedbackStatus: ()=> can('feedbackAdmin','status'),
-  openResolveFeedbackModal: ()=> can('feedbackAdmin','status'),
-  // صفحه‌های قدیمی
-  triggerUpload: ()=> can('dataentry','upload'),
-  handleUploadFile: ()=> can('dataentry','upload'),
-  downloadSheet: ()=> can('dataentry','download'),
-  onChanInput: ()=> can('dataentry','edit'),
-  downloadReportExcel: ()=> pageIs('funnel') ? can('funnel','download') : true,
+  // هدف و نتیجهٔ کلیدی
+  openObjectiveModal: ()=> perm('objective.create'),
+  editObjective: ()=> perm('objective.edit'),
+  deleteObjective: ()=> perm('objective.delete'),
+  openKrModal: ()=> perm('objective.create'),
+  editKrProgress: ()=> perm('objective.edit'),
+  deleteKr: ()=> perm('objective.delete'),
+  // فرایند، دستورالعمل، فرم، چک‌لیست، اجرا
+  openActivityModal: ()=> perm('process.create'),
+  editActivity: ()=> perm('process.edit') || perm('process.view'),
+  deleteActivity: ()=> perm('process.delete'),
+  actStepPointerDown: ()=> perm('process.edit'),
+  openChecklistEditor: ()=> perm('checklist.edit') || perm('process.edit'),
+  openFieldBuilder: ()=> perm('form.edit') || perm('process.edit'),
+  openProtocolEditor: ()=> perm('protocol.edit') || perm('protocol.create'),
+  saveProtocolEditor: ()=> perm('protocol.edit') || perm('protocol.create'),
+  editProtoTitle: ()=> perm('protocol.edit'),
+  openProtocolBankModal: ()=> perm('protocol.view'),
+  deleteProtocolBankRow: ()=> perm('protocol.delete'),
+  openFormLinkModal: ()=> perm('form.edit') || perm('protocol.edit'),
+  setProtocolForm: ()=> perm('protocol.edit'),
+  openProtocolImport: ()=> perm('protocol.create'),
+  referRunStep: ()=> perm('run.refer'),
+  // کاربر و نقش
+  openUserModal: ()=> perm('user.create'),
+  editUser: ()=> perm('user.edit') || perm('user.view'),
+  deleteUser: ()=> perm('user.delete'),
+  toggleUserActive: ()=> perm('user.status'),
+  openRoleModal: ()=> perm('role.create'),
+  editRole: ()=> perm('role.edit'),
+  deleteRole: ()=> perm('role.delete'),
+  openPermsEditor: ()=> perm('role.permissions') || perm('role.view'),
+  togglePermission: ()=> perm('role.permissions'),
+  toggleRowAllPerms: ()=> perm('role.permissions'),
+  toggleGroupPerms: ()=> perm('role.permissions'),
+  togglePermKey: ()=> perm('role.permissions'),
+  // تیکت
+  setFeedbackStatus: ()=> perm('ticket.status'),
+  openResolveFeedbackModal: ()=> perm('ticket.status'),
 };
 function capDeniedToast(){ showToast('دسترسی این کار را ندارید'); }
 /* بعد از تعریف همهٔ توابع، هر تابعِ بالا با بررسی دسترسی پیچیده می‌شود (هم onclickها و هم فراخوانی‌های داخلی) */

@@ -3,18 +3,18 @@
    فرصت، تسک، پیامک، دفتر حساب و سوابق — هر کدام با همین شخص پر می‌شود (فرم شخص اول بسته می‌شود). */
 function personActionItems(c){
   const L = [], add = (label, js, ok) => { if(ok) L.push([label, js]); };
-  const fin = hasPerm('finance') && typeof finCan==='function' && finCan('record');
-  add('فاکتور فروش', `openSaleModal(${c.id})`, hasPerm('sales'));
-  add('فاکتور خدمات', `openSaleModal(${c.id},null,false,{service:true})`, hasPerm('sales'));
-  add('پیش‌فاکتور', `openSaleModal(${c.id},null,false,{docType:'proforma'})`, hasPerm('sales'));
-  add('فرم خدمات', `personNewServiceForm(${c.id})`, hasPerm('services') && typeof servicesProcess==='function' && !!servicesProcess());
+  const fin = perm('receipt.create'), finPay = perm('payment.create');
+  add('فاکتور فروش', `openSaleModal(${c.id})`, canSales());
+  add('فاکتور خدمات', `openSaleModal(${c.id},null,false,{service:true})`, canSales());
+  add('پیش‌فاکتور', `openSaleModal(${c.id},null,false,{docType:'proforma'})`, canSales());
+  add('فرم خدمات', `personNewServiceForm(${c.id})`, seeAny('serviceForm') && typeof servicesProcess==='function' && !!servicesProcess());
   add('دریافت', `finEnsure();openFinTxn('new','receipt',{personId:${c.id}})`, fin);
-  add('پرداخت', `finEnsure();openFinTxn('new','payment',{personId:${c.id}})`, fin);
-  add('فاکتور خرید', `personNewPurchase(${c.id})`, hasPerm('purchasing') && typeof invCan==='function' && invCan('record'));
-  add('فرصت فروش', `personNewLead(${c.id})`, hasPerm('marketingLab'));
-  add('تسک', `personNewTask(${c.id})`, hasPerm('myMeetingActions') || hasPerm('meetingActionsAdmin'));
-  add('پیامک', `openPersonSms(${c.id})`, hasPerm('sms__send') || (state.authUser && state.authUser.roleId==='admin'));
-  add('دفتر حساب', `openPartyLedger(${c.id})`, hasPerm('finance'));
+  add('پرداخت', `finEnsure();openFinTxn('new','payment',{personId:${c.id}})`, finPay);
+  add('فاکتور خرید', `personNewPurchase(${c.id})`, perm('purchaseInvoice.create'));
+  add('فرصت فروش', `personNewLead(${c.id})`, canMk());
+  add('تسک', `personNewTask(${c.id})`, perm('dash.view') || perm('task.view'));
+  add('پیامک', `openPersonSms(${c.id})`, perm('smsMessage.send') || (state.authUser && state.authUser.roleId==='admin'));
+  add('دفتر حساب', `openPartyLedger(${c.id})`, canFin());
   add('سوابق', `openPersonHistory(${c.id})`, true);
   return L;
 }

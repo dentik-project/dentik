@@ -802,10 +802,10 @@ function isActionScheduledOnDate(a, year, month, day){
   }
 }
 /* دامنهٔ تسک‌ها: «mine» = تسک‌های من، «all» = تسک‌های همه، یا شناسهٔ یک کاربر = تسک‌های همان کاربر (لیست و تقویم مشترک) */
-function canSeeAllTasks(){ return can('meetingActionsAdmin','viewall'); }
+function canSeeAllTasks(){ return perm('task.all'); }
 /* «مشاهدهٔ تسک‌های زیرمجموعه»: کاربرهای سمت‌های زیر سمت من (از سرور، طبق چارت منابع انسانی) */
 let TASK_SUBS = null;
-function canSeeSubTasks(){ return !canSeeAllTasks() && can('meetingActionsAdmin','subs'); }
+function canSeeSubTasks(){ return !canSeeAllTasks() && perm('task.team'); }
 function taskSubUsers(){
   if(TASK_SUBS===null){ TASK_SUBS = []; api('task_sub_users').then(r=>{ TASK_SUBS = Array.isArray(r) ? r.map(u=>({ id:String(u.id), name:u.name||'' })) : []; if(TASK_SUBS.length){ loadMeetingActions ? loadMeetingActions().then(render) : render(); } }).catch(()=>{}); }
   return TASK_SUBS;

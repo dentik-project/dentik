@@ -22,13 +22,13 @@ const svcSales = () => (state.activityRunSaleIds||[]).map(id=>saleById(id)).filt
 function svcActionsHtml(){
   if(!svcIsServiceRun()) return '';
   const saved = !state.activityRunIsDraft && state.activityRunLogId;
-  const sales = svcSales(), last = sales[sales.length-1], fin = hasPerm('finance') && finCan('record');
+  const sales = svcSales(), last = sales[sales.length-1], fin = perm('receipt.create');
   const left = s => saleTotal(s.id) - (FIN.loaded ? finSalePaid(s.id) : 0);
   const btn = (label, js, dis, tip) => `<button type="button" class="sa-btn" ${dis ? `disabled title="${tip||''}" style="opacity:.45;cursor:default"` : `onclick="${js}"`}>${ICO.plus}<span>${label}</span></button>`;
   return `<div class="svc-acts" style="border-top:1px solid var(--border);padding-top:12px;margin-top:4px">
     ${sales.length ? `<div class="svc-sales">${sales.map(s=>{ const l = left(s); return `<a class="svc-sale" onclick="openSaleModal(null, ${s.id})"><span>فاکتور خدمات <b class="num">${faDigits(saleNo(s))}</b></span><span class="num">${fmtNum(saleTotal(s.id))}</span>${FIN.loaded ? (l>0 ? stPill(`مانده ${fmtNum(l)}`, 'r') : stPill('تسویه', 'g')) : ''}</a>`; }).join('')}</div>` : ''}
     <div class="sa-bar">
-      ${btn('فاکتور خدمات', 'svcNewInvoice()', !saved || !hasPerm('sales'), 'اول فرم خدمات را ثبت کنید')}
+      ${btn('فاکتور خدمات', 'svcNewInvoice()', !saved || !canSales(), 'اول فرم خدمات را ثبت کنید')}
       ${btn('دریافت', 'svcReceipt()', !last || !fin, !last ? 'اول فاکتور خدمات بزنید' : 'دسترسی ثبت دریافت ندارید')}
       ${btn('حواله', 'svcStockOut()', !saved || !(typeof invMoveKinds==='function' && invMoveKinds().includes('out')), 'اول فرم خدمات را ثبت کنید')}
     </div></div>`;

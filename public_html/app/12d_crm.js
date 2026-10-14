@@ -25,7 +25,7 @@ function crmActionsHtml(mode){
   const st = x => x.done ? 'done' : intOverdue(x) ? 'late' : 'open';
   const all = CRMX.ints || [];
   /* «هپی کال» تب جدای خودش را دارد؛ «اقدام» بقیهٔ اقدام‌ها */
-  const list = all.filter(x=>(x.kind==='هپی کال')===happy).filter(x=> view==='all' ? true : view==='open' ? !x.done : view==='late' ? st(x)==='late' : x.done);
+  const list = all.filter(inScope).filter(x=>(x.kind==='هپی کال')===happy).filter(x=> view==='all' ? true : view==='open' ? !x.done : view==='late' ? st(x)==='late' : x.done);
   const cols = [
     { id:'due', label:'سررسید', sort:x=>mkIntDueKey(x), text:x=>intDueLabel(x), cell:x=>x.dueYear ? `<span class="num">${intDueLabel(x)}</span>` : '<span class="fin-dim">بدون تاریخ</span>' },
     { id:'kind', label:'نوع', filter:true, sort:x=>x.kind, text:x=>x.kind, cell:x=>`${MK_INT_ICON && MK_INT_ICON[x.kind] ? `<span class="crm-ico">${MK_INT_ICON[x.kind]}</span>` : ''}${x.kind}` },

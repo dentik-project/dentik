@@ -63,7 +63,7 @@ async function loadHrData(){
 function hrEnsure(){ if(!HR.loaded && !HR.loading && state.authUser){ HR.loading = true; loadHrData().then(()=>{ HR.loading = false; render(); }); } }
 async function hrReload(){ await loadHrData(); RPT_MEMO = null; if(FIN.loaded) await loadFinData(); render(); }
 /* منو: با دسترسی منابع انسانی، یا برای هر کسی که پروندهٔ کارمندی دارد (پروندهٔ من) */
-function hrMenuVisible(){ if(hasPerm('hr')) return true; if(!HR.loaded){ hrEnsure(); return false; } return HR.ready && !!HR.me; }
+function hrMenuVisible(){ if(canHrAny()) return true; if(!HR.loaded){ hrEnsure(); return false; } return HR.ready && !!HR.me; }
 function hrReady(fn){ hrEnsure(); if(!HR.loaded) return pageShell({ body:'<div class="tf-note tf-keep">در حال دریافت اطلاعات…</div>' });
   if(!HR.ready) return pageShell({ body:'<div class="tf-note tf-keep">بخش منابع انسانی هنوز راه‌اندازی نشده — در «تنظیمات › دیتابیس» به‌روزرسانی 0014 را اجرا کنید.</div>' });
   return fn(); }
@@ -71,7 +71,7 @@ function hrReady(fn){ hrEnsure(); if(!HR.loaded) return pageShell({ body:'<div c
 function hrPre(){
   hrEnsure();
   if(!state.hrAuxLoaded && state.authUser){ state.hrAuxLoaded = true; Promise.all([APP_USERS.length ? null : loadUsersAndRoles(), BUSINESS_UNITS.length ? null : loadBusinessUnits()]).then(render); }
-  if(hasPerm('hr__payroll') && !state.hrPayLoaded){ state.hrPayLoaded = true;
+  if(perm('payroll.view') && !state.hrPayLoaded){ state.hrPayLoaded = true;
     Promise.all([loadSales(), loadCustomers(), loadMeetingActions(), loadOkrKrs(), loadActivities()]).then(async()=>{ ACTIVITY_LOGS = await loadActivityLogs(); render(); }); }
 }
 
@@ -720,7 +720,7 @@ function hrRptDash(){
   const days = R.reduce((s,r)=>s + r.present + r.remote + r.mission, 0), abs = R.reduce((s,r)=>s + r.absent, 0);
   const byU = {}; R.forEach(r=>{ byU[r.unit] = (byU[r.unit]||0) + r.cost; });
   const pend = HR.leaves.filter(l=>l.status==='pending').length + HR.advances.filter(a=>a.status==='pending').length;
-  const payOk = hasPerm('hr__payroll');
+  const payOk = perm('payroll.view');
   return rptDash('داشبورد منابع انسانی', [dbKpi('کارمندان فعال', fmtNum(act.length), `${fmtNum(HR.positions.length)} سمت در چارت`), ...(payOk ? [dbKpi('هزینهٔ نیروی انسانی', fmtToman(R.reduce((s,r)=>s+r.cost, 0)), `${fmtNum(new Set(D.pay.map(p=>p.year+p.month)).size)} ماه تأییدشده`)] : []),
       dbKpi('حضور', days + abs ? rptPct(days, days + abs) : '—', `${fmtNum(days)} روز حضور، ${fmtNum(abs)} غیبت`), dbKpi('تأخیر', `${fmtNum(R.reduce((s,r)=>s+r.late, 0))} بار`, `${hrDur(R.reduce((s,r)=>s+r.lateMin, 0))} ساعت`),
       dbKpi('مرخصی', `${hrDays(R.reduce((s,r)=>s+r.annual+r.sick+r.unpaid, 0))} روز`, ''), dbKpi('درخواست در انتظار', fmtNum(pend), 'مرخصی و مساعده')],
@@ -771,18 +771,18 @@ RPT_GROUPS.hr = { key:'repHrTab', items:[
 /* ======================= ثبت در منو ======================= */
 DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', pre:hrPre, tabs:[
   /* داشبورد اول؛ کار روزانه (حضور، شیفت، مرخصی، مساعده، پاداش) ← ساختار (کارمند، سمت، چارت) ← پروندهٔ من ← تنظیمات. حقوق در منوی حسابداری است */
-  ['dash','داشبورد', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrRptDash)],
-  ['attendance','حضور و غیاب', ()=>hasPerm('hr') || (HR.loaded && hrMySubordinates().length>0), 'hr', ()=>hrReady(hrAttendanceHtml)],
-  ['shifts','شیفت', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrShiftsHtml)],
-  ['leaves','مرخصی', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrLeavesHtml)],
-  ['advances','مساعده', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrAdvancesHtml)],
-  ['bonus','پاداش خلق ارزش', ()=>hasPerm('hr__payroll'), 'hr', ()=>hrReady(hrBonusHtml)],
-  ['employees','کارمند', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrEmployeesHtml)],
-  ['positions','سمت', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrPositionsHtml)],
-  ['chart','چارت سازمانی', ()=>hasPerm('hr'), 'hr', ()=>hrReady(hrChartHtml)],
+  ['dash','داشبورد', ()=>canHrAny(), 'hr', ()=>hrReady(hrRptDash)],
+  ['attendance','حضور و غیاب', ()=>seeAny('attendance') || (perm('attendance.team') && HR.loaded && hrMySubordinates().length>0), 'hr', ()=>hrReady(hrAttendanceHtml)],
+  ['shifts','شیفت', ()=>perm('shift.view'), 'hr', ()=>hrReady(hrShiftsHtml)],
+  ['leaves','مرخصی', ()=>seeAny('leave'), 'hr', ()=>hrReady(hrLeavesHtml)],
+  ['advances','مساعده', ()=>seeAny('advance'), 'hr', ()=>hrReady(hrAdvancesHtml)],
+  ['bonus','پاداش خلق ارزش', ()=>perm('bonus.view'), 'hr', ()=>hrReady(hrBonusHtml)],
+  ['employees','کارمند', ()=>seeAny('employee'), 'hr', ()=>hrReady(hrEmployeesHtml)],
+  ['positions','سمت', ()=>perm('position.view'), 'hr', ()=>hrReady(hrPositionsHtml)],
+  ['chart','چارت سازمانی', ()=>perm('position.view'), 'hr', ()=>hrReady(hrChartHtml)],
   ['me','پروندهٔ من', ()=>true, 'hr', ()=>hrReady(hrMeHtml)],
-  ['settings','تنظیمات', ()=>hasPerm('hr__manage'), 'hr', ()=>hrReady(hrSettingsHtml)],
+  ['settings','تنظیمات', ()=>perm('hrSettings.view'), 'hr', ()=>hrReady(hrSettingsHtml)],
 ]};
-DOMAINS.reports.tabs.push(['hr','منابع انسانی', ()=>hasPerm('hr__payroll'), 'hr', ()=>{ hrPre(); return pageRptGroup('hr'); }]);
+DOMAINS.reports.tabs.push(['hr','منابع انسانی', ()=>perm('report.hr'), 'hr', ()=>{ hrPre(); return pageRptGroup('hr'); }]);
 HUB_TAB_KEY.hr = 'hrTab';
 NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='acct') + 1, 0, ['hr','منابع انسانی',ICO.users||ICO.user, ()=>hrMenuVisible()]);

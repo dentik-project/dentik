@@ -3,7 +3,7 @@
    - راهنما با دکمهٔ «راهنما» در سربرگ همان فرم باز می‌شود (بار اول خودکار)؛ چک‌لیست داخل خود فرم است.
    - مدیر سیستم (دسترسی «پروتکل») با آیکون ⚙ سربرگ هر فرم، همان‌جا راهنما، چک‌لیست و فیلدها را عوض می‌کند.
    - «بانک فرم‌ها» همهٔ فرم‌ها را یک‌جا دارد: برای آموزش (نمای فقط‌خواندنی و پرینتی) و برای اصلاح، با نسخه و تاریخ بازبینی. */
-function formCanDesign(){ return hasPerm('activities__protocol'); }
+function formCanDesign(){ return perm('protocol.edit'); }
 const formFieldCount = f => f.kind==='custom' ? ((CUSTOM_FORMS.find(x=>x.id===f.formId)||{fields:[]}).fields||[]).length : (APP_FORM_FIXED[f.key]||[]).length + (APP_FORM_EXTRA[f.key]||[]).length;
 const formFieldLabels = f => f.kind==='custom' ? ((CUSTOM_FORMS.find(x=>x.id===f.formId)||{fields:[]}).fields||[]).map(x=>x.label).filter(Boolean)
   : (APP_FORM_FIXED[f.key]||[]).concat((APP_FORM_EXTRA[f.key]||[]).map(x=>x.label).filter(Boolean));
@@ -103,7 +103,7 @@ function taskMyQueuePositions(){
 }
 function taskQueueName(a){ const p = typeof HR!=='undefined' && HR.positions ? HR.positions.find(x=>x.id===a.queuePositionId) : null; return p ? p.title : 'سمت'; }
 const taskIsMine = a => state.authUser && a.ownerId===String(state.authUser.id);
-function taskCanAssign(a){ return taskIsMine(a) || hasPerm('meetingActionsAdmin__viewall') || hasPerm('hr__manage') || (state.authUser && a.createdBy===String(state.authUser.id)); }
+function taskCanAssign(a){ return taskIsMine(a) || perm('task.assign') || (state.authUser && a.createdBy===String(state.authUser.id)); }
 /* نوار کار در جزئیات تسک: برداشتن از صف، ارجاع به همکار (یا برگرداندن به صف)، رد با دلیل */
 function taskWorkBarHtml(a){
   if(a.rejectReason) return `<div class="tk-rej">${/^برگشت/.test(a.rejectReason) ? stPill('برگشت داده شد','a') : stPill('رد شد','r')} <span>${formEsc(a.rejectReason)}</span></div>`;
@@ -115,12 +115,12 @@ function taskWorkBarHtml(a){
     const users = APP_USERS.filter(u=>u.active && u.id!==a.ownerId).sort((x, y)=>(holders.includes(y.id) ? 1 : 0) - (holders.includes(x.id) ? 1 : 0));
     parts.push(`<select class="pg-ctl" onchange="if(this.value!=='')taskAssign(${a.id}, this.value)"><option value="">ارجاع به…</option>${a.queuePositionId && !inQueue ? `<option value="0">برگرداندن به صف ${taskQueueName(a)}</option>` : ''}${users.map(u=>`<option value="${u.id}">${formEsc(u.fullName)}${holders.includes(u.id) ? ' ✓' : ''}</option>`).join('')}</select>`);
   }
-  if((taskIsMine(a) || hasPerm('meetingActionsAdmin__viewall')) && a.caseType==='run' && taskRunStage(a) > 1) parts.push(`<button type="button" class="btn secondary small" onclick="taskReturn(${a.id})">برگرداندن به گام قبل</button>`);
+  if((taskIsMine(a) || perm('task.all')) && a.caseType==='run' && taskRunStage(a) > 1) parts.push(`<button type="button" class="btn secondary small" onclick="taskReturn(${a.id})">برگرداندن به گام قبل</button>`);
   return parts.length ? `<div class="tk-workbar">${parts.join('')}</div>` : '';
 }
 /* «رد کردن» کار: دکمهٔ طوسی پایین فرم تسک، کنار ذخیره */
 function taskRejectBtnHtml(a){
-  if(a.rejectReason || a.status==='done' || !(taskIsMine(a) || hasPerm('meetingActionsAdmin__viewall'))) return '';
+  if(a.rejectReason || a.status==='done' || !(taskIsMine(a) || perm('task.all'))) return '';
   return `<button type="button" class="btn gray" onclick="taskReject(${a.id})">رد کردن</button>`;
 }
 async function taskClaim(id){
@@ -159,7 +159,7 @@ function rtOwnerLabel(a){
 const rtLastTask = a => MEETING_ACTIONS.filter(t=>t.originType==='activity_process' && t.sourceActivityId===a.id).sort((x, y)=>finKey(y.schYear, y.schMonth, y.schDay) - finKey(x.schYear, x.schMonth, x.schDay))[0] || null;
 function pageRoutinesTab(){
   hrEnsure();
-  const list = ACTIVITIES.filter(rtIsRoutine), ed = hasPerm('activities__edit') || hasPerm('activities__add');
+  const list = ACTIVITIES.filter(rtIsRoutine), ed = perm('process.edit') || perm('process.create');
   const formOf = a => a.formId ? formByKey('cf:'+a.formId) : null;
   const cols = [
     { id:'title', label:'کار', align:'right', strong:true, filter:true, sort:a=>a.title, text:a=>a.title, cell:a=>formEsc(a.title) },
@@ -194,7 +194,7 @@ function routineFormHtml(){
   const sel = (id, opts, cur, extra) => `<select id="${id}" ${extra||''}>${opts.map(([k,l])=>`<option value="${formEsc(k)}" ${String(k)===String(cur) ? 'selected' : ''}>${formEsc(l)}</option>`).join('')}</select>`;
   const hide = on => on ? '' : 'style="display:none"';
   const forms = [['', '— بدون فرم —']].concat(CUSTOM_FORMS.map(f=>[f.id, f.title + (formProtocols('cf:'+f.id).length ? ' ✓ راهنما' : '')]));
-  return stdFormHtml({ entity:'کار دوره‌ای', isEdit, name: a ? a.title : '', width:600, noPrint:true, onSave:'saveRoutine()', onClose:'closeRoutine', onDelete: a && hasPerm('activities__delete') ? `deleteRoutine(${a.id})` : null, body:`
+  return stdFormHtml({ entity:'کار دوره‌ای', isEdit, name: a ? a.title : '', width:600, noPrint:true, onSave:'saveRoutine()', onClose:'closeRoutine', onDelete: a && perm('process.delete') ? `deleteRoutine(${a.id})` : null, body:`
     <div class="sf-row"><div class="field"><label>عنوان کار</label><input id="rt-title" value="${formEsc(a && a.title)}" placeholder="مثلاً ارسال لیست بیمه"/></div>
       <div class="field"><label>واحد</label>${sel('rt-dept', DEPARTMENTS.map(d=>[d,d]), a ? a.department : DEPARTMENTS[0])}</div></div>
     <div class="sf-row"><div class="field"><label>زمان‌بندی</label>${sel('rt-type', RT_TYPES, type, 'onchange="rtSync()"')}</div>

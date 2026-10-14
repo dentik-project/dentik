@@ -95,7 +95,7 @@ function rptIncomeTaxHtml(){
     { id:'cum', label:'سود انباشتهٔ سال', sort:r=>r.cum, text:r=>Math.round(r.cum), cell:r=>rptMoney(r.cum), total:()=>rptMoney(year.pbt) },
     { id:'tax', label:'مالیات برآوردی تا این ماه', sort:r=>r.tax, text:r=>r.tax, cell:r=>rptMoney(r.tax), total:()=>`<b>${rptMoney(year.tax)}</b>` },
   ];
-  const ed = finCan('settings');
+  const ed = perm('finSettings.edit');
   const rateTool = ed ? `<label class="pg-ctl dt-right" style="gap:6px">نرخ ٪<input class="num" style="width:48px;border:0;background:transparent" value="${faDigits(rate)}" onchange="finSaveSettings({ incomeTaxRate: toLatinDigits(this.value).replace(/[^0-9.]/g,'') })"/></label>` : '';
   return pageShell({ title:'مالیات بر عملکرد', tools:`${rptYearPick('rptItYear')}${rateTool}`, body:`${rptKpis([dbKpi('سود قبل از مالیات', fmtToman(year.pbt), `سال ${y}`), dbKpi('مالیات برآوردی', fmtToman(year.tax), `نرخ ${faDigits(rate)}٪`), dbKpi('سود پس از مالیات', fmtToman(year.net), '')])}
     ${dentikTable('rptIncomeTax', { cols, list:rows, totals:true, paging:false, emptyText:'' })}

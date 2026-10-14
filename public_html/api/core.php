@@ -203,8 +203,12 @@ function team_user_ids($pdo) {
     return $ids;
 }
 // دامنهٔ مشاهدهٔ یک بخش: null = همه؛ وگرنه شناسهٔ کاربرهایی که موارد آن‌ها دیده می‌شود (خودش، یا خودش و تیمش)
+// بخش‌هایی که «مشاهده» در آن‌ها سه سطح دارد (خودش / تیم / همه)؛ بقیه با «مشاهده» همه را می‌بینند
+const SCOPED_ENTITIES = ['task', 'run', 'lead', 'customer', 'supplier', 'opportunity', 'crmAction', 'note', 'survey', 'proforma', 'saleInvoice', 'saleReturn', 'serviceForm',
+    'serviceInvoice', 'purchaseInvoice', 'purchaseReturn', 'stockIn', 'stockOut', 'stockOpening', 'stockCount', 'stockTransfer', 'receipt', 'payment', 'transfer', 'cheque',
+    'journal', 'attendance', 'leave', 'advance', 'employee'];
 function scope_ids($pdo, $entity) {
-    if (has_cap($pdo, "$entity.all")) return null;
+    if (!in_array($entity, SCOPED_ENTITIES, true) || has_cap($pdo, "$entity.all")) return null;
     if (has_cap($pdo, "$entity.team")) return team_user_ids($pdo);
     return [(int)($_SESSION['user_id'] ?? 0)];
 }

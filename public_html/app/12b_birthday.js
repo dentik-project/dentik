@@ -3,7 +3,7 @@
    ارسال خودکار: سرور روزی یک بار، با اولین ورود هر کاربر بعد از ساعت ارسال (یا cron سرور: database/cron_birthday.php). */
 function settingsSmsHtml(){
   const S = appSettings(); if(!S.loaded) return '<div class="card card-pad" style="color:var(--ink-faint)">در حال خواندن…</div>';
-  const c = S.sms || {}, ro = !(canCompany() || hasPerm('sms__settings'));
+  const c = S.sms || {}, ro = !perm('smsSettings.edit');
   return `<div class="card card-pad" style="max-width:640px">
     <div class="settings-h" style="margin-bottom:4px">پنل پیامک — sms.ir</div>
     <div class="de-hint" style="margin-bottom:12px">کلید API را از پنل sms.ir (بخش «برنامه‌نویسان» › «کلید API») بسازید. کلید پس از ذخیره دیگر نمایش داده نمی‌شود.</div>
@@ -46,7 +46,7 @@ function bdayUpcoming(days){
 function mkBirthdayHtml(){
   const S = appSettings(); if(!S.loaded) return pageShell({ title:'تبریک تولد', body:'<div class="tf-note">در حال خواندن…</div>' });
   smsPre();
-  const b = S.birthday || {}, sms = S.sms || {}, ed = hasPerm('sms__send') || mkCanManage(), log = bdayLog();
+  const b = S.birthday || {}, sms = S.sms || {}, ed = perm('smsMessage.birthday'), log = bdayLog();
   const t = getCurrentPersianYMD(), sentThisYear = new Set(log.filter(x=>x.kind==='birthday' && x.status==='sent' && Math.floor(x.key/10000)===parseFa(t.year)).map(x=>x.customerId));
   const up = bdayUpcoming(366), people = CUSTOMERS.filter(c=>!c.mergedInto && !['supplier','employee'].includes(c.personType));
   const withBirth = people.filter(c=>c.birthMonth && c.birthDay && parseFa(c.birthDay) > 0).length, next30 = up.filter(r=>r.left<=30).length;
