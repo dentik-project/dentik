@@ -1036,13 +1036,18 @@ async function advanceRunLog(logId){
   render();
 }
 function computeRunDoneCount(steps){ return steps.filter(computeStepDone).length; }
+/* تاریخ شمسی n روز بعد از امروز */
+function persianAddDays(n){ const t = new Date(Date.now() + (+n||0)*864e5); return isoToPersianYMD(`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`); }
 function activityToRunStep(s){
   const hasFixedDate = ['on','until','from'].includes(s.scheduleType) && s.schYear && s.schMonth && s.schDay;
   return {
     id:s.id, title:s.title, ownerRoleId:s.ownerRoleId||'', protocol:activityProtocol(s),
     checklist:s.checklist||'', checklistDone:[], fields:activityFormFields(s),
     fieldValues:{}, note:'', manualDone:false,
-    dueYear: hasFixedDate?s.schYear:'', dueMonth: hasFixedDate?s.schMonth:'', dueDay: hasFixedDate?s.schDay:'',
+    ...(()=>{ /* تاریخ ثابت مرحله، وگرنه مهلت (چند روز بعد از امروز = شروع اجرا) */
+      if(hasFixedDate) return { dueYear:s.schYear, dueMonth:s.schMonth, dueDay:s.schDay };
+      const d = s.dueDays!=='' && s.dueDays!==undefined && s.dueDays!==null ? persianAddDays(+s.dueDays) : null;
+      return d ? { dueYear:d.year, dueMonth:d.month, dueDay:d.day } : { dueYear:'', dueMonth:'', dueDay:'' }; })(),
     dueToYear:'', dueToMonth:'', dueToDay:'', assignedUserId:'', delegatedTaskId:null,
   };
 }
@@ -1515,13 +1520,16 @@ function unifiedRunStepBlockHtml(idx, s, opts){
     ? (def.fields.length ? formGridHtml('task', task.id, def.fields, taskFormData(task).fieldValues, true) : '')
     : def.fields.length
     ? formGridHtml('run', idx, def.fields, s.fieldValues||{}, false)
-    : (opts.showNoteFallback ? `<div class="field full"><label>یادداشت</label><textarea onblur="setActivityRunStepNote(${idx},this.value)" style="min-height:70px">${s.note||''}</textarea></div>` : '');
+    : (opts.showNoteFallback ? `<textarea class="run-note" onblur="setActivityRunStepNote(${idx},this.value)" placeholder="یادداشت این اجرا…">${s.note||''}</textarea>` : '');
   const checklistHtml = task ? checklistBlockHtml('task', task.id, items, taskFormData(task).checklistDone, true) : checklistBlockHtml('run', idx, items, s.checklistDone||[], false);
+  /* مثل فرم آزمایشی: دستورالعمل جمع‌شده، بعد فرم با نام «فرم + نام فرایند/مرحله» (بی فرم = یادداشت)، چک‌لیست فقط اگر دارد */
+  const checks = task ? taskFormData(task).checklistDone : (s.checklistDone||[]), nDone = items.filter((x, i)=>checks[i]).length;
+  const formTitle = def.fields.length ? `فرم ${opts.isHeader ? runShortLabel(state.activityRunModal) : s.title}` : 'یادداشت';
+  const blocks = `${def.protocol && String(def.protocol).replace(/<[^>]*>/g,'').trim() ? `<details class="bp-proto"><summary>دستورالعمل</summary><div class="run-proto">${def.protocol}</div></details>` : ''}
+    ${fieldsHtml ? `<div class="bp-block"><div class="bp-bh">${formTitle}</div>${fieldsHtml}</div>` : ''}
+    ${items.length ? `<div class="bp-block"><div class="bp-bh">چک‌لیست <span class="num">${fmtNum(nDone)}/${fmtNum(items.length)}</span></div>${checklistHtml}</div>` : ''}`;
   if(opts.isHeader){
-    return `<div style="padding:0 0 16px">
-      ${items.length? `<div style="margin-bottom:12px">${checklistHtml}</div>` : ''}
-      ${fieldsHtml}
-    </div>`;
+    return `<div style="padding:0 0 6px">${blocks}</div>`;
   }
   const stepDone = computeStepDone(s);
   const tickHtml = task
@@ -1550,8 +1558,7 @@ function unifiedRunStepBlockHtml(idx, s, opts){
     </div>
     ${s.blocked && s.rejected ? `<div class="tf-note tf-keep" style="margin:0 0 10px">دلیل رد: ${String(s.rejected).replace(/</g,'&lt;')} — مسئول دیگری انتخاب و دوباره ارجاع دهید.</div>` : ''}
     ${s.returnedNote && !s.manualDone ? `<div class="tf-note tf-keep" style="margin:0 0 10px">برگشت از گام بعد: ${String(s.returnedNote).replace(/</g,'&lt;')}</div>` : ''}
-    ${items.length? `<div style="margin-bottom:12px">${checklistHtml}</div>` : ''}
-    ${fieldsHtml}
+    ${blocks}
   </div>`;
 }
 function unifiedRunFormHtml(a){

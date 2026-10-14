@@ -440,6 +440,8 @@ function save_product_planning($pdo, $id, $in) {
 function save_activity_routine($pdo, $id, $in) {
     if (array_key_exists('positionId', $in)) { try { $pdo->prepare("UPDATE activities SET position_id=? WHERE id=?")->execute([!empty($in['positionId']) ? (int)$in['positionId'] : null, $id]); } catch (PDOException $e) {} }
     if (array_key_exists('parallelPrev', $in)) { try { $pdo->prepare("UPDATE activities SET parallel_prev=? WHERE id=?")->execute([!empty($in['parallelPrev']) ? 1 : 0, $id]); } catch (PDOException $e) {} }
+    // مهلت مرحله (0040): روز بعد از شروع اجرا
+    if (array_key_exists('dueDays', $in)) { $v = trim(fa2en((string)$in['dueDays'])); try { $pdo->prepare("UPDATE activities SET due_days=? WHERE id=?")->execute([$v === '' ? null : max(0, (int)$v), $id]); } catch (PDOException $e) {} }
 }
 // products.is_stock (add_purchases_inventory.sql): کالای انباری یا خدمت
 function save_product_stock_flag($pdo, $id, $in, $recode = true) {

@@ -471,7 +471,8 @@ function hrEmpForm(e){
     ${h('دسترسی به نرم‌افزار')}
     <div class="sf-row"><div class="field"><label>کاربر نرم‌افزار</label>${hrSel('hre-user', users, nu, `onchange="state.hrEmpUser=this.value;render()"`)}</div>
       <div class="field"><label>نقش (از سمت)</label><div class="tf-static">${p && p.roleId ? hrRoleName(p.roleId)||p.roleId : '—'}</div></div></div>
-    ${nu==='__new' ? `<div class="sf-row"><div class="field"><label>نام کاربری (انگلیسی)</label><input id="hre-un" dir="ltr" autocomplete="off"/></div>
+    ${nu ? `<div class="de-hint" style="margin:-4px 0 8px">نام کاربری ورود همان <b>شمارهٔ موبایل</b> همین کارمند است (فیلد تلفن)؛ با عوض کردن تلفن، نام کاربری هم عوض می‌شود.</div>` : ''}
+    ${nu==='__new' ? `<div class="sf-row">
       <div class="field"><label>رمز عبور</label><input id="hre-pw" type="password" dir="ltr" autocomplete="new-password"/></div>
       ${p && p.roleId ? '' : `<div class="field"><label>نقش</label>${hrSel('hre-role', [['','— انتخاب —']].concat(ROLES.map(r=>[r.id, r.name])), '')}</div>`}</div>` : ''}
     <div class="field"><label>توضیح</label><textarea id="hre-note" rows="2">${hrQ(e && e.note)}</textarea></div>` });
@@ -488,7 +489,7 @@ async function hrSaveEmp(){
     status:hrV('hre-status'), active: hrV('hre-status')!=='terminated', note:hrV('hre-note'),
     empCode:toLatinDigits(hrV('hre-code')), email:hrV('hre-email'), address:hrV('hre-addr'), emergencyContact:hrV('hre-emg'), workMode:hrV('hre-work'),
     birthYear:b.day ? b.year : '', birthMonth:b.day ? b.month : '', birthDay:b.day, leftYear:l.day ? l.year : '', leftMonth:l.day ? l.month : '', leftDay:l.day, leftReason:hrV('hre-leftr') };
-  if(userSel==='__new') body.newUser = { username:hrV('hre-un').trim(), password:hrV('hre-pw'), roleId:hrV('hre-role') };
+  if(userSel==='__new') body.newUser = { password:hrV('hre-pw'), roleId:hrV('hre-role') };
   try{ await api('hr_employee_save', {method:'POST', body}); SF_DIRTY.hrClose = false; state.hrForm = null; state.hrEmpStatus = undefined; state.hrEmpUser = undefined; await hrReload(); loadCustomers().then(render); if(body.userId || body.newUser) loadUsersAndRoles().then(render); showToast(body.newUser ? 'ذخیره شد و کاربر ساخته شد' : 'ذخیره شد'); return true; }
   catch(err){ alert(err.message||'خطا در ذخیره'); }
 }

@@ -178,7 +178,7 @@ function calendarAgendaViewHtml(){
 const PAGE_CAPS = {
   myMeetingActions: [ {k:'add', l:'افزودن تسک برای خودم'}, {k:'status', l:'تغییر وضعیت'}, {k:'report', l:'ثبت گزارش کار'} ],
   meetings: [ {k:'add', l:'ثبت صورت‌جلسه'}, {k:'edit', l:'ویرایش صورت‌جلسه'}, {k:'delete', l:'حذف صورت‌جلسه'}, {k:'addaction', l:'افزودن تسک'}, {k:'deleteaction', l:'حذف تسک'}, {k:'status', l:'تغییر وضعیت تسک'}, {k:'report', l:'ثبت گزارش کار'} ],
-  meetingActionsAdmin: [ {k:'viewall', l:'مشاهدهٔ تسک‌های همه'}, {k:'add', l:'افزودن تسک'}, {k:'edit', l:'ویرایش تسک'}, {k:'delete', l:'حذف تسک دیگران'}, {k:'status', l:'تغییر وضعیت'}, {k:'report', l:'ثبت گزارش کار'} ],
+  meetingActionsAdmin: [ {k:'viewall', l:'مشاهدهٔ تسک‌های همه'}, {k:'subs', l:'مشاهدهٔ تسک‌های زیرمجموعه'}, {k:'add', l:'افزودن تسک'}, {k:'edit', l:'ویرایش تسک'}, {k:'delete', l:'حذف تسک دیگران'}, {k:'status', l:'تغییر وضعیت'}, {k:'report', l:'ثبت گزارش کار'} ],
   processes: [ {k:'add', l:'افزودن فرایند'}, {k:'edit', l:'ویرایش فرایند'}, {k:'delete', l:'حذف فرایند'}, {k:'addstep', l:'افزودن مرحله'}, {k:'reorder', l:'جابه‌جایی مراحل'} ],
   okr: [ {k:'addobj', l:'افزودن هدف'}, {k:'editobj', l:'ویرایش هدف'}, {k:'deleteobj', l:'حذف هدف'}, {k:'addkr', l:'افزودن KR'}, {k:'editkr', l:'ویرایش KR'}, {k:'deletekr', l:'حذف KR'}, {k:'addaction', l:'افزودن تسک'} ],
   persons: [ {k:'add', l:'افزودن شخص'}, {k:'edit', l:'ویرایش شخص'}, {k:'delete', l:'حذف شخص'}, {k:'purchase', l:'ثبت فروش'} ],
@@ -1095,7 +1095,10 @@ function userModalHtml(){
   return stdFormHtml({ recordId: u? u.id : null, entity:'کاربر', isEdit, name: u? u.fullName : '', formKey:'user',
     onSave:'saveUserModal()', onClose:'closeUserModal', onDelete: u? `deleteUser('${u.id}')` : null, body:`
       <div class="field"><label>نام کامل</label><input id="nu-name" placeholder="مثلاً: نگار احمدی" value="${u? q(u.fullName):''}"/></div>
-      <div class="field"><label>شماره موبایل <span class="fin-dim">(نام کاربری برای ورود)</span></label><input id="nu-username" type="tel" inputmode="tel" style="direction:ltr;text-align:left" placeholder="09121234567" value="${u? q(u.username):''}"/></div>
+      ${(()=>{ const emp = u && typeof userEmp==='function' ? userEmp(u) : null, mob = emp && emp.phone ? toLatinDigits(emp.phone) : '';
+        return emp ? `<div class="field"><label>شماره موبایل <span class="fin-dim">(نام کاربری ورود — از پروندهٔ کارمندی)</span></label><input id="nu-username" type="tel" readonly style="direction:ltr;text-align:left;opacity:.75" value="${q(/^0?9\d{9}$/.test(mob) ? (mob[0]==='0' ? mob : '0'+mob) : u.username)}"/>
+          <div class="de-hint" style="margin-top:4px">این کاربر کارمند «${q(emp.fullName||'')}» است؛ برای عوض کردن شماره، تلفن را در منابع انسانی › کارمندان عوض کنید.</div></div>`
+          : `<div class="field"><label>شماره موبایل <span class="fin-dim">(نام کاربری برای ورود)</span></label><input id="nu-username" type="tel" inputmode="tel" style="direction:ltr;text-align:left" placeholder="09121234567" value="${u? q(u.username):''}"/></div>`; })()}
       <div class="field"><label>رمز عبور</label><input id="nu-password" type="password" placeholder="${isEdit? 'برای تغییر رمز پر کنید — در غیر این صورت خالی بگذارید' : 'رمز عبور'}"/></div>
       <div class="sf-row">
         <div class="field"><label>نقش</label><select id="nu-role">${ROLES.map(ro=>`<option value="${ro.id}" ${u && ro.id===u.roleId?'selected':''}>${ro.name}</option>`).join('')}</select></div>

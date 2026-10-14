@@ -2,6 +2,20 @@
 // Dentik API — عملکرد: فعالیت‌ها و فرایندها، اجراها، فرم‌ها، چک‌لیست‌ها، جلسات و تسک‌ها، اهداف، آپلود فایل
 // Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
 
+// کاربرهای زیرمجموعهٔ کاربر فعلی: کارکنانِ همهٔ سمت‌های زیر سمت او (تا هر عمق) که کاربر نرم‌افزار دارند
+function task_sub_users(PDO $pdo) {
+    try {
+        $st = $pdo->prepare("SELECT position_id FROM hr_employees WHERE user_id=? AND active=1 AND position_id IS NOT NULL ORDER BY id DESC");
+        $st->execute([(int)$_SESSION['user_id']]); $mine = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+        if (!$mine) return [];
+        $pos = $pdo->query("SELECT id, parent_id FROM hr_positions")->fetchAll();
+        $under = []; $queue = $mine;
+        while ($queue) { $p = array_shift($queue); foreach ($pos as $r) if ((int)$r['parent_id'] === $p && !isset($under[(int)$r['id']])) { $under[(int)$r['id']] = 1; $queue[] = (int)$r['id']; } }
+        if (!$under) return [];
+        $ids = implode(',', array_map('intval', array_keys($under)));
+        return $pdo->query("SELECT DISTINCT u.id, u.full_name name FROM hr_employees e JOIN users u ON u.id=e.user_id WHERE e.position_id IN ($ids) AND e.active=1 AND u.id<>" . (int)$_SESSION['user_id'])->fetchAll();
+    } catch (PDOException $e) { return []; }
+}
 switch ($action) {
     // ---------- ACTIVITIES (definition, reports, logs) ----------
     case 'activities_list': {
@@ -375,6 +389,11 @@ switch ($action) {
         runs_advance($pdo);
         reply(['ok' => true]);
     }
+    // کاربرهای زیرمجموعهٔ کاربر فعلی (طبق چارت سمت‌ها در منابع انسانی)
+    case 'task_sub_users': {
+        require_login();
+        reply(has_cap($pdo, 'meetingActionsAdmin__subs') ? task_sub_users($pdo) : []);
+    }
     case 'meeting_actions_list': {
         require_login();
         routines_materialize($pdo);   // کارهای دوره‌ای که موعدشان رسیده (0017)
@@ -383,8 +402,11 @@ switch ($action) {
         // Without «مشاهدهٔ تسک‌های همه»: own/observed/created tasks, plus tasks that belong to a meeting/process/objective
         // (those pages are gated by their own permissions and show every participant's tasks).
         $uid = (int)$_SESSION['user_id'];
+        // «مشاهدهٔ تسک‌های زیرمجموعه»: تسک‌هایی که مسئولشان در سمت‌های زیر سمت این کاربر است هم می‌آید
+        $subs = has_cap($pdo, 'meetingActionsAdmin__subs') ? array_map(fn($u) => (int)$u['id'], task_sub_users($pdo)) : [];
+        $subSql = $subs ? ' OR owner_user_id IN (' . implode(',', $subs) . ')' : '';
         try {
-            $stmt = $pdo->prepare("SELECT * FROM meeting_actions WHERE owner_user_id=? OR observer_user_id=? OR created_by_user_id=? OR origin_type IS NOT NULL ORDER BY id DESC");
+            $stmt = $pdo->prepare("SELECT * FROM meeting_actions WHERE owner_user_id=? OR observer_user_id=? OR created_by_user_id=? OR origin_type IS NOT NULL$subSql ORDER BY id DESC");
             $stmt->execute([$uid, $uid, $uid]);
         } catch (Exception $e) {
             // created_by_user_id missing (add_created_by_to_meeting_actions.sql not run yet)

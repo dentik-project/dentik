@@ -498,7 +498,7 @@ function activityToSaveBody(a, overrides){
     id:a.id, parentId:a.parentId, type:a.type, runMode:a.runMode||'staged', advanceMode:a.advanceMode||'manual', runPlace:a.runPlace||'tasks', execMode:a.execMode||'parallel', department:a.department, title:a.title, purpose:a.purpose, protocol:a.protocol, protocolId:a.protocolId||'',
     scheduleType:a.scheduleType, schYear:a.schYear, schMonth:a.schMonth, schDay:a.schDay, weekday:a.weekday, monthDay:a.monthDay,
     timeFrom:a.timeFrom, timeTo:a.timeTo, processStartCondition:a.processStartCondition, stepOrder:a.stepOrder,
-    ownerRoleId:a.ownerRoleId, kpi:a.kpi, active:a.active, checklist:a.checklist, formFields:a.formFields, checklistId:a.checklistId||'', formId:a.formId||'', positionId:a.positionId||'', parallelPrev:!!a.parallelPrev,
+    ownerRoleId:a.ownerRoleId, kpi:a.kpi, active:a.active, checklist:a.checklist, formFields:a.formFields, checklistId:a.checklistId||'', formId:a.formId||'', positionId:a.positionId||'', parallelPrev:!!a.parallelPrev, dueDays:a.dueDays===undefined ? '' : a.dueDays,
   }, overrides||{});
 }
 function saveActStepOrder(a){ return saveActivityApi(activityToSaveBody(a)); }
@@ -863,24 +863,19 @@ function processAddEditModalHtml(a, isEdit){
   const staged = (state.acStageMode || (a && a.runMode) || 'unified')==='staged' || (a && sortedSteps(a.id).length>0);
   const sel = (v, cur) => String(v)===String(cur) ? 'selected' : '';
   /* چیدمان: عنوان ← نوع و واحد ← مسئولیت (سمت یا شخص) ← زمان انجام ← (چندمرحله‌ای) رفتن به مرحلهٔ بعد و محل اجرا */
-  return stdFormHtml({ entity:'فعالیت', isEdit:isEdit, name:a? a.title : '', width:a? (pdIsStaged(a) ? 980 : 680) : 520, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
+  return stdFormHtml({ entity:'فرایند', isEdit:isEdit, name:a? a.title : '', width:a? (pdIsStaged(a) ? 980 : 680) : 520, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
       <div class="field"><label>عنوان</label><input id="ac-title" value="${a?a.title:''}" placeholder="مثلاً: خدمات پس از فروش"/></div>
       <div class="sf-row">
         <div class="field"><label>نوع</label><select id="ac-run-mode" onchange="setAcStageMode(this.value)">
           <option value="unified" ${!staged?'selected':''}>تک‌مرحله‌ای</option><option value="staged" ${staged?'selected':''}>چندمرحله‌ای</option></select></div>
         <div class="field"><label>واحد</label><select id="ac-dept">${DEPARTMENTS.map(d=>`<option ${a&&a.department===d?'selected':''}>${d}</option>`).join('')}</select></div>
       </div>
-      <div class="sf-row">
-        <div class="field"><label title="ارجاع: اگر صاحب پرونده این سمت را دارد به خود او، اگر سمت یک نفر است به همان نفر، اگر چند نفر است به صف مشترکشان">سمت مسئول</label><select id="ac-position"><option value="">—</option>${(typeof HR!=='undefined' ? HR.positions||[] : []).map(p=>`<option value="${p.id}" ${sel(p.id, a && a.positionId)}>${p.title}</option>`).join('')}</select></div>
-        <div class="field"><label>شخص مسئول</label><select id="ac-owner-role"><option value="">صاحب پرونده</option>${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${sel(u.id, a && a.ownerRoleId)}>${u.fullName}</option>`).join('')}</select></div>
-      </div>
+      <div class="field"><label>مسئول</label><select id="ac-owner-role"><option value="">صاحب پرونده (کسی که فرایند را شروع می‌کند)</option>${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${sel(u.id, a && a.ownerRoleId)}>${u.fullName}</option>`).join('')}</select></div>
       <div class="field"><label>زمان انجام</label>
-        <div class="seg2"><button type="button" class="${mode==='process'?'on':''}" onclick="setAcTimingMode('process')">بعد از فراخوانی</button><button type="button" class="${mode==='date'?'on':''}" onclick="setAcTimingMode('date')">در تاریخ مشخص</button></div>
+        <div class="seg2"><button type="button" class="${mode==='process'?'on':''}" onclick="setAcTimingMode('process')">به درخواست کاربر</button><button type="button" class="${mode==='date'?'on':''}" onclick="setAcTimingMode('date')">در تاریخ مشخص</button></div>
         ${mode==='date'? `<div style="margin-top:8px">${scheduleFieldHtml('ac-sched', a)}</div>` : ''}
       </div>
-      ${staged ? `<div class="sf-row">
-        <div class="field"><label>رفتن به مرحلهٔ بعد</label><select id="ac-advance"><option value="manual" ${(!a||a.advanceMode!=='auto')?'selected':''}>دستی</option><option value="auto" ${a&&a.advanceMode==='auto'?'selected':''}>خودکار، با تکمیل مرحله</option></select></div>
-        <div class="field"><label>محل اجرا</label><select id="ac-runplace"><option value="tasks" ${(!a||a.runPlace!=='page')?'selected':''}>کارتابل مسئولان</option><option value="page" ${a&&a.runPlace==='page'?'selected':''}>فقط صفحهٔ فرایند</option></select></div>
+      ${staged ? `<div class="field"><label>رفتن به مرحلهٔ بعد</label><select id="ac-advance"><option value="manual" ${(!a||a.advanceMode!=='auto')?'selected':''}>دستی</option><option value="auto" ${a&&a.advanceMode==='auto'?'selected':''}>خودکار، با تکمیل مرحله</option></select></div>
       </div>` : ''}`) });
 }
 function activityModalHtml(){
@@ -897,7 +892,7 @@ function activityModalHtml(){
       <div class="field">
         <label>زمان انجام</label>
         <div style="display:flex;gap:8px;margin-bottom:${mode==='date'?'10px':'0'}">
-          <button type="button" class="chip-filter ${mode==='process'?'active':''}" onclick="setAcTimingMode('process')">بعد از فراخوانی</button>
+          <button type="button" class="chip-filter ${mode==='process'?'active':''}" onclick="setAcTimingMode('process')">به درخواست کاربر</button>
           <button type="button" class="chip-filter ${mode==='date'?'active':''}" onclick="setAcTimingMode('date')">در تاریخ مشخص</button>
         </div>
         ${mode==='date'? scheduleFieldHtml('ac-sched', a) : ''}
@@ -954,7 +949,7 @@ async function saveActivityModal(){
       parentId: null, type:'process',
       runMode: newRunMode, execMode: newExecMode,
       advanceMode: (document.getElementById('ac-advance')||{}).value || (existing ? existing.advanceMode||'manual' : 'manual'),
-      runPlace: (document.getElementById('ac-runplace')||{}).value || (existing ? existing.runPlace||'tasks' : 'tasks'),
+      runPlace: 'page',   /* یک مدل: اجرا در صفحهٔ اجرای فرایند (ارجاع مرحله به تسک از داخل همان فرم) */
       department: document.getElementById('ac-dept').value,
       title, purpose: existing?existing.purpose:'',
       protocol: migrateStepBody ? '' : (existing ? existing.protocol : ''),

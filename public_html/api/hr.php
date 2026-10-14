@@ -113,8 +113,9 @@ switch ($action) {
         // کاربر تازه برای همین کارمند (فقط مدیر سیستم): نام کاربری، رمز و نقش (پیش‌فرض نقشِ سمت)
         if (!empty($in['newUser'])) {
             if (($_SESSION['role_id'] ?? '') !== 'admin') fail('ساختن کاربر فقط با مدیر سیستم است', 403);
-            $nu = $in['newUser']; $un = trim((string)($nu['username'] ?? '')); $pw = (string)($nu['password'] ?? '');
-            if (!preg_match('/^[A-Za-z0-9_.\-]{3,40}$/', $un)) fail('نام کاربری را با حروف انگلیسی و عدد (۳ تا ۴۰ حرف) بنویسید');
+            // کاربر = همین کارمند؛ نام کاربری ورود = شمارهٔ موبایل کارمند (تلفن جدا لازم نیست)
+            $nu = $in['newUser']; $un = user_mobile($in['phone'] ?? ''); $pw = (string)($nu['password'] ?? '');
+            if ($un === '') fail('شمارهٔ موبایل کارمند را درست وارد کنید (مثلاً 09121234567)؛ همان نام کاربری ورود است');
             if (strlen($pw) < 6) fail('رمز عبور دست‌کم ۶ حرف باشد');
             $st = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username=?"); $st->execute([$un]); if ((int)$st->fetchColumn()) fail('این نام کاربری قبلاً استفاده شده است');
             $rid = (string)($nu['roleId'] ?? '');
@@ -125,6 +126,12 @@ switch ($action) {
             $userId = (int)$pdo->lastInsertId();
         }
         if ($userId) { $st = $pdo->prepare("SELECT COUNT(*) FROM hr_employees WHERE user_id=? AND id<>? AND active=1"); $st->execute([$userId, $id]); if ((int)$st->fetchColumn()) fail('این کاربر به کارمند دیگری وصل است'); }
+        // کاربر و کارمند یکی‌اند: موبایل کارمند نام کاربری ورود همان کاربر می‌شود (اگر درست و تکراری‌نبودن)
+        if ($userId && ($mob = user_mobile($in['phone'] ?? ''))) {
+            $st = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username=? AND id<>?"); $st->execute([$mob, $userId]);
+            if ((int)$st->fetchColumn()) fail('این شمارهٔ موبایل نام کاربری کاربر دیگری است');
+            $pdo->prepare("UPDATE users SET username=? WHERE id=?")->execute([$mob, $userId]);
+        }
         [$hy, $hm, $hd] = hr_date3($in, 'hire'); [$cy, $cm, $cd] = hr_date3($in, 'contractEnd');
         $vals = [$name, $userId, !empty($in['positionId']) ? (int)$in['positionId'] : null, mb_substr(fa2en((string)($in['nationalId'] ?? '')), 0, 20) ?: null, mb_substr(fa2en((string)($in['phone'] ?? '')), 0, 30) ?: null,
             $hy ?: null, $hm ?: null, $hd ?: null, in_array($in['contractType'] ?? '', ['full', 'part', 'project', 'intern'], true) ? $in['contractType'] : 'full', $cy ?: null, $cm ?: null, $cd ?: null,

@@ -11,37 +11,47 @@ const pdEsc = x => String(x===undefined||x===null?'':x).replace(/&/g,'&amp;').re
 function pdIsStaged(a){ return a && !a.parentId && ((state.activityModal===a.id && state.acStageMode ? state.acStageMode : a.runMode)==='staged' || sortedSteps(a.id).length>0); }
 function pdWrap(a, spec){
   if(!a) return spec;
-  if(pdIsStaged(a)) return `<div class="pd-stack"><section class="pd-box"><div class="pd-head"><span class="pd-ico">${ICO.edit}</span><span>مشخصات</span></div>${spec}</section>${pdStepsHtml(a)}</div>`;
-  const boxes = ['protocol','form','checklist'].map(k=>pdBoxHtml(a, k)).join('');
-  return `<div class="pd-stack"><section class="pd-box"><div class="pd-head"><span class="pd-ico">${ICO.edit}</span><span>مشخصات</span></div>${spec}</section>${boxes}</div>`;
+  const specBox = pdSection('spec-'+a.id, ICO.edit, 'مشخصات', '', spec, true);
+  if(pdIsStaged(a)) return `<div class="pd-stack">${specBox}${pdStepsHtml(a)}</div>`;
+  return `<div class="pd-stack">${specBox}${['protocol','form','checklist'].map(k=>pdBoxHtml(a, k)).join('')}</div>`;
+}
+/* باکس جمع‌شونده؛ باز/بسته بودنِ هر باکس بین رندرها می‌ماند */
+const PD_OPEN = {};
+function pdSection(key, ico, title, tools, body, defOpen, sub){
+  const open = PD_OPEN[key]!==undefined ? PD_OPEN[key] : !!defOpen;
+  return `<details class="pd-box pd-coll" ${open?'open':''} ontoggle="PD_OPEN['${key}']=this.open">
+    <summary class="pd-head"><span class="pd-chev">‹</span><span class="pd-ico">${ico}</span><span>${title}</span>${sub ? `<i class="pd-sub">${sub}</i>` : ''}<span class="pd-htools" onclick="event.stopPropagation();event.preventDefault()">${tools||''}</span></summary>
+    <div class="pd-cbody">${body}</div></details>`;
 }
 /* هر باکس: بالا دو فیلد — راست «بانک» (جست‌وجو و انتخاب مورد موجود؛ ✕ ظریف برای جدا کردن)، چپ عنوان مورد جدید
    (خودکار «پروتکل/فرم/چک‌لیست + عنوان فعالیت»؛ با انتخاب از بانک غیرفعال). اگر از بانک چیزی انتخاب نشده باشد،
    با اولین محتوایی که اینجا نوشته شود (متن، فیلد، مورد) مورد جدید با همین عنوان در بانک ساخته و وصل می‌شود؛ دکمهٔ ذخیره ندارد. */
-const PD_PREFIX = { protocol:'پروتکل', form:'فرم', checklist:'چک‌لیست' };
-function pdNewTitle(a, kind){ const el = document.getElementById(`pd-t-${kind}-${a.id}`); return ((el && el.value) || `${PD_PREFIX[kind]} ${a.title}`).trim(); }
+const PD_PREFIX = { protocol:'دستورالعمل', form:'فرم', checklist:'چک‌لیست' };
+function pdNewTitle(a, kind){ const p = a.parentId ? pdAct(a.parentId) : null; return `${PD_PREFIX[kind]} ${p ? p.title + ' — ' : ''}${a.title}`.trim(); }
+/* باکس دستورالعمل / فرم / چک‌لیست: دو دکمهٔ مینیمال «انتخاب» (از بانک) و «افزودن» (نوشتن همین‌جا)؛ مورد تازه با عنوان خودکار در بانک ذخیره می‌شود */
+const PD_MODE = {};
+function pdMode(kind, id, m){ const k = kind+'-'+id; PD_MODE[k] = PD_MODE[k]===m ? null : m; PD_OPEN['box-'+k] = true; render();
+  if(PD_MODE[k]==='add') setTimeout(()=>{ const el = document.getElementById(kind==='protocol' ? 'pd-pe-'+id : kind==='form' ? 'pd-fl-'+id : 'pd-ck-'+id); if(el) el.focus(); }, 40); }
+function pdHasContent(a, kind){ return kind==='protocol' ? !!String(activityProtocol(a)||'').replace(/<[^>]*>/g,'').trim() : kind==='form' ? activityFormFields(a).length>0 : checklistItems(a).length>0; }
 function pdBoxHtml(a, kind){
-  const K = PD_KINDS[kind];
-  const head = `<div class="pd-head"><span class="pd-ico">${K.icon()}</span><span>${K.label}</span></div>`;
+  const K = PD_KINDS[kind], key = kind+'-'+a.id;
   if(isMultiStageProcess(a)){
     const rows = sortedSteps(a.id).map(st=>{ const c = K.cur(st);
       return `<button type="button" class="pd-steprow" onclick="pdSelectStep(${st.id})"><span>${pdEsc(st.title)}</span><i>${c? pdEsc(c.title) : '—'}</i></button>`; }).join('');
-    return `<section class="pd-box">${head}<div class="pd-steps">${rows}</div></section>`;
+    return pdSection('box-'+key, K.icon(), K.label, '', `<div class="pd-steps">${rows}</div>`, false);
   }
-  const cur = K.cur(a);
+  const cur = K.cur(a), mode = PD_MODE[key], has = !!cur || pdHasContent(a, kind);
+  const tools = `<button type="button" class="pd-mini ${mode==='pick'?'on':''}" onclick="pdMode('${kind}',${a.id},'pick')">انتخاب</button><button type="button" class="pd-mini ${mode==='add'?'on':''}" onclick="pdMode('${kind}',${a.id},'add')">افزودن</button>`;
   const opts = K.list().slice().sort((x,y)=>(x.title||'').localeCompare(y.title||'', 'fa')).map(x=>`<option value="${x.id}" ${cur && cur.id===x.id ? 'selected' : ''}>${pdEsc(x.title)}</option>`).join('');
-  return `<section class="pd-box">${head}
-    <div class="pd-opts">
-      <div class="pd-bank ${cur?'on':''}"><select id="pd-b-${kind}-${a.id}" data-no-value-restore title="انتخاب از بانک ${K.bank}‌ها" onchange="pdPick('${kind}',${a.id},this.value)"><option value="">بانک ${K.bank}‌ها…</option>${opts}</select>
-        ${cur ? `<button type="button" class="pd-x" title="جدا کردن از این ${a.parentId?'مرحله':'فرایند'}" onclick="pdUnlink('${kind}',${a.id})">${ICO.close}</button>` : ''}</div>
-      <input id="pd-t-${kind}-${a.id}" data-no-value-restore value="${pdEsc(cur ? cur.title : `${PD_PREFIX[kind]} ${a.title}`)}" ${cur?'disabled':''} title="${cur ? `متصل به ${K.bank} بانک` : `عنوان ${K.bank} جدید — با نوشتن محتوا خودکار در بانک ذخیره می‌شود`}"/>
-    </div>
-    ${pdContentHtml(a, kind, cur)}</section>`;
+  const pick = mode==='pick' ? `<div class="pd-opts"><div class="pd-bank ${cur?'on':''}"><select id="pd-b-${kind}-${a.id}" data-no-value-restore onchange="pdPick('${kind}',${a.id},this.value)"><option value="">از بانک ${K.bank}‌ها انتخاب کنید…</option>${opts}</select>
+      ${cur ? `<button type="button" class="pd-x" title="جدا کردن" onclick="pdUnlink('${kind}',${a.id})">${ICO.close}</button>` : ''}</div></div>` : '';
+  const body = pick + (has || mode==='add' ? pdContentHtml(a, kind, cur) : (mode==='pick' ? '' : `<div class="pd-empty-h">${K.label} ندارد — «انتخاب» از بانک یا «افزودن» همین‌جا</div>`));
+  return pdSection('box-'+key, K.icon(), K.label, tools, body, has || !!mode, cur ? pdEsc(cur.title) : '');
 }
 function pdContentHtml(a, kind, cur){
   if(kind==='protocol'){
     const body = cur ? cur.body : (a.protocol||'');
-    return `<div class="pd-proto-ed" id="pd-pe-${a.id}" contenteditable="true" dir="rtl" data-ph="متن دستورالعمل…" onblur="pdSaveProtocolText(${a.id})">${body||''}</div>`;
+    return `${pdEdToolbar('pd-pe-'+a.id)}<div class="pd-proto-ed" id="pd-pe-${a.id}" contenteditable="true" dir="rtl" data-ph="متن دستورالعمل…" onblur="pdSaveProtocolText(${a.id})">${body||''}</div>`;
   }
   if(kind==='form'){
     const fields = activityFormFields(a);
@@ -57,6 +67,12 @@ function pdContentHtml(a, kind, cur){
     <div class="pd-add"><input id="pd-ck-${a.id}" placeholder="+ مورد جدید" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddCheck(${a.id});}"/>
       <button type="button" class="pd-plus" title="افزودن مورد" onclick="pdAddCheck(${a.id})">+</button></div>`;
 }
+/* ادیتور متن مینیمال: پررنگ، کج، تیتر، فهرست نقطه‌ای و شماره‌دار، پاک کردن قالب */
+function pdEdToolbar(id){
+  const b = (cmd, label, title, arg) => `<button type="button" class="pd-tb" title="${title}" onmousedown="event.preventDefault();pdEdCmd('${id}','${cmd}'${arg ? `,'${arg}'` : ''})">${label}</button>`;
+  return `<div class="pd-toolbar">${b('bold','<b>B</b>','پررنگ')}${b('italic','<i>I</i>','کج')}${b('formatBlock','T','تیتر','H3')}${b('insertUnorderedList','•','فهرست نقطه‌ای')}${b('insertOrderedList','۱.','فهرست شماره‌دار')}${b('formatBlock','¶','متن ساده','P')}${b('removeFormat','✕','پاک کردن قالب')}</div>`;
+}
+function pdEdCmd(id, cmd, arg){ const el = document.getElementById(id); if(!el) return; if(document.activeElement!==el) el.focus(); document.execCommand(cmd, false, arg ? `<${arg}>` : null); }
 function pdAct(id){ return ACTIVITIES.find(x=>x.id===id); }
 function pdOpenStep(id){ editActivity(id); }
 async function pdLink(kind, a, bankId){
@@ -134,11 +150,11 @@ function pdStepsHtml(a){
 }
 function pdStepPaneHtml(st){
   const users = APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${st.ownerRoleId===u.id?'selected':''}>${pdEsc(u.fullName)}</option>`).join('');
-  return `<div class="pd-stack"><section class="pd-box"><div class="pd-head"><span class="pd-ico">${ICO.edit}</span><span>مشخصات مرحله</span>
-      <button type="button" class="pd-link" style="margin-inline-start:auto" title="زمان انجام و همهٔ تنظیمات مرحله" onclick="pdStepMore(${st.id})">زمان‌بندی و بیشتر</button></div>
-    <div class="pd-sfields"><input id="pd-st-title-${st.id}" value="${pdEsc(st.title)}" placeholder="عنوان مرحله" onchange="pdSaveStep(${st.id})"/>
-      <select id="pd-st-owner-${st.id}" onchange="pdSaveStep(${st.id})"><option value="">صاحب پرونده</option>${users}</select></div>
-    <label class="fin-check pd-spar"><input type="checkbox" id="pd-st-par-${st.id}" ${st.parallelPrev?'checked':''} onchange="pdSaveStep(${st.id})"/> هم‌زمان با مرحلهٔ قبل</label></section>
+  const spec = `<div class="pd-sfields pd-sf3"><div class="field"><label>عنوان مرحله</label><input id="pd-st-title-${st.id}" value="${pdEsc(st.title)}" placeholder="عنوان مرحله" onchange="pdSaveStep(${st.id})"/></div>
+      <div class="field"><label>مسئول</label><select id="pd-st-owner-${st.id}" onchange="pdSaveStep(${st.id})"><option value="">صاحب پرونده</option>${users}</select></div>
+      <div class="field"><label>مهلت <span class="fin-dim">(روز بعد از شروع)</span></label><input id="pd-st-due-${st.id}" class="num" inputmode="numeric" value="${st.dueDays!=='' && st.dueDays!==undefined ? faDigits(st.dueDays) : ''}" placeholder="—" onchange="pdSaveStep(${st.id})"/></div></div>
+    <label class="fin-check pd-spar"><input type="checkbox" id="pd-st-par-${st.id}" ${st.parallelPrev?'checked':''} onchange="pdSaveStep(${st.id})"/> هم‌زمان با مرحلهٔ قبل</label>`;
+  return `<div class="pd-stack">${pdSection('step-'+st.id, ICO.edit, 'مشخصات مرحله', '', spec, true)}
     ${['protocol','form','checklist'].map(k=>pdBoxHtml(st, k)).join('')}</div>`;
 }
 function pdSelectStep(id){ state.pdStepId = id; render(); }
@@ -147,7 +163,8 @@ async function pdSaveStep(id){
   const title = ((document.getElementById('pd-st-title-'+id)||{}).value||'').trim() || st.title;
   const ownerRoleId = (document.getElementById('pd-st-owner-'+id)||{}).value || '';
   const parallelPrev = !!(document.getElementById('pd-st-par-'+id)||{}).checked;
-  try{ await saveActivityApi(activityToSaveBody(st, { title, ownerRoleId, parallelPrev })); await loadActivities(); render(); }
+  const dueEl = document.getElementById('pd-st-due-'+id), dueDays = dueEl ? toLatinDigits(dueEl.value.trim()) : st.dueDays;
+  try{ await saveActivityApi(activityToSaveBody(st, { title, ownerRoleId, parallelPrev, dueDays })); await loadActivities(); render(); }
   catch(e){ alert(e.message||'خطا در ذخیرهٔ مرحله'); }
 }
 async function pdAddStep(pid){
@@ -202,3 +219,21 @@ async function pdStepMore(id){
     return r;
   };
 })();
+
+/* ---- تب‌های دستورالعمل / فرم / چک‌لیست: فهرست بانک با فرایندهایی که از هر مورد استفاده می‌کنند (افزودن فقط از داخل فرایند) ---- */
+function pdBankTab(kind){
+  const K = PD_KINDS[kind], idKey = kind==='protocol' ? 'protocolId' : kind==='form' ? 'formId' : 'checklistId';
+  const usedBy = x => ACTIVITIES.filter(a=>String(a[idKey]||'')===String(x.id));
+  const procName = a => a.parentId ? `${(pdAct(a.parentId)||{}).title||''} › ${a.title}` : a.title;
+  const size = x => kind==='protocol' ? String(x.body||'').replace(/<[^>]*>/g,'').trim().length : kind==='form' ? (Array.isArray(x.fields) ? x.fields.length : (()=>{ try{ return JSON.parse(x.fields||'[]').length; }catch(e){ return 0; } })()) : (Array.isArray(x.items) ? x.items.length : 0);
+  const cols = [
+    { id:'title', label:K.label, align:'right', strong:true, filter:true, sort:x=>x.title, text:x=>x.title, cell:x=>pdEsc(x.title) },
+    { id:'used', label:'فرایندها', align:'right', keepDigits:true, filter:true, sort:x=>usedBy(x).length, text:x=>usedBy(x).map(procName).join('، '), cell:x=>{ const u = usedBy(x); return u.length ? pdEsc(u.map(procName).join('، ')) : '<span class="fin-dim">استفاده نشده</span>'; } },
+    { id:'size', label: kind==='protocol' ? 'طول متن' : kind==='form' ? 'فیلد' : 'مورد', sort:size, text:size, cell:x=>fmtNum(size(x)) },
+  ];
+  const open = x => kind==='protocol' ? `openProtocolBankModal('${x.id}')` : kind==='form' ? `openCustomFormBuilder('${x.id}')` : `openChecklistForm('${x.id}')`;
+  const tk = 'pdBank_' + kind;
+  return pageShell({ title:K.label, tableKey:tk, tools:dtToolsHtml(tk, cols), body:`
+    ${dentikTable(tk, { cols, list:K.list(), emptyText:`هنوز ${K.label}ی ساخته نشده`, rowClick:open })}
+    <div class="tf-note">${K.label} فقط از داخل خود فرایند (باکس «${K.label}» در فرم فرایند، دکمهٔ «افزودن» یا «انتخاب») ساخته یا وصل می‌شود؛ اینجا فهرست و ویرایش است.</div>` });
+}

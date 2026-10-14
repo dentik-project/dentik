@@ -2502,3 +2502,27 @@ html .tf-clean .field :is(.pg-ctl[id^="datebtn-"], .pg-ctl[id^="scbtn-"]){ heigh
 .ser-n{ font-size:10.5px; white-space:nowrap; padding:0 4px; }
 .ser-auto{ width:22px; height:22px; border-radius:50%; border:1px solid var(--border); background:#fff; cursor:pointer; font:inherit; line-height:1; flex:none; }
 .im-table th.im-ser{ min-width:170px; }
+/* ===== فرم فرایند: باکس‌های جمع‌شونده، «انتخاب / افزودن»، ادیتور مینیمال ===== */
+details.pd-coll > summary{ list-style:none; cursor:pointer; user-select:none; }
+details.pd-coll > summary::-webkit-details-marker{ display:none; }
+.pd-chev{ display:inline-block; transition:transform .15s; color:var(--ink-faint); font-size:14px; width:12px; }
+details.pd-coll[open] > summary .pd-chev{ transform:rotate(-90deg); }
+details.pd-coll:not([open]) > summary{ margin-bottom:0 !important; }
+.pd-sub{ font-style:normal; font-size:11.5px; color:var(--ink-faint); font-weight:500; margin-inline-start:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:260px; }
+.pd-htools{ margin-inline-start:auto; display:flex; gap:4px; }
+.pd-mini{ height:24px; padding:0 10px; border-radius:12px; border:1px solid var(--border); background:#fff; font:inherit; font-size:11.5px; color:var(--ink-soft); cursor:pointer; }
+.pd-mini:hover{ background:#f3f3f1; }
+.pd-mini.on{ background:#111; border-color:#111; color:#fff; }
+.pd-cbody{ margin-top:10px; }
+.pd-empty-h{ font-size:12px; color:var(--ink-faint); padding:2px 0 4px; }
+.pd-toolbar{ display:flex; gap:2px; margin-bottom:4px; flex-wrap:wrap; }
+.pd-tb{ min-width:26px; height:24px; padding:0 6px; border:1px solid transparent; border-radius:6px; background:transparent; font:inherit; font-size:12px; cursor:pointer; color:var(--ink-soft); }
+.pd-tb:hover{ background:#f1f1ee; border-color:var(--border); }
+.pd-proto-ed h3{ font-size:14px; margin:8px 0 4px; }
+.pd-sf3{ display:grid; grid-template-columns:2fr 1.4fr 1fr; gap:8px; }
+.pd-sf3 .field{ margin:0; }
+@media (max-width:700px){ .pd-sf3{ grid-template-columns:1fr; } }
+details.pd-coll > summary.pd-head{ margin-bottom:0; }
+.run-note{ width:100%; min-height:80px; border:1px solid var(--border); border-radius:10px; padding:8px 10px; font:inherit; font-size:13px; box-sizing:border-box; resize:vertical; }
+.run-proto{ font-size:13px; line-height:1.9; padding:0 0 6px; }
+.tk-body-clean .bp-block .field label{ font-size:12px; }

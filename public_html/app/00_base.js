@@ -803,7 +803,15 @@ function isActionScheduledOnDate(a, year, month, day){
 }
 /* دامنهٔ تسک‌ها: «mine» = تسک‌های من، «all» = تسک‌های همه، یا شناسهٔ یک کاربر = تسک‌های همان کاربر (لیست و تقویم مشترک) */
 function canSeeAllTasks(){ return can('meetingActionsAdmin','viewall'); }
+/* «مشاهدهٔ تسک‌های زیرمجموعه»: کاربرهای سمت‌های زیر سمت من (از سرور، طبق چارت منابع انسانی) */
+let TASK_SUBS = null;
+function canSeeSubTasks(){ return !canSeeAllTasks() && can('meetingActionsAdmin','subs'); }
+function taskSubUsers(){
+  if(TASK_SUBS===null){ TASK_SUBS = []; api('task_sub_users').then(r=>{ TASK_SUBS = Array.isArray(r) ? r.map(u=>({ id:String(u.id), name:u.name||'' })) : []; if(TASK_SUBS.length){ loadMeetingActions ? loadMeetingActions().then(render) : render(); } }).catch(()=>{}); }
+  return TASK_SUBS;
+}
 function currentTaskScope(){
+  if(canSeeSubTasks()){ const v = state.tasksScope || 'mine'; return v==='mine' || v==='subs' || taskSubUsers().some(u=>u.id===String(v)) ? v : 'mine'; }
   if(!canSeeAllTasks()) return 'mine';
   const v = state.tasksScope || 'all';
   if(v!=='mine' && v!=='all' && !APP_USERS.some(u=>String(u.id)===String(v))) return 'all';
@@ -814,9 +822,12 @@ function taskInScope(a, scope){
   const myId = state.authUser ? String(state.authUser.id) : '';
   if(scope==='all') return true;
   if(scope==='mine') return a.ownerId===myId;
+  if(scope==='subs') return a.ownerId===myId || taskSubUsers().some(u=>u.id===a.ownerId);
   return a.ownerId===String(scope);
 }
 function taskScopeSelectHtml(id){
+  if(canSeeSubTasks()){ const subs = taskSubUsers(); if(!subs.length) return '';
+    return pgSelectHtml(id, [['mine','تسک‌های من'], ['subs','من و زیرمجموعه'], [null,'زیرمجموعه'], ...subs.map(u=>[u.id, u.name])], currentTaskScope(), "setTasksScope('%V%')"); }
   if(!canSeeAllTasks()) return '';
   const users = APP_USERS.filter(u=>u.active).sort((a,b)=>a.fullName.localeCompare(b.fullName,'fa'));
   const opts = [['mine','تسک‌های من'],['all','تسک‌های همه'], ...(users.length? [[null,'کاربران'], ...users.map(u=>[String(u.id), u.fullName])] : [])];
