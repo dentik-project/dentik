@@ -497,12 +497,11 @@ const RPT_DASH = {
        rdList('پیشرفت اهداف', OKR_OBJECTIVES.map(o=>{ const K = OKR_KRS.filter(k=>k.objectiveId===o.id); const p = K.length ? Math.round(rptSum(K, k=>k.progress||0)/K.length) : 0; return [o.title, `${fmtNum(p)}٪`, p]; }).sort((a,b)=>b[2]-a[2]).slice(0, 8))]);
   },
 };
-/* بدون کارت در گزارش‌های جدولی؛ اولین زیرتب هر تب داشبورد است */
+/* اولین زیرتب هر تب داشبورد است؛ کارت‌های شاخص هر گزارش نگه داشته می‌شوند (12k_reports_layout برای گزارش بی‌کارت از جمع جدول کارت می‌سازد) */
 function rptStripKpis(html){ const t = document.createElement('template'); t.innerHTML = html; t.content.querySelectorAll('.db-kpis').forEach(n=>n.remove()); return t.innerHTML; }
 const RPT_DASH_OF = { sales:'sales', stock:'stock', purchase:'purchase', statements:'statements', treasury:'treasury', perf:'perf' };
 (function(){
   RPT_TABS.forEach(([id])=>{ const G = RPT_GROUPS[id]; if(!G) return;
-    G.items = G.items.map(it=>it[4] ? it : [it[0], it[1], it[2], ()=>rptStripKpis(it[3]())]);
     const d = RPT_DASH[RPT_DASH_OF[id]];
     if(d) G.items.unshift(['dash', 'داشبورد', ()=>G.items.some(it=>it[0]!=='dash' && it[2]()), d]); });
 })();

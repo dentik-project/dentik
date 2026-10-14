@@ -183,9 +183,10 @@ async function loadPermRegistry(){
 }
 /* ======================= صفحهٔ دسترسی‌های نقش (migration 0043) =======================
    هر منو یک گروه، هر بخش یک ردیف (هر بخش فقط یک بار — گارانتی، انبار، سرفصل، …) و ستون‌ها فعالیت‌ها:
-   مشاهده (موارد خودش) · تیم (خودش و زیرمجموعه) · همه · ثبت · ویرایش · حذف · چاپ · PDF · اکسل · ورود اکسل · فعالیت‌های ویژه.
+   مشاهده (موارد خودش) · تیم (خودش و زیرمجموعه) · همه · ثبت · ویرایش · حذف · چاپ · PDF · اکسل · آپلود گروهی · سایر.
+   ستون‌های هر گروه فقط آن‌هایی‌اند که در آن گروه به کار رفته‌اند؛ گروهِ تک‌بخشی (داشبورد، گزارش، …) هر امکانش یک ستون است.
    هر جای نرم‌افزار که آن بخش دیده یا ثبت شود همین تیک‌ها تعیین می‌کند؛ تب و منو از روی «مشاهده» ساخته می‌شوند. */
-const PERM_STD = [['view','مشاهده'],['team','تیم'],['all','همه'],['create','ثبت'],['edit','ویرایش'],['delete','حذف'],['print','چاپ'],['pdf','PDF'],['excel','خروجی اکسل'],['import','ورود از اکسل']];
+const PERM_STD = [['view','مشاهده'],['team','تیم'],['all','همه'],['create','ثبت'],['edit','ویرایش'],['delete','حذف'],['print','چاپ'],['pdf','PDF'],['excel','اکسل'],['import','آپلود گروهی']];
 const PERM_STD_KEYS = PERM_STD.map(x=>x[0]);
 function permCatalog(){
   const R = (PERM_REGISTRY||[]).filter(r=>+r.scheme===2);
@@ -269,17 +270,23 @@ function pagePermsEditor(roleId){
   const sections = groups.map((g, groupIdx)=>{
     const items = q ? g.items.filter(r=>r.label.includes(q) || r.note.includes(q) || g.group.includes(q)) : g.items;
     if(!items.length) return '';
+    /* ستون‌ها: فقط فعالیت‌های استانداردی که در این گروه هست؛ گروه تک‌بخشی امکان‌های خاصش را هم ستون‌به‌ستون نشان می‌دهد */
+    const stdCols = PERM_STD.filter(([k])=>items.some(r=>r.std[k]));
+    const single = g.items.length===1;
+    const spCols = single ? items[0].special : [];
+    const spLabel = l => String(l||'').replace(/^(ویجت|گزارش)\s+/, '').replace('فروشندگان', 'کارشناسان فروش');
+    const hasOther = !single && items.some(r=>r.special.length);
+    const cell = (row, a) => `<td class="pm-c">${a ? box(a.perm_key, permKeyChecked(role, a.perm_key), `togglePermKey('${roleId}','${a.perm_key}',this.checked)`, `${row.label} — ${a.label}`) : '<span class="pm-na"></span>'}</td>`;
     const rows = items.map(row=>{
       const allOn = row.all.length>0 && row.all.every(k=>permKeyChecked(role, k));
-      const std = PERM_STD.map(([k, l])=>{ const a = row.std[k];
-        return `<td class="pm-c">${a ? box(a.perm_key, permKeyChecked(role, a.perm_key), `togglePermKey('${roleId}','${a.perm_key}',this.checked)`, `${row.label} — ${a.label}`) : '<span class="pm-na"></span>'}</td>`; }).join('');
+      const std = stdCols.map(([k])=>cell(row, row.std[k])).join('') + spCols.map(a=>cell(row, a)).join('');
       const sp = row.special.map(a=>`<label class="pm-chip">${box(a.perm_key, permKeyChecked(role, a.perm_key), `togglePermKey('${roleId}','${a.perm_key}',this.checked)`, a.label)}<span>${esc(a.label)}</span></label>`).join('');
-      return `<tr><td class="pm-name"><label>${box(row.key, allOn, `toggleRowAllPerms('${roleId}','${row.key}',this.checked)`, 'همهٔ فعالیت‌های این بخش')}<span>${esc(row.label)}</span></label>${row.note ? `<div class="pm-note">${esc(row.note)}</div>` : ''}</td>${std}<td class="pm-c pm-other">${sp || '<span class="pm-na"></span>'}</td></tr>`;
+      return `<tr><td class="pm-name"><label>${box(row.key, allOn, `toggleRowAllPerms('${roleId}','${row.key}',this.checked)`, 'همهٔ فعالیت‌های این بخش')}<span>${esc(row.label)}</span></label>${row.note ? `<div class="pm-note">${esc(row.note)}</div>` : ''}</td>${std}${hasOther ? `<td class="pm-other">${sp ? `<div class="pm-chips">${sp}</div>` : '<span class="pm-na"></span>'}</td>` : ''}</tr>`;
     }).join('');
     const groupAll = items.every(r=>r.all.every(k=>permKeyChecked(role, k)));
     return `<div class="card pm-card">
       <div class="pm-gh"><label>${box('@grp', groupAll, `toggleGroupPerms('${roleId}',${groupIdx},this.checked)`, 'همهٔ دسترسی‌های این گروه')}<span>${esc(g.group)}</span></label></div>
-      <div class="pm-wrap"><table class="pm-table pm-v2"><colgroup><col style="width:250px"/>${PERM_STD.map(()=>'<col style="width:60px"/>').join('')}<col/></colgroup><thead><tr><th class="pm-name">بخش</th>${PERM_STD.map(([, l])=>`<th>${l}</th>`).join('')}<th>فعالیت‌های ویژه</th></tr></thead>
+      <div class="pm-wrap"><table class="pm-table pm-v3"><thead><tr><th class="pm-name">بخش</th>${stdCols.map(([, l])=>`<th class="pm-ch">${l}</th>`).join('')}${spCols.map(a=>`<th class="pm-ch">${esc(spLabel(a.label))}</th>`).join('')}${hasOther ? '<th class="pm-oh">سایر</th>' : ''}</tr></thead>
         <tbody>${rows}</tbody></table></div></div>`;
   }).join('');
   return `

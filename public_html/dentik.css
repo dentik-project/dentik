@@ -2550,3 +2550,41 @@ details.pd-coll > summary.pd-head{ margin-bottom:0; }
 .bp-t td{ vertical-align:middle; }
 .bp-cats{ font-size:11px; color:var(--ink-faint); font-weight:400; margin-top:3px; white-space:normal; max-width:360px; line-height:1.7; }
 .bp-seg button{ padding:3px 10px; font-size:11.5px; }
+/* دسترسی‌ها: ستون‌های هر گروه همان‌هایی که به کار رفته‌اند؛ «سایر» در یک خط (جدول اسکرول افقی می‌خورد) */
+.pm-table.pm-v3{ table-layout:auto; width:100%; min-width:0; }
+.pm-table.pm-v3 th{ white-space:nowrap; padding:6px 8px; vertical-align:bottom; }
+.pm-table.pm-v3 th.pm-name, .pm-table.pm-v3 td.pm-name{ width:250px; min-width:220px; }
+.pm-table.pm-v3 th.pm-ch, .pm-table.pm-v3 td.pm-c{ width:64px; min-width:56px; }
+.pm-table.pm-v3 th.pm-oh, .pm-table.pm-v3 td.pm-other{ text-align:right; padding-right:10px; }
+.pm-table.pm-v3 td.pm-other{ vertical-align:middle; }
+.pm-chips{ display:flex; flex-wrap:nowrap; gap:14px; white-space:nowrap; }
+.pm-table.pm-v3 .pm-chip{ margin:0; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.sale-kind{ display:flex; } .sale-kind button{ flex:1; }
+/* میان‌بر داشبورد */
+.db-short{ padding:12px 14px; }
+.db-short-list{ display:flex; flex-wrap:wrap; gap:8px; }
+.db-sc{ display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 14px 0 12px; border-radius:11px; border:1px solid var(--border); background:#fff; font-family:inherit; font-size:12.5px; font-weight:700; color:var(--ink); cursor:pointer; transition:background .12s, border-color .12s, color .12s; }
+.db-sc:hover{ background:#111; border-color:#111; color:#fff; }
+.db-sc-i{ display:inline-flex; width:18px; height:18px; border-radius:6px; background:#F1F1EF; align-items:center; justify-content:center; transition:background .12s; }
+.db-sc-i svg{ width:11px; height:11px; }
+.db-sc:hover .db-sc-i{ background:rgba(255,255,255,.18); }
+/* تیک سه‌حالتهٔ تسک و انتخاب وضعیت در همان ردیف */
+.tk-tick{ width:20px; height:20px; border-radius:50%; border:1.6px solid #C9C7C0; background:#fff; flex:none; display:inline-flex; align-items:center; justify-content:center; padding:0; cursor:pointer; position:relative; transition:border-color .12s, background .12s, transform .08s; }
+.tk-tick:hover{ border-color:#8E8C85; }
+.tk-tick:active{ transform:scale(.92); }
+.tk-tick.tk-in_progress{ border-color:#D08A16; background:conic-gradient(#D08A16 0 50%, #fff 50% 100%); }
+.tk-tick.tk-done{ background:#2E7D46; border-color:#2E7D46; color:#fff; }
+.tk-tick.tk-done svg{ width:11px; height:11px; }
+.tk-stcell{ display:inline-flex; align-items:center; gap:6px; flex-wrap:nowrap; }
+.tk-seg{ display:inline-flex; background:#F3F3F1; border-radius:9px; padding:2px; gap:2px; white-space:nowrap; }
+.tk-seg button{ border:0; background:transparent; font-family:inherit; font-size:11px; font-weight:600; color:var(--ink-faint); padding:3px 8px; border-radius:7px; cursor:pointer; line-height:1.5; }
+.tk-seg button:hover:not(.on){ color:var(--ink); background:rgba(0,0,0,.04); }
+.tk-seg button.on{ background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.08); cursor:default; }
+.tk-seg .tk-s-pending.on{ color:var(--ink-soft); }
+.tk-seg .tk-s-in_progress.on{ color:#B0700A; }
+.tk-seg .tk-s-done.on{ color:#2E7D46; }
+.tk-seg{ flex-direction:row !important; flex-wrap:nowrap !important; width:auto !important; }
+.tk-seg > button{ display:inline-block !important; width:auto !important; flex:none !important; margin:0 !important; height:auto !important; min-width:0 !important; }
+/* دستورالعمل به‌روز شده */
+.proto-new{ display:inline-block; width:8px; height:8px; border-radius:50%; background:#2E9E57; box-shadow:0 0 0 3px rgba(46,158,87,.18); margin-inline-start:7px; vertical-align:middle; animation:protoPulse 1.8s ease-in-out infinite; }
+@keyframes protoPulse{ 50%{ box-shadow:0 0 0 5px rgba(46,158,87,.06); } }

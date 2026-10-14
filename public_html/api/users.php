@@ -58,6 +58,24 @@ switch ($action) {
         ]);
     }
 
+    // نسخهٔ خوانده‌شدهٔ دستورالعمل هر مرحله برای کاربر (0046) — نشانهٔ «به‌روز شده» در فرم اجرا
+    case 'protocol_reads': {
+        require_login();
+        try { $st = $pdo->prepare("SELECT ref, hash FROM protocol_reads WHERE user_id=?"); $st->execute([(int)$_SESSION['user_id']]); reply(['ready' => true, 'reads' => $st->fetchAll(PDO::FETCH_KEY_PAIR)]); }
+        catch (PDOException $e) { reply(['ready' => false, 'reads' => new stdClass()]); }
+    }
+    case 'protocol_reads_mark': {
+        require_login();
+        $items = array_slice((array)(input()['items'] ?? []), 0, 500);
+        try {
+            $st = $pdo->prepare("INSERT INTO protocol_reads (user_id, ref, hash) VALUES (?,?,?) ON DUPLICATE KEY UPDATE hash=VALUES(hash)");
+            foreach ($items as $it) {
+                $ref = mb_substr((string)($it['ref'] ?? ''), 0, 40); $hash = substr(preg_replace('/[^a-z0-9]/', '', strtolower((string)($it['hash'] ?? ''))), 0, 16);
+                if ($ref !== '' && $hash !== '') $st->execute([(int)$_SESSION['user_id'], $ref, $hash]);
+            }
+        } catch (PDOException $e) { fail('اول به‌روزرسانی دیتابیس 0046 را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
     case 'dashboard_layout_save': {
         require_login();
         $in = input();

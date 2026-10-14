@@ -67,7 +67,8 @@ function stdFormHtml(o){
       ${chk.items.map((it, i)=>`<label class="sf-chk-i"><input type="checkbox" ${done.includes(i) ? 'checked' : ''} ${hasRec && !o.readOnly ? `onchange="sfChkToggle(${ref},${i},this.checked,'${key}',${chk.items.length})"` : 'disabled'}/><span>${esc(it.text)}</span></label>`).join('')}
       ${hasRec ? '' : '<div class="de-hint">پس از ثبت، موارد چک‌لیست قابل تیک‌زدن‌اند.</div>'}</div>`;
   }
-  const status = o.status ? `<select class="sf-status-pill st-${status3(o.status.value)}" onchange="${o.status.onchange}">${Object.entries(ACTION_STATUS_LABEL).map(([k,l])=>`<option value="${k}" ${status3(o.status.value)===k?'selected':''}>${l}</option>`).join('')}</select>` : '';
+  /* وضعیت سه‌حالته در سربرگ: سه دکمهٔ کنار هم (بدون منوی بازشو) */
+  const status = o.status ? `<div class="tk-seg sf-tk-seg">${Object.entries(ACTION_STATUS_LABEL).map(([k,l])=>`<button type="button" class="tk-s-${k} ${status3(o.status.value)===k?'on':''}" ${status3(o.status.value)===k ? '' : `onclick="${String(o.status.onchange).replace(/this\.value/g, `'${k}'`)}"`}>${l}</button>`).join('')}</div>` : '';
   if(SF_INLINE) return `<div class="sf sf-inline" data-sf="${key}">
       <div class="sf-ihead"><span class="sf-title">${title}</span>${status}<button type="button" class="sf-close" title="بستن" onclick="stdFormCancel('${key}')">${ICO.close}</button></div>
       <div class="sf-body">${o.body}${extraHtml}</div>
@@ -464,7 +465,7 @@ function pageSales(docType){
     { id:'no', label:'شماره', width:70, sort:s=>+saleNo(s), filter:true, text:s=>String(saleNo(s)), cell:s=>`<span class="num">${s.docType==='proforma' ? '—' : faDigits(saleNo(s))}</span>${s.lockedAt ? `<span class="dt-lock" title="تأیید و قفل‌شده">${DOC_ICO.lock}</span>` : ''}` },
     { id:'date', label:'تاریخ', width:110, range:'date', sort:s=>finKey(s.year,s.month,s.day), text:s=>fmtDateShort(s.day,s.month,s.year), cell:s=>fmtDateShort(s.day,s.month,s.year) },
     { id:'customer', label:'مشتری', width:150, sort:s=>s.customerName, filter:true, strong:true, text:s=>s.customerName||'', cell:s=>customerLinkHtml(s.customerId, s.customerName) },
-    { id:'owner', label:'فروشنده', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
+    { id:'owner', label:'کارشناس', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
     { id:'products', label:'اقلام', sort:s=>saleItemsFor(s.id).length, text:s=>saleItemsFor(s.id).length, cell:s=>`<span class="num">${fmtNum(saleItemsFor(s.id).length)}</span>` },
     { id:'names', label:'محصولات', align:'right', filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
     ...saleMoneyCols(),
@@ -899,9 +900,9 @@ const inScope = r => !r || r._v===undefined || +r._v===1;
 const permRow = (entity, act, r) => perm(`${entity}.${act}`) && inScope(r);
 function can(pid, k){ return hasPerm(`${pid}.${k}`); }
 /* دسترسی به دادهٔ هر حوزه (همان فهرست سرور در fin_data / inv_data / mk_data) — برای بارگذاری داده و بخش‌های وابسته */
-const FIN_VIEW = ['receipt.view','payment.view','transfer.view','cheque.view','finAccount.view','finCategory.view','budget.view','journal.view','coa.view','approval.view','payroll.view','finSettings.view','asset.view','report.treasury','report.statements','report.sales','report.purchase','report.stock','report.hr'];
-const INV_VIEW = ['purchaseInvoice.view','purchaseReturn.view','stock.view','stockIn.view','stockOut.view','stockOpening.view','stockCount.view','stockTransfer.view','asset.view','receipt.view','payment.view','report.stock','report.purchase','report.statements'];
-const MK_VIEW = ['opportunity.view','crmAction.view','note.view','campaign.view','ad.view','channel.view','report.crm','report.mkt'];
+const FIN_VIEW = ['receipt.view','payment.view','transfer.view','cheque.view','finAccount.view','finCategory.view','budget.view','journal.view','coa.view','approval.view','payroll.view','finSettings.view','asset.view','report.treasury','report.statements','report.sales','report.purchase','report.stock','report.product','report.hr'];
+const INV_VIEW = ['purchaseInvoice.view','purchaseReturn.view','stock.view','stockIn.view','stockOut.view','stockOpening.view','stockCount.view','stockTransfer.view','asset.view','receipt.view','payment.view','report.stock','report.product','report.purchase','report.statements'];
+const MK_VIEW = ['opportunity.view','crmAction.view','note.view','campaign.view','ad.view','channel.view','report.crm','report.person','report.mkt'];
 const SALE_VIEW = ['proforma.view','saleInvoice.view','saleReturn.view','serviceInvoice.view'];
 const PERSON_VIEW = ['lead.view','customer.view','supplier.view'];
 const HR_VIEW = ['attendance.view','shift.view','leave.view','advance.view','bonus.view','employee.view','position.view','resume.view','hrSettings.view'];

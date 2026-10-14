@@ -425,7 +425,7 @@ switch ($action) {
 
     // ---------- بازاریابی (آزمایشی): جدول‌های جانبی mk_* (database/migrations/add_marketing_lab.sql) ----------
     case 'mk_data': {
-        need($pdo, ['opportunity.view', 'crmAction.view', 'note.view', 'campaign.view', 'ad.view', 'channel.view', 'report.crm', 'report.mkt']);
+        need($pdo, ['opportunity.view', 'crmAction.view', 'note.view', 'campaign.view', 'ad.view', 'channel.view', 'report.crm', 'report.person', 'report.mkt']);
         $out = ['ready' => true];
         // سوابق انجام‌شده و یادداشت‌ها با هر فرصت جدا گرفته می‌شوند (mk_history)؛ اینجا فقط اقدام‌های انجام‌نشده
         foreach (['leads' => 'SELECT id, name, phone, year, month, day, channel_id, campaign_id, ad_id, product_id, owner_user_id, stage, status, follow_n, follow_long, lost_reason, customer_id, note, product_ids, opp_kind, close_year, close_month, close_day, interest, legacy_ref, legacy_owner, source_detail FROM mk_leads ORDER BY id DESC',

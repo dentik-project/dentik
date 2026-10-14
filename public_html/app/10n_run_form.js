@@ -55,7 +55,7 @@ function runPanelHtml(idx, a, multi){
       ${task ? `<button type="button" class="icon-only-btn bp-refer on" title="ارجاع‌شده — ${ACTION_STATUS_LABEL[task.status]||''} (مشاهدهٔ تسک)" onclick="referRunStep(${idx})">${ICO.refer}</button>`
         : canRefer && !s.manualDone ? `<button type="button" class="icon-only-btn bp-refer" title="ارجاع این مرحله به‌صورت تسک" onclick="referRunStep(${idx})">${ICO.refer}</button>` : ''}</div>`;
   const formTitle = def.fields.length ? `فرم ${idx===0 ? runShortLabel(state.activityRunModal) : s.title}` : 'یادداشت';
-  const proto = String(def.protocol||'').replace(/<[^>]*>/g,'').trim() ? `<details class="bp-proto"><summary>دستورالعمل</summary><div class="run-proto">${def.protocol}</div></details>` : '';
+  const proto = runProtoBlock(s.id, def.protocol);
   const next = ACTIVITY_RUN_STEPS.findIndex((x, i)=>i>idx && !computeStepDone(x));
   const outs = idx===0 || isDraft || runReadOnly() ? (idx===0 && multi && !isDraft && runRailIdx().length>1 ? `<div class="bp-outs"><button type="button" class="btn secondary" onclick="runPick(${runRailIdx()[1]})">مرحلهٔ اول ›</button></div>` : '')
     : `<div class="bp-outs">${done ? `<button type="button" class="btn secondary" onclick="toggleUnifiedRunStep(${idx})">برگرداندن به انجام‌نشده</button>${next>0 ? `<button type="button" class="btn" onclick="runPick(${next})">مرحلهٔ بعد ›</button>` : ''}`

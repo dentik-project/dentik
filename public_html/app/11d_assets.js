@@ -14,7 +14,7 @@ const ASSET_ACC = {
 };
 Object.values(ASSET_ACC).forEach(a=>{ const k = 'asset_' + a[0]; if(!RPT_ACC[k]) RPT_ACC[k] = a; });
 const ASSET_METHOD = { sl:'خط مستقیم', ddb:'نزولی دوبرابر' };
-const ASSET_FUNDING = { cash:'پرداخت از بانک / صندوق', ap:'نسیه از فروشنده', opening:'اموال موجود (اول دوره)' };
+const ASSET_FUNDING = { cash:'پرداخت از بانک / صندوق', ap:'نسیه از تأمین‌کننده', opening:'اموال موجود (اول دوره)' };
 const ASSETS = { loaded:false, loading:false, ready:true, list:[], events:[] };
 const assetEsc = x => String(x===undefined||x===null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 function assetMap(rows, evs){
@@ -206,7 +206,7 @@ function assetFormHtml(){
       <div class="field"><label>روش استهلاک</label><select id="as-method" ${can ? '' : 'disabled'}>${Object.entries(ASSET_METHOD).map(([k, l])=>`<option value="${k}" ${F.method===k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>محل تأمین</label><select id="as-fund" onchange="assetSetFunding(this.value)" ${can ? '' : 'disabled'}>${Object.entries(ASSET_FUNDING).map(([k, l])=>`<option value="${k}" ${F.funding===k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       ${F.funding==='cash' ? `<div class="field"><label>پرداخت از حساب *</label><select id="as-acc" ${can ? '' : 'disabled'}>${accOpts(F.accountId)}</select></div>` : ''}
-      ${F.funding==='ap' ? `<div class="field"><label>فروشنده *</label><input id="as-sup" list="as-sup-list" value="${assetEsc(supName)}" placeholder="نام تأمین‌کننده" ${can ? '' : 'disabled'}/><datalist id="as-sup-list">${sups.map(c=>`<option value="${assetEsc(c.name)}"></option>`).join('')}</datalist></div>` : ''}
+      ${F.funding==='ap' ? `<div class="field"><label>تأمین‌کننده *</label><input id="as-sup" list="as-sup-list" value="${assetEsc(supName)}" placeholder="نام تأمین‌کننده" ${can ? '' : 'disabled'}/><datalist id="as-sup-list">${sups.map(c=>`<option value="${assetEsc(c.name)}"></option>`).join('')}</datalist></div>` : ''}
       ${F.funding==='opening' ? `<div class="field"><label>استهلاک انباشتهٔ تا اول دوره</label>${money('as-opdep', F.openingAccDep)}</div>` : ''}
     </div>
     <div class="tf-note">${F.funding==='opening' ? 'برای اموالی که از قبل داشته‌اید: «عمر مفید» را عمر باقی‌ماندهٔ از همین تاریخ بنویسید. مقابل حساب سرمایه ثبت می‌شود.' : 'بهای تمام‌شده شامل قیمت خرید، حمل، نصب و هزینه‌های لازم برای آماده‌شدن است (بدون مالیات بر ارزش افزودهٔ قابل استرداد).'}
@@ -274,7 +274,7 @@ async function saveAsset(){
   const F = state.assetForm; if(!F) return;
   if(!String(F.name||'').trim()){ alert('نام دارایی را بنویسید.'); state.assetTab = 'info'; render(); return; }
   if(!F.cost){ alert('بهای تمام‌شده را وارد کنید.'); state.assetTab = 'value'; render(); return; }
-  if(F.funding==='ap' && !F.supplierId){ alert('فروشنده را از فهرست انتخاب کنید.'); state.assetTab = 'value'; render(); return; }
+  if(F.funding==='ap' && !F.supplierId){ alert('تأمین‌کننده را از فهرست انتخاب کنید.'); state.assetTab = 'value'; render(); return; }
   const body = { id:F.id||0, name:F.name, code:F.code, category:F.category, serial:F.serial, location:F.location, custodianUserId:F.custodianUserId, unitId:F.unitId, note:F.note,
     acqYear:F.acqYear, acqMonth:F.acqMonth, acqDay:F.acqDay, cost:F.cost, residual:F.residual, lifeMonths:F.lifeMonths, method:F.method, funding:F.funding,
     accountId:F.accountId, supplierId:F.supplierId, openingAccDep:F.openingAccDep,

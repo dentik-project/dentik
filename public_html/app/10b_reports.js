@@ -482,7 +482,7 @@ function rptSalesLinesHtml(){
     { id:'date', label:'تاریخ', range:'date', sort:l=>l.k, text:l=>rptDate(l.k), cell:l=>`<span class="num">${rptDate(l.k)}</span>` },
     { id:'product', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:l=>l.pname, text:l=>l.pname, cell:l=>l.pname },
     { id:'customer', label:'مشتری', align:'right', keepDigits:true, filter:true, sort:l=>l.s.customerName||'', text:l=>l.s.customerName||'', cell:l=>customerLinkHtml(l.s.customerId, l.s.customerName) },
-    { id:'seller', label:'فروشنده', filter:true, sort:l=>expert(l.s), text:l=>expert(l.s), cell:l=>expert(l.s)||'—' },
+    { id:'seller', label:'کارشناس', filter:true, sort:l=>expert(l.s), text:l=>expert(l.s), cell:l=>expert(l.s)||'—' },
     ...(whMany() ? [{ id:'wh', label:'انبار', filter:true, text:l=>whName(l.s.warehouseId), cell:l=>whName(l.s.warehouseId)||'—' }] : []),
     rptQtyCol('qty', 'تعداد', l=>l.qty),
     rptMoneyCol('gross', 'مبلغ', l=>l.gross), rptMoneyCol('disc', 'تخفیف', l=>l.disc), rptMoneyCol('tax', 'مالیات', l=>l.tax), rptMoneyCol('total', 'جمع', l=>l.total),
@@ -512,7 +512,7 @@ function rptSalesByInvoiceHtml(){
   const rows = SALES.filter(s=>(s.docType==='invoice' || s.docType==='return') && rptSvcOk(s) && (k=>k>=P.a && k<=P.b)(finKey(s.year, s.month, s.day))).map(s=>{ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s)), ret = s.docType==='return', g = ret ? -1 : 1;
     return { id:s.id, no:saleNo(s), k:finKey(s.year, s.month, s.day), kind: ret ? 'return' : 'invoice', party:s.customerName||'', pid:+s.customerId||0, who:expert(s), items:saleItemsFor(s.id).length, wh:s.warehouseId,
       gross:g*Math.abs(m.gross), disc:g*Math.abs(m.disc), tax:g*Math.abs(m.tax), total:g*Math.abs(m.payable), paid: fin && !ret ? finSalePaid(s.id) : null }; });
-  return rptInvoiceTable('rptSalesByInvoice', 'فروش به تفکیک فاکتور', rows, { party:'مشتری', who:'فروشنده', paid:'دریافت‌شده', money:fin, open:r=>`openSaleDetailModal(${r.id})` });
+  return rptInvoiceTable('rptSalesByInvoice', 'فروش به تفکیک فاکتور', rows, { party:'مشتری', who:'کارشناس', paid:'دریافت‌شده', money:fin, open:r=>`openSaleDetailModal(${r.id})` });
 }
 function rptSalesByExpertHtml(){
   const P = rptPeriod(), by = {};
@@ -520,13 +520,13 @@ function rptSalesByExpertHtml(){
     r.inv.add(l.s.id); r.cust.add(l.s.customerId); r.qty += l.qty; r.net += l.net; r.total += l.total; });
   const list = Object.values(by);
   const cols = [
-    { id:'name', label:'فروشنده', align:'right', strong:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    { id:'name', label:'کارشناس', align:'right', strong:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
     { id:'inv', label:'تعداد فاکتور', sort:r=>r.inv.size, text:r=>r.inv.size, cell:r=>fmtNum(r.inv.size), total:L=>fmtNum(rptSum(L, r=>r.inv.size)) },
     { id:'cust', label:'تعداد مشتری', sort:r=>r.cust.size, text:r=>r.cust.size, cell:r=>fmtNum(r.cust.size) },
     rptQtyCol('qty', 'تعداد کالا', r=>r.qty), rptMoneyCol('net', 'فروش خالص', r=>r.net), rptMoneyCol('total', 'جمع با مالیات', r=>r.total),
     { id:'avg', label:'میانگین فاکتور', sort:r=>r.inv.size ? r.total/r.inv.size : 0, text:r=>r.inv.size ? Math.round(r.total/r.inv.size) : '', cell:r=>r.inv.size ? rptMoney(r.total/r.inv.size) : '—' },
   ];
-  return rptShell('فروشنده', dentikTable('rptSalesByExpert', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست', rowClick:r=>r.id ? `state.rptSeller='${r.id}';state.rptSellerOpen=true;render()` : null }) + rptNote('روی هر فروشنده بزنید تا گزارش کاملش (روند ماهانه، کالا و مشتریان اصلی، فرصت‌ها) باز شود.'));
+  return rptShell('فروش به تفکیک کارشناس', dentikTable('rptSalesByExpert', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست', rowClick:r=>r.id ? `state.rptSeller='${r.id}';state.rptSellerOpen=true;render()` : null }) + rptNote('روی هر فروشنده بزنید تا گزارش کاملش (روند ماهانه، کالا و مشتریان اصلی، فرصت‌ها) باز شود.'));
 }
 
 /* ======================= گروه‌ها (تب‌های گزارش‌ها) ======================= */
@@ -544,7 +544,7 @@ const RPT_GROUPS = {
     ['byInvoice','فروش به تفکیک فاکتور', ()=>canSales(), rptSalesByInvoiceHtml],
     ['lines','ریز فروش', ()=>canSales(), rptSalesLinesHtml],
     ['byExpert','فروش به تفکیک کارشناس', ()=>canSales(), rptSalesByExpertHtml],
-    ['seller','گزارش کامل فروشنده', ()=>canSales(), ()=>{ if(canMk() && !MK.loaded) loadMkData().then(render); return rptSellersHtml(); }, true],
+    ['seller','گزارش کامل کارشناس فروش', ()=>canSales(), ()=>{ if(canMk() && !MK.loaded) loadMkData().then(render); return rptSellersHtml(); }, true],
     ['overall','گزارش جامع', ()=>permAny(['report.sales','report.mkt']), ()=>pageCustomerReports()],
   ]},
   finance: { key:'repFinTab', items:[
@@ -571,14 +571,14 @@ function pageRptGroup(g){
   return cur[3]();
 }
 
-/* ======================= گزارش کامل فروشنده =======================
+/* ======================= گزارش کامل کارشناس فروش =======================
    یک کارشناس فروش در بازه: فروش، برگشت، تخفیف، فاکتور و مشتری (جدید / تکراری)، فرصت‌ها (باز، موفق، ازدست‌رفته، نرخ تبدیل، اقدام‌های عقب‌افتاده)،
    روند ماهانه، کالاها و مشتریان اصلی. */
 function rptSellerFullHtml(){
   const P = rptPeriod(), lines = rptSaleLines(P.a, P.b);
   const sellers = [...new Set(lines.map(l=>l.s.ownerId).concat((MK.leads||[]).map(o=>o.ownerId)).filter(Boolean))]
     .map(id=>[String(id), (userById(String(id))||{}).fullName || (lines.find(l=>l.s.ownerId===id)||{s:{}}).s.ownerName || '—']).sort((a, b)=>a[1].localeCompare(b[1], 'fa'));
-  if(!sellers.length) return rptShell('گزارش کامل فروشنده', '<div class="tf-note">در این بازه فروش یا فرصتی با کارشناس ثبت نشده است.</div>');
+  if(!sellers.length) return rptShell('گزارش کامل کارشناس فروش', '<div class="tf-note">در این بازه فروش یا فرصتی با کارشناس ثبت نشده است.</div>');
   let sid = state.rptSeller; if(!sellers.some(s=>s[0]===sid)) sid = (state.authUser && sellers.some(s=>s[0]===String(state.authUser.id))) ? String(state.authUser.id) : sellers[0][0];
   const picker = pgSelectHtml('rptSeller', sellers, sid, "state.rptSeller='%V%';render()");
   const L = lines.filter(l=>String(l.s.ownerId)===sid), inv = L.filter(l=>l.s.docType!=='return'), ret = L.filter(l=>l.s.docType==='return');
@@ -613,7 +613,7 @@ function rptSellerFullHtml(){
   const cCols = [{ id:'name', label:'مشتری', align:'right', strong:true, keepDigits:true, sort:r=>r.name, text:r=>r.name, cell:r=>customerLinkHtml(r.id, r.name) },
     { id:'inv', label:'فاکتور', sort:r=>r.inv.size, text:r=>r.inv.size, cell:r=>fmtNum(r.inv.size) }, rptMoneyCol('net', 'فروش خالص', r=>r.net)];
   const top = (o, n) => Object.values(o).sort((a, b)=>b.net-a.net).slice(0, n);
-  return rptShell('گزارش کامل فروشنده', `${kpis}
+  return rptShell('گزارش کامل کارشناس فروش', `${kpis}
     <div class="db-grid" style="margin-top:14px">
       <div class="db-cell" style="grid-column:span 12">${dbCard('روند ماهانه', dentikTable('rptSellerMonths', { cols:mCols, list:Object.values(byM).sort((a, b)=>a.m-b.m), totals:true, paging:false, emptyText:'—' }))}</div>
       <div class="db-cell" style="grid-column:span 6">${dbCard('کالاهای اصلی', dentikTable('rptSellerProducts', { cols:pCols, list:top(byP, 15), totals:true, paging:false, emptyText:'—' }))}</div>
@@ -621,7 +621,7 @@ function rptSellerFullHtml(){
     </div>
     ${rptNote('فروش خالص = مبلغ ردیف‌ها پس از تخفیف و بدون مالیات؛ برگشت‌ها جدا آمده‌اند. مشتری جدید = کسی که اولین فاکتورش در این بازه و با همین کارشناس است. فرصت‌ها بر اساس تاریخ ثبت فرصت در بازه.')}`, `<button class="btn secondary dt-right" onclick="state.rptSellerOpen=false;render()">همهٔ فروشنده‌ها</button>${picker}`);
 }
-/* گزارش «فروشنده» (ادغام «به تفکیک کارشناس» و «گزارش کامل فروشنده»): جدول همهٔ فروشنده‌ها؛ کلیک روی هر نفر = گزارش کامل همان نفر */
+/* گزارش «فروشنده» (ادغام «به تفکیک کارشناس» و «گزارش کامل کارشناس فروش»): جدول همهٔ فروشنده‌ها؛ کلیک روی هر نفر = گزارش کامل همان نفر */
 function rptSellersHtml(){ return state.rptSellerOpen ? rptSellerFullHtml() : rptSalesByExpertHtml(); }
 
 /* ---- بهای اول دوره: موجودی اول دوره‌ای که بدون قیمت از نرم‌افزار قبلی آمده ----

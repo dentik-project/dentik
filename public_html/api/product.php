@@ -265,7 +265,7 @@ switch ($action) {
     }
     case 'inv_data': {
         // خرید و اسناد انبار برای موجودی، بهای تمام‌شده و حسابداری لازم‌اند؛ «_v» = در دامنهٔ مشاهدهٔ همان نوع سند
-        need($pdo, ['purchaseInvoice.view', 'purchaseReturn.view', 'stock.view', 'stockIn.view', 'stockOut.view', 'stockOpening.view', 'stockCount.view', 'stockTransfer.view', 'asset.view', 'receipt.view', 'payment.view', 'report.stock', 'report.purchase', 'report.statements']);
+        need($pdo, ['purchaseInvoice.view', 'purchaseReturn.view', 'stock.view', 'stockIn.view', 'stockOut.view', 'stockOpening.view', 'stockCount.view', 'stockTransfer.view', 'asset.view', 'receipt.view', 'payment.view', 'report.stock', 'report.product', 'report.purchase', 'report.statements']);
         $out = ['ready' => true];
         try {
             $out['purchases'] = scope_flag($pdo->query("SELECT * FROM fin_purchases ORDER BY date_key DESC, id DESC")->fetchAll(), fn($r) => purchase_entity($r['doc_type'] ?? 'invoice'), fn($r) => [$r['created_by'] ?? null]);

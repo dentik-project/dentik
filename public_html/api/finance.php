@@ -22,7 +22,7 @@ switch ($action) {
     // کاربری که «همهٔ واحدها» ندارد فقط حساب‌ها، تراکنش‌ها و بودجهٔ واحد خودش را می‌بیند و ثبت می‌کند.
     case 'fin_data': {
         need($pdo, ['receipt.view', 'payment.view', 'transfer.view', 'cheque.view', 'finAccount.view', 'finCategory.view', 'budget.view', 'journal.view', 'coa.view',
-            'approval.view', 'payroll.view', 'finSettings.view', 'asset.view', 'report.treasury', 'report.statements', 'report.sales', 'report.purchase', 'report.stock', 'report.hr']);
+            'approval.view', 'payroll.view', 'finSettings.view', 'asset.view', 'report.treasury', 'report.statements', 'report.sales', 'report.purchase', 'report.stock', 'report.product', 'report.hr']);
         $all = fin_all_units($pdo);
         $my = fin_my_unit($pdo);
         $out = ['ready' => true, 'myUnit' => $my, 'allUnits' => $all];

@@ -113,7 +113,7 @@ const LEGACY_TABS = {
   product:{ suppliers:['person','supplier'], profit:['reports','product'], products:['prod','products'], categories:['prod','categories'], stock:['reports','product'], adjust:['goods','adjust'], warehouses:['goods','warehouses'], docs:['goods','docs'] },
   goods:{ products:['prod','products'], categories:['prod','categories'], serials:['prod','serials'] },
   acct:{ budget:['finance','budget'], settings:['settingsHub','finance'] },
-  reports:{ costs:['reports','statements'], product:['reports','stock'], sale:['reports','sales'], finance:['reports','statements'], customers:['reports','sales'], books:['reports','statements'], arap:['reports','statements'] },
+  reports:{ costs:['reports','statements'], sale:['reports','sales'], finance:['reports','statements'], customers:['reports','sales'], books:['reports','statements'], arap:['reports','statements'] },
   finance:{ reports:['reports','finance'], settings:['settingsHub','finance'], txns:['finance','receipts'], categories:['acct','coa'] },
   hr:{ payroll:['acct','payroll'] },
   sale:{ purchases:['product','purchases'], leads:['crm','leads'], products:['prod','products'], persons:['person','customer'], surveys:['crm','surveys'], services:['svc','form'], warranties:['svc','warranties'] },

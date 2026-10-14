@@ -1533,7 +1533,7 @@ function unifiedRunStepBlockHtml(idx, s, opts){
   /* مثل فرم آزمایشی: دستورالعمل جمع‌شده، بعد فرم با نام «فرم + نام فرایند/مرحله» (بی فرم = یادداشت)، چک‌لیست فقط اگر دارد */
   const checks = task ? taskFormData(task).checklistDone : (s.checklistDone||[]), nDone = items.filter((x, i)=>checks[i]).length;
   const formTitle = def.fields.length ? `فرم ${opts.isHeader ? runShortLabel(state.activityRunModal) : s.title}` : 'یادداشت';
-  const blocks = `${def.protocol && String(def.protocol).replace(/<[^>]*>/g,'').trim() ? `<details class="bp-proto"><summary>دستورالعمل</summary><div class="run-proto">${def.protocol}</div></details>` : ''}
+  const blocks = `${runProtoBlock(s.id, def.protocol)}
     ${fieldsHtml ? `<div class="bp-block"><div class="bp-bh">${formTitle}</div>${fieldsHtml}</div>` : ''}
     ${items.length ? `<div class="bp-block"><div class="bp-bh">چک‌لیست <span class="num">${fmtNum(nDone)}/${fmtNum(items.length)}</span></div>${checklistHtml}</div>` : ''}`;
   if(opts.isHeader){

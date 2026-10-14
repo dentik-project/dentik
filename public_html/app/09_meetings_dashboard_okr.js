@@ -227,6 +227,18 @@ function taskDefinition(a){
   let cl = []; try{ const v = JSON.parse(a.checklist||'[]'); if(Array.isArray(v)) cl = v; }catch(e){}
   return { protocol:a.description||'', checklist:cl, fields:[] };
 }
+/* تیک سه‌حالته‌ی تسک: دایرهٔ خالی (انجام‌نشده) ← نیم‌پر (در حال انجام) ← تیک (انجام‌شده)؛ هر کلیک یک حالت جلو می‌رود */
+const TASK_ST = [['pending','انجام‌نشده'],['in_progress','در حال انجام'],['done','انجام‌شده']];
+const taskSt = a => a.status==='done' ? 'done' : a.status==='in_progress' ? 'in_progress' : 'pending';
+function taskTickHtml(a){
+  const st = taskSt(a), i = TASK_ST.findIndex(x=>x[0]===st), next = TASK_ST[(i+1) % 3];
+  return `<button type="button" class="tk-tick tk-${st}" title="${TASK_ST[i][1]} — کلیک: ${next[1]}" onclick="event.stopPropagation();setTaskStatus(${a.id}, '${next[0]}')">${st==='done' ? ICO.checkmark : ''}</button>`;
+}
+/* انتخاب وضعیت در همان ردیف (بدون منوی بازشو) */
+function taskStatusSegHtml(a){
+  const st = taskSt(a);
+  return `<div class="tk-seg" onclick="event.stopPropagation()">${TASK_ST.map(([k, l])=>`<button type="button" class="tk-s-${k} ${st===k?'on':''}" ${st===k ? '' : `onclick="setTaskStatus(${a.id}, '${k}')"`}>${l}</button>`).join('')}</div>`;
+}
 async function setTaskStatus(id, status){
   const a = MEETING_ACTIONS.find(x=>x.id===id);
   if(!a) return;
@@ -280,7 +292,7 @@ function dashTaskRowHtml(a, doneMode){
   const ownerNm = a._follow ? ((userById(a.ownerId)||{}).fullName||'') : '';
   const hasDesc = a.title && a.description && a.description!==a.title;
   return `<div class="desk-row" onclick="openActionDetail(${a.id})">
-    <span class="desk-check ${doneMode?'done':''}" title="${doneMode?'بازگشایی':'انجام شد'}" onclick="event.stopPropagation();setTaskStatus(${a.id}, '${doneMode?'in_progress':'done'}')">${doneMode?ICO.checkmark:''}</span>
+    ${taskTickHtml(a)}
     <div style="flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;overflow:hidden">
       <div class="desk-title ${doneMode?'done':''}" style="white-space:nowrap;flex:none">${a._follow?'پیگیری: ':''}${a.title||a.description}</div>
       ${hasDesc ? `<div class="desk-sub">${a.description}</div>` : ''}
@@ -458,6 +470,29 @@ function dbMyPageRunsHtml(){
       <div class="db-li-main"><span class="db-li-t">${r.proc.title}</span><span class="db-li-s">در مرحلهٔ شما</span></div>
       <span class="db-li-v">${fmtNum(r.n)} اجرا</span></div>`).join('')}</div>` : dbEmpty('اجرایی در مرحلهٔ شما نیست'));
 }
+/* میان‌بر: دکمهٔ «+ فرم» برای فرم‌های پرکاربرد؛ هر کدام فقط با دسترسی ثبت همان فرم */
+function dbShortcutDefs(){
+  const svc = typeof servicesProcess==='function' ? servicesProcess() : null;
+  const hrMeOk = typeof HR!=='undefined' && HR.loaded && HR.ready && typeof hrMe==='function' && !!hrMe();
+  return [
+    ['فروش', perm('saleInvoice.create'), 'openSaleModal()'],
+    ['پیش‌فاکتور', perm('proforma.create'), "openSaleModal(null,null,false,{docType:'proforma'})"],
+    ['فرم خدمات', !!svc && perm('serviceForm.create'), svc ? `openUnifiedRunDraft(${svc.id})` : ''],
+    ['فاکتور خدمات', perm('serviceInvoice.create'), 'openSaleModal(null,null,false,{service:true})'],
+    ['خرید', perm('purchaseInvoice.create'), "invEnsure();openInvPurchase('new')"],
+    ['سند انبار', stockKindsCreate().length>0, "invEnsure();openInvMove('new')"],
+    ['دریافت', perm('receipt.create'), "finEnsure();openFinTxn('new','receipt')"],
+    ['پرداخت', perm('payment.create'), "finEnsure();openFinTxn('new','payment')"],
+    ['مشتری', perm('customer.create'), "openCustomerModal(false,'customer')"],
+    ['فرصت فروش', perm('opportunity.create'), 'openMkLead()'],
+    ['تسک', perm('task.create') || true, 'openMeetingActionModal()'],
+    ['مرخصی', hrMeOk, "hrOpen('leave','new')"],
+  ].filter(x=>x[1] && x[2]);
+}
+function dbShortcutsHtml(){
+  const L = dbShortcutDefs();
+  return `<div class="db-card db-short"><div class="db-short-list">${L.map(([l, , oc])=>`<button type="button" class="db-sc" onclick="${oc}"><span class="db-sc-i">${ICO.plus}</span><span>${l}</span></button>`).join('')}</div></div>`;
+}
 /* کارتابل: همهٔ اجراهای در جریان فرایندها که مرحلهٔ جاری‌شان با من است، به ترتیب قدیمی‌ترین */
 function myKartableRuns(){
   const me = state.authUser ? String(state.authUser.id) : '';
@@ -557,7 +592,7 @@ function dbKpiHrHtml(){
 const DB_SECTIONS = [['mgmt','مدیریت و تسک‌ها'],['mkt','بازاریابی'],['sales','فروش'],['hr','منابع انسانی'],['fin','مالی']];
 /* هر ویجت سازمانی داشبورد دسترسی جدای خودش را دارد («dash.شناسه» در گروه «داشبورد» صفحهٔ دسترسی‌ها)؛ بی آن، هر کس فقط
    داشبورد خودش را می‌بیند: تسک‌های من، فرایندهای من، و از شاخص‌های مدیریت و منابع انسانی فقط بخش‌های شخصی. */
-const DASH_PERSONAL = ['myTasks','kartable'];
+const DASH_PERSONAL = ['shortcuts','myTasks','kartable'];
 function dashAllowed(id){ return DASH_PERSONAL.includes(id) || hasPerm('dash.' + id); }
 function dashboardWidgetDefs(){
   const hrOk = typeof HR!=='undefined' && (canHrAny() || (HR.loaded && HR.ready && !!HR.me));
@@ -566,6 +601,7 @@ function dashboardWidgetDefs(){
 function dashboardWidgetDefsAll(){
   const hrOk = typeof HR!=='undefined' && (canHrAny() || (HR.loaded && HR.ready && !!HR.me));
   return [
+    { id:'shortcuts', sec:'mgmt', label:'میان‌بر', span:12, ok:true, html:dbShortcutsHtml },
     { id:'kpiMgmt', sec:'mgmt', label:'شاخص‌های مدیریت', span:12, ok:true, html:dbKpiMgmtHtml },
     { id:'myTasks', sec:'mgmt', label:'تسک‌های من', span:4, ok:true, html:myTasksBoxHtml },
     { id:'kartable', sec:'mgmt', label:'کارتابل', span:6, ok:true, html:dbKartableHtml },
@@ -1043,7 +1079,7 @@ function adminTaskRowHtml(a, doneMode){
   const ownerNm = (userById(a.ownerId)||{}).fullName || '—';
   return `<div class="desk-row" onclick="openActionDetail(${a.id})">
     <div class="desk-row-line1">
-      <span class="desk-check ${doneMode?'done':''}" title="${doneMode?'بازگشایی':'انجام شد'}" onclick="event.stopPropagation();setTaskStatus(${a.id}, '${doneMode?'in_progress':'done'}')">${doneMode?ICO.checkmark:''}</span>
+      ${taskTickHtml(a)}
       <div class="desk-title ${doneMode?'done':''}">${a.title||a.description}</div>
       <div class="desk-meta desk-owner">${ownerNm}</div>
       <div class="desk-spacer"></div>
@@ -1085,7 +1121,7 @@ function pageMeetingActionsAdmin(){
   const origin = taskOriginOf;
   const ownerNm = a => a.ownerId==='0' && a.queuePositionId ? `صف ${taskQueueName(a)}` : (userById(a.ownerId)||{}).fullName || '';
   const cols = [
-    { id:'tick', label:'', width:44, clip:false, cell:a=>`<span class="desk-check ${a.status==='done'?'done':''}" title="${a.status==='done'?'بازگشایی':'انجام شد'}" onclick="event.stopPropagation();setTaskStatus(${a.id}, '${a.status==='done'?'in_progress':'done'}')">${a.status==='done'?ICO.checkmark:''}</span>` },
+    { id:'tick', label:'', width:44, clip:false, cell:a=>taskTickHtml(a) },
     { id:'title', label:'تسک', strong:true, sort:a=>a.title||a.description||'', text:a=>a.title||a.description||'', cell:a=>`<span class="${a.status==='done'?'tk-done-t':''}">${a.title||a.description||''}</span>` },
     { id:'origin', label:'منشأ', filter:'select', options:[['all','همهٔ منشأها'], ...TASK_ORIGINS.map(o=>[o[0], o[1]])], match:(a,v)=>origin(a).k===v, text:a=>origin(a).l, cell:a=>stPill(origin(a).l, origin(a).t) },
     { id:'ref', label:'مرجع', text:a=>origin(a).ref, cell:a=>origin(a).ref ? `<span class="fin-dim">${origin(a).ref}</span>` : '<span class="fin-dim">—</span>' },
@@ -1093,7 +1129,7 @@ function pageMeetingActionsAdmin(){
     { id:'due', label:'موعد', text:a=>scheduleLabel(a), cell:a=>`<span class="num">${scheduleLabel(a)}</span>` },
     { id:'status', label:'وضعیت',
       sort:a=>a.status==='done' ? 2 : a.status==='in_progress' ? 1 : 0, text:a=>ACTION_STATUS_LABEL[a.status]||'',
-      cell:a=>`${a.status==='done' ? stPill('انجام‌شده','g') : a.status==='in_progress' ? stPill('در حال انجام','a') : stPill('انجام‌نشده','n')}${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}` },
+      cell:a=>`<div class="tk-stcell">${a.ownerId==='0' && a.queuePositionId ? stPill('در صف','n') : taskStatusSegHtml(a)}${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}</div>` },
   ];
   /* باز‌ها در جدول اصلی؛ انجام‌شده‌ها در بخش بازشوی «انجام‌شده» زیر آن (آخرین انجام‌شده بالا) */
   const rows = list.filter(a=>a.status!=='done'), done = list.filter(a=>a.status==='done').sort((x, y)=>y.id - x.id), dOpen = doneTasksOpen();
