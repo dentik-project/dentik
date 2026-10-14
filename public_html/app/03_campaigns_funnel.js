@@ -143,7 +143,7 @@ function processRunFieldCell(data, col){
 }
 function processRunBadge(data){ return statusBadge3(data && data.status); }
 function processRunListPageHtml(opts){
-  const { title, tableKey, proc, canManage, itemLabel, emptyProcMsg, emptyListMsg, extraTools, headHtml } = opts;
+  const { title, tableKey, proc, canManage, itemLabel, emptyProcMsg, emptyListMsg, extraTools, headHtml, leadCols } = opts;
   let items = [];
   const dk = 'run_'+tableKey;
   if(!state[dk+'RangeMode']){
@@ -162,6 +162,7 @@ function processRunListPageHtml(opts){
   const fieldCols = proc ? processRunFieldColumns(proc.id) : [];
   const nameOf = it => runLogTitle(it.log);
   const cols = [
+    ...(leadCols || []),
     { id:'name', label:'عنوان', align:'right', strong:true, sort:nameOf, filter:true, text:nameOf, cell:it=>nameOf(it) },
     ...fieldCols.map((col, ci)=>({ id:`f:${col.stepId}:${col.fid}`, label:col.label, defaultHidden: ci >= 4, filter:true, keepDigits:/عنوان|نام/.test(col.label||'') || col.src==='customers', text:it=>processRunFieldCell(it.data, col),
       cell:it=> col.src==='customers' ? customerNamesLinkHtml(processRunFieldCell(it.data, col)) : processRunFieldCell(it.data, col) })),
@@ -366,9 +367,24 @@ async function deleteProcessRun(logId){
   }catch(e){ showToast(e.message||'خطا در حذف'); }
 }
 function servicesProcess(){ return PROCESS_RUN_PAGES.services.getProc(); }
+/* فرم‌های خدمات (0044): شمارهٔ هر فرم و خلاصه‌اش از جدول service_orders (با هر ذخیرهٔ فرم به‌روز می‌شود) */
+const SVCO = { loaded:false, loading:false, byRun:{} };
+function svcOrdersEnsure(){
+  const p = servicesProcess(); if(!p || SVCO.loading) return;
+  const missing = ACTIVITY_LOGS.some(l=>l.activityId===p.id && l.result && !SVCO.byRun[l.id]);
+  if(SVCO.loaded && !missing) return;
+  if(SVCO.loaded && missing && SVCO.retried===ACTIVITY_LOGS.length) return;
+  SVCO.loading = true; SVCO.retried = ACTIVITY_LOGS.length;
+  api('service_orders_list').then(r=>{ SVCO.byRun = {}; (r.rows||[]).forEach(x=>{ SVCO.byRun[+x.run_id] = x; }); })
+    .catch(()=>{}).finally(()=>{ SVCO.loading = false; SVCO.loaded = true; render(); });
+}
 function pageServicesTab(){
+  svcOrdersEnsure();
+  const so = it => SVCO.byRun[it.log.id] || {};
   return processRunListPageHtml({
-    title:'خدمات', tableKey:'services', proc:servicesProcess(), canManage:seeAny('serviceForm'), itemLabel:PROCESS_RUN_PAGES.services.itemLabel,
+    leadCols:[{ id:'docNo', label:'شماره', width:70, sort:it=>+so(it).doc_no||0, filter:true, text:it=>String(so(it).doc_no||''), cell:it=>so(it).doc_no ? `<span class="num">${faDigits(so(it).doc_no)}</span>` : '—' },
+      { id:'serial', label:'سریال', defaultHidden:true, keepDigits:true, filter:true, text:it=>so(it).serial||'', cell:it=>so(it).serial ? `<span class="num">${String(so(it).serial).replace(/</g,'&lt;')}</span>` : '—' }],
+    title:'خدمات', tableKey:'services', proc:servicesProcess(), canManage:perm('serviceForm.create'), itemLabel:PROCESS_RUN_PAGES.services.itemLabel,
     emptyProcMsg:'فرایند «خدمات» تعریف نشده — از صفحهٔ فرایندها آن را بسازید.', emptyListMsg:'هنوز خدماتی ثبت نشده',
   });
 }

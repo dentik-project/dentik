@@ -291,6 +291,7 @@ switch ($action) {
             $stmt = $pdo->prepare("UPDATE activity_logs SET activity_id=?, log_date=?, note=? WHERE id=?");
             $stmt->execute([$in['activityId'], $in['date'], $in['note'] ?? '', $in['id']]);
             act_result_write($pdo, (int)$in['id'], $in['result'] ?? '');
+            service_order_sync($pdo, (int)$in['id']);
             reply(['ok' => true, 'id' => (int)$in['id']]);
         } else {
             need($pdo, "$re.create");
@@ -298,10 +299,21 @@ switch ($action) {
             $stmt->execute([$in['activityId'], $in['date'], $_SESSION['user_id'], $in['note'] ?? '', '']);
             $nid = (int)$pdo->lastInsertId();
             act_result_write($pdo, $nid, $in['result'] ?? '');
+            service_order_sync($pdo, $nid);
             reply(['ok' => true, 'id' => $nid]);
         }
     }
 
+    // فرم‌های خدمات (0044): فهرست با دامنهٔ «فرم خدمات»؛ بار اول از اجراهای موجود ساخته می‌شود
+    case 'service_orders_list': {
+        need($pdo, 'serviceForm.view');
+        try { $n = (int)$pdo->query("SELECT COUNT(*) FROM service_orders")->fetchColumn(); } catch (PDOException $e) { reply(['ready' => false, 'rows' => []]); }
+        if (!$n) foreach ($pdo->query("SELECT id, activity_id FROM activity_logs ORDER BY id")->fetchAll() as $l) if (run_entity($pdo, $l['activity_id']) === 'serviceForm') service_order_sync($pdo, (int)$l['id']);
+        $sc = scope_ids($pdo, 'serviceForm');
+        $rows = $pdo->query("SELECT * FROM service_orders ORDER BY doc_no DESC")->fetchAll();
+        if ($sc !== null) $rows = array_values(array_filter($rows, fn($r) => in_scope($sc, $r['created_by'], ...array_filter(explode(',', (string)$r['assignee_ids'])))));
+        reply(['ready' => true, 'rows' => $rows]);
+    }
     case 'activity_logs_delete': {
         require_login();
         $in = input();
@@ -311,6 +323,7 @@ switch ($action) {
         need($pdo, run_entity($pdo, $ol['activity_id']) . '.delete'); need_scope($pdo, run_entity($pdo, $ol['activity_id']), ...run_owners($ol));
         $stmt = $pdo->prepare("DELETE FROM activity_logs WHERE id=?");
         $stmt->execute([$in['id']]);
+        try { $pdo->prepare("DELETE FROM service_orders WHERE run_id=?")->execute([(int)$ol['id']]); } catch (PDOException $e) {}
         reply(['ok' => true]);
     }
 

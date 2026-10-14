@@ -259,6 +259,65 @@ function run_entity($pdo, $activityId) {
     }
     return $map[(int)$activityId] ?? 'run';
 }
+// ---------- فرم خدمات (0044): خلاصهٔ هر اجرای فرایند خدمات در service_orders ----------
+function svc_date_key($v) {
+    $v = fa2en((string)$v);
+    if (!preg_match('/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/', $v, $m)) return null;
+    return (int)$m[1] * 10000 + (int)$m[2] * 100 + (int)$m[3];
+}
+function service_order_sync($pdo, $logId) {
+    try {
+        $st = $pdo->prepare("SELECT * FROM activity_logs WHERE id=?"); $st->execute([(int)$logId]); $log = $st->fetch();
+        if (!$log) { $pdo->prepare("DELETE FROM service_orders WHERE run_id=?")->execute([(int)$logId]); return; }
+        if (run_entity($pdo, $log['activity_id']) !== 'serviceForm') return;
+        $d = json_decode((string)act_result($log), true); if (!is_array($d)) $d = [];
+        $steps = is_array($d['steps'] ?? null) ? $d['steps'] : [];
+        // تعریف فیلدهای هر مرحله (همان فرایند)
+        $defs = [];
+        $q = $pdo->prepare("SELECT id, title, form_fields FROM activities WHERE parent_id=?"); $q->execute([(int)$log['activity_id']]);
+        foreach ($q->fetchAll() as $a) { $f = json_decode((string)$a['form_fields'], true); $defs[(int)$a['id']] = is_array($f) ? $f : []; }
+        $cust = null; $prod = null; $serial = null; $phone = null; $recv = null; $deliv = null; $cur = null; $done = 0; $total = 0; $assignees = [];
+        foreach ($steps as $i => $s) {
+            if ($i > 0) { $total++; if (!empty($s['manualDone'])) $done++; elseif ($cur === null) $cur = (string)($s['title'] ?? ''); }
+            if (!empty($s['assignedUserId'])) $assignees[] = (int)$s['assignedUserId'];
+            $vals = is_array($s['fieldValues'] ?? null) ? $s['fieldValues'] : [];
+            foreach (array_merge($defs[(int)($s['id'] ?? 0)] ?? [], is_array($s['fields'] ?? null) ? $s['fields'] : []) as $f) {
+                $v = $vals[$f['id'] ?? ''] ?? null; if (is_array($v)) $v = $v[0] ?? null;
+                if ($v === null || $v === '') continue;
+                $lab = (string)($f['label'] ?? ''); $src = (string)($f['optionsSource'] ?? '');
+                if ($cust === null && ($src === 'customers' || ($f['type'] ?? '') === 'customer')) $cust = (string)$v;
+                elseif ($prod === null && ($src === 'products' || ($f['type'] ?? '') === 'product')) $prod = (string)$v;
+                elseif ($serial === null && mb_strpos($lab, 'سریال') !== false) $serial = (string)$v;
+                elseif ($phone === null && preg_match('/موبایل|تلفن|تماس/u', $lab)) $phone = fa2en((string)$v);
+                elseif (($f['type'] ?? '') === 'date' && preg_match('/پذیرش|دریافت/u', $lab) && $recv === null) $recv = svc_date_key($v);
+                elseif (($f['type'] ?? '') === 'date' && preg_match('/تحویل/u', $lab) && $deliv === null) $deliv = svc_date_key($v);
+            }
+        }
+        // مشتری و کالا: شناسه یا نام
+        $cid = null; $cname = $cust;
+        if ($cust !== null) {
+            if (ctype_digit(fa2en($cust))) { $c = $pdo->prepare("SELECT id, name, phone FROM customers WHERE id=?"); $c->execute([(int)fa2en($cust)]); }
+            else { $c = $pdo->prepare("SELECT id, name, phone FROM customers WHERE name=? AND merged_into IS NULL ORDER BY id DESC LIMIT 1"); $c->execute([$cust]); }
+            if ($row = $c->fetch()) { $cid = (int)$row['id']; $cname = $row['name']; if (!$phone) $phone = $row['phone']; }
+        }
+        $pid = null; $pname = $prod;
+        if ($prod !== null) {
+            if (ctype_digit(fa2en($prod))) { $c = $pdo->prepare("SELECT id, name FROM products WHERE id=?"); $c->execute([(int)fa2en($prod)]); }
+            else { $c = $pdo->prepare("SELECT id, name FROM products WHERE name=? LIMIT 1"); $c->execute([$prod]); }
+            if ($row = $c->fetch()) { $pid = (int)$row['id']; $pname = $row['name']; }
+        }
+        $no = (int)$pdo->query("SELECT COALESCE(MAX(doc_no),0) FROM service_orders")->fetchColumn() + 1;
+        $saleIds = implode(',', array_map('intval', is_array($d['saleIds'] ?? null) ? $d['saleIds'] : []));
+        $pdo->prepare("INSERT INTO service_orders (run_id, doc_no, title, customer_id, customer_name, phone, product_id, product_name, serial, status, current_step, steps_done, steps_total, received_key, delivered_key, sale_ids, created_by, assignee_ids)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE title=VALUES(title), customer_id=VALUES(customer_id), customer_name=VALUES(customer_name), phone=VALUES(phone), product_id=VALUES(product_id),
+              product_name=VALUES(product_name), serial=VALUES(serial), status=VALUES(status), current_step=VALUES(current_step), steps_done=VALUES(steps_done), steps_total=VALUES(steps_total),
+              received_key=VALUES(received_key), delivered_key=VALUES(delivered_key), sale_ids=VALUES(sale_ids), assignee_ids=VALUES(assignee_ids)")
+            ->execute([(int)$logId, $no, mb_substr((string)($d['title'] ?? ''), 0, 150) ?: null, $cid, $cname !== null ? mb_substr($cname, 0, 150) : null, $phone ? mb_substr($phone, 0, 30) : null,
+                $pid, $pname !== null ? mb_substr($pname, 0, 150) : null, $serial !== null ? mb_substr($serial, 0, 80) : null, mb_substr((string)($d['status'] ?? 'in_progress'), 0, 20),
+                $cur !== null ? mb_substr($cur, 0, 150) : null, $done, $total, $recv, $deliv, $saleIds ?: null, $log['user_id'] ?: null, implode(',', array_unique($assignees)) ?: null]);
+    } catch (PDOException $e) {}   // پیش از migration 0044
+}
 // مالکان یک اجرا: شروع‌کننده و مسئول هر مرحله
 function run_owners($row) {
     $o = [$row['user_id'] ?? null];
