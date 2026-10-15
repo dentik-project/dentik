@@ -558,18 +558,13 @@ async function saveCustomerModal(){
   };
   const isEdit = state.customerModal!=='new';
   if(isEdit) body.id = state.customerModal;
-  const otherCustomers = CUSTOMERS.filter(x=>!isEdit || x.id!==state.customerModal);
-  const dupName = otherCustomers.find(x=>x.name.trim()===name);
-  if(dupName){ alert(`مشتری‌ای با نام «${name}» قبلاً ثبت شده است.`); return; }
-  const phone = body.phone.trim();
-  if(phone){
-    const dupPhone = otherCustomers.find(x=>(x.phone||'').trim()===phone);
+  /* تکراری بودن شخص فقط با شمارهٔ تماس سنجیده می‌شود (نام و فامیل مشابه، شخص تکراری نیست) */
+  const otherCustomers = CUSTOMERS.filter(x=>(!isEdit || x.id!==state.customerModal) && !x.mergedInto);
+  const phoneKey = v => { let d = toLatinDigits(String(v||'')).replace(/\D/g, ''); if(d.startsWith('0098')) d = d.slice(4); else if(d.startsWith('98') && d.length>10) d = d.slice(2); return d.replace(/^0+/, ''); };
+  const phone = body.phone.trim(), pk = phoneKey(phone);
+  if(pk.length>=7){
+    const dupPhone = otherCustomers.find(x=>phoneKey(x.phone)===pk);
     if(dupPhone){ alert(`شمارهٔ تماس «${phone}» قبلاً برای «${dupPhone.name}» ثبت شده است.`); return; }
-  }
-  const nationalId = body.nationalId.trim();
-  if(nationalId){
-    const dupNid = otherCustomers.find(x=>(x.nationalId||'').trim()===nationalId);
-    if(dupNid){ alert(`کد ملی «${nationalId}» قبلاً برای «${dupNid.name}» ثبت شده است.`); return; }
   }
   try{
     const res = await saveCustomerApi(body);
