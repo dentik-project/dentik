@@ -20,3 +20,4 @@ public_html/uploads/
 
 # Data imported from the old software (customer and financial data)
 public_html/database/import/
+public_html/app/.cache/

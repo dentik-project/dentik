@@ -8,6 +8,28 @@ function user_mobile($s) {
     if (preg_match('/^0098(9\d{9})$/', $d, $m) || preg_match('/^98(9\d{9})$/', $d, $m) || preg_match('/^0?(9\d{9})$/', $d, $m)) return '0' . $m[1];
     return '';
 }
+// محدودیت تلاش ورود (0048): ۵ رمز اشتباه برای یک شماره یا ۲۰ تلاش ناموفق از یک نشانی در ۱۵ دقیقه ← ۱۵ دقیقه قفل.
+// نشانی (IP) فقط به‌صورت هشِ نمک‌دار نگه داشته می‌شود؛ نمک از رمز دیتابیس (روی سرور) ساخته می‌شود و در مخزن نیست.
+const LOGIN_WINDOW_MIN = 15, LOGIN_MAX_USER = 5, LOGIN_MAX_IP = 20;
+function login_ip_hash() { return substr(hash('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . (defined('DB_PASS') ? DB_PASS : '') . '|dk-login'), 0, 16); }
+function login_guard($pdo, $uname) {
+    try {
+        $since = date('Y-m-d H:i:s', time() - LOGIN_WINDOW_MIN * 60);
+        $q = function ($col, $val) use ($pdo, $since) { $st = $pdo->prepare("SELECT COUNT(*), MAX(at) FROM login_attempts WHERE $col=? AND ok=0 AND at>=?"); $st->execute([$val, $since]); return $st->fetch(PDO::FETCH_NUM); };
+        foreach ([['uname', $uname, LOGIN_MAX_USER], ['ip_hash', login_ip_hash(), LOGIN_MAX_IP]] as [$col, $val, $max]) {
+            if ($val === '') continue;
+            [$n, $last] = $q($col, $val);
+            if ((int)$n >= $max) { $left = max(1, (int)ceil((strtotime($last) + LOGIN_WINDOW_MIN * 60 - time()) / 60)); fail("تلاش‌های ناموفق زیاد بود؛ $left دقیقهٔ دیگر دوباره امتحان کنید", 429); }
+        }
+    } catch (PDOException $e) {}   // پیش از 0048
+}
+function login_note($pdo, $uname, $ok) {
+    try {
+        $pdo->prepare("INSERT INTO login_attempts (uname, ip_hash, ok, at) VALUES (?,?,?,NOW())")->execute([mb_substr($uname, 0, 60), login_ip_hash(), $ok ? 1 : 0]);
+        if ($ok) $pdo->prepare("DELETE FROM login_attempts WHERE uname=? AND ok=0")->execute([mb_substr($uname, 0, 60)]);
+        if (mt_rand(1, 50) === 1) $pdo->exec("DELETE FROM login_attempts WHERE at < NOW() - INTERVAL 2 DAY");
+    } catch (PDOException $e) {}
+}
 switch ($action) {
     // ---------- AUTH ----------
     case 'login': {
@@ -16,12 +38,15 @@ switch ($action) {
         $password = $in['password'] ?? '';
         // ورود با شمارهٔ موبایل (۰۹۱۲…، ۹۱۲…، ‎+۹۸۹۱۲…، با ارقام فارسی)؛ نام کاربری قدیمیِ هنوز تبدیل‌نشده هم می‌پذیرد
         $mob = user_mobile($username);
+        login_guard($pdo, $mob ?: $username);
         $stmt = $pdo->prepare("SELECT * FROM users WHERE username IN (?, ?) AND active=1 ORDER BY username=? DESC LIMIT 1");
         $stmt->execute([$mob ?: $username, $username, $mob ?: $username]);
         $user = $stmt->fetch();
         if (!$user || !password_verify($password, $user['password_hash'])) {
+            login_note($pdo, $mob ?: $username, false);
             fail('شماره موبایل یا رمز عبور اشتباه است', 401);
         }
+        login_note($pdo, $mob ?: $username, true);
         session_regenerate_id(true);
         $_SESSION['user_id'] = $user['id'];
         $_SESSION['role_id'] = $user['role_id'];

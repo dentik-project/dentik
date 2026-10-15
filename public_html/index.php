@@ -1,12 +1,11 @@
 <?php
-// برنامه (~۱.۶ مگابایت) فشرده فرستاده می‌شود و اگر از بار قبل عوض نشده باشد اصلاً دوباره فرستاده نمی‌شود (ETag → 304)
+// صفحه کوچک است و هر بار تازه فرستاده می‌شود؛ کد برنامه (app.php) جدا و با کش بلندمدت می‌آید و هر نسخه فقط یک بار دانلود می‌شود
 header('Cache-Control: no-cache'); header('Vary: Accept-Encoding');
-ob_start(function ($buf) {
-    $etag = '"' . md5($buf) . '"'; header('ETag: ' . $etag);
-    if (trim($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) { http_response_code(304); return ''; }
-    if (function_exists('gzencode') && strpos($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '', 'gzip') !== false && !ini_get('zlib.output_compression')) { header('Content-Encoding: gzip'); return gzencode($buf, 6); }
-    return $buf;
-});
+if (function_exists('gzencode') && strpos($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '', 'gzip') !== false && !ini_get('zlib.output_compression')) {
+    ob_start(function ($buf) { header('Content-Encoding: gzip'); return gzencode($buf, 6); });
+}
+require __DIR__ . '/app_version.php';
+[$appVer] = dk_app_version();
 $cssv = fn($f) => @filemtime(__DIR__ . "/$f") ?: 1; ?>
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -37,7 +36,6 @@ $cssv = fn($f) => @filemtime(__DIR__ . "/$f") ?: 1; ?>
 <body>
 <div id="app"></div>
 
-<script>
-<?php foreach (glob(__DIR__ . '/app/*.js') as $f) readfile($f); ?></script>
+<script src="app.php?v=<?= $appVer ?>"></script>
 </body>
 </html>
