@@ -430,9 +430,10 @@ function hrPunchSliderHtml(){
   const t = getCurrentPersianYMD(), k = finKey(t.year, t.month, t.day), today = HR.attendance.find(a=>a.employeeId===me.id && a.key===k);
   if(today && today.timeOut) return `<div class="punch-done">${ICO.checkmark||'✓'} امروز ورود ${hrTime(today.timeIn)} و خروج ${hrTime(today.timeOut)} ثبت شده</div>`;
   const out = !!today, sh = hrShiftFor(me.id, k);
+  /* اطلاعات شیفت داخل خود دکمه: خط اول کار، خط دوم شیفت یا ساعت ورود */
+  const sub = out ? `ورود ${hrTime(today.timeIn)}` : (sh.off ? 'امروز طبق شیفت تعطیل است' : `شیفت ${sh.title ? sh.title+' ' : ''}از ${faDigits(sh.start)} تا ${faDigits(sh.end)}`);
   return `<div class="punch ${out?'out':''}">
-    <div class="punch-info">${out ? `ورود ${hrTime(today.timeIn)}` : (sh.off ? 'امروز طبق شیفت تعطیل است' : `شیفت امروز ${sh.title ? sh.title+' ' : ''}${faDigits(sh.start)}–${faDigits(sh.end)}`)}</div>
-    <div class="punch-track"><span class="punch-label">${out ? 'بکشید برای ثبت خروج' : 'بکشید برای ثبت ورود'}</span>
+    <div class="punch-track"><span class="punch-label"><b>${out ? 'بکشید برای ثبت خروج' : 'بکشید برای ثبت ورود'}</b><i>${sub}</i></span>
       <input type="range" min="0" max="100" value="0" class="punch-range" aria-label="${out ? 'ثبت خروج' : 'ثبت ورود'}" oninput="hrPunchSlide(this)" onchange="hrPunchRelease(this)" ontouchend="hrPunchRelease(this)" onmouseup="hrPunchRelease(this)"/></div></div>`;
 }
 function hrPunchSlide(el){ el.parentElement.style.setProperty('--p', el.value + '%'); }

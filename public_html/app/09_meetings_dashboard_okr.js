@@ -653,8 +653,8 @@ function mobileHomeHtml(){
   if(typeof HR!=='undefined') hrEnsure();
   const hr = typeof HR!=='undefined' && HR.loaded && HR.ready ? HR : null, me = hr ? hrMe() : null;
   const t = getCurrentPersianYMD(), today = me ? HR.attendance.find(a=>a.employeeId===me.id && a.key===finKey(t.year, t.month, t.day)) : null;
-  const punch = me ? `<div class="mh-punch"><div class="mh-time">${today && today.timeIn ? `ورود <b class="num">${faDigits(today.timeIn)}</b>${today.timeOut ? ` خروج ${faDigits(today.timeOut)}` : ''}` : `امروز <b>${t.day} ${t.month}</b>`}</div>
-    ${!today ? `<button class="btn" onclick="hrPunch()">ثبت ورود</button>` : !today.timeOut ? `<button class="btn" onclick="hrPunch()">ثبت خروج</button>` : `<span class="fin-dim">ثبت شد</span>`}</div>` : '';
+  /* ورود و خروج با کشوی بالای صفحه (punch-mob) است */
+  const punch = '';
   const act = (label, ico, oc) => `<button type="button" onclick="${oc}">${ico||''}<span>${label}</span></button>`;
   return `<div class="mh">${punch}${myTasksBoxHtml()}
     <div class="mh-acts">${act('تسک تازه', ICO.plus, 'openMeetingActionModal()')}${me ? act('مرخصی', ICO.calendar||'', "hrOpen('leave','new')") + act('مساعده', ICO.wallet||'', "hrOpen('advance','new')") : ''}</div></div>`;
@@ -662,9 +662,9 @@ function mobileHomeHtml(){
 function dashboardHtml(){
   const hidden = new Set(state.dashboardHidden||[]);
   const ws = dashboardWidgetDefs().filter(w=>w.ok && !hidden.has(w.id));
-  if(!ws.length) return hrPunchSliderHtml() + `<div class="dt-empty-box">${ICO.inbox}<span>همهٔ ویجت‌ها خاموش‌اند — از آیکون کنار «داشبورد» روشنشان کنید</span></div>`;
+  if(!ws.length) return `<div class="dt-empty-box">${ICO.inbox}<span>همهٔ ویجت‌ها خاموش‌اند — از آیکون کنار «داشبورد» روشنشان کنید</span></div>`;
   /* هر بخش: عنوان + شبکهٔ ویجت‌هایش */
-  return hrPunchSliderHtml() + mobileHomeHtml() + DB_SECTIONS.map(([id, title])=>{ const W = ws.filter(w=>w.sec===id); if(!W.length) return '';
+  return mobileHomeHtml() + DB_SECTIONS.map(([id, title])=>{ const W = ws.filter(w=>w.sec===id); if(!W.length) return '';
     /* ویجت‌ها دوتا دوتا در هر ردیف؛ اگر تعدادشان فرد باشد آخری تمام‌عرض می‌شود */
     const half = W.filter(w=>w.span<12), last = half.length % 2 ? half[half.length-1] : null;
     const span = w => w.span>=12 || w===last ? 12 : 6;
@@ -708,8 +708,10 @@ function myTasksBoxHtml(){
   return tasksBox;
 }
 function pageMyMeetingActions(){
-  return pageShell({ title:`<span style="display:inline-flex;align-items:center;gap:8px">داشبورد ${dashOptionsMenuHtml()}</span>`,
-    tabs: stdTabsHtml(DB_PERIODS, dashPeriod(), 'setDashPeriod'), body: backupReminderHtml() + dashboardHtml() });
+  /* کشوی ورود و خروج: دسکتاپ جلوی تب‌های دوره، موبایل بالای صفحه */
+  const punch = hrPunchSliderHtml();
+  return (punch ? `<div class="punch-mob">${punch}</div>` : '') + pageShell({ title:`<span style="display:inline-flex;align-items:center;gap:8px">داشبورد ${dashOptionsMenuHtml()}</span>`,
+    tabs: stdTabsHtml(DB_PERIODS, dashPeriod(), 'setDashPeriod') + (punch ? `<div class="punch-desk">${punch}</div>` : ''), body: backupReminderHtml() + dashboardHtml() });
 }
 
 /* ---- تسک‌ها (کارتابل مدیر) ---- */
