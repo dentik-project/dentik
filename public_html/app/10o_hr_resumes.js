@@ -18,15 +18,21 @@ const HR_FINAL_STEP = { id:'final', title:'نتیجهٔ نهایی', who:'کار
     { id:'result', label:'نتیجه', type:'select', options:['استخدام شد', HR_NOT_HIRED, 'استخدام نشد — نامناسب'], required:true },
     { id:'fit', label:'موقعیت‌های مناسب برای آینده', type:'text' },
     { id:'why', label:'دلیل / یادداشت', type:'long' } ] };
+/* «درخواست و جذب نیرو» و «ارزیابی داوطلب» یک فرایند شده‌اند: «جذب و استخدام نیرو» —
+   درخواست ← تأیید ← آگهی ← انتشار ← بررسی رزومه ← تماس اولیه ← مصاحبه‌ها ← تأیید ← پیشنهاد ← نتیجهٔ نهایی ← بستن موقعیت (0047 نسخه‌های ساخته‌شده را یکی می‌کند) */
+const HR_RECRUIT_TITLE = 'جذب و استخدام نیرو', HR_RECRUIT_OLD = 'درخواست و جذب نیرو';
 function hrSeedProcesses(){
   if(typeof BPM_SEED==='undefined') return [];
-  return BPM_SEED.filter(x=>x.kind==='process').map(x=>{
-    if(x.title!==HR_CAND_TITLE) return x;
-    const steps = x.body.steps.map(s=>s.id==='call' ? Object.assign({}, s, { fields:s.fields.concat([{ id:'pos', label:'موقعیت شغلی', type:'text' }, { id:'cv', label:'فایل رزومه', type:'file' }]) }) : s);
-    return Object.assign({}, x, { body:Object.assign({}, x.body, { steps: steps.some(s=>s.id==='final') ? steps : steps.concat([HR_FINAL_STEP]) }) });
-  });
+  const P = BPM_SEED.filter(x=>x.kind==='process');
+  const req = P.find(x=>x.title===HR_RECRUIT_OLD), cand = P.find(x=>x.title===HR_CAND_TITLE);
+  const candSteps = cand ? cand.body.steps.map(s=>s.id==='ok2' ? Object.assign({}, s, { title:'تأیید استخدام' }) : s).map(s=>s.id==='call' ? Object.assign({}, s, { fields:s.fields.concat([{ id:'pos', label:'موقعیت شغلی', type:'text' }, { id:'cv', label:'فایل رزومه', type:'file' }]) }) : s) : [];
+  const merged = req ? Object.assign({}, req, { title:HR_RECRUIT_TITLE, body:Object.assign({}, req.body, {
+    desc: [req.body.desc, cand && cand.body.desc].filter(Boolean).join(' '),
+    steps:[...req.body.steps.filter(s=>s.id!=='close'), ...candSteps.filter(s=>s.id!=='final'), HR_FINAL_STEP, ...req.body.steps.filter(s=>s.id==='close')] }) }) : null;
+  return P.filter(x=>x!==req && x!==cand).concat(merged ? [merged] : []).sort((x, y)=>P.indexOf(x===merged ? req : x) - P.indexOf(y===merged ? req : y));
 }
-const hrSeedMissing = () => hrSeedProcesses().filter(p=>!ACTIVITIES.some(a=>!a.parentId && a.title===p.title));
+const hrSeedHas = t => ACTIVITIES.some(a=>!a.parentId && (a.title===t || (t===HR_RECRUIT_TITLE && a.title===HR_RECRUIT_OLD)));
+const hrSeedMissing = () => hrSeedProcesses().filter(p=>!hrSeedHas(p.title));
 function hrSeedBtnHtml(){
   if(!(perm('process.create') || (state.authUser && state.authUser.roleId==='admin'))) return '';
   const n = hrSeedMissing().length; if(!n) return '';
@@ -74,7 +80,7 @@ async function hrSeedImport(auto){
 }
 
 /* ---- داوطلبِ یک اجرای «ارزیابی داوطلب» ---- */
-const hrCandProcess = () => ACTIVITIES.find(a=>!a.parentId && a.title===HR_CAND_TITLE) || null;
+const hrCandProcess = () => ACTIVITIES.find(a=>!a.parentId && a.active!==false && (a.title===HR_RECRUIT_TITLE || a.title===HR_RECRUIT_OLD)) || ACTIVITIES.find(a=>!a.parentId && a.active!==false && a.title===HR_CAND_TITLE) || null;
 function hrRunValue(labelRe){
   for(const s of ACTIVITY_RUN_STEPS){ const def = runStepDef(s);
     for(const f of (def.fields||[])) if(labelRe.test(f.label||'')){ const v = (s.fieldValues||{})[f.id]; if(v!==undefined && v!=='' && v!==null && !(Array.isArray(v) && !v.length)) return v; } }

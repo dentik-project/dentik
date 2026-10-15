@@ -474,24 +474,24 @@ function dbMyPageRunsHtml(){
 function dbShortcutDefs(){
   const svc = typeof servicesProcess==='function' ? servicesProcess() : null;
   const hrMeOk = typeof HR!=='undefined' && HR.loaded && HR.ready && typeof hrMe==='function' && !!hrMe();
+  /* به ترتیب کار: فروش (مشتری ← فرصت ← فاکتور ← دریافت) · خدمات · تأمین (خرید ← انبار ← پرداخت) · کار من */
   return [
-    ['فروش', perm('saleInvoice.create'), 'openSaleModal()'],
-    ['پیش‌فاکتور', perm('proforma.create'), "openSaleModal(null,null,false,{docType:'proforma'})"],
-    ['فرم خدمات', !!svc && perm('serviceForm.create'), svc ? `openUnifiedRunDraft(${svc.id})` : ''],
-    ['فاکتور خدمات', perm('serviceInvoice.create'), 'openSaleModal(null,null,false,{service:true})'],
-    ['خرید', perm('purchaseInvoice.create'), "invEnsure();openInvPurchase('new')"],
-    ['سند انبار', stockKindsCreate().length>0, "invEnsure();openInvMove('new')"],
-    ['دریافت', perm('receipt.create'), "finEnsure();openFinTxn('new','receipt')"],
-    ['پرداخت', perm('payment.create'), "finEnsure();openFinTxn('new','payment')"],
-    ['مشتری', perm('customer.create'), "openCustomerModal(false,'customer')"],
-    ['فرصت فروش', perm('opportunity.create'), 'openMkLead()'],
-    ['تسک', perm('task.create') || true, 'openMeetingActionModal()'],
-    ['مرخصی', hrMeOk, "hrOpen('leave','new')"],
+    ['مشتری', perm('customer.create'), "openCustomerModal(false,'customer')", 1],
+    ['فرصت', perm('opportunity.create'), 'openMkLead()', 1],
+    ['فاکتور فروش', perm('saleInvoice.create'), 'openSaleModal()', 1],
+    ['دریافت', perm('receipt.create'), "finEnsure();openFinTxn('new','receipt')", 1],
+    ['فرم خدمات', !!svc && perm('serviceForm.create'), svc ? `openUnifiedRunDraft(${svc.id})` : '', 2],
+    ['فاکتور خدمات', perm('serviceInvoice.create'), 'openSaleModal(null,null,false,{service:true})', 2],
+    ['خرید', perm('purchaseInvoice.create'), "invEnsure();openInvPurchase('new')", 3],
+    ['سند انبار', stockKindsCreate().length>0, "invEnsure();openInvMove('new')", 3],
+    ['پرداخت', perm('payment.create'), "finEnsure();openFinTxn('new','payment')", 3],
+    ['تسک', true, 'openMeetingActionModal()', 4],
+    ['مرخصی', hrMeOk, "hrOpen('leave','new')", 4],
   ].filter(x=>x[1] && x[2]);
 }
 function dbShortcutsHtml(){
   const L = dbShortcutDefs();
-  return `<div class="db-card db-short"><div class="db-short-list">${L.map(([l, , oc])=>`<button type="button" class="db-sc" onclick="${oc}"><span class="db-sc-i">${ICO.plus}</span><span>${l}</span></button>`).join('')}</div></div>`;
+  return `<div class="db-card db-short"><div class="db-short-list">${L.map(([l, , oc, g], i)=>`${i && L[i-1][3]!==g ? '<span class="db-sc-sep"></span>' : ''}<button type="button" class="db-sc" onclick="${oc}">+ ${l}</button>`).join('')}</div></div>`;
 }
 /* کارتابل: همهٔ اجراهای در جریان فرایندها که مرحلهٔ جاری‌شان با من است، به ترتیب قدیمی‌ترین */
 function myKartableRuns(){

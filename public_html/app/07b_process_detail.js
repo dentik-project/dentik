@@ -54,19 +54,54 @@ function pdContentHtml(a, kind, cur){
     return `${pdEdToolbar('pd-pe-'+a.id)}<div class="pd-proto-ed" id="pd-pe-${a.id}" contenteditable="true" dir="rtl" data-ph="متن دستورالعمل…" onblur="pdSaveProtocolText(${a.id})">${body||''}</div>`;
   }
   if(kind==='form'){
+    /* هر فیلد همین‌جا کامل ویرایش می‌شود (مثل بخش آزمایشی): عنوان، نوع، گزینه‌ها یا منبع گزینه‌ها، چندانتخابی، اجباری؛ جابه‌جایی با کشیدن */
     const fields = activityFormFields(a);
-    const types = Object.entries(FIELD_TYPE_LABEL).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
-    return `${fields.map((f,i)=>`<div class="pd-item-row"><span>${pdEsc(f.label)}${f.required?'<b>*</b>':''}</span><i>${FIELD_TYPE_LABEL[f.type]||f.type}</i><button type="button" class="pd-x" title="حذف فیلد" onclick="pdRemoveField(${a.id},${i})">${ICO.close}</button></div>`).join('')}
-      <div class="pd-add"><input id="pd-fl-${a.id}" placeholder="+ فیلد جدید" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddField(${a.id});}"/>
-        <select id="pd-ft-${a.id}" title="نوع فیلد">${types}</select>
-        <button type="button" class="pd-plus" title="افزودن فیلد" onclick="pdAddField(${a.id})">+</button>
-        <button type="button" class="pd-plus" title="طراحی کامل فرم (گزینه‌ها، اجباری، ترتیب)" onclick="pdDesignForm(${a.id})">${ICO.settings}</button></div>`;
+    const types = t => Object.entries(FIELD_TYPE_LABEL).map(([k,v])=>`<option value="${k}" ${t===k?'selected':''}>${v}</option>`).join('');
+    const rows = fields.map((f,i)=>{
+      const opt = f.type==='select' || f.type==='checklist';
+      return `<div class="pd-frow" ${dndRow('pdf:'+a.id, i)}>
+        <div class="pd-fline">${dndGrip('pdf:'+a.id, i)}
+          <input class="pd-in" value="${pdEsc(f.label)}" placeholder="عنوان فیلد" onchange="pdFieldSet(${a.id},${i},'label',this.value)"/>
+          <select class="pd-in pd-ftype" onchange="pdFieldSet(${a.id},${i},'type',this.value)">${types(f.type)}</select>
+          <label class="pd-req" title="پر کردن این فیلد اجباری است"><input type="checkbox" ${f.required?'checked':''} onchange="pdFieldSet(${a.id},${i},'required',this.checked)"/>اجباری</label>
+          <button type="button" class="pd-x" title="حذف فیلد" onclick="pdRemoveField(${a.id},${i})">${ICO.close}</button></div>
+        ${opt ? `<div class="pd-fopts">
+          <select class="pd-in pd-fsrc" onchange="pdFieldSet(${a.id},${i},'optionsSource',this.value)"><option value="">گزینه‌های دلخواه</option>${ENTITY_REGISTRY.map(e=>`<option value="${e.key}" ${f.optionsSource===e.key?'selected':''}>${e.label}</option>`).join('')}</select>
+          ${f.optionsSource ? `<span class="fin-dim">گزینه‌ها از «${(ENTITY_REGISTRY.find(e=>e.key===f.optionsSource)||{}).label||''}»</span>`
+            : `<input class="pd-in" value="${pdEsc((f.options||[]).join('، '))}" placeholder="گزینه‌ها با ، جدا شوند" onchange="pdFieldSet(${a.id},${i},'options',this.value)"/>`}
+          ${f.type==='select' ? `<label class="pd-req"><input type="checkbox" ${f.multi?'checked':''} onchange="pdFieldSet(${a.id},${i},'multi',this.checked)"/>چندانتخابی</label>` : ''}
+          <label class="pd-req"><input type="checkbox" ${f.selectAll?'checked':''} onchange="pdFieldSet(${a.id},${i},'selectAll',this.checked)"/>انتخاب همه</label></div>` : ''}
+      </div>`; }).join('');
+    return `${rows}
+      <div class="pd-add pd-addin"><input id="pd-fl-${a.id}" placeholder="فیلد جدید…" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddField(${a.id});}"/>
+        <select id="pd-ft-${a.id}" title="نوع فیلد">${types('short_text')}</select>
+        <button type="button" class="pd-inplus" title="افزودن فیلد" onclick="pdAddField(${a.id})">${ICO.plus}</button></div>`;
   }
   const items = checklistItems(a);
-  return `${items.map((it,i)=>`<div class="pd-item-row"><span class="pd-dot"></span><span>${pdEsc(it.text)}</span><button type="button" class="pd-x" title="حذف مورد" onclick="pdRemoveCheck(${a.id},${i})">${ICO.close}</button></div>`).join('')}
-    <div class="pd-add"><input id="pd-ck-${a.id}" placeholder="+ مورد جدید" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddCheck(${a.id});}"/>
-      <button type="button" class="pd-plus" title="افزودن مورد" onclick="pdAddCheck(${a.id})">+</button></div>`;
+  return `${items.map((it,i)=>`<div class="pd-frow pd-crow" ${dndRow('pdc:'+a.id, i)}><div class="pd-fline">${dndGrip('pdc:'+a.id, i)}<span class="pd-dot"></span>
+      <input class="pd-in" value="${pdEsc(it.text)}" onchange="pdCheckSet(${a.id},${i},this.value)"/>
+      <button type="button" class="pd-x" title="حذف مورد" onclick="pdRemoveCheck(${a.id},${i})">${ICO.close}</button></div></div>`).join('')}
+    <div class="pd-add pd-addin"><input id="pd-ck-${a.id}" placeholder="مورد جدید…" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddCheck(${a.id});}"/>
+      <button type="button" class="pd-inplus" title="افزودن مورد" onclick="pdAddCheck(${a.id})">${ICO.plus}</button></div>`;
 }
+async function pdFieldSet(id, i, k, v){
+  const a = pdAct(id); if(!a) return;
+  const f = activityFormFields(a).map(x=>Object.assign({}, x)); if(!f[i]) return;
+  if(k==='options') f[i].options = String(v).split(/[،,]/).map(x=>x.trim()).filter(Boolean);
+  else if(k==='label'){ v = String(v).trim(); if(!v) return render(); f[i].label = v; }
+  else f[i][k] = v;
+  if(k==='type' && !(v==='select' || v==='checklist')){ f[i].optionsSource = ''; }
+  try{ await pdSaveFields(a, f); }catch(e){ alert(e.message||'خطا در ذخیرهٔ فیلد'); }
+}
+async function pdCheckSet(id, i, v){
+  const a = pdAct(id); if(!a) return; v = String(v).trim();
+  const it = checklistItems(a).map(x=>({text:x.text})); if(!it[i]) return;
+  if(!v) return pdRemoveCheck(id, i);
+  it[i].text = v; try{ await pdSaveChecks(a, it); }catch(e){ alert(e.message||'خطا'); }
+}
+/* جابه‌جایی فیلد و مورد چک‌لیست با کشیدن */
+DND_HANDLERS.pdf = async (g, from, to)=>{ const a = pdAct(+g.split(':')[1]); if(!a) return; const f = activityFormFields(a).slice(); const [x] = f.splice(from, 1); f.splice(to, 0, x); try{ await pdSaveFields(a, f); }catch(e){ alert(e.message||'خطا'); } };
+DND_HANDLERS.pdc = async (g, from, to)=>{ const a = pdAct(+g.split(':')[1]); if(!a) return; const it = checklistItems(a).map(x=>({text:x.text})); const [x] = it.splice(from, 1); it.splice(to, 0, x); try{ await pdSaveChecks(a, it); }catch(e){ alert(e.message||'خطا'); } };
 /* ادیتور متن مینیمال: پررنگ، کج، تیتر، فهرست نقطه‌ای و شماره‌دار، پاک کردن قالب */
 function pdEdToolbar(id){
   const b = (cmd, label, title, arg) => `<button type="button" class="pd-tb" title="${title}" onmousedown="event.preventDefault();pdEdCmd('${id}','${cmd}'${arg ? `,'${arg}'` : ''})">${label}</button>`;
@@ -144,8 +179,8 @@ function pdStepsHtml(a){
       </span></div>`).join('');
   return `<div class="pd-split">
     <aside class="pd-stabs"><div class="pd-stabs-h">مراحل <span class="num">${fmtNum(steps.length)}</span></div>${tabs || '<div class="pd-empty">هنوز مرحله‌ای ندارد</div>'}
-      <div class="pd-addstep"><input id="pd-newstep-${a.id}" placeholder="عنوان مرحلهٔ جدید…" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddStep(${a.id});}"/><button type="button" class="btn small" onclick="pdAddStep(${a.id})">+ مرحله</button></div></aside>
-    <div class="pd-spane">${cur ? pdStepPaneHtml(cur) : '<div class="pd-box pd-empty">برای افزودن، عنوان مرحله را بنویسید و «+ مرحله» را بزنید.</div>'}</div>
+      <div class="pd-addstep pd-addin"><input id="pd-newstep-${a.id}" placeholder="مرحلهٔ جدید…" onkeydown="if(event.key==='Enter'){event.preventDefault();pdAddStep(${a.id});}"/><button type="button" class="pd-inplus" title="افزودن مرحله" onclick="pdAddStep(${a.id})">${ICO.plus}</button></div></aside>
+    <div class="pd-spane">${cur ? pdStepPaneHtml(cur) : '<div class="pd-box pd-empty">برای افزودن، عنوان مرحله را بنویسید و + را بزنید.</div>'}</div>
   </div>`;
 }
 function pdStepPaneHtml(st){

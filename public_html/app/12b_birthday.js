@@ -4,14 +4,17 @@
 function settingsSmsHtml(){
   const S = appSettings(); if(!S.loaded) return '<div class="card card-pad" style="color:var(--ink-faint)">در حال خواندن…</div>';
   const c = S.sms || {}, ro = !perm('smsSettings.edit');
-  return `<div class="card card-pad" style="max-width:640px">
-    <div class="settings-h" style="margin-bottom:4px">پنل پیامک — sms.ir</div>
-    <div class="de-hint" style="margin-bottom:12px">کلید API را از پنل sms.ir (بخش «برنامه‌نویسان» › «کلید API») بسازید. کلید پس از ذخیره دیگر نمایش داده نمی‌شود.</div>
-    <div class="sf-row"><div class="field"><label>کلید API</label><input id="sms-key" type="password" autocomplete="new-password" ${ro?'disabled':''} placeholder="${c.hasKey ? '•••••••• (ذخیره شده — برای تغییر، کلید تازه را بنویسید)' : 'کلید API'}" style="direction:ltr;text-align:left"/></div>
-      <div class="field"><label>شمارهٔ خط ارسال</label><input id="sms-line" class="num" ${ro?'disabled':''} value="${coEsc(c.lineNumber||'')}" placeholder="مثلاً 30007732000000" style="direction:ltr;text-align:left"/></div></div>
-    ${ro ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" onclick="saveSmsSettings()">ذخیره</button>
-      <button class="btn secondary" onclick="smsCredit()">اعتبار باقی‌مانده</button>
-      <input id="sms-test-mobile" class="num" placeholder="موبایل برای پیام آزمایشی" style="max-width:200px;direction:ltr"/><button class="btn secondary" onclick="smsTest()">ارسال آزمایشی</button></div>`}
+  /* دو بخش: اتصال (کلید و خط) · بررسی (اعتبار و پیام آزمایشی) */
+  return `<div class="card card-pad" style="max-width:680px">
+    <div class="st-sec"><div class="st-h">اتصال به پنل sms.ir</div>
+      <div class="st-d">کلید API را در پنل sms.ir از «برنامه‌نویسان › کلید API» بسازید. کلید پس از ذخیره نمایش داده نمی‌شود.</div>
+      <div class="st-grid"><div class="field"><label>کلید API</label><input id="sms-key" type="password" autocomplete="new-password" ${ro?'disabled':''} placeholder="${c.hasKey ? '•••••••• ذخیره شده' : 'کلید API'}"/></div>
+        <div class="field"><label>شمارهٔ خط ارسال</label><input id="sms-line" class="num" ${ro?'disabled':''} value="${coEsc(c.lineNumber||'')}" placeholder="مثلاً 30007732000000" style="direction:ltr;text-align:left"/></div></div>
+      ${ro ? '' : `<div class="st-actions"><button class="btn" onclick="saveSmsSettings()">ذخیره</button>${c.hasKey ? '<span class="fin-dim">برای تغییر کلید، کلید تازه را بنویسید.</span>' : ''}</div>`}</div>
+    ${ro ? '' : `<div class="st-sec"><div class="st-h">بررسی اتصال</div>
+      <div class="st-d">اعتبار باقی‌مانده را ببینید یا یک پیام آزمایشی بفرستید.</div>
+      <div class="st-grid"><div class="field"><label>اعتبار پنل</label><button class="btn secondary" style="width:100%" onclick="smsCredit()">نمایش اعتبار باقی‌مانده</button></div>
+        <div class="field"><label>پیام آزمایشی</label><div class="st-inline"><input id="sms-test-mobile" class="num" placeholder="شمارهٔ موبایل" style="direction:ltr;text-align:left"/><button class="btn secondary" onclick="smsTest()">ارسال</button></div></div></div></div>`}
     <div id="sms-result" class="de-hint"${smsMsgAttr()}</div></div>`;
 }
 async function saveSmsSettings(){

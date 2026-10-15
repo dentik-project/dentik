@@ -395,18 +395,23 @@ function hrBonusHtml(){
 function hrSettingsHtml(){
   const s = HR.settings, w = hrDefaultWeights();
   return pageShell({ title:'تنظیمات منابع انسانی', body:`
-    <div class="card card-pad hr-settings">
-      <div class="sf-row"><div class="field"><label>مرخصی استحقاقی هر ماه (روز)</label><input id="hrs-leave" class="num" value="${hrQ(faDigits(s.leavePerMonth||'2.5'))}" oninput="faDigitsInput(this)"/></div>
-        <div class="field"><label>شیفت پیش‌فرض (برای کسی که الگوی هفتگی و شیفت سمت ندارد)</label>${hrSel('hrs-defshift', [['', '— انتخاب شیفت —']].concat((HR.shifts||[]).filter(x=>!x.off).map(x=>[x.id, hrShiftLabel(x)])), s.defaultShiftId||'')}</div></div>
-      <div class="field"><label>آی‌پی اینترنت شرکت (برای ورود و خروج)</label>
-        <div style="display:flex;gap:8px;align-items:flex-start"><textarea id="hrs-ips" class="num" style="min-height:44px;direction:ltr;text-align:left" placeholder="مثلاً 5.120.33.10">${hrQ(String(s.officeIps||'').split(/[\s,،]+/).filter(Boolean).join('\n'))}</textarea>
-          <button type="button" class="btn secondary small" style="white-space:nowrap" onclick="hrAddMyIp()">+ آی‌پی همین الان</button></div>
-      </div>
-      <label class="ts-row" style="margin:-4px 0 14px !important"><input type="checkbox" id="hrs-iprestrict" ${s.ipRestrict==='1' ? 'checked' : ''}/><span>کارمندان «حضوری» فقط از همین اینترنت ورود و خروج بزنند (دورکار و ترکیبی از هر جا؛ بیرون از شرکت «دورکاری» ثبت می‌شود)</span></label>
-      <div class="field"><label>وزن شاخص‌های پاداش خلق ارزش</label><div class="sf-row">${HR_METRICS.map(([k,l])=>`<div class="field"><label>${l}</label><input id="hrs-w-${k}" class="num" inputmode="numeric" value="${faDigits(w[k]||0)}" oninput="faDigitsInput(this)"/></div>`).join('')}</div></div>
-      <div class="card-foot"><button class="btn" onclick="hrSettingsSave()">ذخیره</button></div>
+    <div class="card card-pad hr-settings" style="max-width:860px">
+      <div class="st-sec"><div class="st-h">مرخصی و شیفت</div>
+        <div class="st-d">ساعت کاری فقط از شیفت‌ها می‌آید؛ ورود بعد از شروع شیفت همان روز تأخیر حساب می‌شود.</div>
+        <div class="st-grid"><div class="field"><label>مرخصی استحقاقی هر ماه (روز)</label><input id="hrs-leave" class="num" value="${hrQ(faDigits(s.leavePerMonth||'2.5'))}" oninput="faDigitsInput(this)"/></div>
+          <div class="field"><label>شیفت پیش‌فرض</label>${hrSel('hrs-defshift', [['', '— انتخاب شیفت —']].concat((HR.shifts||[]).filter(x=>!x.off).map(x=>[x.id, hrShiftLabel(x)])), s.defaultShiftId||'')}</div></div>
+        <div class="st-d" style="margin:8px 0 0">شیفت پیش‌فرض برای کسی است که الگوی هفتگی و شیفت سمت ندارد.</div></div>
+      <div class="st-sec"><div class="st-h">ورود و خروج</div>
+        <div class="st-d">آی‌پی اینترنت شرکت؛ هر خط یک آی‌پی.</div>
+        <div class="field"><label>آی‌پی اینترنت شرکت</label><div class="st-inline"><textarea id="hrs-ips" class="num" style="height:44px;min-height:44px;direction:ltr;text-align:left" placeholder="مثلاً 5.120.33.10">${hrQ(String(s.officeIps||'').split(/[\s,،]+/).filter(Boolean).join('\n'))}</textarea>
+          <button type="button" class="btn secondary" style="white-space:nowrap" onclick="hrAddMyIp()">+ آی‌پی همین الان</button></div></div>
+        <label class="ts-row" style="margin:12px 0 0 !important"><input type="checkbox" id="hrs-iprestrict" ${s.ipRestrict==='1' ? 'checked' : ''}/><span>کارمندان «حضوری» فقط از همین اینترنت ورود و خروج بزنند (دورکار و ترکیبی از هر جا؛ بیرون از شرکت «دورکاری» ثبت می‌شود)</span></label></div>
+      <div class="st-sec"><div class="st-h">وزن شاخص‌های پاداش خلق ارزش</div>
+        <div class="st-d">پیش‌فرض دوره‌های تازهٔ پاداش؛ جمعشان لازم نیست ۱۰۰ باشد.</div>
+        <div class="st-grid st-5">${HR_METRICS.map(([k,l])=>`<div class="field"><label>${l}</label><input id="hrs-w-${k}" class="num" inputmode="numeric" value="${faDigits(w[k]||0)}" oninput="faDigitsInput(this)"/></div>`).join('')}</div></div>
+      <div class="st-foot"><button class="btn" onclick="hrSettingsSave()">ذخیره</button></div>
     </div>
-    <div class="tf-note">ساعت کاری فقط از شیفت‌ها می‌آید (تب «شیفت‌ها»)؛ ورود بعد از شروع شیفت همان روز تأخیر حساب می‌شود. وزن‌ها پیش‌فرض دوره‌های تازهٔ پاداش‌اند و جمعشان لازم نیست ۱۰۰ باشد.</div>` });
+    ` });
 }
 async function hrSettingsSave(){
   const v = id => toLatinDigits((document.getElementById(id)||{}).value||'').trim();

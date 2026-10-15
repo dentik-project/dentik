@@ -434,9 +434,11 @@ function pageSettingsHub(){
   return hubRender('تنظیمات', tabsHtml, ()=>{
     if(HUB_CTX) HUB_CTX.subTabs = subHtml;
     /* تبی که جدول استاندارد دارد { tools, body } برمی‌گرداند تا ابزارهایش در نوار جدول بنشیند */
+    /* همهٔ صفحه‌های تنظیمات فیلدهای مینیمال فرم‌های نرم‌افزار را دارند (tf-clean) */
+    const wrap = h => `<div class="tf-clean st-page">${h}</div>`;
     const out = cur[3]();
-    if(out && out.body!==undefined) return pageShell({ title:'تنظیمات', tools:out.tools, body:out.body });
-    return typeof out==='string' && HUB_CTX && !HUB_CTX.used ? pageShell({ title:'تنظیمات', body:out }) : out;
+    if(out && out.body!==undefined) return pageShell({ title:'تنظیمات', tools:out.tools, body:wrap(out.body) });
+    return typeof out==='string' ? (HUB_CTX && !HUB_CTX.used ? pageShell({ title:'تنظیمات', body:wrap(out) }) : wrap(out)) : out;
   });
 }
 const userEmp = u => typeof HR!=='undefined' && HR.loaded ? HR.employees.find(e=>e.userId===String(u.id) && e.status!=='terminated') || HR.employees.find(e=>e.userId===String(u.id)) : null;

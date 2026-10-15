@@ -2560,14 +2560,12 @@ details.pd-coll > summary.pd-head{ margin-bottom:0; }
 .pm-chips{ display:flex; flex-wrap:nowrap; gap:14px; white-space:nowrap; }
 .pm-table.pm-v3 .pm-chip{ margin:0; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
 .sale-kind{ display:flex; } .sale-kind button{ flex:1; }
-/* میان‌بر داشبورد */
-.db-short{ padding:12px 14px; }
-.db-short-list{ display:flex; flex-wrap:wrap; gap:8px; }
-.db-sc{ display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 14px 0 12px; border-radius:11px; border:1px solid var(--border); background:#fff; font-family:inherit; font-size:12.5px; font-weight:700; color:var(--ink); cursor:pointer; transition:background .12s, border-color .12s, color .12s; }
-.db-sc:hover{ background:#111; border-color:#111; color:#fff; }
-.db-sc-i{ display:inline-flex; width:18px; height:18px; border-radius:6px; background:#F1F1EF; align-items:center; justify-content:center; transition:background .12s; }
-.db-sc-i svg{ width:11px; height:11px; }
-.db-sc:hover .db-sc-i{ background:rgba(255,255,255,.18); }
+/* میان‌بر داشبورد: دکمه‌های متنی مینیمال «+ فرم»، گروه‌ها با جداکنندهٔ باریک */
+.db-short{ padding:10px 12px; }
+.db-short-list{ display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.db-sc{ height:30px; padding:0 11px; border:0; border-radius:9px; background:transparent; font-family:inherit; font-size:12.5px; font-weight:600; color:var(--ink-soft); cursor:pointer; white-space:nowrap; transition:background .12s, color .12s; }
+.db-sc:hover{ background:rgba(20,18,14,.06); color:var(--ink); }
+.db-sc-sep{ width:1px; height:16px; background:var(--border); margin:0 6px; }
 /* تیک سه‌حالتهٔ تسک و انتخاب وضعیت در همان ردیف */
 .tk-tick{ width:20px; height:20px; border-radius:50%; border:1.6px solid #C9C7C0; background:#fff; flex:none; display:inline-flex; align-items:center; justify-content:center; padding:0; cursor:pointer; position:relative; transition:border-color .12s, background .12s, transform .08s; }
 .tk-tick:hover{ border-color:#8E8C85; }
@@ -2588,3 +2586,55 @@ details.pd-coll > summary.pd-head{ margin-bottom:0; }
 /* دستورالعمل به‌روز شده */
 .proto-new{ display:inline-block; width:8px; height:8px; border-radius:50%; background:#2E9E57; box-shadow:0 0 0 3px rgba(46,158,87,.18); margin-inline-start:7px; vertical-align:middle; animation:protoPulse 1.8s ease-in-out infinite; }
 @keyframes protoPulse{ 50%{ box-shadow:0 0 0 5px rgba(46,158,87,.06); } }
+/* فرم فرایند: زمان انجام کنار همان دکمه؛ انتخاب‌ها طوسی مینیمال (نه مشکی) */
+.ac-row3{ grid-template-columns:minmax(0,1fr) minmax(0,2fr) !important; }
+.ac-row3 > .field:first-child{ flex:1; } .ac-row3 > .field:last-child{ flex:2; }
+.ac-timing{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.ac-timing .seg2{ flex:none; }
+.ac-sched{ flex:1; min-width:180px; }
+.ac-sched .pg-ctl{ height:38px !important; }
+.sf .seg2 button.on, .pd-stack .seg2 button.on{ background:#fff !important; color:var(--ink) !important; box-shadow:0 1px 2px rgba(20,18,14,.1) !important; }
+.pd-stab.on{ background:rgba(20,18,14,.06) !important; color:var(--ink) !important; box-shadow:none !important; }
+.pd-stab.on .pd-snum{ background:#fff; color:var(--ink); }
+/* فرم فرایند: فیلدها و چک‌لیست قابل ویرایش در همان‌جا، جابه‌جایی با کشیدن */
+.pd-frow{ border-radius:10px; padding:4px 2px; }
+.pd-frow + .pd-frow{ border-top:1px solid rgba(20,18,14,.05); }
+.pd-frow.dnd-over{ background:rgba(20,18,14,.04); box-shadow:inset 0 2px 0 #8E8C85; }
+.pd-frow.dnd-drag{ opacity:.45; }
+.pd-fline{ display:flex; align-items:center; gap:6px; }
+.pd-fline .dnd-grip{ flex:none; color:#C9C7C0; cursor:grab; display:inline-flex; }
+.pd-in{ height:34px; border:0; border-radius:10px; background:var(--field-bg, #F7F7F7); padding:0 10px; font:inherit; font-size:12.5px; color:var(--ink); min-width:0; box-sizing:border-box; }
+.pd-in:focus{ outline:none; background:#fff; box-shadow:var(--field-ring, inset 0 0 0 1.5px #111); }
+.pd-fline > .pd-in:first-of-type{ flex:1; }
+.pd-ftype{ width:130px; flex:none; }
+.pd-req{ display:inline-flex; align-items:center; gap:4px; font-size:11.5px; color:var(--ink-soft); white-space:nowrap; flex:none; cursor:pointer; }
+.pd-req input{ width:auto; margin:0; }
+.pd-fopts{ display:flex; align-items:center; gap:8px; margin:6px 30px 2px 30px; flex-wrap:wrap; }
+.pd-fopts .pd-in{ flex:1; min-width:160px; }
+.pd-fopts .pd-fsrc{ flex:none; width:170px; min-width:0; }
+.pd-crow .pd-dot{ margin:0 2px; }
+/* ورودی افزودن با + مینیمال داخل خود فیلد (سمت چپ) */
+.pd-addin{ position:relative; display:flex; gap:6px; align-items:center; }
+.pd-addin input{ padding-left:40px !important; }
+.pd-inplus{ position:absolute; left:5px; top:50%; transform:translateY(-50%); width:26px; height:26px; border:0; border-radius:8px; background:rgba(20,18,14,.06); color:var(--ink-soft); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
+.pd-inplus:hover{ background:#111; color:#fff; }
+.pd-inplus svg{ width:12px; height:12px; }
+.pd-add.pd-addin select ~ .pd-inplus{ left:calc(130px + 11px); }
+.pd-addstep.pd-addin{ flex-direction:row; }
+.pd-addstep.pd-addin input{ flex:1; }
+/* فیلدها همیشه با فونت نرم‌افزار */
+input, select, textarea, button{ font-family:inherit; }
+/* صفحه‌های تنظیمات: بخش‌های مرتب با عنوان کوتاه */
+.st-page .card.card-pad{ border-radius:16px; }
+.st-sec + .st-sec{ margin-top:22px; padding-top:18px; border-top:1px solid var(--border); }
+.st-h{ font-size:13px; font-weight:800; color:var(--ink); margin-bottom:4px; }
+.st-d{ font-size:11.5px; color:var(--ink-faint); margin-bottom:14px; line-height:1.8; }
+.st-grid{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px 14px; }
+.st-grid.st-5{ grid-template-columns:repeat(5, minmax(0,1fr)); }
+.st-grid .field{ margin:0 !important; }
+.st-actions{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.st-inline{ display:flex; gap:8px; align-items:stretch; }
+.st-inline > input{ flex:1; min-width:0; }
+.st-foot{ display:flex; justify-content:flex-end; margin-top:20px; }
+@media (max-width:700px){ .st-grid, .st-grid.st-5{ grid-template-columns:1fr 1fr; } }
+.st-actions .fin-dim{ font-size:11.5px; } .st-inline .btn{ height:auto; }

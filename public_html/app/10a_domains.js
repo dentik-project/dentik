@@ -21,7 +21,8 @@ const DOMAINS = {
     ['supplier','تأمین‌کننده', ()=>seeAny('supplier'), 'persons', ()=>pagePersons('supplier')],
     /* کارمند: همان جدول کارکنان منابع انسانی (برای کسی که منابع انسانی را می‌بیند) */
     /* اشخاص از نوع کارمند: با پروندهٔ کارمندی (منابع انسانی) جدول کارکنان، وگرنه فهرست شخص‌ها با دسترسی «مشتری» */
-    ['employee','کارمند', ()=>perm('employee.all') || seeAny('customer'), 'persons', ()=>perm('employee.all') ? hrReady(hrEmployeesHtml) : pagePersons('employee')],
+    /* دسترسی جدا: شخص › کارمند (personEmployee، 0047) */
+    ['employee','کارمند', ()=>seeAny('personEmployee'), 'persons', ()=>perm('employee.all') ? hrReady(hrEmployeesHtml) : pagePersons('employee')],
   ]},
   /* تأمین: فاکتورهای خرید + کالا و انبار (حواله، انبار، کالا، دسته‌بندی، موجودی، گردش، برنامهٔ خرید) */
   /* محصول: کالا و انبار (بعد از شخص)؛ تأمین فقط خرید و برنامهٔ تأمین */
@@ -38,7 +39,7 @@ const DOMAINS = {
   prod: { title:'محصول', key:'prodTab', setter:'setProdTab', pre:()=>{ invEnsure(); if(canFin()) finEnsure(); }, tabs:[
     ['products','کالا', ()=>perm('product.view'), 'products', ()=>{ state.productsKind = 'goods'; return pageProducts(); }],
     ['services','خدمات', ()=>perm('product.view'), 'products', ()=>{ state.productsKind = 'services'; return pageProducts(); }],
-    ['categories','دسته‌بندی', ()=>perm('product.view'), 'products', ()=>pageProductCategoriesTab()],
+    ['categories','دسته‌بندی', ()=>seeAny('productCategory'), 'products', ()=>pageProductCategoriesTab()],
     ['serials','سریال', ()=>perm('serial.view'), 'products', ()=>pageSerialsTab()],
   ]},
   /* خرید: خرید ← برگشت از خرید ← برنامهٔ خرید (در 10h)؛ تأمین‌کننده‌ها در «شخص» */

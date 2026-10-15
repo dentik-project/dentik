@@ -396,8 +396,10 @@ function dentikTable(key, o){
     : `<td class="${align(c)} ${c.strong?'dt-strong':''}" data-l="${dtLabelText(c)}">${dtDigits(c, clipOn? dtClip(c, r, c.cell(r, isChild)) : c.cell(r, isChild))}</td>`;
   const spacerTd = o.compact ? '<td class="dt-spacer"></td>' : '';
   const spacerTh = o.compact ? '<th class="dt-spacer"></th>' : '';
-  /* انتخاب ردیف: هر جدولی که ردیف‌هایش شناسه دارند (id یا key، یا o.rowKey)؛ o.select:false = بدون تیک */
-  const selF = o.select===false || o.nested ? null : (o.rowKey || (r=>r && (r.id!==undefined && r.id!==null ? r.id : r.key)));
+  /* انتخاب ردیف فقط جایی که به کار می‌آید: جدولی که کار گروهی (bulkActions) یا ستون جمع دارد (جمع ردیف‌های انتخاب‌شده)، یا o.select:true؛
+     فهرست‌های ساده (فرایندها، کاربران، تنظیمات، …) تیک ندارند. ردیف‌ها باید شناسه داشته باشند (id یا key، یا o.rowKey) */
+  const selUseful = o.select===true || (o.bulkActions && o.bulkActions.length) || (o.cols||[]).some(c=>c.total);
+  const selF = o.select===false || o.nested || !selUseful ? null : (o.rowKey || (r=>r && (r.id!==undefined && r.id!==null ? r.id : r.key)));
   const selOn = !!selF && list.length>0 && list.slice(0, 50).every(r=>{ const v = selF(r); return v!==undefined && v!==null && v!==''; });
   DT_SELKEY[key] = selOn ? selF : null; DT_BULK[key] = { actions:o.bulkActions, lockType:o.lockType, lockId:o.lockId };
   const sel = dtSelSet(key);
