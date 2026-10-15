@@ -530,6 +530,12 @@ function readLatinNum(id){
   const el = document.getElementById(id); if(!el) return '';
   return toLatinDigits(el.value).replace(/\s+/g,'').trim();
 }
+/* تکراری بودن هر شخص (لید، مشتری، تأمین‌کننده، کارمند) فقط با شمارهٔ تماس: فقط ارقام، بی‌پیش‌شمارهٔ ۹۸ و صفر اول؛ نام مشابه تکراری نیست */
+function personPhoneKey(v){ let d = toLatinDigits(String(v||'')).replace(/\D/g, ''); if(d.startsWith('0098')) d = d.slice(4); else if(d.startsWith('98') && d.length>10) d = d.slice(2); return d.replace(/^0+/, ''); }
+function personDupByPhone(phone, exceptId){
+  const k = personPhoneKey(phone); if(k.length<7) return null;
+  return CUSTOMERS.find(x=>!x.mergedInto && (exceptId===null || exceptId===undefined || String(x.id)!==String(exceptId)) && personPhoneKey(x.phone)===k) || null;
+}
 async function saveCustomerModal(){
   const firstName = document.getElementById('cu-first-name').value.trim();
   const lastName = document.getElementById('cu-last-name').value.trim();
@@ -559,13 +565,8 @@ async function saveCustomerModal(){
   const isEdit = state.customerModal!=='new';
   if(isEdit) body.id = state.customerModal;
   /* تکراری بودن شخص فقط با شمارهٔ تماس سنجیده می‌شود (نام و فامیل مشابه، شخص تکراری نیست) */
-  const otherCustomers = CUSTOMERS.filter(x=>(!isEdit || x.id!==state.customerModal) && !x.mergedInto);
-  const phoneKey = v => { let d = toLatinDigits(String(v||'')).replace(/\D/g, ''); if(d.startsWith('0098')) d = d.slice(4); else if(d.startsWith('98') && d.length>10) d = d.slice(2); return d.replace(/^0+/, ''); };
-  const phone = body.phone.trim(), pk = phoneKey(phone);
-  if(pk.length>=7){
-    const dupPhone = otherCustomers.find(x=>phoneKey(x.phone)===pk);
-    if(dupPhone){ alert(`شمارهٔ تماس «${phone}» قبلاً برای «${dupPhone.name}» ثبت شده است.`); return; }
-  }
+  const phone = body.phone.trim(), dupPhone = personDupByPhone(phone, isEdit ? state.customerModal : null);
+  if(dupPhone){ alert(`شمارهٔ تماس «${phone}» قبلاً برای «${dupPhone.name}» ثبت شده است.`); return; }
   try{
     const res = await saveCustomerApi(body);
     showToast(isEdit? 'شخص به‌روزرسانی شد' : 'شخص جدید اضافه شد');
@@ -575,7 +576,7 @@ async function saveCustomerModal(){
     state.customerModal = null;
     state.customerModalFromSale = false;
     state.customerModalForField = null;
-    await loadCustomers();
+    await refreshCustomer(newId);
     if(forField && !isEdit && newId){
       const newC = CUSTOMERS.find(x=>x.id===newId);
       if(newC) setFieldVal(forField.scope, forField.ref, forField.fid, newC.name, false);

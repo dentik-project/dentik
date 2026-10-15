@@ -424,6 +424,15 @@ switch ($action) {
     }
 
     // ---------- بازاریابی (آزمایشی): جدول‌های جانبی mk_* (database/migrations/add_marketing_lab.sql) ----------
+    // یک فرصت (بعد از ثبت/ویرایش، به‌جای خواندن دوبارهٔ همهٔ دادهٔ بازاریابی)
+    case 'mk_lead_get': {
+        need($pdo, ['opportunity.view', 'crmAction.view', 'report.crm', 'report.mkt']);
+        $sql = 'SELECT id, name, phone, year, month, day, channel_id, campaign_id, ad_id, product_id, owner_user_id, stage, status, follow_n, follow_long, lost_reason, customer_id, note, product_ids, opp_kind, close_year, close_month, close_day, interest, legacy_ref, legacy_owner, source_detail FROM mk_leads ORDER BY id DESC';
+        $sql = preg_replace('/ ORDER BY.*$/s', '', $sql) . (stripos($sql, ' WHERE ') !== false ? ' AND ' : ' WHERE ') . 'id=?';
+        try { $st = $pdo->prepare($sql); $st->execute([(int)($_GET['id'] ?? 0)]); }
+        catch (PDOException $e) { $st = $pdo->prepare(str_replace(', source_detail', '', $sql)); $st->execute([(int)($_GET['id'] ?? 0)]); }
+        reply(scope_flag($st->fetchAll(), fn($r) => 'opportunity', fn($r) => [$r['owner_user_id'] ?? null, $r['created_by'] ?? null]));
+    }
     case 'mk_data': {
         need($pdo, ['opportunity.view', 'crmAction.view', 'note.view', 'campaign.view', 'ad.view', 'channel.view', 'report.crm', 'report.person', 'report.mkt']);
         $out = ['ready' => true];

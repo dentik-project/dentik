@@ -1,4 +1,12 @@
 let LOADER_EPOCH = 0;
+/* فهرست‌های سنگین فقط با ذخیره‌هایی کهنه می‌شوند که واقعاً عوضشان می‌کنند (نه با هر ذخیره‌ای در هر جای نرم‌افزار) */
+const LOADER_HEAVY = {
+  loadCustomers: /customer|person|hr_employee|merge|import|legacy|sarabi|didar|supplier|lead|site_|survey/,
+  loadMkData: /^mk_|customer|campaign|lead|opportun|import|legacy|didar|merge|site_|survey/,
+};
+const LOADER_EPOCHS = {};
+function loaderBump(action){ LOADER_EPOCH++; for(const n in LOADER_HEAVY) if(LOADER_HEAVY[n].test(action)) LOADER_EPOCHS[n] = (LOADER_EPOCHS[n]||0) + 1; }
+const loaderEpochOf = n => LOADER_HEAVY[n] ? (LOADER_EPOCHS[n]||0) : LOADER_EPOCH;
 const CACHE_KEEP_ACTIONS = new Set(['db_daily_backup','birthday_run','dashboard_layout_save','table_settings_save','site_badge','sale_print_meta_save','activity_audit_log','update_my_profile','change_password']);
 /* ======================= API (backend at api.php) ======================= */
 const API_BASE = 'api.php';
@@ -27,7 +35,7 @@ async function api(action, opts={}) {
   /* هر ذخیره/حذف (POST) دادهٔ کش‌شدهٔ فهرست‌ها را کهنه می‌کند تا بارگذاری بعدی تازه بخواند */
   /* ذخیره‌های پس‌زمینه که داده‌ای از فهرست‌ها را عوض نمی‌کنند کش را خالی نمی‌کنند (قبلاً بعد از ورود همه‌چیز دوباره خوانده می‌شد) */
   const keep = method==='GET' || CACHE_KEEP_ACTIONS.has(action);
-  if(!keep) LOADER_EPOCH++;
+  if(!keep) loaderBump(action);
   const body = opts.body!==undefined ? digitsOut(opts.body) : undefined;
   const fetchOpts = { method, credentials:'include', headers:{} };
   /* تب پیش‌نمایش: همه‌چیز با کاربرِ پیش‌نمایش خوانده می‌شود و چیزی ذخیره نمی‌شود */
@@ -36,7 +44,7 @@ async function api(action, opts={}) {
   let res;
   try { res = await fetch(API_BASE + '?action=' + action, fetchOpts); }
   catch(e){ throw new Error('اتصال به سرور برقرار نشد'); }
-  if(!keep) LOADER_EPOCH++;   /* و بعد از پاسخ: فهرستی که هم‌زمان با ذخیره خوانده شد هم کهنه حساب شود */
+  if(!keep) loaderBump(action);   /* و بعد از پاسخ: فهرستی که هم‌زمان با ذخیره خوانده شد هم کهنه حساب شود */
   let data = null;
   try { data = await res.json(); } catch(e) {}
   if (res.status === 401 && action !== 'login' && action !== 'me') {

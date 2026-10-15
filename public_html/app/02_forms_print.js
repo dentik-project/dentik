@@ -346,17 +346,30 @@ async function loadCustomers(){
     /* خریدهای هر مشتری = فاکتورهای فروش او (purchasesFromSales)؛ جدول قدیمی customer_purchases فقط رونوشت پشتیبان است و خوانده نمی‌شود */
     const [custRows] = await Promise.all([api('customers_list'), SALES_LOADED ? null : loadSales()]);
     /* شخصی که در شخص دیگری ادغام شده (تکراری؛ 0021) در فهرست‌ها نمی‌آید — سندهایش به همان شخص منتقل شده‌اند */
-    CUSTOMERS = custRows.filter(c=>!c.merged_into).map(c=>({
-      _v: c._v===undefined ? 1 : +c._v, id:+c.id, name:c.name, phone:c.phone||'', city:c.city||'', address:c.address||'',
-      birthYear:c.birth_year||'', birthMonth:c.birth_month||'', birthDay:c.birth_day||'',
-      channelId: c.channel_id? String(c.channel_id) : '',
-      acqYear:c.acq_year||'', acqMonth:c.acq_month||'', acqDay:c.acq_day||'',
-      ownerId: c.owner_user_id? String(c.owner_user_id) : '',
-      occupation:c.occupation||'', nationalId:c.national_id||'', note:c.note||'',
-      personType: c.person_type||'', referrerId: c.referrer_id? +c.referrer_id : null, company:c.company||'',
-    }));
+    CUSTOMERS = custRows.filter(c=>!c.merged_into).map(mapCustomerRow);
     PURCHASES = purchasesFromSales();
   }catch(e){ showToast('خطا در دریافت مشتریان'); }
+}
+function mapCustomerRow(c){ return {
+  _v: c._v===undefined ? 1 : +c._v, id:+c.id, name:c.name, phone:c.phone||'', city:c.city||'', address:c.address||'',
+  birthYear:c.birth_year||'', birthMonth:c.birth_month||'', birthDay:c.birth_day||'',
+  channelId: c.channel_id? String(c.channel_id) : '',
+  acqYear:c.acq_year||'', acqMonth:c.acq_month||'', acqDay:c.acq_day||'',
+  ownerId: c.owner_user_id? String(c.owner_user_id) : '',
+  occupation:c.occupation||'', nationalId:c.national_id||'', note:c.note||'',
+  personType: c.person_type||'', referrerId: c.referrer_id? +c.referrer_id : null, company:c.company||'',
+}; }
+/* بعد از ثبت یا ویرایش یک شخص فقط همان شخص از سرور خوانده و در فهرست جایگزین می‌شود (فهرست کامل اشخاص ~۱ مگابایت است) */
+async function refreshCustomer(id){
+  id = +id; if(!id) return;
+  try{
+    const rows = await api('customers_get&id=' + id), r = rows && rows[0];
+    const i = CUSTOMERS.findIndex(x=>x.id===id);
+    if(!r || r.merged_into){ if(i>=0) CUSTOMERS.splice(i, 1); }
+    else if(i>=0) CUSTOMERS[i] = mapCustomerRow(r); else CUSTOMERS.unshift(mapCustomerRow(r));
+    CUSTOMERS = CUSTOMERS.slice();
+    if(typeof loaderFresh==='function') loaderFresh('loadCustomers');
+  }catch(e){ await loadCustomers(); }
 }
 async function saveCustomerApi(body){ return api('customers_save', {method:'POST', body}); }
 async function deleteCustomerApi(id){ return api('customers_delete', {method:'POST', body:{id}}); }

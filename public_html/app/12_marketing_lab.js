@@ -19,6 +19,24 @@ const MK_DEFAULT_LOST = ['قیمت بالا','خرید از رقیب','عدم پ
 const mkEsc = x => String(x||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const mkLabel = (list, k) => (list.find(x=>x[0]===k)||[])[1] || '';
 
+function mkLeadRow(l){ return { _v: l._v===undefined ? 1 : +l._v, id:+l.id, name:l.name||'', phone:l.phone||'', year:l.year||'', month:l.month||'', day:l.day||'',
+      channelId: l.channel_id? String(l.channel_id) : '', campaignId: l.campaign_id? String(l.campaign_id) : '', adId: l.ad_id? String(l.ad_id) : '',
+      productId: l.product_id? String(l.product_id) : '', ownerId: l.owner_user_id? String(l.owner_user_id) : '', stage: MK_OLD_STAGE[l.stage] || l.stage || 'consult',
+      status: ['won','lost'].includes(l.status) ? l.status : (l.stage==='won' ? 'won' : l.stage==='lost' ? 'lost' : 'open'), followN:+l.follow_n||0, followLong:+l.follow_long===1,
+      closeYear:l.close_year||'', closeMonth:l.close_month||'', closeDay:l.close_day||'', interest:l.interest||'', sourceDetail:l.source_detail||'', legacyOwner:l.legacy_owner||'', legacyRef:l.legacy_ref||'',
+      lostReason:l.lost_reason||'', customerId: l.customer_id? +l.customer_id : null, note:l.note||'',
+      productIds: String(l.product_ids || l.product_id || '').split(',').filter(Boolean), kind: l.opp_kind==='repeat' ? 'repeat' : 'new' }; }
+/* بعد از ثبت/ویرایش یک فرصت فقط همان فرصت از سرور خوانده می‌شود (همهٔ دادهٔ بازاریابی ~۷۰۰ کیلوبایت است) */
+async function refreshMkLead(id){
+  id = +id; if(!id || !MK.loaded) return loadMkData();
+  try{
+    const rows = digitsIn(await api('mk_lead_get&id=' + id) || []), r = rows[0];
+    const i = MK.leads.findIndex(x=>x.id===id);
+    if(!r){ if(i>=0) MK.leads.splice(i, 1); } else if(i>=0) MK.leads[i] = mkLeadRow(r); else MK.leads.unshift(mkLeadRow(r));
+    MK.leads = MK.leads.slice(); MK.hist = {}; MK.custHist = {};
+    if(typeof loaderFresh==='function') loaderFresh('loadMkData');
+  }catch(e){ await loadMkData(); }
+}
 async function loadMkData(){
   if(!canMk()){ MK.loaded = true; MK.ready = false; return; }
   try{
@@ -28,13 +46,7 @@ async function loadMkData(){
     MK.hist = {}; MK.custHist = {};
     const byKey = (rows, k) => { const o = {}; (rows||[]).forEach(r=>{ o[String(r[k])] = r; }); return o; };
     MK.ready = d.ready!==false;
-    MK.leads = (d.leads||[]).map(l=>({ _v: l._v===undefined ? 1 : +l._v, id:+l.id, name:l.name||'', phone:l.phone||'', year:l.year||'', month:l.month||'', day:l.day||'',
-      channelId: l.channel_id? String(l.channel_id) : '', campaignId: l.campaign_id? String(l.campaign_id) : '', adId: l.ad_id? String(l.ad_id) : '',
-      productId: l.product_id? String(l.product_id) : '', ownerId: l.owner_user_id? String(l.owner_user_id) : '', stage: MK_OLD_STAGE[l.stage] || l.stage || 'consult',
-      status: ['won','lost'].includes(l.status) ? l.status : (l.stage==='won' ? 'won' : l.stage==='lost' ? 'lost' : 'open'), followN:+l.follow_n||0, followLong:+l.follow_long===1,
-      closeYear:l.close_year||'', closeMonth:l.close_month||'', closeDay:l.close_day||'', interest:l.interest||'', sourceDetail:l.source_detail||'', legacyOwner:l.legacy_owner||'', legacyRef:l.legacy_ref||'',
-      lostReason:l.lost_reason||'', customerId: l.customer_id? +l.customer_id : null, note:l.note||'',
-      productIds: String(l.product_ids || l.product_id || '').split(',').filter(Boolean), kind: l.opp_kind==='repeat' ? 'repeat' : 'new' }));
+    MK.leads = (d.leads||[]).map(mkLeadRow);
     MK.interactions = (d.interactions||[]).map(mkIntRow);
     MK.nextByOpp = {};
     MK.interactions.forEach(x=>{ if(x.done || !x.dueYear) return; const c = MK.nextByOpp[x.oppId]; if(!c || mkIntDueKey(x) < mkIntDueKey(c)) MK.nextByOpp[x.oppId] = x; });
@@ -547,28 +559,28 @@ async function saveMkLead(){
   try{
     if(isEdit){
       await api('mk_leads_save', {method:'POST', body:{ ...mkLeadBody(o), productIds, ownerId:v('mko-owner') || o.ownerId }});
-      await loadMkData(); showToast('فرصت ذخیره شد'); closeMkLead(); return true;
+      await refreshMkLead(o.id); showToast('فرصت ذخیره شد'); closeMkLead(); return true;
     }
     let cid = +v('cc-opp-id') || null;
     if(!cid){
       const first = v('mko-first').trim(), last = v('mko-last').trim();
       if(!first && !last){ alert('شخص موجود را انتخاب کنید یا نام شخص جدید را بنویسید.'); return; }
       const name = (first+' '+last).trim(), phone = readLatinNum('mko-phone');
-      const dup = CUSTOMERS.find(c=>(phone && toLatinDigits(c.phone)===phone) || (c.name||'').trim()===name);
+      const dup = personDupByPhone(phone);
       if(dup && confirm(`«${dup.name}» از قبل ثبت شده — فرصت برای همین شخص ثبت شود؟`)) cid = dup.id;
       else if(dup){ return; }
       else {
         const t = getCurrentPersianYMD(), channelId = v('mko-channel');
         const res = await saveCustomerApi({ name, phone, city:'', address:'', birthYear:'', birthMonth:'', birthDay:'', acqYear:t.year, acqMonth:t.month, acqDay:parseFa(t.day),
           channelId, occupation:'', nationalId:'', note:'', referrerId: isReferralChannel(channelId) ? v('cc-oppref-id') : '' });
-        cid = res && res.id; await loadCustomers();
+        cid = res && res.id; await refreshCustomer(cid);
       }
     }
     const person = CUSTOMERS.find(c=>c.id===cid) || {};
     const t = getCurrentPersianYMD();
     const res = await api('mk_leads_save', {method:'POST', body:{ name:person.name||'', customerId:cid, productIds, ownerId:v('mko-owner'), stage:'consult', status:'open',
       oppKind: personHasSale(cid) ? 'repeat' : 'new', year:t.year, month:t.month, day:t.day }});
-    await loadMkData(); showToast('فرصت ثبت شد');
+    await refreshMkLead(res && res.id); showToast('فرصت ثبت شد');
     if(res && res.id){ state.mkLeadForm = String(res.id); state.mkOppProducts = null; sfForgetInputs('closeMkLead'); render(); }
     return true;
   }catch(e){ alert(e.message||'خطا در ثبت فرصت'); }

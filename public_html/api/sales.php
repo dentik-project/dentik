@@ -15,6 +15,15 @@ switch ($action) {
         reply(scope_flag($rows, fn($r) => person_entity($r['person_type'] ?? null), fn($r) => [$r['owner_user_id'] ?? null]));
     }
 
+    // یک شخص (بعد از ثبت/ویرایش، به‌جای خواندن دوبارهٔ همهٔ اشخاص)
+    case 'customers_get': {
+        require_login();
+        $cols = 'id, name, phone, city, address, birth_year, birth_month, birth_day, channel_id, acq_year, acq_month, acq_day, owner_user_id, occupation, national_id, note, person_type, referrer_id, company, merged_into';
+        $st = $pdo->prepare("SELECT $cols FROM customers WHERE id=?"); $st->execute([(int)($_GET['id'] ?? 0)]);
+        $rows = $st->fetchAll();
+        reply(scope_flag($rows, fn($r) => person_entity($r['person_type'] ?? null), fn($r) => [$r['owner_user_id'] ?? null]));
+    }
+
     // ---------- گارانتی (0026): انواع گارانتی، و جزئیات چاپ فاکتور ----------
     case 'warranties_list': {
         require_login();

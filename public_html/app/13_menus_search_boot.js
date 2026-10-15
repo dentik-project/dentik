@@ -358,6 +358,9 @@ installCapGuards();
    از سرور می‌گرفت و همین نرم‌افزار را کند می‌کرد. حالا: درخواست هم‌زمانِ یکسان یکی می‌شود، فهرستی که در ۹۰ ثانیهٔ اخیر گرفته شده
    دوباره گرفته نمی‌شود، و هر ذخیره/حذف (POST در api) کش را کهنه می‌کند تا بعد از تغییرِ خود کاربر داده تازه باشد. */
 const LOADER_TTL = 90000;
+const LOADER_MEMO = {};
+/* داده‌ای که همین الان در خود برنامه به‌روز شد (مثلاً یک شخص) تازه حساب می‌شود و فهرست کامل دوباره گرفته نمی‌شود */
+function loaderFresh(n){ const memo = LOADER_MEMO[n]; if(!memo) return; Object.values(memo).forEach(m=>{ m.epoch = loaderEpochOf(n); m.at = Date.now(); }); }
 (function(){
   const names = ['loadActivities','loadActivityLogs','loadAdTypes','loadAds','loadBranding','loadBusinessUnits','loadChannelDataFromServer','loadChannelStats','loadCustomers',
     'loadFeedbackList','loadFinData','loadHrData','loadInvData','loadMeetingActionLogs','loadMeetingActions','loadMeetings','loadMkData','loadMktAds','loadMktChannels','loadMyFeedback',
@@ -366,10 +369,11 @@ const LOADER_TTL = 90000;
   names.forEach(n=>{
     const orig = window[n]; if(typeof orig!=='function') return;
     const memo = {};
+    LOADER_MEMO[n] = memo;
     window[n] = function(...args){
       const k = JSON.stringify(args), m = memo[k], now = Date.now();
-      if(m && m.p && m.epoch===LOADER_EPOCH && (m.busy || now - m.at < LOADER_TTL)) return m.p;
-      const rec = { epoch:LOADER_EPOCH, at:now, busy:true };
+      if(m && m.p && m.epoch===loaderEpochOf(n) && (m.busy || now - m.at < LOADER_TTL)) return m.p;
+      const rec = { epoch:loaderEpochOf(n), at:now, busy:true };
       rec.p = Promise.resolve().then(()=>orig.apply(this, args)).then(v=>{ rec.busy = false; rec.at = Date.now(); return v; }, e=>{ delete memo[k]; throw e; });
       memo[k] = rec; return rec.p;
     };
