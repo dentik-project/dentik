@@ -9,3 +9,13 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   KEY uname_at (uname, at),
   KEY ip_at (ip_hash, at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Sign-in with an SMS code: one pending code per phone (only its hash is stored), valid two minutes, five tries.
+CREATE TABLE IF NOT EXISTS login_otps (
+  mobile VARCHAR(15) NOT NULL PRIMARY KEY,
+  code_hash CHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  tries TINYINT NOT NULL DEFAULT 0,
+  sent_at DATETIME NOT NULL,
+  sends_hour TINYINT NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

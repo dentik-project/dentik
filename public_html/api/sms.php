@@ -162,6 +162,53 @@ switch ($action) {
         $r = sms_send_many($pdo, 'single', [['customer_id' => (int)$c['id'], 'mobile' => $mob, 'name' => $c['name'], 'text' => str_replace(['{نام}', '{name}'], $c['name'] ?: 'مشتری', $text)]], (int)$_SESSION['user_id']);
         $r['sent'] ? reply(['ok' => true]) : fail($r['error'] ?: 'ارسال نشد');
     }
+    // ---------- ورود با پیامک (0048) ----------
+    // گزینه‌های صفحهٔ ورود (بدون ورود): پیامک فعال است؟ فقط پیامک؟ شمارهٔ خط (برای «اگر پیامک نرسید ۱۲ را بفرستید»)
+    case 'login_options': {
+        $cfg = sms_cfg($pdo, 'sms'); $line = preg_replace('/\D/', '', fa2en((string)($cfg['lineNumber'] ?? '')));
+        reply(['sms' => !empty($cfg['apiKey']) && $line !== '', 'smsOnly' => login_sms_only($pdo), 'line' => $line]);
+    }
+    case 'otp_send': {
+        $mob = user_mobile(input()['mobile'] ?? '');
+        if ($mob === '') fail('شمارهٔ موبایل را درست وارد کنید (مثلاً ۰۹۱۲۱۲۳۴۵۶۷)');
+        login_guard($pdo, $mob);
+        $cfg = sms_cfg($pdo, 'sms'); $line = (int)preg_replace('/\D/', '', fa2en((string)($cfg['lineNumber'] ?? '')));
+        if (empty($cfg['apiKey']) || !$line) fail('ورود با پیامک هنوز راه‌اندازی نشده است؛ با رمز وارد شوید');
+        try {
+            $st = $pdo->prepare("SELECT * FROM login_otps WHERE mobile=?"); $st->execute([$mob]); $o = $st->fetch();
+            if ($o && strtotime($o['sent_at']) > time() - 60) fail('کد تازه فرستاده شده؛ یک دقیقه صبر کنید', 429);
+            $hourly = $o && strtotime($o['sent_at']) > time() - 3600 ? (int)$o['sends_hour'] + 1 : 1;
+            if ($hourly > 5) fail('درخواست کد زیاد بود؛ کمی بعد دوباره امتحان کنید', 429);
+            $st = $pdo->prepare("SELECT id FROM users WHERE username=? AND active=1"); $st->execute([$mob]);
+            // اگر این شماره کاربر نیست هم همان پاسخ داده می‌شود (فهرست کاربران از بیرون حدس زده نشود)
+            if ($st->fetchColumn()) {
+                $code = (string)random_int(10000, 99999);
+                $pdo->prepare("REPLACE INTO login_otps (mobile, code_hash, expires_at, tries, sent_at, sends_hour) VALUES (?,?, NOW() + INTERVAL 2 MINUTE, 0, NOW(), ?)")
+                    ->execute([$mob, hash('sha256', $code . '|' . $mob), $hourly]);
+                [$ok, $err] = smsir_call($cfg, 'POST', '/send/bulk', ['lineNumber' => $line, 'messageText' => "کد ورود DENTIK: $code\nاین کد را به کسی ندهید.", 'mobiles' => [substr($mob, 1)], 'sendDateTime' => null]);
+                if (!$ok) { $pdo->prepare("UPDATE login_otps SET expires_at=NOW() WHERE mobile=?")->execute([$mob]); fail('پیامک فرستاده نشد: ' . $err, 502); }
+            }
+        } catch (PDOException $e) { fail('اول به‌روزرسانی دیتابیس 0048 را اجرا کنید', 500); }
+        reply(['ok' => true, 'ttl' => 120]);
+    }
+    case 'otp_login': {
+        $in = input(); $mob = user_mobile($in['mobile'] ?? ''); $code = preg_replace('/\D/', '', fa2en((string)($in['code'] ?? '')));
+        if ($mob === '' || $code === '') fail('شماره و کد را وارد کنید');
+        login_guard($pdo, $mob);
+        try {
+            $st = $pdo->prepare("SELECT * FROM login_otps WHERE mobile=? AND expires_at > NOW()"); $st->execute([$mob]); $o = $st->fetch();
+            if (!$o || (int)$o['tries'] >= 5) { login_note($pdo, $mob, false); fail('کد منقضی شده است؛ کد تازه بگیرید', 401); }
+            if (!hash_equals($o['code_hash'], hash('sha256', $code . '|' . $mob))) {
+                $pdo->prepare("UPDATE login_otps SET tries=tries+1 WHERE mobile=?")->execute([$mob]); login_note($pdo, $mob, false);
+                fail('کد اشتباه است', 401);
+            }
+            $pdo->prepare("UPDATE login_otps SET expires_at=NOW() WHERE mobile=?")->execute([$mob]);
+        } catch (PDOException $e) { fail('اول به‌روزرسانی دیتابیس 0048 را اجرا کنید', 500); }
+        $st = $pdo->prepare("SELECT * FROM users WHERE username=? AND active=1"); $st->execute([$mob]); $user = $st->fetch();
+        if (!$user) fail('این شماره کاربر فعال نرم‌افزار نیست', 401);
+        login_note($pdo, $mob, true);
+        login_success($pdo, $user);
+    }
     case 'sms_credit': {
         need($pdo, ['smsSettings.view', 'smsMessage.send']);
         [$ok, $data] = smsir_call(sms_cfg($pdo, 'sms'), 'GET', '/credit');

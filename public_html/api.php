@@ -13,13 +13,13 @@ $action = $_GET['action'] ?? '';
 $AUDIT_USER_ID = $_SESSION['user_id'] ?? null;
 
 // ماندن در حساب: نشست تمام شده ولی کوکی «مرا به خاطر بسپار» معتبر است (وب‌اپ روی گوشی بسته نمی‌شود)
-if (empty($_SESSION['user_id']) && !empty($_COOKIE[REMEMBER_COOKIE]) && $action !== 'login') remember_restore($pdo);
+if (empty($_SESSION['user_id']) && !empty($_COOKIE[REMEMBER_COOKIE]) && !in_array($action, ['login', 'otp_login'], true)) remember_restore($pdo);
 
 // دسترسی «آنلاین»: نقش و فعال‌بودن کاربر در هر درخواست از دیتابیس خوانده می‌شود؛ تغییر نقش یا غیرفعال‌شدن بدون خروج و ورود دوباره اعمال می‌شود
 if (!empty($_SESSION['user_id'])) {
     try {
         $st = $pdo->prepare("SELECT role_id, active FROM users WHERE id=?"); $st->execute([(int)$_SESSION['user_id']]); $u = $st->fetch();
-        if (!$u || (isset($u['active']) && $u['active'] !== null && (int)$u['active'] === 0)) { $_SESSION = []; session_destroy(); if ($action !== 'login') fail('حساب کاربری شما غیرفعال شده است', 401); }
+        if (!$u || (isset($u['active']) && $u['active'] !== null && (int)$u['active'] === 0)) { $_SESSION = []; session_destroy(); if (!in_array($action, ['login', 'otp_login', 'otp_send', 'login_options'], true)) fail('حساب کاربری شما غیرفعال شده است', 401); }
         elseif ($u['role_id'] !== ($_SESSION['role_id'] ?? null)) $_SESSION['role_id'] = $u['role_id'];
     } catch (PDOException $e) {}
 }
@@ -37,13 +37,13 @@ if ($PREVIEW_USER && !empty($_SESSION['user_id'])) {
         $mine = user_permissions($pdo, $_SESSION['role_id'] ?? '');
         foreach (user_permissions($pdo, $pu['role_id']) as $k) if ($k !== '' && $k[0] !== '@' && !in_array($k, $mine, true)) fail('این کاربر دسترسی‌هایی دارد که شما ندارید؛ پیش‌نمایشش فقط برای مدیر سیستم است', 403);
     }
-    if ($_SERVER['REQUEST_METHOD'] !== 'GET' || in_array($action, ['logout', 'login'], true)) fail('در پیش‌نمایش چیزی ذخیره یا تغییر داده نمی‌شود', 403);
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET' || in_array($action, ['logout', 'login', 'otp_login'], true)) fail('در پیش‌نمایش چیزی ذخیره یا تغییر داده نمی‌شود', 403);
     $_SESSION['user_id'] = (int)$pu['id']; $_SESSION['role_id'] = $pu['role_id'];
 }
 
 // قفل نشست آزاد می‌شود: PHP فایل نشست را تا پایان درخواست قفل نگه می‌دارد و درخواست‌های هم‌زمان یک کاربر (ده‌ها فهرست در شروع برنامه)
 // پشت سر هم اجرا می‌شدند. جز ورود و خروج هیچ عملی نشست را تغییر نمی‌دهد؛ $_SESSION بعد از این هم خواندنی است.
-if (!in_array($action, ['login', 'logout'], true) && session_status() === PHP_SESSION_ACTIVE) session_write_close();
+if (!in_array($action, ['login', 'otp_login', 'logout'], true) && session_status() === PHP_SESSION_ACTIVE) session_write_close();
 
 // documents from the old software (0020) are its books: they can be viewed, not edited or deleted
 $LEGACY_GUARD = ['fin_txn_save' => 'fin_transactions', 'fin_txn_delete' => 'fin_transactions', 'fin_journal_save' => 'fin_journals', 'fin_journal_delete' => 'fin_journals',

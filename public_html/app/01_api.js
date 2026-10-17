@@ -47,7 +47,7 @@ async function api(action, opts={}) {
   if(!keep) loaderBump(action);   /* و بعد از پاسخ: فهرستی که هم‌زمان با ذخیره خوانده شد هم کهنه حساب شود */
   let data = null;
   try { data = await res.json(); } catch(e) {}
-  if (res.status === 401 && action !== 'login' && action !== 'me') {
+  if (res.status === 401 && !['login','otp_login','otp_send','me'].includes(action)) {
     handleSessionExpired();
     throw new Error('نشست شما پایان یافته است');
   }

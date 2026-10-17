@@ -400,7 +400,8 @@ function settingsGroups(){
     ['access','کاربران و دسترسی', [
       ['users','کاربرها', perm('user.view'), ()=>settingsUsersRolesHtml(true, false)],
       ['roles','نقش‌ها', perm('role.view'), ()=>settingsUsersRolesHtml(false, true)],
-      ['audit','تاریخچه', perm('audit.view'), settingsActivityAuditHtml]]],
+      ['audit','تاریخچه', perm('audit.view'), settingsActivityAuditHtml],
+      ['login','ورود', perm('role.permissions'), settingsLoginHtml]]],
     ['goods','انبار', [
       ['warehouses','انبارها', perm('warehouse.view'), ()=>{ invEnsure(); return invReady(settingsWarehousesHtml); }]]],
     ['crm','ارتباط مشتری و بازاریابی', [
@@ -419,6 +420,23 @@ function settingsGroups(){
       ['database','دیتابیس', isAdmin, settingsDatabaseHtml],
       ['speed','تست سرعت', isAdmin || perm('system.view'), speedTestHtml]]],
   ].map(([id, label, subs])=>[id, label, subs.filter(x=>x[2])]).filter(g=>g[2].length);
+}
+/* تنظیمات ورود: ورود با پیامک برای همه فعال است (اگر پنل پیامک تنظیم شده باشد)؛ «فقط پیامک» ورود با رمز را جز برای مدیر سیستم می‌بندد */
+function settingsLoginHtml(){
+  const S = appSettings(); if(!S.loaded) return '<div class="card card-pad fin-dim">در حال خواندن…</div>';
+  const a = S.auth || {}, sms = S.sms || {}, ready = !!(sms.hasKey && sms.lineNumber);
+  return `<div class="card card-pad" style="max-width:680px">
+    <div class="st-sec"><div class="st-h">روش ورود</div>
+      <div class="st-d">${ready ? 'هر کاربر می‌تواند با رمز یا با کد پیامکی وارد شود (کد ۵ رقمی، ۲ دقیقه اعتبار، با همان شمارهٔ موبایلی که نام کاربری اوست).' : 'برای ورود با پیامک، اول در «ارتباطات › پیامک» کلید پنل و شمارهٔ خط را ثبت کنید.'}
+        پنج تلاش ناموفق در ۱۵ دقیقه ورود همان شماره را ۱۵ دقیقه قفل می‌کند.</div>
+      <label class="ts-row"><input type="checkbox" id="auth-smsonly" ${a.smsOnly ? 'checked' : ''} ${ready ? '' : 'disabled'}/><span>فقط ورود با پیامک (ورود با رمز فقط برای مدیر سیستم می‌ماند تا اگر پنل پیامک از کار افتاد، کسی پشت در نماند)</span></label>
+      <div class="st-actions"><button class="btn" onclick="saveAuthSettings()">ذخیره</button></div></div></div>`;
+}
+async function saveAuthSettings(){
+  const smsOnly = !!(document.getElementById('auth-smsonly')||{}).checked;
+  if(smsOnly && !confirm('از این به بعد کاربران (جز مدیر سیستم) فقط با کد پیامکی وارد می‌شوند. ادامه می‌دهید؟')) return;
+  try{ await api('app_settings_save', {method:'POST', body:{ key:'auth', value:{ smsOnly } }}); APP_SET.auth = { smsOnly }; showToast('ذخیره شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 function setSettingsSubTab(t){ state.settingsSubTab = t; render(); }
 function pageSettingsHub(){
@@ -858,18 +876,37 @@ async function doLogin(){
   const username = document.getElementById('login-username').value.trim();
   const password = document.getElementById('login-password').value;
   state.loginError = '';
-  try{
-    const user = await api('login', {method:'POST', body:{username, password}});
-    state.authUser = user;
-    state.page = landingPage();
-    /* بعد از ورود صفحه همان لحظه می‌آید و فهرست‌ها پشت صحنه می‌رسند */
-    render();
-    await Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits(), loadWarehouses()]);
-    render();
-    if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render);
-    loadTableSettings().then(render);
-    setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); setTimeout(siteBadgeLoop, 5000);
-  }catch(e){ state.loginError = e.message || 'ورود ناموفق بود'; render(); }
+  try{ afterLogin(await api('login', {method:'POST', body:{username, password}})); }
+  catch(e){ state.loginError = e.message || 'ورود ناموفق بود'; render(); }
+}
+async function afterLogin(user){
+  state.authUser = user; state.loginOtp = null;
+  state.page = landingPage();
+  /* بعد از ورود صفحه همان لحظه می‌آید و فهرست‌ها پشت صحنه می‌رسند */
+  render();
+  await Promise.all([loadChannelDataFromServer(), loadAds(), loadCustomers(), loadMktChannels(), loadChannelStats(), loadMktAds(), loadMeetings(), loadMeetingActions(), loadMeetingActionLogs(), loadUsersAndRoles(), loadBusinessUnits(), loadWarehouses()]);
+  render();
+  if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render);
+  loadTableSettings().then(render);
+  setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); setTimeout(siteBadgeLoop, 5000);
+}
+/* ورود با پیامک (0048): شماره ← کد ۵ رقمی (۲ دقیقه) ← ورود. فعلاً هر دو روش برای همه؛ با «فقط پیامک» ورود با رمز فقط برای مدیر سیستم می‌ماند */
+let LOGIN_OPTS = null;
+function loginOptions(){ if(LOGIN_OPTS===null){ LOGIN_OPTS = {}; api('login_options').then(o=>{ LOGIN_OPTS = o||{}; if(LOGIN_OPTS.smsOnly && LOGIN_OPTS.sms) state.loginMode = state.loginMode || 'sms'; render(); }).catch(()=>{}); } return LOGIN_OPTS; }
+function setLoginMode(m){ state.loginMode = m; state.loginError = ''; state.loginOtp = null; render(); }
+async function otpSend(){
+  const mobile = (document.getElementById('login-mobile')||{}).value || (state.loginOtp||{}).mobile || '';
+  state.loginError = '';
+  try{ await api('otp_send', {method:'POST', body:{ mobile }}); state.loginOtp = { mobile, until: Date.now() + 60000 }; render(); setTimeout(()=>{ const c = document.getElementById('login-code'); if(c) c.focus(); }, 30); loginOtpTick(); }
+  catch(e){ state.loginError = e.message || 'کد فرستاده نشد'; render(); }
+}
+function loginOtpTick(){ clearTimeout(window.__otpT); if(!state.loginOtp || state.authUser) return; const el = document.getElementById('otp-resend'); if(el) el.outerHTML = otpResendHtml(); if(Date.now() < state.loginOtp.until) window.__otpT = setTimeout(loginOtpTick, 1000); }
+function otpResendHtml(){ const s = Math.max(0, Math.ceil(((state.loginOtp||{}).until - Date.now())/1000)); return s ? `<span id="otp-resend" class="login-dim">ارسال دوباره تا ${fmtNum(s)} ثانیهٔ دیگر</span>` : `<a id="otp-resend" class="login-link" onclick="otpSend()">ارسال دوبارهٔ کد</a>`; }
+async function otpLogin(){
+  const code = (document.getElementById('login-code')||{}).value || '';
+  state.loginError = '';
+  try{ afterLogin(await api('otp_login', {method:'POST', body:{ mobile: state.loginOtp.mobile, code }})); }
+  catch(e){ state.loginError = e.message || 'ورود ناموفق بود'; render(); }
 }
 async function doLogout(){
   try{ await api('logout', {method:'POST'}); }catch(e){}
@@ -877,14 +914,26 @@ async function doLogout(){
   render();
 }
 function pageLogin(){
+  const O = loginOptions(), sms = !!O.sms, mode = sms && (state.loginMode==='sms' || (O.smsOnly && state.loginMode!=='pass')) ? 'sms' : 'pass', otp = state.loginOtp;
+  const tabs = sms ? `<div class="seg2 login-seg"><button type="button" class="${mode==='pass'?'on':''}" onclick="setLoginMode('pass')">${O.smsOnly ? 'رمز (مدیر سیستم)' : 'با رمز'}</button><button type="button" class="${mode==='sms'?'on':''}" onclick="setLoginMode('sms')">با پیامک</button></div>` : '';
+  const pass = `<div class="field" style="text-align:right"><label>شماره موبایل</label><input id="login-username" type="tel" inputmode="tel" autocomplete="username" placeholder="مثلاً ۰۹۱۲۱۲۳۴۵۶۷" style="text-align:left;direction:ltr" onkeydown="if(event.key==='Enter')doLogin()"/></div>
+      <div class="field" style="text-align:right"><label>رمز عبور</label><input id="login-password" type="password" style="text-align:right" onkeydown="if(event.key==='Enter')doLogin()"/></div>
+      <button class="btn" style="width:100%;margin-top:6px" onclick="doLogin()">ورود</button>`;
+  const lineFa = O.line ? faDigits(O.line) : '';
+  const smsHtml = !otp ? `<div class="field" style="text-align:right"><label>شماره موبایل</label><input id="login-mobile" type="tel" inputmode="tel" autocomplete="username" placeholder="مثلاً ۰۹۱۲۱۲۳۴۵۶۷" style="text-align:left;direction:ltr" onkeydown="if(event.key==='Enter')otpSend()"/></div>
+      <button class="btn" style="width:100%;margin-top:6px" onclick="otpSend()">دریافت کد</button>`
+    : `<div class="login-dim" style="margin-bottom:10px">کد به <b class="num" dir="ltr">${faDigits(otp.mobile)}</b> فرستاده شد. <a class="login-link" onclick="setLoginMode('sms')">تغییر شماره</a></div>
+      <div class="field" style="text-align:right"><label>کد پیامک‌شده</label><input id="login-code" type="tel" inputmode="numeric" autocomplete="one-time-code" maxlength="5" placeholder="•••••" style="text-align:center;direction:ltr;letter-spacing:6px;font-size:18px" onkeydown="if(event.key==='Enter')otpLogin()" oninput="if(toLatinDigits(this.value).replace(/\\D/g,'').length===5)otpLogin()"/></div>
+      <button class="btn" style="width:100%;margin-top:6px" onclick="otpLogin()">ورود</button>
+      <div style="margin-top:10px;text-align:center">${otpResendHtml()}</div>
+      ${lineFa ? `<div class="login-note">پیامک نرسید؟ عدد <b>۱۲</b> را به شمارهٔ <b class="num" dir="ltr">${lineFa}</b> پیامک کنید و دوباره کد بگیرید.</div>` : ''}`;
   return `
   <div class="login-page" style="width:100%;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FBFBFB">
     <div class="login-card">
       <img src="dentik.png" alt="dentik" style="height:69px;margin:0 auto 20px;display:block"/>
+      ${tabs}
       ${state.loginError? `<div style="background:var(--red-bg);color:var(--red);padding:10px;border-radius:4px;font-size:12.5px;margin-bottom:14px;text-align:center">${state.loginError}</div>` : ''}
-      <div class="field" style="text-align:right"><label>شماره موبایل</label><input id="login-username" type="tel" inputmode="tel" autocomplete="username" placeholder="مثلاً ۰۹۱۲۱۲۳۴۵۶۷" style="text-align:left;direction:ltr" onkeydown="if(event.key==='Enter')doLogin()"/></div>
-      <div class="field" style="text-align:right"><label>رمز عبور</label><input id="login-password" type="password" style="text-align:right" onkeydown="if(event.key==='Enter')doLogin()"/></div>
-      <button class="btn" style="width:100%;margin-top:6px" onclick="doLogin()">ورود</button>
+      ${mode==='sms' ? smsHtml : pass}
     </div>
   </div>`;
 }

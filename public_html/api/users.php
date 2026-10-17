@@ -30,6 +30,24 @@ function login_note($pdo, $uname, $ok) {
         if (mt_rand(1, 50) === 1) $pdo->exec("DELETE FROM login_attempts WHERE at < NOW() - INTERVAL 2 DAY");
     } catch (PDOException $e) {}
 }
+function login_sms_only($pdo) {
+    try { $st = $pdo->prepare("SELECT v FROM app_settings WHERE k='auth'"); $st->execute(); $v = json_decode((string)$st->fetchColumn(), true); return !empty($v['smsOnly']); }
+    catch (PDOException $e) { return false; }
+}
+// پایان ورود موفق (رمز یا پیامک): نشست تازه، «مرا به خاطر بسپار» و اطلاعات کاربر
+function login_success($pdo, $user) {
+    global $AUDIT_USER_ID;
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = $user['id'];
+    $_SESSION['role_id'] = $user['role_id'];
+    $AUDIT_USER_ID = $user['id'];
+    remember_issue($pdo, $user['id']);   // تا خروج یا تغییر رمز روی همین دستگاه وارد می‌ماند
+    reply([
+        'id' => $user['id'], 'fullName' => $user['full_name'], 'username' => $user['username'],
+        'roleId' => $user['role_id'], 'permissions' => user_permissions($pdo, $user['role_id']),
+        'department' => $user['department'] ?? null,
+    ]);
+}
 switch ($action) {
     // ---------- AUTH ----------
     case 'login': {
@@ -46,17 +64,10 @@ switch ($action) {
             login_note($pdo, $mob ?: $username, false);
             fail('شماره موبایل یا رمز عبور اشتباه است', 401);
         }
+        // «ورود فقط با پیامک» (تنظیمات › کاربران و دسترسی): رمز فقط برای مدیر سیستم (تا اگر پنل پیامک از کار افتاد، کسی پشت در نماند)
+        if (login_sms_only($pdo) && $user['role_id'] !== 'admin') fail('ورود با رمز غیرفعال است؛ «ورود با پیامک» را بزنید', 403);
         login_note($pdo, $mob ?: $username, true);
-        session_regenerate_id(true);
-        $_SESSION['user_id'] = $user['id'];
-        $_SESSION['role_id'] = $user['role_id'];
-        $AUDIT_USER_ID = $user['id'];
-        remember_issue($pdo, $user['id']);   // تا خروج یا تغییر رمز روی همین دستگاه وارد می‌ماند
-        reply([
-            'id' => $user['id'], 'fullName' => $user['full_name'], 'username' => $user['username'],
-            'roleId' => $user['role_id'], 'permissions' => user_permissions($pdo, $user['role_id']),
-            'department' => $user['department'] ?? null,
-        ]);
+        login_success($pdo, $user);
     }
 
     case 'logout':

@@ -85,7 +85,7 @@ switch ($action) {
     }
     case 'app_settings_save': {
         $in = input(); $k = (string)($in['key'] ?? '');
-        $caps = ['company' => ['company.edit'], 'sms' => ['smsSettings.edit'], 'birthday' => ['smsMessage.birthday'], 'invoicePrint' => ['invoiceTemplate.edit'], 'fiscal' => ['finSettings.edit'], 'seeds' => ['process.create']];
+        $caps = ['company' => ['company.edit'], 'sms' => ['smsSettings.edit'], 'birthday' => ['smsMessage.birthday'], 'invoicePrint' => ['invoiceTemplate.edit'], 'fiscal' => ['finSettings.edit'], 'seeds' => ['process.create'], 'auth' => ['role.permissions']];
         if (!isset($caps[$k])) fail('تنظیم نامعتبر');
         need($pdo, $caps[$k]);
         $v = is_array($in['value'] ?? null) ? $in['value'] : [];
