@@ -7,7 +7,7 @@ const LOADER_HEAVY = {
 const LOADER_EPOCHS = {};
 function loaderBump(action){ LOADER_EPOCH++; for(const n in LOADER_HEAVY) if(LOADER_HEAVY[n].test(action)) LOADER_EPOCHS[n] = (LOADER_EPOCHS[n]||0) + 1; }
 const loaderEpochOf = n => LOADER_HEAVY[n] ? (LOADER_EPOCHS[n]||0) : LOADER_EPOCH;
-const CACHE_KEEP_ACTIONS = new Set(['db_daily_backup','birthday_run','dashboard_layout_save','table_settings_save','site_badge','sale_print_meta_save','activity_audit_log','update_my_profile','change_password']);
+const CACHE_KEEP_ACTIONS = new Set(['db_daily_backup','birthday_run','dashboard_layout_save','table_settings_save','site_badge','sale_print_meta_save','activity_audit_log','update_my_profile','change_password','app_error_log','protocol_reads_mark']);
 /* ======================= API (backend at api.php) ======================= */
 const API_BASE = 'api.php';
 /* ارقام: تاریخ، تلفن و کد ملی همیشه با ارقام انگلیسی ذخیره می‌شوند و در نرم‌افزار فارسی نمایش داده می‌شوند.

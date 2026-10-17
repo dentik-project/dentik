@@ -31,6 +31,7 @@ function smsir_call($cfg, $method, $path, $body = null) {
     return [true, $j['data'] ?? null];
 }
 // ارسال جدا برای هر شماره (متن شخصی) — هر بار حداکثر ۱۰۰
+function fa_digits($s) { return strtr((string)$s, ['0'=>'۰','1'=>'۱','2'=>'۲','3'=>'۳','4'=>'۴','5'=>'۵','6'=>'۶','7'=>'۷','8'=>'۸','9'=>'۹',','=>'٬']); }
 function sms_send_many(PDO $pdo, $kind, array $rows, $uid, $batch = null) {
     $cfg = sms_cfg($pdo, 'sms'); [$y, $m, $d] = getCurrentPersianYMD_server(); $dk = fin_date_key($y, $m, $d);
     $log = $pdo->prepare("INSERT INTO sms_log (kind, customer_id, mobile, text, status, provider_ref, error, jyear, date_key, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)");
@@ -221,12 +222,48 @@ switch ($action) {
         $r = sms_send_many($pdo, 'test', [['mobile' => $mob, 'text' => str_replace(['{نام}', '{name}'], 'مشتری', $text)]], (int)$_SESSION['user_id']);
         $r['sent'] ? reply(['ok' => true]) : fail($r['error'] ?: 'ارسال نشد');
     }
+    // پیامک‌های یک شخص (برای پروفایل ۳۶۰ درجه)
+    case 'sms_person_log': {
+        need($pdo, 'smsMessage.view');
+        try { $st = $pdo->prepare("SELECT id, kind, text, status, error, created_at FROM sms_log WHERE customer_id=? ORDER BY id DESC LIMIT 200"); $st->execute([(int)($_GET['id'] ?? 0)]); reply($st->fetchAll()); }
+        catch (PDOException $e) { reply([]); }
+    }
     case 'sms_log_list': {
         need($pdo, 'smsMessage.view');
         try { reply($pdo->query("SELECT id, kind, customer_id, mobile, text, status, error, date_key, created_at, batch FROM sms_log ORDER BY id DESC LIMIT 3000")->fetchAll()); }
         catch (PDOException $e) { try { reply($pdo->query("SELECT id, kind, customer_id, mobile, text, status, error, date_key, created_at FROM sms_log ORDER BY id DESC LIMIT 3000")->fetchAll()); } catch (PDOException $e2) { reply([]); } }
     }
     // هر کاربر واردشده صدا می‌زند؛ خود سرور تصمیم می‌گیرد امروز وقتش هست یا نه
+    // ---------- خلاصهٔ هفتگی مدیرعامل (0049) ----------
+    // تنظیم در app_settings 'ceoWeekly' {enabled, mobiles, weekday (0=شنبه … 6=جمعه), hour}. عددها را برنامهٔ کاربری که «نمای مدیرعامل»
+    // را دارد (همان کارت داشبورد) می‌فرستد و متن پیامک با قالب ثابت همین‌جا ساخته می‌شود؛ هفته‌ای یک بار (قفل با ردیف تنظیمات).
+    case 'ceo_weekly_run': {
+        require_login();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $in = input(); $force = !empty($in['force']);
+        if ($force) need($pdo, 'smsSettings.edit'); elseif (!can($pdo, 'dash.ceo')) reply(['skipped' => 'no-perm']);
+        $c = sms_cfg($pdo, 'ceoWeekly');
+        if (empty($c['enabled']) && !$force) reply(['skipped' => 'off']);
+        $mobs = array_values(array_unique(array_filter(array_map('sms_mobile', preg_split('/[\s,،;]+/u', (string)($c['mobiles'] ?? ''))))));
+        if (!$mobs) reply($force ? ['error' => 'شمارهٔ موبایلی برای خلاصهٔ هفتگی ثبت نشده'] : ['skipped' => 'no-mobile']);
+        $now = new DateTime('now', new DateTimeZone('Asia/Tehran'));
+        $wd = ((int)$now->format('w') + 1) % 7;   // PHP: 0=یکشنبه؛ اینجا 0=شنبه
+        [$y, $m, $d] = getCurrentPersianYMD_server(); $today = "$y-$m-$d";
+        if (!$force) {
+            if ($wd !== (int)($c['weekday'] ?? 0) || (int)$now->format('G') < (int)($c['hour'] ?? 9)) reply(['skipped' => 'not-time']);
+            $st = $pdo->prepare("UPDATE app_settings SET v=? WHERE k='ceoWeeklyLastRun' AND v<>?"); $st->execute([json_encode($today), json_encode($today)]);
+            if (!$st->rowCount()) { $ins = $pdo->prepare("INSERT IGNORE INTO app_settings (k, v) VALUES ('ceoWeeklyLastRun', ?)"); $ins->execute([json_encode($today)]); if (!$ins->rowCount()) reply(['skipped' => 'done']); }
+        }
+        $n = fn($k) => (float)($in['stats'][$k] ?? 0);
+        $fmt = fn($v) => fa_digits(number_format(round($v)));
+        $pct = function ($a, $b) { if ($b <= 0) return ''; $p = round(($a - $b) / $b * 100); return ' (' . ($p >= 0 ? '+' : '−') . fa_digits((string)abs($p)) . '٪)'; };
+        $lines = ['دنتیک — خلاصهٔ هفته', 'فروش ۷ روز: ' . $fmt($n('sales')) . ' ت' . $pct($n('sales'), $n('salesPrev')) . ' — ' . $fmt($n('invoices')) . ' فاکتور',
+            'دریافتی ۷ روز: ' . $fmt($n('receipts')) . ' ت', 'نقد و بانک: ' . $fmt($n('cash')) . ' ت', 'مطالبات: ' . $fmt($n('receivable')) . ' ت · بدهی: ' . $fmt($n('payable')) . ' ت',
+            'مشتری جدید: ' . $fmt($n('newCust')) . ' · فرصت باز: ' . $fmt($n('openOpps')), 'تسک معوق: ' . $fmt($n('lateTasks'))];
+        $text = implode("\n", $lines);
+        $r = sms_send_many($pdo, 'ceo', array_map(fn($mb) => ['mobile' => $mb, 'text' => $text], $mobs), (int)$_SESSION['user_id']);
+        reply($r + ['text' => $text]);
+    }
     case 'birthday_run': {
         require_login();
         session_write_close();

@@ -1,0 +1,75 @@
+/* ======================= اعلان‌ها (زنگوله) =======================
+   از داده‌هایی که برنامه دارد ساخته می‌شود: تسک‌های باز من (و با تأخیرها)، کارتابل فرایندها، درخواست‌های مرخصی/مساعده‌ای که باید
+   تأیید کنم، و چک‌هایی که تا ۳ روز دیگر سررسید دارند. «دیده‌شده»ها در همین مرورگر (برای هر کاربر) نگه داشته می‌شوند.
+   هر ۳ دقیقه تسک‌ها تازه خوانده می‌شوند؛ اگر اجازهٔ اعلان مرورگر داده شده باشد و برنامه پشت پنجرهٔ دیگری باشد، اعلان سیستمی هم می‌آید. */
+const NOTIF = { memo:null, memoAt:0, known:null, timer:null };
+const notifSeenKey = () => 'dentik.notif.' + (state.authUser ? state.authUser.id : '');
+function notifSeen(){ try{ return new Set(JSON.parse(localStorage.getItem(notifSeenKey()) || '[]')); }catch(e){ return new Set(); } }
+function notifSaveSeen(set){ try{ localStorage.setItem(notifSeenKey(), JSON.stringify([...set].slice(-600))); }catch(e){} }
+const notifEsc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function notifItems(){
+  if(NOTIF.memo && Date.now() - NOTIF.memoAt < 2000) return NOTIF.memo;
+  const out = [], me = state.authUser ? String(state.authUser.id) : '';
+  if(!me) return [];
+  try{
+    {
+      const ok = typeof taskVisibleOrigin==='function' ? taskVisibleOrigin : ()=>true;
+      MEETING_ACTIONS.filter(a=>a.ownerId===me && a.status!=='done' && ok(a)).forEach(a=>{
+        const late = typeof isActionOverdue==='function' && isActionOverdue(a);
+        out.push({ key:(late ? 'late:' : 'task:') + a.id, kind:late ? 'تأخیر' : 'تسک', urgent:late, text:a.title || a.description || 'تسک', sub:a.department || '', go:`openActionDetail(${JSON.stringify(a.id)})` });
+      });
+    }
+    if(ACTIVITY_LOGS && ACTIVITY_LOGS.length && typeof myKartableRuns==='function')
+      myKartableRuns().forEach(r=>out.push({ key:'run:' + r.log.id + ':' + r.step, kind:'کارتابل', text:r.title, sub:r.step ? 'مرحله: ' + r.step : '', go:`openActivityRunLog(${r.log.id})` }));
+    if(typeof HR!=='undefined' && HR.loaded && HR.ready && typeof hrInbox==='function')
+      hrInbox().forEach(x=>out.push({ key:'hr:' + x.type + ':' + x.r.id, kind:x.type==='advance' ? 'مساعده' : 'مرخصی', text:(x.emp && (x.emp.name || x.emp.fullName)) || 'درخواست', sub:typeof hrReqDesc==='function' ? hrReqDesc(x) : '', go:`nav('hr')` }));
+    if(typeof FIN!=='undefined' && FIN.loaded && canFin() && typeof finTxnsInScope==='function')
+      finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer' && chqStatusOf(t)==='pending').forEach(t=>{ const n = finDueDays(t);
+        if(n!==null && n<=3) out.push({ key:'chq:' + t.id + ':' + n, kind:'چک', urgent:n<=0, text:`چک ${t.kind==='receipt' ? 'دریافتی' : 'پرداختی'} ${fmtNum(t.amount)} تومان`, sub:n<0 ? `${fmtNum(-n)} روز گذشته` : n===0 ? 'سررسید امروز' : `${fmtNum(n)} روز تا سررسید`, go:`nav('finance');setFinTab('cheques')` }); });
+  }catch(e){}
+  out.sort((a, b)=>(b.urgent?1:0) - (a.urgent?1:0));
+  NOTIF.memo = out; NOTIF.memoAt = Date.now();
+  return out;
+}
+function notifUnseenCount(){ const seen = notifSeen(); return notifItems().filter(x=>!seen.has(x.key)).length; }
+function notifBellHtml(cls){
+  if(!state.authUser || PREVIEW_UID) return '';
+  notifEnsureTimer();
+  const n = notifUnseenCount();
+  return `<button type="button" class="${cls} notif-btn" title="اعلان‌ها" onclick="event.stopPropagation();toggleNotifs()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>${n ? `<span class="notif-badge">${n>99 ? '۹۹+' : fmtNum(n)}</span>` : ''}</button>`;
+}
+function toggleNotifs(){
+  state.notifOpen = !state.notifOpen;
+  if(state.notifOpen){ state.notifSeenBefore = [...notifSeen()]; const seen = notifSeen(); notifItems().forEach(x=>seen.add(x.key)); notifSaveSeen(seen); }
+  render();
+}
+function notifGo(i){ const it = (NOTIF.memo||[])[i]; state.notifOpen = false; render(); if(it) try{ (new Function(it.go))(); }catch(e){} }
+function notifPanelHtml(){
+  if(!state.notifOpen) return '';
+  const items = notifItems(), before = new Set(state.notifSeenBefore || []);
+  const canAsk = 'Notification' in window && Notification.permission==='default';
+  return `<div class="notif-bg" onclick="state.notifOpen=false;render()"></div><div class="notif-panel" onclick="event.stopPropagation()">
+    <div class="notif-head"><b>اعلان‌ها</b>${canAsk ? `<button type="button" class="db-link" onclick="notifAskPermission()">اعلان روی دسکتاپ/گوشی</button>` : ''}</div>
+    <div class="notif-list">${items.length ? items.slice(0, 60).map((x, i)=>`<button type="button" class="notif-row${before.has(x.key) ? '' : ' new'}${x.urgent ? ' urgent' : ''}" onclick="notifGo(${i})">
+        <span class="notif-kind">${x.kind}</span><span class="notif-txt"><span>${notifEsc(x.text)}</span>${x.sub ? `<small>${notifEsc(x.sub)}</small>` : ''}</span></button>`).join('')
+      : `<div class="dt-empty-box" style="padding:26px 0">${ICO.inbox||''}<span>اعلان تازه‌ای نیست</span></div>`}</div>
+  </div>`;
+}
+function notifAskPermission(){ try{ Notification.requestPermission().then(()=>render()); }catch(e){} }
+/* تازه‌سازی دوره‌ای و اعلان سیستمی برای موارد تازه */
+function notifEnsureTimer(){
+  if(NOTIF.timer) return;
+  NOTIF.known = new Set(notifItems().map(x=>x.key));
+  NOTIF.timer = setInterval(async()=>{
+    if(!state.authUser){ clearInterval(NOTIF.timer); NOTIF.timer = null; return; }
+    if(document.hidden && !('Notification' in window && Notification.permission==='granted')) return;
+    try{ await loadMeetingActions(); }catch(e){}
+    NOTIF.memo = null;
+    const items = notifItems(), seen = notifSeen(), fresh = items.filter(x=>!NOTIF.known.has(x.key) && !seen.has(x.key));
+    items.forEach(x=>NOTIF.known.add(x.key));
+    if(fresh.length && document.hidden && 'Notification' in window && Notification.permission==='granted'){
+      try{ const n = new Notification('دنتیک — ' + (fresh.length===1 ? fresh[0].kind : fmtNum(fresh.length) + ' اعلان تازه'), { body:fresh.slice(0, 3).map(x=>x.text).join('\n'), icon:'dentik.png', tag:'dentik-notif' }); n.onclick = ()=>{ window.focus(); state.notifOpen = true; render(); }; }catch(e){}
+    }
+    if(fresh.length && !document.hidden) render();
+  }, 180000);
+}

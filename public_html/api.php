@@ -10,6 +10,18 @@ require __DIR__ . '/api/core.php';
 
 $pdo = get_db();
 $action = $_GET['action'] ?? '';
+
+// خطای پیش‌بینی‌نشده (استثنای گرفته‌نشده یا خطای مرگبار PHP) در «گزارش خطاها» ثبت می‌شود؛ کاربر پیام کلی می‌بیند
+set_exception_handler(function ($e) use ($pdo, $action) {
+    dk_error_log($pdo, 'php', get_class($e) . ': ' . $e->getMessage(), basename($e->getFile()) . ':' . $e->getLine() . "\naction=$action\n" . mb_substr($e->getTraceAsString(), 0, 2500));
+    if (!headers_sent()) { http_response_code(500); header('Content-Type: application/json; charset=utf-8'); }
+    echo json_encode(['error' => 'خطای داخلی سرور — در گزارش خطاها ثبت شد'], JSON_UNESCAPED_UNICODE);
+});
+register_shutdown_function(function () use ($pdo, $action) {
+    $e = error_get_last();
+    if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true))
+        dk_error_log($pdo, 'php', $e['message'], basename($e['file']) . ':' . $e['line'] . "\naction=$action");
+});
 $AUDIT_USER_ID = $_SESSION['user_id'] ?? null;
 
 // ماندن در حساب: نشست تمام شده ولی کوکی «مرا به خاطر بسپار» معتبر است (وب‌اپ روی گوشی بسته نمی‌شود)
@@ -43,7 +55,7 @@ if ($PREVIEW_USER && !empty($_SESSION['user_id'])) {
 
 // قفل نشست آزاد می‌شود: PHP فایل نشست را تا پایان درخواست قفل نگه می‌دارد و درخواست‌های هم‌زمان یک کاربر (ده‌ها فهرست در شروع برنامه)
 // پشت سر هم اجرا می‌شدند. جز ورود و خروج هیچ عملی نشست را تغییر نمی‌دهد؛ $_SESSION بعد از این هم خواندنی است.
-if (!in_array($action, ['login', 'otp_login', 'logout'], true) && session_status() === PHP_SESSION_ACTIVE) session_write_close();
+if (!in_array($action, ['login', 'otp_login', 'logout', 'app_error_log'], true) && session_status() === PHP_SESSION_ACTIVE) session_write_close();
 
 // documents from the old software (0020) are its books: they can be viewed, not edited or deleted
 $LEGACY_GUARD = ['fin_txn_save' => 'fin_transactions', 'fin_txn_delete' => 'fin_transactions', 'fin_journal_save' => 'fin_journals', 'fin_journal_delete' => 'fin_journals',

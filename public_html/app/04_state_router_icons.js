@@ -72,6 +72,22 @@ function toggleLook(){ const d=document.documentElement; const next = d.getAttri
 function toggleTheme(){ const d=document.documentElement; const next = d.getAttribute('data-theme')==='dark' ? 'light' : 'dark'; d.setAttribute('data-theme', next); try{ localStorage.setItem('dentik.theme', next); }catch(e){} }
 try{ if(localStorage.getItem('dentik.theme')==='dark') document.documentElement.setAttribute('data-theme','dark'); }catch(e){}
 let __toastTimer = null;
+/* پیام هشدار هماهنگ با ظاهر برنامه به‌جای alert مرورگر (بدون قفل کردن صفحه)؛ پیام‌های پشت‌سرهم زیر هم می‌آیند. confirm همان پنجرهٔ مرورگر می‌ماند. */
+function dkAlert(msg){
+  try{
+    let box = document.getElementById('dk-alerts');
+    if(!box){ box = document.createElement('div'); box.id = 'dk-alerts'; document.body.appendChild(box); }
+    const el = document.createElement('div'); el.className = 'dk-alert'; el.setAttribute('role', 'alert');
+    const t = document.createElement('div'); t.className = 'dk-alert-t'; t.textContent = String(msg===undefined ? '' : msg);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = 'باشه';
+    const close = ()=>{ el.remove(); document.removeEventListener('keydown', onKey, true); };
+    const onKey = e=>{ if((e.key==='Escape' || e.key==='Enter') && box.lastElementChild===el){ e.preventDefault(); e.stopPropagation(); close(); } };
+    b.onclick = close; document.addEventListener('keydown', onKey, true);
+    el.append(t, b); box.appendChild(el); setTimeout(()=>b.focus(), 30);
+  }catch(e){ try{ window.__nativeAlert(msg); }catch(e2){} }
+}
+window.__nativeAlert = window.alert.bind(window);
+window.alert = dkAlert;
 function showToast(msg){
   let el = document.getElementById('dk-simple-toast');
   if(!el){ el = document.createElement('div'); el.id = 'dk-simple-toast'; el.className = 'toast'; document.body.appendChild(el); }
@@ -165,6 +181,8 @@ function mobileTopbarHtml(){
     <div class="mt-zone right"><button class="mobile-menu-btn" onclick="toggleMobileMenu()">${ICO.menu}</button></div>
     <div class="mt-zone center"><a href="#/${HOME_PAGE}" onclick="event.preventDefault();goHome()" style="display:block"><img src="dentik.png" alt="dentik"/></a></div>
     <div class="mt-zone left">
+      <button class="mobile-menu-btn" title="جست‌وجو" onclick="openGlobalSearch()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+      ${notifBellHtml('mobile-menu-btn')}
       <button class="mobile-user-btn" onclick="toggleMobileUserMenu()">${initials(name||'?')}</button>
       ${state.mobileUserMenuOpen ? `<div class="mobile-user-dropdown">
         <div class="mud-name">${name}</div>

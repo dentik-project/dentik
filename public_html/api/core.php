@@ -85,7 +85,23 @@ function reply($data, $code = 200) {
     echo $json;
     exit;
 }
-function fail($message, $code = 400) { reply(['error' => $message], $code); }
+function fail($message, $code = 400) {
+    if ($code >= 500 && isset($GLOBALS['pdo'])) dk_error_log($GLOBALS['pdo'], 'api', (string)$message, 'action=' . ($GLOBALS['action'] ?? ''));
+    reply(['error' => $message], $code);
+}
+// گزارش خطاها (0049): هر خطای یکسان در هر روز یک ردیف با شمارنده؛ خطاهای مرورگر، خطاهای ۵۰۰ و خطاهای مرگبار PHP.
+// خودِ ثبت هرگز خطا نمی‌دهد (اگر جدول نباشد بی‌صدا رد می‌شود). ردیف‌های بیش از ۶۰ روز گاه‌به‌گاه پاک می‌شوند.
+function dk_error_log($pdo, $kind, $message, $detail = '', $url = '') {
+    try {
+        $message = mb_substr(trim((string)$message), 0, 500); $detail = mb_substr((string)$detail, 0, 4000); $url = mb_substr((string)$url, 0, 255);
+        if ($message === '') return;
+        $sig = md5($kind . '|' . $message . '|' . mb_substr($detail, 0, 300) . '|' . date('Y-m-d'));
+        $pdo->prepare("INSERT INTO app_errors (sig, kind, message, detail, url, user_id, n, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?, 1, NOW(), NOW())
+            ON DUPLICATE KEY UPDATE n = n + 1, last_at = NOW(), user_id = VALUES(user_id)")
+            ->execute([$sig, $kind, $message, $detail, $url, $_SESSION['user_id'] ?? null]);
+        if (mt_rand(1, 200) === 1) $pdo->exec("DELETE FROM app_errors WHERE last_at < NOW() - INTERVAL 60 DAY");
+    } catch (Throwable $e) {}
+}
 function require_login() {
     if (empty($_SESSION['user_id'])) fail('وارد نشده‌اید', 401);
 }

@@ -15,6 +15,7 @@ function settingsSmsHtml(){
       <div class="st-d">اعتبار باقی‌مانده را ببینید یا یک پیام آزمایشی بفرستید.</div>
       <div class="st-grid"><div class="field"><label>اعتبار پنل</label><button class="btn secondary" style="width:100%" onclick="smsCredit()">نمایش اعتبار باقی‌مانده</button></div>
         <div class="field"><label>پیام آزمایشی</label><div class="st-inline"><input id="sms-test-mobile" class="num" placeholder="شمارهٔ موبایل" style="direction:ltr;text-align:left"/><button class="btn secondary" onclick="smsTest()">ارسال</button></div></div></div></div>`}
+    ${typeof ceoWeeklySettingsHtml==='function' && (perm('smsSettings.edit') || perm('smsSettings.view')) ? ceoWeeklySettingsHtml(ro) : ''}
     <div id="sms-result" class="de-hint"${smsMsgAttr()}</div></div>`;
 }
 async function saveSmsSettings(){

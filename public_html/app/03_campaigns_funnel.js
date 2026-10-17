@@ -418,6 +418,7 @@ function settingsGroups(){
       ['menus','منوها', perm('system.view'), settingsMenusHtml],
       ['tables','جدول‌ها', perm('system.view'), settingsTablesHtml],
       ['database','دیتابیس', isAdmin, settingsDatabaseHtml],
+      ['errors','گزارش خطاها', isAdmin, ()=>settingsErrorsHtml()],
       ['speed','تست سرعت', isAdmin || perm('system.view'), speedTestHtml]]],
   ].map(([id, label, subs])=>[id, label, subs.filter(x=>x[2])]).filter(g=>g[2].length);
 }
@@ -964,7 +965,7 @@ async function otpLogin(){
 }
 async function doLogout(){
   try{ await api('logout', {method:'POST'}); }catch(e){}
-  state.authUser = null;
+  state.authUser = null; if(typeof custCacheClear==='function') custCacheClear();
   render();
 }
 function pageLogin(){

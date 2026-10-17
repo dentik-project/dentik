@@ -188,6 +188,17 @@ function globalSearchResults(){
   if(typeof RPT_GROUPS!=='undefined') domainTabs('reports').forEach(t=>{ const G = RPT_GROUPS[t[0]]; if(G) G.items.filter(it=>it[0]!=='dash' && it[2]() && String(it[1]).toLowerCase().includes(q)).forEach(it=>out.push({type:'گزارش', label:it[1], sub:t[1], onclick:`state['${G.key}']='${it[0]}';goToGlobalResult('reports','repTab','${t[0]}')`})); });
   if((canPersons() || canSales())) CUSTOMERS.filter(c=>!c.mergedInto && srchMatch([c.name, c.phone, c.company], q)).slice(0,5)
     .forEach(c=>out.push({type:'شخص', label:c.name, sub:c.phone?faDigits(c.phone):'', onclick:`closeGlobalSearch();openCustomerProfile(${c.id})`}));
+  /* فاکتورها: شمارهٔ فاکتور (با ارقام فارسی یا لاتین؛ شمارهٔ دقیق اول و جلوتر از بقیهٔ نتیجه‌ها) یا نام طرف حساب */
+  if(canSales() && SALES_LOADED){
+    const ql = toLatinDigits(q).trim(), isNum = /^\d{2,}$/.test(ql), docLabel = s => s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت' : s.isService ? 'خدمات' : 'فاکتور';
+    const inv = [...PROFORMAS, ...SALES].filter(s=>s._v!==0 && (isNum ? String(s.invoiceNo||s.id).startsWith(ql) : srchMatch(s.customerName||'', q)))
+      .sort((a, b)=>(isNum ? (String(b.invoiceNo||b.id)===ql) - (String(a.invoiceNo||a.id)===ql) : 0) || b.id - a.id).slice(0,6)
+      .map(s=>({type:docLabel(s), label:`${docLabel(s)} ${faDigits(String(s.invoiceNo||s.id))} — ${s.customerName||''}`, sub:fmtDateShort(s.day, s.month, s.year), onclick:`closeGlobalSearch();openSaleDetailModal(${s.id})`}));
+    if(isNum) out.unshift(...inv); else out.push(...inv);
+  }
+  /* کالا و خدمت: نام یا کد */
+  if(perm('product.view')) PRODUCTS.filter(x=>srchMatch([x.name, x.code], q)).slice(0,5)
+    .forEach(x=>out.push({type:'کالا', label:x.name, sub:x.code ? faDigits(x.code) : (x.category||''), onclick:`closeGlobalSearch();editProduct(${JSON.stringify(x.id)})`}));
   /* سریال کالا */
   if(q.length>=3 && (serialsEnsure(), SER.loaded)) SER.list.filter(s=>s.serial.toLowerCase().includes(toLatinDigits(q))).slice(0,5)
     .forEach(s=>out.push({type:'سریال', label:s.serial, sub:(PRODUCTS.find(p=>+p.id===s.productId)||{}).name||'', onclick:`closeGlobalSearch();openSerial(${s.id})`}));
@@ -199,11 +210,11 @@ function globalSearchResults(){
     .forEach(c=>out.push({type:'کمپین', label:c.name, sub:'', onclick:`goToGlobalResult('marketingHub','marketingHubTab','campaigns')`}));
   if(perm('meeting.view')) MEETINGS.filter(m=>srchMatch(m.title||'', q)).slice(0,5)
     .forEach(m=>out.push({type:'جلسه', label:m.title||m.department, sub:fmtDateShort(m.day,m.month,m.year), onclick:`goToGlobalResult('meetings')`}));
-  return out.slice(0,18);
+  return out.slice(0,24);
 }
 function gsResultsHtml(){
   const results = globalSearchResults(), q = state.globalSearchQuery||'';
-  return q.trim().length<2 ? `<div class="gs-hint">حداقل ۲ حرف — صفحه، گزارش، شخص، تسک، فرایند، کمپین، جلسه</div>`
+  return q.trim().length<2 ? `<div class="gs-hint">حداقل ۲ حرف — صفحه، گزارش، شخص، فاکتور (شماره یا نام)، کالا، سریال، تسک، فرایند، کمپین، جلسه</div>`
     : results.length ? results.map(r=>`<button type="button" class="gs-row" onclick="${r.onclick}"><span class="gs-type">${r.type}</span><span class="gs-label">${r.label}</span><span class="gs-sub">${r.sub}</span></button>`).join('')
     : `<div class="gs-hint">چیزی پیدا نشد</div>`;
 }
@@ -226,7 +237,7 @@ function globalSearchModalHtml(){
     <div class="modal" style="width:460px;max-width:94vw;padding-top:18px">
       <label class="pg-search has-val" style="width:100%;height:42px;margin-bottom:14px">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="gs-input" type="text" placeholder="جست‌وجو در مشتریان، تسک‌ها، فرایندها، کمپین‌ها، جلسات…" value="${q.replace(/"/g,'&quot;')}" oninput="setGlobalSearchQuery(this.value)"/>
+        <input id="gs-input" type="text" placeholder="جست‌وجو در اشخاص، فاکتورها، کالاها، تسک‌ها، فرایندها…" value="${q.replace(/"/g,'&quot;')}" oninput="setGlobalSearchQuery(this.value)"/>
       </label>
       <div style="max-height:50vh;overflow-y:auto">
         ${q.trim().length<2 ? `<div style="color:var(--ink-faint);font-size:12.5px;padding:10px 2px">حداقل ۲ حرف بنویسید</div>`
@@ -248,6 +259,7 @@ function sidebar(){
     <div class="logo-divider"></div>
     ${state.globalSearchOpen && gsInline() ? sbSearchHtml() : `<div class="sb-tools">
       <button type="button" class="sb-ico" title="جست‌وجو (Ctrl+K)" onclick="openGlobalSearch()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+      ${notifBellHtml('sb-ico')}
       <label class="sb-fy" title="سال مالی — پیش‌فرض گزارش‌ها و بازه‌های تاریخ"><span>سال مالی</span><select onchange="setFiscalYear(this.value)">${fiscalYears().reverse().map(y=>`<option ${y===fiscalYear()?'selected':''}>${y}</option>`).join('')}</select></label>
     </div>`}
     ${mainItems.filter(x=>!NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}
@@ -341,7 +353,7 @@ function render(){
   /* موقعیت اسکرول صفحه (و جدول‌های اسکرول‌دار) در رندرهای همان صفحه حفظ می‌شود؛ وگرنه رسیدن داده یا هر رندر دیگری صفحه را به بالا می‌پراند */
   const keepScroll = RENDER_SCROLL.page===pageScrollKey(), mainEl = document.querySelector('#app .main');
   const sc = keepScroll ? { main: mainEl ? mainEl.scrollTop : 0, win: window.scrollY, cards: [...document.querySelectorAll('#app .dt-card, #app .xlsx-wrap')].map(e=>[e.scrollTop, e.scrollLeft]) } : null;
-  document.getElementById('app').innerHTML = `${state.rolePreviewName? rolePreviewBannerHtml() : ''}<div style="display:flex;flex:1;min-height:0;width:100%">${sidebar()}<div class="main" style="${(state.page==='customers') ? 'background:#FBFBFB;' : ''}">${mobileTopbarHtml()}${mobileMenuHtml()}${content}</div></div>${checkinModal()}${content.indexOf('data-sf="closeMkLead"')<0 && state.mkLeadForm ? mkLeadFormHtml() : ''}${content.indexOf('data-sf="closeMkInteraction"')<0 && state.mkIntForm ? mkInteractionFormHtml() : ''}${invPurchaseFormHtml()}${retPickHtml()}${warrantyTypesHtml()}${salePrintFormHtml()}${serialViewHtml()}${typeof assetFormHtml==='function' ? assetFormHtml() : ''}${typeof hrResumeFormHtml==='function' ? hrResumeFormHtml() : ''}${supplierProfileHtml()}${invCardexFormHtml()}${invMoveFormHtml()}${finTxnFormHtml()}${finAccountFormHtml()}${finCatFormHtml()}${typeof budProposeHtml==='function' ? budProposeHtml() : ''}${coaFormHtml()}${finJournalFormHtml()}${invAutoDocHtml()}${partyLedgerHtml()}${personSmsHtml()}${hrFormHtml()}${typeof hrShiftFormHtml==='function' ? hrShiftFormHtml() : ''}${userModalHtml()}${roleModalHtml()}${changePasswordModalHtml()}${profileModalHtml()}${activityModalHtml()}${logModalHtml()}${adModalHtml()}${saleModalHtml()}${invoiceTplFormHtml()}${customerModalHtml()}${channelMgmtModalHtml()}${mktAdModalHtml()}${meetingModalHtml()}${meetingActionModalHtml()}${actionDetailModalHtml()}${taskReferFormHtml()}${rolePreviewPickHtml()}${invOpeningCostHtml()}${processModalHtml()}${processRunModalHtml()}${runStepProtocolModalHtml()}${stepChecklistEditorModalHtml()}${objectiveModalHtml()}${krModalHtml()}${feedbackModalHtml()}${productModalHtml()}${personHistoryModalHtml()}${content.indexOf('data-sf="closeActivityRunModal"')<0 ? activityRunModalHtml() : ''}${globalSearchModalHtml()}${simpleFormHtml()}${formGuideModalHtml()}${formsGlobalModalsHtml(content)}${formChecklistModalHtml()}${printDialogHtml()}`;
+  document.getElementById('app').innerHTML = `${state.rolePreviewName? rolePreviewBannerHtml() : ''}<div style="display:flex;flex:1;min-height:0;width:100%">${sidebar()}<div class="main" style="${(state.page==='customers') ? 'background:#FBFBFB;' : ''}">${mobileTopbarHtml()}${mobileMenuHtml()}${content}</div></div>${checkinModal()}${content.indexOf('data-sf="closeMkLead"')<0 && state.mkLeadForm ? mkLeadFormHtml() : ''}${content.indexOf('data-sf="closeMkInteraction"')<0 && state.mkIntForm ? mkInteractionFormHtml() : ''}${invPurchaseFormHtml()}${retPickHtml()}${warrantyTypesHtml()}${salePrintFormHtml()}${serialViewHtml()}${typeof assetFormHtml==='function' ? assetFormHtml() : ''}${typeof hrResumeFormHtml==='function' ? hrResumeFormHtml() : ''}${supplierProfileHtml()}${invCardexFormHtml()}${invMoveFormHtml()}${finTxnFormHtml()}${finAccountFormHtml()}${finCatFormHtml()}${typeof budProposeHtml==='function' ? budProposeHtml() : ''}${coaFormHtml()}${finJournalFormHtml()}${invAutoDocHtml()}${partyLedgerHtml()}${personSmsHtml()}${hrFormHtml()}${typeof hrShiftFormHtml==='function' ? hrShiftFormHtml() : ''}${userModalHtml()}${roleModalHtml()}${changePasswordModalHtml()}${profileModalHtml()}${activityModalHtml()}${logModalHtml()}${adModalHtml()}${saleModalHtml()}${invoiceTplFormHtml()}${customerModalHtml()}${channelMgmtModalHtml()}${mktAdModalHtml()}${meetingModalHtml()}${meetingActionModalHtml()}${actionDetailModalHtml()}${taskReferFormHtml()}${rolePreviewPickHtml()}${invOpeningCostHtml()}${processModalHtml()}${processRunModalHtml()}${runStepProtocolModalHtml()}${stepChecklistEditorModalHtml()}${objectiveModalHtml()}${krModalHtml()}${feedbackModalHtml()}${productModalHtml()}${personHistoryModalHtml()}${content.indexOf('data-sf="closeActivityRunModal"')<0 ? activityRunModalHtml() : ''}${globalSearchModalHtml()}${notifPanelHtml()}${simpleFormHtml()}${formGuideModalHtml()}${formsGlobalModalsHtml(content)}${formChecklistModalHtml()}${printDialogHtml()}`;
   if(sc){ const m2 = document.querySelector('#app .main'); if(m2) m2.scrollTop = sc.main; if(window.scrollY!==sc.win) window.scrollTo(0, sc.win);
     document.querySelectorAll('#app .dt-card, #app .xlsx-wrap').forEach((e, i)=>{ const v = sc.cards[i]; if(v){ e.scrollTop = v[0]; e.scrollLeft = v[1]; } }); }
   RENDER_SCROLL.page = pageScrollKey();

@@ -80,13 +80,14 @@ switch ($action) {
         catch (PDOException $e) { reply(['ready' => false]); }
         // کلید پنل پیامک هیچ‌وقت به مرورگر برنمی‌گردد
         if (isset($out['sms']) && is_array($out['sms'])) { $out['sms']['hasKey'] = !empty($out['sms']['apiKey']); unset($out['sms']['apiKey']); }
-        unset($out['backup']);   // مقصد بکاپ بیرونی (با رمز FTP) فقط از db_offsite_get و فقط برای مدیر سیستم
+        unset($out['backup']);
+        if (isset($out['ceoWeekly']) && !can($pdo, ['smsSettings.view', 'dash.ceo'])) unset($out['ceoWeekly']);   // شمارهٔ موبایل مدیران   // مقصد بکاپ بیرونی (با رمز FTP) فقط از db_offsite_get و فقط برای مدیر سیستم
         $out['ready'] = true;
         reply($out);
     }
     case 'app_settings_save': {
         $in = input(); $k = (string)($in['key'] ?? '');
-        $caps = ['company' => ['company.edit'], 'sms' => ['smsSettings.edit'], 'birthday' => ['smsMessage.birthday'], 'invoicePrint' => ['invoiceTemplate.edit'], 'fiscal' => ['finSettings.edit'], 'seeds' => ['process.create'], 'auth' => ['role.permissions']];
+        $caps = ['company' => ['company.edit'], 'sms' => ['smsSettings.edit'], 'birthday' => ['smsMessage.birthday'], 'invoicePrint' => ['invoiceTemplate.edit'], 'fiscal' => ['finSettings.edit'], 'seeds' => ['process.create'], 'auth' => ['role.permissions'], 'ceoWeekly' => ['smsSettings.edit']];
         if (!isset($caps[$k])) fail('تنظیم نامعتبر');
         need($pdo, $caps[$k]);
         $v = is_array($in['value'] ?? null) ? $in['value'] : [];
@@ -298,6 +299,29 @@ switch ($action) {
         readfile($f); exit;
     }
     // بکاپ بیرون از هاست (FTP/FTPS) و بررسی سلامت بکاپ — فقط مدیر سیستم
+    // ---------- گزارش خطاها (0049) ----------
+    case 'app_error_log': {
+        require_login();
+        // حداکثر ۲۰ گزارش در دقیقه از هر نشست (حلقهٔ خطا جدول را پر نکند)
+        $now = time(); $w = $_SESSION['err_win'] ?? [0, 0];
+        if ($now - $w[0] > 60) $w = [$now, 0];
+        if (++$w[1] > 20) { $_SESSION['err_win'] = $w; reply(['ok' => false]); }
+        $_SESSION['err_win'] = $w;
+        $in = input();
+        dk_error_log($pdo, 'js', (string)($in['message'] ?? ''), (string)($in['detail'] ?? ''), (string)($in['url'] ?? ''));
+        reply(['ok' => true]);
+    }
+    case 'app_errors_list': {
+        require_role('admin');
+        try { $rows = $pdo->query("SELECT e.id, e.kind, e.message, e.detail, e.url, e.n, e.first_at, e.last_at, u.full_name user_name FROM app_errors e LEFT JOIN users u ON u.id = e.user_id ORDER BY e.last_at DESC LIMIT 300")->fetchAll(); }
+        catch (PDOException $e) { reply(['ready' => false, 'rows' => []]); }
+        reply(['ready' => true, 'rows' => $rows]);
+    }
+    case 'app_errors_clear': {
+        require_role('admin');
+        try { $pdo->exec("DELETE FROM app_errors"); } catch (PDOException $e) {}
+        reply(['ok' => true]);
+    }
     case 'db_offsite_get': {
         require_role('admin'); require_once dirname(__DIR__) . '/database/lib.php';
         $c = dk_offsite_cfg($pdo); $hasPass = !empty($c['pass']); unset($c['pass']);

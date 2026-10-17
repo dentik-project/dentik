@@ -10,9 +10,27 @@ switch ($action) {
         // فقط ستون‌هایی که برنامه می‌خواند (۲۸ هزار شخص: حجم و زمان کمتر)
         $cols = 'id, name, phone, city, address, birth_year, birth_month, birth_day, channel_id, acq_year, acq_month, acq_day, owner_user_id, occupation, national_id, note, person_type, referrer_id, company';
         // همهٔ اشخاص برای انتخاب در فرم‌ها و نام در اسناد می‌آیند؛ «_v» یعنی در دامنهٔ مشاهدهٔ لید/مشتری/تأمین‌کننده (فهرست شخص فقط همین‌ها)
+        $flag = fn($rows) => scope_flag($rows, fn($r) => person_entity($r['person_type'] ?? null), fn($r) => [$r['owner_user_id'] ?? null]);
+        // همگام‌سازی تدریجی (0049): برنامه نسخه‌ای محلی نگه می‌دارد و فقط ردیف‌های تغییرکرده از «since» را می‌گیرد.
+        // «sig» دامنهٔ مشاهدهٔ کاربر است (اگر دسترسی‌اش عوض شود همه دوباره می‌آید)؛ تعداد و جمع شناسه‌ها حذف‌شده‌ها را لو می‌دهد.
+        if (isset($_GET['sync'])) {
+            try {
+                $sc = [];
+                foreach (['lead', 'customer', 'supplier'] as $e) $sc[$e] = can($pdo, "$e.view") ? scope_ids($pdo, $e) : [];
+                $sig = substr(md5(json_encode([(int)($_SESSION['user_id'] ?? 0), $sc])), 0, 12);
+                $meta = $pdo->query("SELECT COUNT(*) n, COALESCE(SUM(id),0) s FROM customers WHERE merged_into IS NULL")->fetch();
+                // نشانهٔ «تا کجا» کمی عقب‌تر از اکنون است تا ردیفی که در همین ثانیه عوض شود دفعهٔ بعد جا نماند
+                $cursor = (string)$pdo->query("SELECT COALESCE(LEAST(MAX(updated_at), NOW() - INTERVAL 2 SECOND), '') FROM customers")->fetchColumn();
+                $since = (string)($_GET['since'] ?? '');
+                $full = $since === '' || ($_GET['sig'] ?? '') !== $sig || !preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $since);
+                if ($full) $rows = $pdo->query("SELECT $cols FROM customers WHERE merged_into IS NULL ORDER BY id DESC")->fetchAll();
+                else { $st = $pdo->prepare("SELECT $cols, merged_into FROM customers WHERE updated_at > ? ORDER BY id DESC"); $st->execute([$since]); $rows = $st->fetchAll(); }
+                reply(['sync' => 1, 'full' => $full ? 1 : 0, 'sig' => $sig, 'cursor' => $cursor, 'count' => (int)$meta['n'], 'idsum' => (string)$meta['s'], 'rows' => $flag($rows)]);
+            } catch (PDOException $e) { /* ستون updated_at هنوز نیست (0049 اجرا نشده): فهرست کامل مثل قبل */ }
+        }
         try { $rows = $pdo->query("SELECT $cols FROM customers WHERE merged_into IS NULL ORDER BY id DESC")->fetchAll(); }
         catch (PDOException $e) { $rows = $pdo->query("SELECT * FROM customers ORDER BY id DESC")->fetchAll(); }
-        reply(scope_flag($rows, fn($r) => person_entity($r['person_type'] ?? null), fn($r) => [$r['owner_user_id'] ?? null]));
+        reply($flag($rows));
     }
 
     // یک شخص (بعد از ثبت/ویرایش، به‌جای خواندن دوبارهٔ همهٔ اشخاص)

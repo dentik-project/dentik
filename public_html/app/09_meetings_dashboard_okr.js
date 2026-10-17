@@ -602,6 +602,7 @@ function dashboardWidgetDefsAll(){
   const hrOk = typeof HR!=='undefined' && (canHrAny() || (HR.loaded && HR.ready && !!HR.me));
   return [
     { id:'shortcuts', sec:'mgmt', label:'میان‌بر', span:12, ok:true, html:dbShortcutsHtml },
+    { id:'ceo', sec:'mgmt', label:'نمای مدیرعامل', span:12, ok:true, html:()=>dbCeoHtml() },
     { id:'kpiMgmt', sec:'mgmt', label:'شاخص‌های مدیریت', span:12, ok:true, html:dbKpiMgmtHtml },
     { id:'myTasks', sec:'mgmt', label:'تسک‌های من', span:4, ok:true, html:myTasksBoxHtml },
     { id:'kartable', sec:'mgmt', label:'کارتابل', span:6, ok:true, html:dbKartableHtml },

@@ -331,7 +331,8 @@ function pagePersons(type){
   })}
   ` });
 }
-function openPersonHistory(id){ state.personsMenuOpenId = null; state.personHistoryId = id; render(); }
+const PH_SMS = {};
+function openPersonHistory(id){ state.personsMenuOpenId = null; state.personHistoryId = id; state.phKind = ''; delete PH_SMS[id]; render(); }
 function closePersonHistory(){ state.personHistoryId = null; render(); }
 /* شمارهٔ فاکتور: پشت‌سرهم از ستون invoice_no؛ تا اجرای migration، شناسهٔ فروش */
 function saleNo(s){ return s ? (s.invoiceNo || (s.legacyRef && s.legacyRef[0]==='D' ? s.legacyRef.slice(1) : s.id)) : ''; }
@@ -413,6 +414,13 @@ function customerTransactions(c){
     title: invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، ') || 'خرید',
     meta:`<span class="num" style="font-weight:700">${fmtNum(invPurchaseTotal(p.id))}</span>`, open:`openInvPurchase(${p.id})` }));
   SALES.filter(s=>s.customerId===c.id).forEach(s=>out.push({ y:s.year, m:s.month, d:s.day, kind:'فروش', title: saleItemsFor(s.id).map(i=>i.productName).filter(Boolean).join('، ') || 'فروش', meta:`<span class="num" style="font-weight:700">${fmtNum(saleTotal(s.id))}</span>`, open:`openSaleDetailModal(${s.id})` }));
+  /* پیامک‌های فرستاده‌شده به این شخص (تولد، گروهی، تکی) */
+  if(perm('smsMessage.view')){
+    const L = PH_SMS[c.id];
+    if(L===undefined){ PH_SMS[c.id] = null; api('sms_person_log&id=' + c.id).then(r=>{ PH_SMS[c.id] = r || []; if(state.personHistoryId) render(); }).catch(()=>{ PH_SMS[c.id] = []; }); }
+    (L || []).forEach(x=>{ const pd = isoToPersianYMD(x.created_at) || {}, kindFa = { birthday:'تولد', group:'گروهی', single:'تکی' }[x.kind] || '';
+      out.push({ y:pd.year, m:pd.month, d:pd.day, kind:'پیامک', title:`${kindFa ? kindFa + ' — ' : ''}${String(x.text||'').replace(/</g,'&lt;').slice(0, 120)}`, meta:x.status==='sent' ? '<span class="ph-done">✓ ارسال شد</span>' : `<span class="opp-late">${x.status==='failed' ? 'ناموفق' : (x.status||'')}</span>`, open:'' }); });
+  }
   const runTaskIds = new Set();
   ACTIVITY_LOGS.filter(l=>l.result).forEach(l=>{
     const data = runDataOf(l);
@@ -438,12 +446,30 @@ function personHistoryModalHtml(){
   if(canMk() && !MK.loaded && !MK.loading){ MK.loading = true; loadMkData().then(()=>{ MK.loading = false; if(state.personHistoryId) render(); }); }
   if(canFin()) finEnsure();
   if(canInv()) invEnsure();
-  const list = customerTransactions(c);
+  const all = customerTransactions(c);
   const bal = canFin() && FIN.loaded && FIN.ready ? finPersonBalance(c.id) : null;
-  return stdFormHtml({ entity:'سوابق', isEdit:true, name:c.name, width:520, readOnly:true, onClose:'closePersonHistory', links:personActionsBtn(c), body:`
-      ${bal!==null && (bal || SALES.some(s=>+s.customerId===c.id)) ? `<div class="ph-bal" data-print="مانده حساب">مانده حساب: ${bal ? `<b class="num ${bal>0?'fin-a-payment':'fin-a-receipt'}">${fmtNum(Math.abs(bal))}</b> تومان ${bal>0?'بدهکار':'بستانکار'}` : '<b>تسویه</b>'}</div>` : ''}
+  /* نمای ۳۶۰ درجه: خلاصهٔ خرید، فرصت‌های باز و مانده حساب بالای سوابق، و فیلتر سوابق بر اساس نوع */
+  const inv = SALES.filter(s=>s.customerId===c.id && s.docType!=='return'), buy = inv.reduce((t, s)=>t + saleTotal(s.id), 0);
+  const ret = SALES.filter(s=>s.customerId===c.id && s.docType==='return').reduce((t, s)=>t + Math.abs(saleTotal(s.id)), 0);
+  const ymdKey = s => +toLatinDigits(String(s.year||0)) * 10000 + (MONTHS.indexOf(s.month) + 1) * 100 + (+toLatinDigits(String(s.day||0)));
+  const sorted = inv.slice().sort((a, b)=>ymdKey(a) - ymdKey(b)), last = sorted[sorted.length - 1], first = sorted[0];
+  const openOpp = canMk() && MK.loaded ? MK.leads.filter(o=>o.customerId===c.id && o.status==='open').length : null;
+  const tile = (l, v, sub) => `<div class="ph-kpi"><span>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const kpis = [
+    inv.length ? tile('جمع خرید', `<span class="num">${fmtNum(buy - ret)}</span>`, `${fmtNum(inv.length)} فاکتور${ret ? ` · برگشت ${fmtNum(ret)}` : ''}`) : tile('جمع خرید', '—', 'هنوز خریدی ندارد'),
+    last ? tile('آخرین خرید', fmtDateShort(last.day, last.month, last.year), first && first!==last ? 'اولین: ' + fmtDateShort(first.day, first.month, first.year) : '') : '',
+    inv.length > 1 ? tile('میانگین فاکتور', `<span class="num">${fmtNum(Math.round((buy - ret) / inv.length))}</span>`, '') : '',
+    openOpp!==null ? tile('فرصت باز', fmtNum(openOpp), '') : '',
+    bal!==null && (bal || inv.length) ? tile('مانده حساب', bal ? `<span class="num ${bal>0?'fin-a-payment':'fin-a-receipt'}">${fmtNum(Math.abs(bal))}</span>` : 'تسویه', bal ? (bal>0 ? 'بدهکار' : 'بستانکار') : '') : '',
+  ].filter(Boolean).join('');
+  const kinds = [...new Set(all.map(t=>t.kind))], kf = kinds.includes(state.phKind) ? state.phKind : '';
+  const list = kf ? all.filter(t=>t.kind===kf) : all;
+  const chips = kinds.length > 1 ? `<div class="ph-chips">${['', ...kinds].map(k=>`<button type="button" class="chip-filter ${kf===k ? 'active' : ''}" onclick="state.phKind='${k}';render()">${k || 'همه'} <span class="num" style="color:var(--ink-faint)">${fmtNum(k ? all.filter(t=>t.kind===k).length : all.length)}</span></button>`).join('')}</div>` : '';
+  return stdFormHtml({ entity:'سوابق', isEdit:true, name:c.name, width:620, readOnly:true, onClose:'closePersonHistory', links:personActionsBtn(c), body:`
+      ${kpis ? `<div class="ph-kpis" data-print="خلاصه">${kpis}</div>` : ''}
+      ${chips}
       <div class="ph-list" data-print="سوابق">
-        ${list.map(t=>`<div class="ph-row" onclick="state.personHistoryId=null;${t.open}">
+        ${list.map(t=>`<div class="ph-row" ${t.open ? `onclick="state.personHistoryId=null;${t.open}"` : 'style="cursor:default"'}>
           <span class="ph-date num">${t.y? fmtDateShort(t.d,t.m,t.y) : '—'}</span>
           <span class="ph-kind">${t.kind}</span>
           <span class="ph-title">${t.title}</span>

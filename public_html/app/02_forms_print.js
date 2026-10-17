@@ -344,11 +344,48 @@ async function saveChannelStatApi(body){ return api('channel_stats_save', {metho
 async function loadCustomers(){
   try{
     /* خریدهای هر مشتری = فاکتورهای فروش او (purchasesFromSales)؛ جدول قدیمی customer_purchases فقط رونوشت پشتیبان است و خوانده نمی‌شود */
-    const [custRows] = await Promise.all([api('customers_list'), SALES_LOADED ? null : loadSales()]);
+    const [list] = await Promise.all([custSync(), SALES_LOADED ? null : loadSales()]);
     /* شخصی که در شخص دیگری ادغام شده (تکراری؛ 0021) در فهرست‌ها نمی‌آید — سندهایش به همان شخص منتقل شده‌اند */
-    CUSTOMERS = custRows.filter(c=>!c.merged_into).map(mapCustomerRow);
+    CUSTOMERS = list;
     PURCHASES = purchasesFromSales();
   }catch(e){ showToast('خطا در دریافت مشتریان'); }
+}
+/* همگام‌سازی تدریجی اشخاص (0049): فهرست ~۲۸ هزار نفری (۱۰ مگابایت) یک بار می‌آید و در IndexedDB همین مرورگر می‌ماند؛
+   دفعه‌های بعد فقط ردیف‌های تغییرکرده از آخرین بار گرفته می‌شوند. تعداد و جمع شناسه‌ها با سرور مقایسه می‌شود تا حذف‌شده‌ها جا نمانند. */
+const CUST_IDB = 'dentik-cache';
+function custIdb(){
+  return new Promise((res, rej)=>{ if(!window.indexedDB) return rej(new Error('no idb'));
+    const r = indexedDB.open(CUST_IDB, 1); r.onupgradeneeded = ()=>r.result.createObjectStore('kv'); r.onsuccess = ()=>res(r.result); r.onerror = ()=>rej(r.error); });
+}
+async function custCacheGet(){
+  try{ const db = await custIdb(); return await new Promise(res=>{ const q = db.transaction('kv').objectStore('kv').get('customers'); q.onsuccess = ()=>{ res(q.result || null); db.close(); }; q.onerror = ()=>{ res(null); db.close(); }; }); }
+  catch(e){ return null; }
+}
+async function custCachePut(v){
+  try{ const db = await custIdb(); const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, 'customers'); tx.oncomplete = ()=>db.close(); tx.onerror = ()=>db.close(); }catch(e){}
+}
+/* هنگام خروج نسخهٔ محلی پاک می‌شود (رایانهٔ مشترک) */
+function custCacheClear(){ try{ if(window.indexedDB) indexedDB.deleteDatabase(CUST_IDB); }catch(e){} }
+async function custSync(){
+  const uid = state.authUser && state.authUser.id;
+  const c = await custCacheGet(), ok = c && c.uid===uid && Array.isArray(c.list);
+  const d = await api('customers_list&sync=1' + (ok ? '&since=' + encodeURIComponent(c.cursor) + '&sig=' + c.sig : ''));
+  if(Array.isArray(d)) return d.filter(r=>!r.merged_into).map(mapCustomerRow);   /* 0049 هنوز اجرا نشده */
+  let list;
+  if(d.full || !ok) list = d.rows.map(mapCustomerRow);
+  else{
+    const byId = new Map(c.list.map(x=>[x.id, x]));
+    d.rows.forEach(r=>{ if(r.merged_into) byId.delete(+r.id); else byId.set(+r.id, mapCustomerRow(r)); });
+    list = [...byId.values()].sort((a, b)=>b.id - a.id);
+    let sum = 0; list.forEach(x=>{ sum += x.id; });
+    if(list.length!==d.count || String(sum)!==String(d.idsum)){
+      const f = await api('customers_list&sync=1');
+      if(Array.isArray(f)) return f.map(mapCustomerRow);
+      list = f.rows.map(mapCustomerRow); d.cursor = f.cursor; d.sig = f.sig;
+    }
+  }
+  if(d.full || !ok || d.rows.length || c.cursor!==d.cursor) custCachePut({ uid, sig:d.sig, cursor:d.cursor, list });
+  return list;
 }
 function mapCustomerRow(c){ return {
   _v: c._v===undefined ? 1 : +c._v, id:+c.id, name:c.name, phone:c.phone||'', city:c.city||'', address:c.address||'',
@@ -1102,6 +1139,11 @@ function pageShell(o){
     return b.replace(/^<button class="btn-add"/, '<button class="btn pg-addbtn"').replace(/title="[^"]*"/, `title="ثبت ${label}"`).replace(/>[\s\S]*<\/button>$/, `>${ICO.plus}<span>${label}</span></button>`);
   }).join('');
   let body = o.body||'';
+  /* جدول خالی: همان دکمهٔ ثبت صفحه وسط جای خالی هم می‌آید («+ افزودن …») */
+  if(addList.length && body.includes('class="dt-empty-box"')){
+    const first = adds.match(/<button class="btn pg-addbtn"[\s\S]*?<\/button>/);
+    if(first) body = body.replace(/(<div class="dt-empty-box">[\s\S]*?<\/span>)(<\/div>)/, (m, a, b)=>a + first[0].replace('class="btn pg-addbtn"', 'class="btn small dt-empty-add"') + b);
+  }
   const slot = '<!--DT_PAGE_TOOLS-->', inTable = body.includes(slot);
   let inPivot = false;
   if(inTable) body = dtPlaceTools(body, tools, (body.match(/id="dt-src-([\w-]+)"/)||[])[1]);
