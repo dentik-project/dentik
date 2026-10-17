@@ -586,6 +586,58 @@ function backupReminderHtml(){
     <a class="btn small" href="${dbDownloadUrl(b.file)}" download onclick="dbMarkDownloaded('${b.file}')">دانلود</a><button type="button" class="btn secondary small" onclick="state.backupReminder=null;render()">بعداً</button></div>`;
 }
 function dbSizeLabel(b){ return b>=1048576 ? faDigits((b/1048576).toFixed(1))+' مگابایت' : fmtNum(b/1024)+' کیلوبایت'; }
+/* بکاپ بیرون از هاست: هر بکاپ روزانه بعد از ساخته شدن به یک سرور FTP/FTPS دیگر هم فرستاده می‌شود */
+let OFFSITE = null;
+function loadOffsite(){ api('db_offsite_get').then(r=>{ OFFSITE = r; render(); }).catch(e=>{ OFFSITE = { error:e.message }; render(); }); }
+function dbOffsiteHtml(){
+  if(OFFSITE===null){ OFFSITE = {}; loadOffsite(); }
+  if(!OFFSITE.cfg) return '';
+  const c = OFFSITE.cfg, st = OFFSITE.status, q = v => String(v===undefined||v===null ? '' : v).replace(/"/g,'&quot;');
+  return `<div class="tf-clean" style="margin-top:22px">
+    <div class="settings-h" style="margin-bottom:6px">بکاپ بیرون از هاست</div>
+    <div class="st-d">هر بکاپ روزانه بعد از ساخته شدن به یک سرور FTP دیگر (هاست دوم، NAS یا فضای ابری با FTP) هم فرستاده می‌شود؛ آنجا ۳۰ نسخهٔ آخر می‌ماند.
+      ${OFFSITE.ftp ? '' : '<b style="color:var(--red)">افزونهٔ FTP روی این هاست فعال نیست؛ از پشتیبانی هاست بخواهید فعالش کنند.</b>'}</div>
+    <div class="st-grid"><div class="field"><label>سرور (host)</label><input id="off-host" dir="ltr" value="${q(c.host)}" placeholder="backup.example.com"/></div>
+      <div class="field"><label>پورت</label><input id="off-port" class="num" dir="ltr" value="${q(c.port||21)}"/></div>
+      <div class="field"><label>نام کاربری</label><input id="off-user" dir="ltr" value="${q(c.user)}" autocomplete="off"/></div>
+      <div class="field"><label>رمز</label><input id="off-pass" type="password" dir="ltr" autocomplete="new-password" placeholder="${c.hasPass ? '•••••• ذخیره شده' : ''}"/></div>
+      <div class="field"><label>پوشه در مقصد</label><input id="off-dir" dir="ltr" value="${q(c.dir)}" placeholder="dentik-backups"/></div>
+      <div class="field"><label>&nbsp;</label><label class="ts-row" style="margin:8px 0 0 !important"><input type="checkbox" id="off-ssl" ${c.ssl ? 'checked' : ''}/><span>اتصال امن (FTPS)</span></label></div></div>
+    <div class="st-actions"><button class="btn" onclick="dbOffsiteSave()">ذخیره</button>${c.host ? `<button class="btn secondary" onclick="dbOffsiteSend('')">ارسال آخرین بکاپ همین حالا</button>` : ''}
+      ${st ? `<span class="fin-dim" style="color:${st.ok ? 'var(--green)' : 'var(--red)'}">${st.ok ? `آخرین ارسال: ${faDigits(st.at)} — ${st.file}` : `ارسال ناموفق (${faDigits(st.at)}): ${st.error||''}`}</span>` : ''}</div>
+    <div class="st-d" style="margin-top:10px">بازگردانی آزمایشی: اگر در config.php یک دیتابیس خالی جدا با <span dir="ltr" class="num">define('BACKUP_TEST_DB', 'نام_دیتابیس');</span> تعریف شود، «بررسی سلامت» فایل را واقعاً در همان دیتابیس بازمی‌گرداند و شمارش جدول‌ها را مقایسه می‌کند${OFFSITE.testDb ? ` (الان: <b dir="ltr">${OFFSITE.testDb}</b>)` : ''}؛ بدون آن، کامل بودن و سالم بودن فایل و تعداد ردیف‌ها بررسی می‌شود.</div>
+  </div>`;
+}
+async function dbOffsiteSave(){
+  const v = id => (document.getElementById(id)||{}).value || '';
+  try{ await api('db_offsite_save', {method:'POST', body:{ host:v('off-host'), port:v('off-port'), user:v('off-user'), pass:v('off-pass'), dir:v('off-dir'), ssl:!!(document.getElementById('off-ssl')||{}).checked }}); showToast('ذخیره شد'); loadOffsite(); }
+  catch(e){ alert(e.message||'خطا در ذخیره'); }
+}
+async function dbOffsiteSend(file){
+  showToast('در حال ارسال…');
+  try{ const r = await api('db_offsite_send', {method:'POST', body:{ file }}); showToast(`فرستاده شد: ${r.file}`); }
+  catch(e){ alert(e.message||'ارسال نشد'); }
+  loadOffsite();
+}
+async function dbVerify(file){
+  state.dbVerify = { file, busy:true }; render();
+  try{ state.dbVerify = Object.assign({ file }, await api('db_backup_verify', {method:'POST', body:{ file }})); }
+  catch(e){ state.dbVerify = { file, error:e.message }; }
+  render();
+}
+function dbVerifyHtml(v){
+  if(v.busy) return '<div class="fin-dim">در حال بررسی…</div>';
+  if(v.error) return `<div style="color:var(--red)">${v.error}</div>`;
+  const ok = v.complete && v.hashOk!==false && (!v.restore || v.restore.ok);
+  const line = (good, t) => `<div style="color:${good ? 'var(--green)' : 'var(--red)'}">${good ? '✓' : '✕'} ${t}</div>`;
+  return `<div class="db-verify" style="background:#F7F7F5;border-radius:10px;padding:10px 12px;font-size:12px;line-height:2">
+    <b>${ok ? 'بکاپ سالم است' : 'بکاپ مشکل دارد'}</b>
+    ${line(v.complete, v.complete ? `فایل کامل است (${fmtNum(v.tables)} جدول، ${fmtNum(v.rows)} ردیف)` : 'فایل ناقص است (پایان بکاپ پیدا نشد)')}
+    ${v.hashOk===null ? '' : line(v.hashOk, v.hashOk ? 'فایل از زمان ساخت دست نخورده' : 'فایل بعد از ساخت تغییر کرده یا خراب شده')}
+    ${v.restore ? line(v.restore.ok, v.restore.ok ? `بازگردانی آزمایشی موفق (${fmtNum(v.restore.statements)} دستور)` : `بازگردانی آزمایشی: ${v.restore.mismatch.join('، ')}`) : '<div class="fin-dim">بازگردانی آزمایشی: دیتابیس آزمایشی تعریف نشده</div>'}
+    ${v.diff && v.diff.length ? `<div class="fin-dim">تغییر از زمان بکاپ (عادی است): ${v.diff.slice(0, 6).map(d=>`${d.table} ${fmtNum(d.backup)}←${d.now===null ? 'حذف' : fmtNum(d.now)}`).join('، ')}${v.diff.length>6 ? ' …' : ''}</div>` : ''}
+  </div>`;
+}
 async function dbRunBackup(){
   if(state.dbBusy) return;
   state.dbBusy = 'backup'; state.dbResult = null; render();
@@ -754,7 +806,8 @@ function settingsDatabaseHtml(){
       <td class="num" style="padding:8px 10px">${faDigits(m.version)}</td><td style="padding:8px 10px">${m.name}</td>
       <td style="padding:8px 10px">${m.applied ? `<span class="status green"><span class="dot"></span>اعمال‌شده</span> <span class="num" style="color:var(--ink-faint);font-size:11.5px">${faDigits(m.appliedAt||'')}</span>` : `<span class="status amber"><span class="dot"></span>در انتظار</span>`}
         ${m.changed ? `<span class="status red" title="این فایل بعد از اجرا تغییر کرده است"><span class="dot"></span>فایل تغییر کرده</span>` : ''}</td></tr>`).join('');
-  const backups = (DB_STATUS.backups||[]).map(b=>`<tr><td class="num" style="padding:8px 10px;direction:ltr;text-align:right">${b.file}</td><td class="num" style="padding:8px 10px">${faDigits(b.at)}</td><td class="num" style="padding:8px 10px">${dbSizeLabel(b.bytes)}</td><td style="padding:8px 10px"><a class="db-link" href="${dbDownloadUrl(b.file)}" download onclick="dbMarkDownloaded('${b.file}')">دانلود</a></td></tr>`).join('');
+  const backups = (DB_STATUS.backups||[]).map(b=>`<tr><td class="num" style="padding:8px 10px;direction:ltr;text-align:right">${b.file}</td><td class="num" style="padding:8px 10px">${faDigits(b.at)}</td><td class="num" style="padding:8px 10px">${dbSizeLabel(b.bytes)}</td><td style="padding:8px 10px;white-space:nowrap"><a class="db-link" href="${dbDownloadUrl(b.file)}" download onclick="dbMarkDownloaded('${b.file}')">دانلود</a> · <a class="db-link" onclick="dbVerify('${b.file}')">بررسی سلامت</a>${OFFSITE && OFFSITE.cfg && OFFSITE.cfg.host ? ` · <a class="db-link" onclick="dbOffsiteSend('${b.file}')">ارسال به بیرون</a>` : ''}</td></tr>
+    ${state.dbVerify && state.dbVerify.file===b.file ? `<tr><td colspan="4" style="padding:0 10px 10px">${dbVerifyHtml(state.dbVerify)}</td></tr>` : ''}`).join('');
   return `<div class="card card-pad" style="max-width:820px">
     <div class="settings-h" style="margin-bottom:6px">به‌روزرسانی دیتابیس</div>
     <div style="font-size:13px;color:var(--ink-soft);line-height:2;margin-bottom:14px">هر به‌روزرسانی اول یک بکاپ کامل می‌گیرد و فقط تغییرهای «اضافه‌کردنی» (جدول، ستون یا ردیف تازه) را اجرا می‌کند. دستورهای حذف یا تغییر داده پیش از اجرا رد می‌شوند و بعد از اجرا تعداد ردیف همهٔ جدول‌ها با قبل مقایسه می‌شود.</div>
@@ -768,6 +821,7 @@ function settingsDatabaseHtml(){
     <div class="settings-h" style="margin-bottom:6px">بکاپ‌ها</div>
     <div style="font-size:12.5px;color:var(--ink-soft);line-height:2;margin-bottom:8px">بکاپ‌ها بیرون از public_html (پوشهٔ backups در هاست) نگه داشته می‌شوند و از اینترنت در دسترس نیستند. ${fmtNum(10)} بکاپ آخر نگه داشته می‌شود.</div>
     <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:var(--ink-soft);text-align:right"><th style="padding:8px 10px">فایل</th><th style="padding:8px 10px">زمان</th><th style="padding:8px 10px">حجم</th><th style="padding:8px 10px"></th></tr></thead><tbody>${backups || '<tr><td colspan="3" style="padding:10px;color:var(--ink-faint)">هنوز بکاپی گرفته نشده</td></tr>'}</tbody></table>
+    ${dbOffsiteHtml()}
   </div>`;
 }
 /* ---- گزارش فعالیت کاربران (Audit Log) ---- */

@@ -71,6 +71,7 @@ function dk_backup(PDO $pdo, $reason = 'manual') {
         throw $e;
     }
     gzclose($gz);
+    dk_backup_manifest_write($file, $counts);
     dk_prune_backups($dir);
     return ['file' => basename($file), 'path' => $file, 'bytes' => filesize($file), 'tables' => count($counts), 'rows' => $rows, 'counts' => $counts];
 }
@@ -78,7 +79,7 @@ function dk_backup(PDO $pdo, $reason = 'manual') {
 function dk_prune_backups($dir) {
     $files = glob($dir . '/dentik-*.sql.gz') ?: [];
     sort($files);
-    foreach (array_slice($files, 0, max(0, count($files) - DK_BACKUPS_KEEP)) as $old) @unlink($old);
+    foreach (array_slice($files, 0, max(0, count($files) - DK_BACKUPS_KEEP)) as $old) { @unlink($old); @unlink(preg_replace('/\.sql\.gz$/', '.json', $old)); }
 }
 
 // بکاپ خودکار روزانه (بدون cron): اولین درخواست هر روز یک بکاپ «daily» می‌گیرد؛ قفل فایل جلوی اجرای هم‌زمان را می‌گیرد
@@ -88,7 +89,10 @@ function dk_daily_backup(PDO $pdo) {
     // one attempt per hour at most: a backup that fails or is cut off is not retried on every page load
     $try = "$dir/.daily.try"; if (is_file($try) && time() - filemtime($try) < 3600) return null;
     $lock = @fopen("$dir/.daily.lock", 'c'); if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return null;
-    try { if (glob("$dir/dentik-$today-*-daily.sql.gz")) return null; @touch($try); $b = dk_backup($pdo, 'daily'); unset($b['path'], $b['counts']); return $b; }
+    try { if (glob("$dir/dentik-$today-*-daily.sql.gz")) return null; @touch($try); $b = dk_backup($pdo, 'daily');
+        // نسخهٔ دوم بیرون از هاست (اگر مقصد تنظیم شده باشد)؛ خطای ارسال بکاپ محلی را خراب نمی‌کند و در وضعیت دیده می‌شود
+        if (dk_offsite_ready(dk_offsite_cfg($pdo))) { try { dk_offsite_send($pdo, $b['path']); } catch (Throwable $e) { dk_offsite_fail($e->getMessage()); } }
+        unset($b['path'], $b['counts']); return $b; }
     finally { flock($lock, LOCK_UN); fclose($lock); }
 }
 // مسیر امن یک فایل بکاپ از روی نامش (فقط فایل‌های همین پوشه)
@@ -228,4 +232,92 @@ function dk_migrate(PDO $pdo, $userId = null) {
     } finally {
         $pdo->query("SELECT RELEASE_LOCK('dentik_migrate')");
     }
+}
+
+/* ---------- بکاپ بیرون از هاست و بررسی سلامت ---------- */
+
+// شمارش ردیف‌های هر جدول در زمان بکاپ کنار خود فایل (.json) نگه داشته می‌شود تا بعداً سلامت فایل سنجیده شود
+function dk_backup_manifest_write($file, array $counts) {
+    @file_put_contents(preg_replace('/\.sql\.gz$/', '.json', $file), json_encode(['counts' => $counts, 'sha256' => hash_file('sha256', $file), 'at' => date('Y-m-d H:i:s')]));
+}
+function dk_backup_manifest($file) {
+    $m = @file_get_contents(preg_replace('/\.sql\.gz$/', '.json', $file)); $j = $m ? json_decode($m, true) : null; return is_array($j) ? $j : null;
+}
+
+// تنظیمات مقصد بیرونی (FTP/FTPS) از app_settings «backup»؛ رمز به مرورگر برنمی‌گردد
+function dk_offsite_cfg(PDO $pdo) {
+    try { $st = $pdo->prepare("SELECT v FROM app_settings WHERE k='backup'"); $st->execute(); $v = json_decode((string)$st->fetchColumn(), true); return is_array($v) ? $v : []; }
+    catch (PDOException $e) { return []; }
+}
+function dk_offsite_ready(array $c) { return !empty($c['host']) && !empty($c['user']); }
+
+// ارسال یک فایل بکاپ به سرور FTP/FTPS دیگر؛ در مقصد هم فقط ۳۰ نسخهٔ آخر می‌ماند
+function dk_offsite_send(PDO $pdo, $file) {
+    $c = dk_offsite_cfg($pdo);
+    if (!dk_offsite_ready($c)) throw new RuntimeException('مقصد بکاپ بیرونی تنظیم نشده است');
+    if (!function_exists('ftp_connect')) throw new RuntimeException('افزونهٔ FTP روی این هاست فعال نیست');
+    $port = (int)($c['port'] ?? 21) ?: 21;
+    $conn = !empty($c['ssl']) && function_exists('ftp_ssl_connect') ? @ftp_ssl_connect($c['host'], $port, 30) : @ftp_connect($c['host'], $port, 30);
+    if (!$conn) throw new RuntimeException('اتصال به ' . $c['host'] . ' برقرار نشد');
+    try {
+        if (!@ftp_login($conn, $c['user'], (string)($c['pass'] ?? ''))) throw new RuntimeException('نام کاربری یا رمز FTP پذیرفته نشد');
+        @ftp_pasv($conn, true);
+        $dir = trim((string)($c['dir'] ?? ''), '/');
+        if ($dir !== '') foreach (explode('/', $dir) as $part) { if (!@ftp_chdir($conn, $part)) { @ftp_mkdir($conn, $part); if (!@ftp_chdir($conn, $part)) throw new RuntimeException("پوشهٔ $dir در مقصد ساخته نشد"); } }
+        $name = basename($file);
+        if (!@ftp_put($conn, $name . '.part', $file, FTP_BINARY)) throw new RuntimeException('فایل به مقصد فرستاده نشد');
+        @ftp_delete($conn, $name); if (!@ftp_rename($conn, $name . '.part', $name)) throw new RuntimeException('نام فایل در مقصد عوض نشد');
+        $man = preg_replace('/\.sql\.gz$/', '.json', $file); if (is_file($man)) @ftp_put($conn, basename($man), $man, FTP_BINARY);
+        $remote = array_values(array_filter(@ftp_nlist($conn, '.') ?: [], fn($f) => preg_match('/^dentik-\d{8}-\d{6}-[a-z0-9]+\.sql\.gz$/i', basename($f))));
+        sort($remote);
+        foreach (array_slice($remote, 0, max(0, count($remote) - 30)) as $old) { @ftp_delete($conn, $old); @ftp_delete($conn, preg_replace('/\.sql\.gz$/', '.json', $old)); }
+        $size = @ftp_size($conn, $name);
+        if ($size > 0 && $size !== filesize($file)) throw new RuntimeException('اندازهٔ فایل در مقصد با اصل یکی نیست');
+    } finally { @ftp_close($conn); }
+    $st = dk_offsite_status_path(); @file_put_contents($st, json_encode(['file' => basename($file), 'at' => date('Y-m-d H:i:s'), 'ok' => true]));
+    return ['file' => basename($file), 'bytes' => filesize($file)];
+}
+function dk_offsite_status_path() { return dk_backup_dir() . '/.offsite.json'; }
+function dk_offsite_status() { $j = json_decode((string)@file_get_contents(dk_offsite_status_path()), true); return is_array($j) ? $j : null; }
+function dk_offsite_fail($msg) { @file_put_contents(dk_offsite_status_path(), json_encode(['at' => date('Y-m-d H:i:s'), 'ok' => false, 'error' => $msg])); }
+
+// بررسی سلامت یک بکاپ: فایل تا آخر باز می‌شود، پایان «end of backup» را دارد، هش با زمان ساخت یکی است و
+// تعداد ردیف‌های هر جدول با همان لحظه مقایسه می‌شود. اگر دیتابیس آزمایشی (BACKUP_TEST_DB در config.php) تعریف شده باشد،
+// فایل واقعاً در آن بازگردانی و شمارش جدول‌ها با فایل مقایسه می‌شود (دیتابیس اصلی هیچ‌وقت دست نمی‌خورد).
+function dk_backup_verify(PDO $pdo, $file) {
+    $out = ['file' => basename($file), 'bytes' => filesize($file), 'complete' => false, 'hashOk' => null, 'tables' => 0, 'rows' => 0, 'restore' => null, 'diff' => []];
+    $man = dk_backup_manifest($file);
+    if ($man && !empty($man['sha256'])) $out['hashOk'] = hash_file('sha256', $file) === $man['sha256'];
+    $gz = gzopen($file, 'rb'); if (!$gz) throw new RuntimeException('فایل بکاپ باز نشد');
+    $tail = ''; $tables = 0;
+    while (!gzeof($gz)) { $chunk = gzread($gz, 1 << 20); if ($chunk === false) break; $tables += substr_count($chunk, "CREATE TABLE `"); $tail = substr($tail . $chunk, -200); }
+    gzclose($gz);
+    $out['complete'] = strpos($tail, '-- end of backup') !== false; $out['tables'] = $tables;
+    if ($man) { $out['rows'] = array_sum($man['counts']); $now = dk_table_counts($pdo);
+        foreach ($man['counts'] as $t => $n) if (($now[$t] ?? null) !== $n) $out['diff'][] = ['table' => $t, 'backup' => $n, 'now' => $now[$t] ?? null]; }
+    if (defined('BACKUP_TEST_DB') && BACKUP_TEST_DB && BACKUP_TEST_DB !== DB_NAME && $out['complete']) $out['restore'] = dk_backup_restore_test($file, $man ? $man['counts'] : null);
+    return $out;
+}
+// بازگردانی آزمایشی در دیتابیس جدا: جدول‌های آن خالی و دوباره ساخته می‌شوند، دستورها یکی‌یکی (با رعایت نقل‌قول‌ها) اجرا می‌شوند
+function dk_backup_restore_test($file, $expect) {
+    $t = new PDO("mysql:host=" . DB_HOST . ";dbname=" . BACKUP_TEST_DB . ";charset=utf8mb4", DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $t->exec('SET FOREIGN_KEY_CHECKS=0');
+    foreach ($t->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN, 0) as $x) $t->exec("DROP TABLE `$x`");
+    $gz = gzopen($file, 'rb'); $buf = ''; $q = null; $esc = false; $n = 0;
+    while (!gzeof($gz)) {
+        $chunk = gzread($gz, 1 << 20); $len = strlen($chunk);
+        for ($i = 0; $i < $len; $i++) {
+            $c = $chunk[$i]; $buf .= $c;
+            if ($q) { if ($esc) $esc = false; elseif ($c === '\\') $esc = true; elseif ($c === $q) $q = null; continue; }
+            if ($c === "'" || $c === '"' || $c === '`') { $q = $c; continue; }
+            if ($c === ';') { $sql = trim($buf); $buf = ''; $lines = array_filter(explode("\n", $sql), fn($l) => strpos(ltrim($l), '--') !== 0); $sql = trim(implode("\n", $lines));
+                if ($sql !== '') { $t->exec($sql); $n++; } }
+        }
+    }
+    gzclose($gz);
+    $bad = [];
+    foreach ($t->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN, 0) as $x) {
+        $c = (int)$t->query("SELECT COUNT(*) FROM `$x`")->fetchColumn(); if ($expect && isset($expect[$x]) && $expect[$x] !== $c) $bad[] = "$x: $c از {$expect[$x]}";
+    }
+    return ['ok' => !$bad, 'statements' => $n, 'mismatch' => $bad];
 }

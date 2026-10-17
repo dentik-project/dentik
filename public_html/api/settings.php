@@ -80,6 +80,7 @@ switch ($action) {
         catch (PDOException $e) { reply(['ready' => false]); }
         // کلید پنل پیامک هیچ‌وقت به مرورگر برنمی‌گردد
         if (isset($out['sms']) && is_array($out['sms'])) { $out['sms']['hasKey'] = !empty($out['sms']['apiKey']); unset($out['sms']['apiKey']); }
+        unset($out['backup']);   // مقصد بکاپ بیرونی (با رمز FTP) فقط از db_offsite_get و فقط برای مدیر سیستم
         $out['ready'] = true;
         reply($out);
     }
@@ -295,6 +296,34 @@ switch ($action) {
         $f = dk_backup_file($_GET['file'] ?? ''); if (!$f) fail('فایل بکاپ یافت نشد', 404);
         header_remove('Content-Type'); header('Content-Type: application/gzip'); header('Content-Disposition: attachment; filename="' . basename($f) . '"'); header('Content-Length: ' . filesize($f));
         readfile($f); exit;
+    }
+    // بکاپ بیرون از هاست (FTP/FTPS) و بررسی سلامت بکاپ — فقط مدیر سیستم
+    case 'db_offsite_get': {
+        require_role('admin'); require_once dirname(__DIR__) . '/database/lib.php';
+        $c = dk_offsite_cfg($pdo); $hasPass = !empty($c['pass']); unset($c['pass']);
+        reply(['cfg' => $c + ['hasPass' => $hasPass], 'status' => dk_offsite_status(), 'ftp' => function_exists('ftp_connect'), 'testDb' => defined('BACKUP_TEST_DB') && BACKUP_TEST_DB ? BACKUP_TEST_DB : '']);
+    }
+    case 'db_offsite_save': {
+        require_role('admin'); require_once dirname(__DIR__) . '/database/lib.php';
+        $in = input(); $old = dk_offsite_cfg($pdo);
+        $v = ['host' => mb_substr(trim((string)($in['host'] ?? '')), 0, 120), 'port' => (int)($in['port'] ?? 21) ?: 21, 'user' => mb_substr(trim((string)($in['user'] ?? '')), 0, 120),
+              'dir' => mb_substr(trim((string)($in['dir'] ?? '')), 0, 200), 'ssl' => !empty($in['ssl'])];
+        $v['pass'] = trim((string)($in['pass'] ?? '')) !== '' ? (string)$in['pass'] : ($old['pass'] ?? '');   // خالی = همان رمز قبلی
+        $pdo->prepare("INSERT INTO app_settings (k, v, updated_by) VALUES ('backup', ?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v), updated_by=VALUES(updated_by)")->execute([json_encode($v, JSON_UNESCAPED_UNICODE), $_SESSION['user_id'] ?? null]);
+        reply(['ok' => true]);
+    }
+    case 'db_offsite_send': {
+        require_role('admin'); if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        require_once dirname(__DIR__) . '/database/lib.php'; @set_time_limit(600);
+        $name = (string)(input()['file'] ?? ''); $f = $name !== '' ? dk_backup_file($name) : null;
+        if (!$f) { $l = dk_backups_list()[0] ?? null; $f = $l ? dk_backup_file($l['file']) : null; }
+        if (!$f) fail('هنوز بکاپی نیست؛ اول «بکاپ همین حالا» را بزنید');
+        try { reply(dk_offsite_send($pdo, $f)); } catch (Throwable $e) { dk_offsite_fail($e->getMessage()); fail($e->getMessage(), 502); }
+    }
+    case 'db_backup_verify': {
+        require_role('admin'); require_once dirname(__DIR__) . '/database/lib.php'; @set_time_limit(900);
+        $f = dk_backup_file(input()['file'] ?? ($_GET['file'] ?? '')); if (!$f) fail('فایل بکاپ یافت نشد', 404);
+        try { reply(dk_backup_verify($pdo, $f)); } catch (Throwable $e) { fail('بررسی نشد: ' . $e->getMessage(), 500); }
     }
     case 'db_migrate': {
         require_role('admin');
