@@ -2700,3 +2700,53 @@ input, select, textarea, button{ font-family:inherit; }
 .ceo-grid{ display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
 .ceo-grid .db-kpi-v{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 @media (max-width:1100px){ .ceo-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+
+/* ======================= موبایل: مرتب‌سازی ظاهر (۱۴۰۵/۰۷) ======================= */
+/* دکمه‌های «+ …» (داشبورد و صفحه‌ها): شبیه دکمه — لبه و پس‌زمینه */
+.db-sc{ border:1px solid var(--border-strong); background:var(--surface); color:var(--ink); height:32px; padding:0 13px; box-shadow:0 1px 0 rgba(0,0,0,.04); }
+.db-sc:hover{ background:var(--gray-bg); border-color:var(--ink-faint); }
+.db-sc:active{ transform:translateY(1px); }
+.db-short-list{ gap:8px; }
+.db-sc-sep{ display:none; }
+.pg-addbtn{ background:var(--ink); color:#fff; border-radius:10px; font-weight:700; font-size:12.5px; }
+@media (max-width:700px){
+  /* میان‌برهای داشبورد: شبکهٔ ۳ ستونی هم‌اندازه */
+  .db-short{ padding:12px; }
+  .db-short-list{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+  .db-sc{ height:40px; padding:0 6px; font-size:12px; text-align:center; overflow:hidden; text-overflow:ellipsis; border-radius:11px; }
+  /* بالای صفحه: عنوان راست؛ فیلتر تاریخ و «+» چپ، یک ردیف */
+  .pg-head{ flex-wrap:nowrap; gap:8px; }
+  .pg-head .pg-title{ flex:1; min-width:0; font-size:20px; }
+  .pg-head .pg-tabtools{ width:auto; flex:none; padding:0; gap:6px; justify-content:flex-start; }
+  .pg-head .pg-tabtools .pg-ctl{ height:34px; padding:0 10px; font-size:12px; }
+  .pg-head .pg-addbtn{ height:34px; padding:0 12px; }
+  /* نوار ابزار بالای جدول: همه در یک ردیف */
+  .dt-bar{ flex-wrap:nowrap; gap:4px; padding:6px 8px; min-height:48px; }
+  .dt-bar-l{ flex:1 1 auto; min-width:0; flex-wrap:nowrap; gap:4px; }
+  .dt-bar-l .dt-title{ flex:1 1 auto; min-width:0; font-size:13.5px; }
+  .dt-bar-l .dt-count{ flex:none; }
+  .dt-bar-r{ flex:0 0 auto !important; width:auto !important; flex-wrap:nowrap; gap:0; margin-inline-start:0; }
+  .dt-bar .dt-colbtn{ width:30px; height:30px; }
+  .dt-bar .pg-search{ width:30px; padding:0 7px; }
+  .dt-bar .pg-search:focus-within, .dt-bar .pg-search.has-val{ position:absolute; inset:6px 8px; width:auto; z-index:5; height:36px; background:var(--surface); }
+  .dt-bar{ position:relative; }
+  /* کارت ردیف جدول: چک‌باکس بالا-چپ (نه یک خط جدا)، برچسب و مقدار نزدیک هم */
+  .dt-card table.dt:not(.dt-nested) td.dt-sel{ position:absolute; left:12px; top:12px; padding:0; width:auto; }
+  .dt-card table.dt:not(.dt-nested) tr:has(td.dt-actions:not(:empty)) td.dt-sel{ left:44px; }
+  .dt-card table.dt:not(.dt-nested) tr:has(td.dt-sel) td.dt-strong{ padding-left:34px; }
+  .dt-card table.dt:not(.dt-nested) tr:has(td.dt-sel):has(td.dt-actions:not(:empty)) td.dt-strong{ padding-left:70px; }
+  .dt-card table.dt:not(.dt-nested) td{ justify-content:flex-start; gap:10px; text-align:right; }
+  .dt-card table.dt:not(.dt-nested) td::before{ width:36%; min-width:76px; max-width:150px; }
+  .dt-card table.dt:not(.dt-nested) td.dt-strong{ gap:0; }
+  .dt-card table.dt:not(.dt-nested) tr{ padding:12px 14px 10px; }
+  /* کارت‌های شاخص: فاصلهٔ متن‌ها کمتر */
+  .db-kpi{ padding:10px 12px; }
+  .db-kpi-v{ margin:4px 0 3px; }
+  .db-kpi-s{ line-height:1.5; }
+  /* یادآور بکاپ: جمع‌وجورتر */
+  .bk-remind{ flex-wrap:wrap; gap:8px; padding:10px 12px; font-size:12px; }
+  .bk-remind span{ flex:1 1 100%; }
+  /* تب‌های صفحه: اسکرول افقی روان */
+  .pg-tabs{ overflow-x:auto; scrollbar-width:none; }
+  .pg-tabs::-webkit-scrollbar{ display:none; }
+}

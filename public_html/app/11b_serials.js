@@ -7,7 +7,7 @@ async function loadSerials(){
     const d = await api('serials_list');
     const moves = (d.moves||[]).map(m=>({ serialId:+m.serial_id, dir:m.dir, ref:m.ref, key:+m.date_key||0, partyId:+m.party_id||0 }));
     const by = {}; moves.forEach(m=>{ (by[m.serialId] = by[m.serialId] || []).push(m); });
-    SER.list = (d.serials||[]).map(s=>({ id:+s.id, productId:+s.product_id, serial:s.serial, status:s.status, whId:+s.warehouse_id||0, moves: by[+s.id] || [] }));
+    SER.list = (d.serials||[]).map(s=>({ id:+s.id, productId:+s.product_id, serial:s.serial, status:s.status, whId:+s.warehouse_id||0, note:s.note||'', moves: by[+s.id] || [] }));
     SER.byKey = {}; SER.list.forEach(s=>{ SER.byKey[`${s.productId}|${s.serial}`] = s; });
     SER.moves = moves;
   }catch(e){ SER.list = []; }
@@ -27,6 +27,7 @@ function serialRefInfo(ref){
   if(t==='s' || t==='sr'){ const s = saleById(id); return { label: `${t==='sr' ? 'برگشت از فروش' : 'فروش'} ${s ? faDigits(saleNo(s)) : ''}`, open:`openSaleDetailModal(${+id})` }; }
   if(t==='p' || t==='pr'){ const p = invPurchase(+id); return { label: `${t==='pr' ? 'برگشت از خرید' : 'خرید'} ${p ? faDigits(p.docNo) : ''}`, open:`openInvPurchase(${+id})` }; }
   if(t==='m'){ const [y, n] = id.split('-'); const d = invDocs().find(x=>x.key===`${parseFa(y)}-${parseFa(n)}`); return { label: `${d ? INV_KINDS[d.kind] : 'حواله'} ${faDigits(n)}`, open: d ? `openInvMove('${d.key}')` : '' }; }
+  if(t==='si') return { label:'ثبت سریال (ورود از اکسل)', open:'' };
   return { label:ref, open:'' };
 }
 const serKeyDate = k => k ? faDigits(`${Math.floor(k/10000)}/${Math.floor(k/100)%100}/${k%100}`) : '';
@@ -87,6 +88,7 @@ function pageSerialsTab(){
     { id:'serial', label:'سریال', strong:true, keepDigits:true, filter:true, sort:s=>s.serial, text:s=>s.serial, cell:s=>`<span class="num">${serEsc(s.serial)}</span>` },
     { id:'product', label:'کالا', align:'right', keepDigits:true, filter:true, sort:prod, text:prod, cell:s=>serEsc(prod(s)) },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['in','در انبار'],['out','فروخته / خارج']], match:(s,v)=>s.status===v, text:s=>s.status==='in'?'در انبار':'خارج', cell:s=>s.status==='in' ? stPill('در انبار','g') : stPill('فروخته / خارج','n') },
+    { id:'note', label:'توضیحات', align:'right', keepDigits:true, filter:true, defaultHidden:false, text:s=>s.note||'', cell:s=>serEsc(s.note)||'—' },
     { id:'wh', label:'انبار', filter:true, text:s=>s.status==='in' ? whName(s.whId) : '', cell:s=>s.status==='in' ? (whName(s.whId)||'—') : '—' },
     { id:'in', label:'ورود', sort:s=>(first(s)||{}).key||0, text:s=>{ const m = first(s); return m ? serialRefInfo(m.ref).label : ''; }, cell:s=>{ const m = first(s); return m ? `${serialRefInfo(m.ref).label} <span class="fin-dim num">${serKeyDate(m.key)}</span>` : '<span class="fin-dim">قبل از سیستم</span>'; } },
     { id:'party', label:'تأمین‌کننده', filter:true, text:s=>serParty((first(s)||{}).partyId), cell:s=>serParty((first(s)||{}).partyId)||'—' },
@@ -109,6 +111,7 @@ function serialViewHtml(){
     return `<tr><td class="num">${serKeyDate(m.key)}</td><td>${m.dir==='in' ? stPill('ورود','g') : stPill('خروج','n')}</td><td>${r.open ? `<a class="cust-link" onclick="stdFormClose('closeSerial').then(()=>${r.open})">${r.label}</a>` : r.label}</td><td>${serParty(m.partyId)||'—'}</td></tr>`; }).join('');
   return stdFormHtml({ entity:'سریال', isEdit:true, name:s.serial, width:560, readOnly:true, onClose:'closeSerial', body:`
     <div class="tf-static" style="margin-bottom:10px"><b>${serEsc(p.name||'')}</b> · ${s.status==='in' ? `در انبار ${whName(s.whId)||''}` : 'فروخته / خارج شده'}</div>
+    ${s.note ? `<div class="tf-static" style="margin-bottom:10px">${serEsc(s.note)}</div>` : ''}
     <table class="fin-jr"><thead><tr><th>تاریخ</th><th>گردش</th><th>سند</th><th>طرف حساب</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="fin-dim">گردشی نیست</td></tr>'}</tbody></table>` });
 }
 

@@ -258,7 +258,8 @@ switch ($action) {
     case 'serials_list': {
         require_login();
         try {
-            $rows = $pdo->query("SELECT id, product_id, serial, status, warehouse_id FROM product_serials ORDER BY id")->fetchAll();
+            try { $rows = $pdo->query("SELECT id, product_id, serial, status, warehouse_id, note FROM product_serials ORDER BY id")->fetchAll(); }
+            catch (PDOException $e) { $rows = $pdo->query("SELECT id, product_id, serial, status, warehouse_id FROM product_serials ORDER BY id")->fetchAll(); }
             $moves = $pdo->query("SELECT serial_id, dir, ref, date_key, party_id FROM product_serial_moves ORDER BY date_key, id")->fetchAll();
         } catch (PDOException $e) { reply(['ready' => false, 'serials' => [], 'moves' => []]); }
         reply(['ready' => true, 'serials' => $rows, 'moves' => $moves]);

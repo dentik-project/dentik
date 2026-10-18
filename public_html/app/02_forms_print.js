@@ -1157,8 +1157,10 @@ function pageShell(o){
   /* صفحهٔ بی‌جدول با زیرتب (مثل داشبوردها): ابزارها (تاریخ، …) در سمت چپ همان ردیف زیرتب‌ها */
   const subTools = subTabs && tools && !inTable && !inPivot ? tools : '';
   const tabTools = dates || adds ? `<div class="pg-tabtools">${dates}${adds}</div>` : '';
-  return `<div class="pg-head"><div class="pg-title">${title}</div></div>
-  ${tabs || tabTools ? `<div class="pg-tabsbar ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div>${tabTools}</div>` : ''}
+  /* موبایل: فیلتر تاریخ و دکمهٔ «+» بالای صفحه، چپِ عنوان، می‌روند (زیر تب‌ها جا نمی‌شدند و به خط بعد می‌افتادند) */
+  const mob = window.innerWidth <= 700;
+  return `<div class="pg-head"><div class="pg-title">${title}</div>${mob ? tabTools : ''}</div>
+  ${tabs || (tabTools && !mob) ? `<div class="pg-tabsbar ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div>${mob ? '' : tabTools}</div>` : ''}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
   ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;

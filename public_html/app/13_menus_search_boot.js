@@ -428,3 +428,7 @@ setInterval(()=>{ if(!document.hidden) permsRefresh(); }, 60000);
 window.addEventListener('focus', ()=>permsRefresh());
 /* میان‌بر جست‌وجو: Ctrl+K یا ⌘K */
 document.addEventListener('keydown', e=>{ if((e.ctrlKey || e.metaKey) && (e.key==='k' || e.key==='K' || e.key==='ن') && state.authUser){ e.preventDefault(); openGlobalSearch(); } });
+
+/* عبور از مرز موبایل (چرخش گوشی، تغییر اندازهٔ پنجره): چیدمان صفحه دوباره ساخته شود */
+(function(){ let wasMob = window.innerWidth <= 700, t = null;
+  window.addEventListener('resize', ()=>{ clearTimeout(t); t = setTimeout(()=>{ const m = window.innerWidth <= 700; if(m!==wasMob){ wasMob = m; if(state.authUser) render(); } }, 200); }); })();
