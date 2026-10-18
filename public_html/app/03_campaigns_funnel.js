@@ -650,7 +650,7 @@ async function dbRunMigrate(){
   if(state.dbBusy) return;
   state.dbBusy = 'migrate'; state.dbResult = null; render();
   try{
-    const r = await api('db_migrate', {method:'POST', body:{}});
+    const r = (await api('db_migrate', {method:'POST', body:{}})) || { message:'پاسخ سرور خوانده نشد؛ فهرست بالا را دوباره باز کنید تا ببینید چه چیزی اعمال شده', applied:[] };
     const changes = Object.entries(r.changes||{}).map(([t,c])=>`${t}: ${fmtNum(c.before)} ← ${fmtNum(c.after)}`).join('، ');
     state.dbResult = { ok:!(r.lost||[]).length, text:[r.message, r.backup? 'بکاپ: '+r.backup : '', (r.applied||[]).length? 'اعمال شد: '+r.applied.join('، ') : '', changes? 'تغییر تعداد ردیف‌ها: '+changes : ''].filter(Boolean).join(' — ') };
   }catch(e){ state.dbResult = { ok:false, text:e.message }; }

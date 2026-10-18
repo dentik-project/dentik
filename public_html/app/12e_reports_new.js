@@ -336,7 +336,7 @@ function rptLeaveBalHtml(){
   const cols = [
     { id:'name', label:'کارمند', align:'right', strong:true, filter:true, sort:r=>r.e.name, text:r=>r.e.name, cell:r=>r.e.name },
     rnNum('ent', 'استحقاق تا امروز', r=>r.ent, hrDays), rnNum('used', 'استفاده‌شده', r=>r.used, hrDays),
-    { id:'bal', label:'مانده', sort:r=>r.bal, text:r=>r.bal, cell:r=>stPill(hrDays(r.bal), r.bal<0 ? 'r' : r.bal<=2 ? 'a' : 'g') },
+    { id:'bal', label:'مانده', sort:r=>r.bal, text:r=>hrDurDays(r.bal), cell:r=>stPill(hrDurDays(r.bal), r.bal<0 ? 'r' : r.bal<=2 ? 'a' : 'g') },
   ];
   return rptShell('مانده مرخصی', `${dentikTable('rptLeaveBal', { cols, list:rows, emptyText:'کارمند فعالی نیست' })}${rptNote(`استحقاق = ${hrDays(per)} روز برای هر ماه امسال (از ماه استخدام اگر امسال استخدام شده). مرخصی استحقاقی و ساعتیِ تأییدشدهٔ امسال کم می‌شود؛ مانده به سال بعد منتقل نمی‌شود.`)}`);
 }

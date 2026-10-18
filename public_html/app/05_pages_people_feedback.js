@@ -704,6 +704,7 @@ async function loadFeedbackList(){
   if(!perm('ticket.view')) return;
   try{ FEEDBACK_LIST = (await api('feedback_list')).map(f=>({ id:f.id, title:f.title||'', userId: f.user_id? String(f.user_id) : '', assigneeId: f.assignee_user_id? String(f.assignee_user_id) : '', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'', resolutionNote:f.resolution_note||'', resolvedYear:f.resolved_year||'', resolvedMonth:f.resolved_month||'', resolvedDay:f.resolved_day||'', fullName:f.full_name||'—' })); }
   catch(e){ showToast('خطا در دریافت تیکت‌ها'); }
+  if(typeof TICKETS!=='undefined'){ TICKETS.n = FEEDBACK_LIST.filter(f=>f.status==='review').length; TICKETS.at = Date.now(); }
 }
 let MY_FEEDBACK = [];
 async function loadMyFeedback(){

@@ -198,7 +198,7 @@ function dk_migrate(PDO $pdo, $userId = null) {
         $before = $backup['counts'];
 
         // 3) Apply in order; each file is recorded as soon as it succeeds.
-        $applied = [];
+        $applied = []; $notes = [];
         foreach ($pending as $m) {
             $f = $byVersion[$m['version']];
             try {
@@ -207,7 +207,10 @@ function dk_migrate(PDO $pdo, $userId = null) {
                 } else {
                     $fn = require $f['path'];
                     if (!is_callable($fn)) throw new RuntimeException('فایل PHP باید یک function(PDO $pdo) برگرداند');
-                    $fn($pdo);
+                    // هر چیزی که migration چاپ کند (گزارش «چند کالا اصلاح شد / کدام پیدا نشد») جدا گرفته می‌شود تا پاسخ JSON خراب نشود
+                    ob_start();
+                    try { $fn($pdo); } finally { $said = trim((string)ob_get_clean()); }
+                    if ($said !== '') $notes[] = $f['version'] . ': ' . $said;
                 }
             } catch (Throwable $e) {
                 throw new RuntimeException("{$f['version']}_{$f['name']} اجرا نشد: " . $e->getMessage()
@@ -227,8 +230,8 @@ function dk_migrate(PDO $pdo, $userId = null) {
             if ($n < $b) $lost[] = $t;
         }
         foreach (array_diff(array_keys($before), array_keys($after)) as $t) $lost[] = $t;
-        return ['applied' => $applied, 'backup' => $backup['file'], 'changes' => $diff, 'lost' => $lost,
-            'message' => $lost ? 'هشدار: تعداد ردیف این جدول‌ها کم شده است: ' . implode('، ', $lost) : 'انجام شد؛ هیچ داده‌ای کم نشد'];
+        return ['applied' => $applied, 'backup' => $backup['file'], 'changes' => $diff, 'lost' => $lost, 'notes' => $notes,
+            'message' => ($lost ? 'هشدار: تعداد ردیف این جدول‌ها کم شده است: ' . implode('، ', $lost) : 'انجام شد؛ هیچ داده‌ای کم نشد') . ($notes ? ' — ' . implode(' | ', $notes) : '')];
     } finally {
         $pdo->query("SELECT RELEASE_LOCK('dentik_migrate')");
     }

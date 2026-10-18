@@ -278,13 +278,19 @@ function pagePersons(type){
   const ptype = PERSON_TYPES.some(t=>t[0]===type) ? type : 'customer';
   state.personsType = ptype;
   const key = 'persons_'+ptype;
-  const list = CUSTOMERS.filter(c=>personTypeOf(c)===ptype && inScope(c)).filter(c=>{
+  const list0 = CUSTOMERS.filter(c=>personTypeOf(c)===ptype && inScope(c)).filter(c=>{
     if(ptype!=='lead') return true;   /* بازهٔ تاریخ آشنایی فقط برای لیدها */
     if(state.personsDateFrom && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateFrom.year,state.personsDateFrom.month,state.personsDateFrom.day) < 0) return false;
     if(state.personsDateTo && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateTo.year,state.personsDateTo.month,state.personsDateTo.day) > 0) return false;
     return true;
   });
+  const list = list0;
+  if(ptype==='lead' && !MK.loaded && !MK.loading){ MK.loading = true; loadMkData().then(()=>{ MK.loading = false; render(); }).catch(()=>{ MK.loading = false; }); }
   const S = personStats(), fin = canFin() && FIN.loaded;
+  /* لیدی که همهٔ فرصت‌هایش از دست رفته (دلیل شکست ثبت شده) و فرصت بازی ندارد از فهرست «لید» بیرون می‌رود؛ با فیلتر «از دست رفته / همه» دیده می‌شود */
+  const leadShow = state.personsLeadShow || 'active';
+  const lostLead = c => { const L = (MK.leads||[]).filter(o=>o.customerId===c.id && o.kind!=='repeat'); return L.length>0 && !L.some(o=>o.status!=='lost'); };
+  const shown = ptype==='lead' && MK.loaded && leadShow!=='all' ? list.filter(c=>leadShow==='lost' ? lostLead(c) : !lostLead(c)) : list;
   const C = {
     company: { id:'company', label:'شرکت', strong:true, align:'right', sort:c=>c.company||c.name, text:c=>c.company||'', cell:c=>c.company||'—' },
     name: { id:'name', label: ptype==='supplier' ? 'نام و نام‌خانوادگی (رابط)' : 'نام و نام‌خانوادگی', strong:ptype!=='supplier', align:'right', sort:c=>c.name, text:c=>c.name||'', cell:c=>c.name },
@@ -320,12 +326,13 @@ function pagePersons(type){
   }[ptype]);
   return pageShell({ title:'شخص', tools:`
       ${ptype==='lead' ? dateFilterDropdownHtml('persons') : ''}
+      ${ptype==='lead' ? pgSelectHtml('leadShow', [['active','لیدهای فعال'],['lost','از دست رفته'],['all','همه']], leadShow, "state.personsLeadShow='%V%';render()") : ''}
       <button class="icon-only-btn" title="دانلود اکسل" onclick="downloadCustomersSheet()">${ICO.excel}</button>
       ${dtSearchBoxHtml(key, cols)}
       <button class="btn" onclick="openCustomerModal(false, '${ptype}')">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list, totals: ptype==='customer' || ptype==='supplier', emptyText:'در این دسته کسی ثبت نشده',
+    cols, list:shown, totals: ptype==='customer' || ptype==='supplier', emptyText:'در این دسته کسی ثبت نشده',
     rowClick: c=>`editCustomer(${c.id})`,
     rowActions: c=>`<td class="dt-actions" onclick="event.stopPropagation()"><button class="icon-only-btn" style="width:28px;height:24px" title="سوابق" onclick="openPersonHistory(${c.id})">${ICO.clock}</button></td>`,
   })}

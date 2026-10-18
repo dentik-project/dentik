@@ -313,5 +313,5 @@ function saleInvoiceHtml(id, m){
   /* خانه‌ای که مقدارش خالی مانده (توضیحات، پانویس، …) در پرینت نمی‌آید؛ فاصله‌گذارها و شکست صفحه دست نمی‌خورند */
   out = out.replace(/<div(?![^>]*(?:height|page-break))[^>]*>\s*<\/div>/g, '').replace(/<br>\s*[^<>{}\n]{1,30}:\s*<b>\s*<\/b>/g, '');
   if(!sh.sign) out = out.replace(/<table[^>]*>\s*<tr>\s*<td[^>]*>\s*مهر و امضای فروشنده[\s\S]*?<\/table>/, '');
-  return `<style>@page{ size:${pc.paper==='A5' ? 'A5' : 'A4'} portrait; margin:10mm; }</style>` + out;
+  return `<style>@page{ size:${pc.paper==='A5' ? 'A5' : 'A4'} portrait; margin:0; }</style>` + out;
 }

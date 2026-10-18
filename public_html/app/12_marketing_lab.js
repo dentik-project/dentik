@@ -149,7 +149,7 @@ function mkMetrics(a, b, f, ctx){
   f = f || {};
   ctx = ctx || mkCtx();
   const inR = d => d!==null && d>=a && d<=b;
-  const m = { cost:0, impressions:0, clicks:0, visitors:0, leadsRec:0, leadsManual:0, qualified:0, newCustomers:0, revenue:0, invoices:0, buyers:0, repeatBuyers:0 };
+  const m = { cost:0, impressions:0, clicks:0, visitors:0, leadsRec:0, leadsAgain:0, leadsManual:0, qualified:0, newCustomers:0, revenue:0, invoices:0, buyers:0, repeatBuyers:0 };
   MKT_ADS.forEach(ad=>{
     if(f.channelId && String(ad.channelId)!==String(f.channelId)) return;
     if(f.campaignId && mkAdCampaign(ad)!==String(f.campaignId)) return;
@@ -176,6 +176,8 @@ function mkMetrics(a, b, f, ctx){
     if(f.channelId && oppChannel(l)!==String(f.channelId)) return;
     if(f.campaignId && l.campaignId!==String(f.campaignId)) return;
     if(!inR(mkDayNum(l.year, l.month, l.day))) return;
+    const lf = l.customerId ? ctx.leadFirst[l.customerId] : null;
+    if(lf && lf.id!==l.id){ m.leadsAgain++; return; }
     m.leadsRec++; if(mkQualified(l)) m.qualified++;
   });
   const match = cid => { const s = ctx.src[cid]; if(!s) return !f.channelId && !f.campaignId;
@@ -207,7 +209,11 @@ function mkCtx(){
   });
   /* «مشتری جدید» = اولین فاکتور کالا (نه فقط خدمات)؛ مشتری بدون آن قدیمی است و جدید شمرده نمی‌شود */
   Object.entries(custFirstBuy()).forEach(([cid, k])=>{ const d = mkDayNum(String(Math.floor(k/10000)), MONTHS[Math.floor(k%10000/100)-1], String(k%100)); if(d!==null) firstDay[cid] = d; });
-  return { src: mkSourceMap(), saleDay, firstDay, saleCount, saleCountIn:(cid,a,b)=>(byCust[cid]||[]).filter(d=>d!==null && d>=a && d<=b).length };
+  /* «لید جدید» = اولین فرصت هر شخص؛ فرصت‌های بعدیِ همان شخص (که قبلاً در فهرست بوده) لید تازه شمرده نمی‌شوند */
+  const leadFirst = {};
+  MK.leads.forEach(l=>{ if(l.kind==='repeat' || !l.customerId) return; const d = mkDayNum(l.year, l.month, l.day); if(d===null) return;
+    const f = leadFirst[l.customerId]; if(!f || d < f.d || (d===f.d && l.id < f.id)) leadFirst[l.customerId] = { d, id:l.id }; });
+  return { src: mkSourceMap(), leadFirst, saleDay, firstDay, saleCount, saleCountIn:(cid,a,b)=>(byCust[cid]||[]).filter(d=>d!==null && d>=a && d<=b).length };
 }
 const mkMoney = v => v===null||v===undefined ? '—' : fmtToman(Math.round(v));
 const mkInt = v => fmtNum(Math.round(v||0));
@@ -243,7 +249,7 @@ function mkOverviewHtml(){
   const prev = 'دورهٔ قبل';
   const tiles = [
     dbKpi('هزینهٔ تبلیغات', mkMoney(m.cost), dbDelta(m.cost, pv.cost, prev), 'هزینهٔ تبلیغ‌های بازه‌ای به نسبت روزها تقسیم شده'),
-    dbKpi('لید', mkInt(m.leads), dbDelta(m.leads, pv.leads, prev), `ثبت‌شده: ${mkInt(m.leadsRec)} — دستی: ${mkInt(m.leadsManual)}`),
+    dbKpi('لید', mkInt(m.leads), dbDelta(m.leads, pv.leads, prev), `ثبت‌شده: ${mkInt(m.leadsRec)} — دستی: ${mkInt(m.leadsManual)}${m.leadsAgain ? ` — فرصت تازهٔ افراد قبلی (لید نیست): ${mkInt(m.leadsAgain)}` : ''}`),
     dbKpi('هزینهٔ هر لید (CPL)', mkMoney(m.cpl), mkDelta(m.cpl||0, pv.cpl||0, prev, true), 'هزینه ÷ لید'),
     dbKpi('نرخ تبدیل لید', mkPct(m.conv), dbDelta(m.conv||0, pv.conv||0, prev), 'مشتری جدید ÷ لید'),
     dbKpi('مشتری جدید', mkInt(m.newCustomers), dbDelta(m.newCustomers, pv.newCustomers, prev), 'اولین فاکتورشان در این دوره است'),

@@ -475,6 +475,9 @@ async function deleteSale(id){
   try{ await deleteSaleApi(id); await loadSales(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
+/* نوع فاکتور: فروش کالا، خدمات (همهٔ ردیف‌ها خدمت) یا گارانتی (هزینهٔ گارانتی شرکت؛ بدهی طرف حساب نیست) */
+const SALE_KIND_LABEL = { goods:'فروش کالا', service:'خدمات', warranty:'گارانتی' };
+const saleKindOf = s => s.warranty ? 'warranty' : (typeof saleIsService==='function' && saleIsService(s) ? 'service' : 'goods');
 function salePayState(s){ const t = saleTotal(s.id), p = finSalePaid(s.id); return p >= t ? 'paid' : p > 0 ? 'part' : 'due'; }
 /* فهرست فاکتورهای فروش یا پیش‌فاکتورها (تب‌های «فاکتور»)؛ برگشت‌ها در تب «بازگشت» */
 /* ستون‌های مبلغی فاکتور: مبلغ قبل از تخفیف و مالیات، تخفیف، مالیات، خالص (برای جدول فروش؛ یک بار برای هر فاکتور حساب می‌شود) */
@@ -514,6 +517,7 @@ function pageSales(docType){
   const cols = [
     { id:'no', label:'شماره', width:70, sort:s=>+saleNo(s), filter:true, text:s=>String(saleNo(s)), cell:s=>`<span class="num">${s.docType==='proforma' ? '—' : faDigits(saleNo(s))}</span>${s.lockedAt ? `<span class="dt-lock" title="تأیید و قفل‌شده">${DOC_ICO.lock}</span>` : ''}` },
     { id:'date', label:'تاریخ', width:110, range:'date', sort:s=>finKey(s.year,s.month,s.day), text:s=>fmtDateShort(s.day,s.month,s.year), cell:s=>fmtDateShort(s.day,s.month,s.year) },
+    { id:'kind', label:'نوع فاکتور', width:100, filter:'select', options:[['all','همه'],['goods','فروش کالا'],['service','خدمات'],['warranty','گارانتی']], match:(s,v)=>saleKindOf(s)===v, sort:s=>saleKindOf(s), text:s=>SALE_KIND_LABEL[saleKindOf(s)], cell:s=>saleKindOf(s)==='warranty' ? stPill('گارانتی','b') : SALE_KIND_LABEL[saleKindOf(s)] },
     { id:'customer', label:'مشتری', width:150, sort:s=>s.customerName, filter:true, strong:true, text:s=>s.customerName||'', cell:s=>customerLinkHtml(s.customerId, s.customerName) },
     { id:'owner', label:'کارشناس', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
     { id:'products', label:'اقلام', sort:s=>saleItemsFor(s.id).length, text:s=>saleItemsFor(s.id).length, cell:s=>`<span class="num">${fmtNum(saleItemsFor(s.id).length)}</span>` },
@@ -1191,11 +1195,11 @@ function dtPlaceTools(body, tools, key){
     else if(sel){
       const id = sel.id.slice(6), cm = id.match(/^dtf_(.+)_([^_]+)$/), col = cm && DT_COLS[cm[1]] ? DT_COLS[cm[1]].find(c=>c.id===cm[2]) : null;
       const title = col ? (col.label||'') : (DT_FILTER_LABELS[id]||'');
-      filters.push((title ? `<div class="dt-fp-l">${title}</div>` : '') + html);
+      filters.push(Object.assign(new String((title ? `<div class="dt-fp-l">${title}</div>` : '') + html), { rank: !col ? 0 : (typeof dtRangeKind==='function' && dtRangeKind(cm[1], col) ? 2 : 1) }));
       const l = sel.textContent.trim(); if(isActiveLabel(l)) active.push(title ? `${title}: ${l}` : l);
     }
-    else if(n.matches('.inv-mode')){ filters.push(html); const a = n.querySelector('button.on'); if(a && isActiveLabel(a.textContent)) active.push(a.textContent.trim()); }   /* دکمه‌های گروهیِ فیلتر (مثل باز / موفق / ازدست‌رفته) */
-    else if(n.matches('.chip-filter, .sub-tabs, .chips') || n.querySelector('.chip-filter')){ filters.push(html); const a = n.querySelector('.chip-filter.active') || (n.matches('.chip-filter.active') ? n : null); if(a && isActiveLabel(a.textContent)) active.push(a.textContent.trim()); }
+    else if(n.matches('.inv-mode')){ filters.push(Object.assign(new String(html), { rank:0 })); const a = n.querySelector('button.on'); if(a && isActiveLabel(a.textContent)) active.push(a.textContent.trim()); }   /* دکمه‌های گروهیِ فیلتر (مثل باز / موفق / ازدست‌رفته) */
+    else if(n.matches('.chip-filter, .sub-tabs, .chips') || n.querySelector('.chip-filter')){ filters.push(Object.assign(new String(html), { rank:0 })); const a = n.querySelector('.chip-filter.active') || (n.matches('.chip-filter.active') ? n : null); if(a && isActiveLabel(a.textContent)) active.push(a.textContent.trim()); }
     else if(n.matches('input[type="file"]') || n.style.display==='none') hidden.push(html);
     else if(n.matches('button, a')){
       const oc = n.getAttribute('onclick')||'';
@@ -1208,6 +1212,8 @@ function dtPlaceTools(body, tools, key){
     }
     else right.push(html);
   });
+  /* ترتیب فیلترها: اول دکمه‌ها و کشوهای خود صفحه (نوع فاکتور، وضعیت، …)، بعد فیلترهای انتخابیِ ستون‌ها، آخر بازه‌های تاریخ و مبلغ */
+  filters.sort((a, b)=>(a.rank||0) - (b.rank||0));
   /* فیلترهای فعال در ردیف دوم نمی‌آیند (همه در یک ردیف): عددشان روی دکمهٔ فیلتر و فهرستشان در راهنمای همان دکمه */
   const fTitle = active.length ? 'فیلتر: ' + active.join('، ').replace(/"/g, '&quot;') : 'فیلتر';
   const fOpen = state.dtFilterMenu===fkey, fid = `dt-filt-${fkey}`;

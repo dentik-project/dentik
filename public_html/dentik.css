@@ -995,11 +995,12 @@ table.dt tr.dt-expand > td, table.dt tr.dt-expand:hover > td{ background:#fff !i
 .pdf-export.pdf-sheet .pf-form th, .pdf-export.pdf-sheet .pf-table th{ font-weight:600 !important; }
 #print-root{ display:none; }
 @media print{
-  @page{ size:A4; margin:14mm 12mm; }
+  /* حاشیهٔ صفر: مرورگر ساعت، نشانی صفحه و عنوان را (سربرگ و پابرگ خودش) نمی‌چاپد؛ حاشیهٔ واقعی را #print-root می‌دهد */
+  @page{ size:A4; margin:0; }
   html, html[data-theme="dark"]{ filter:none !important; background:#fff !important; }
   body.printing{ background:#fff !important; }
   body.printing > *:not(#print-root){ display:none !important; }
-  body.printing #print-root{ display:block !important; }
+  body.printing #print-root{ display:block !important; padding:12mm 12mm; box-sizing:border-box; }
   body.printing #print-root .pdf-sheet{ width:auto; }
   .pf-table tr, .pf-form tr{ break-inside:avoid; }
 }
@@ -2750,3 +2751,7 @@ input, select, textarea, button{ font-family:inherit; }
   .pg-tabs{ overflow-x:auto; scrollbar-width:none; }
   .pg-tabs::-webkit-scrollbar{ display:none; }
 }
+
+/* عدد قرمز کنار آیتم منو (تیکت‌های تازه) */
+.nav-badge{ margin-inline-start:auto; min-width:19px; height:19px; padding:0 6px; border-radius:10px; background:#e5484d; color:#fff; font-size:11px; font-weight:800; line-height:19px; text-align:center; flex:none; }
+.nav-item:has(.nav-badge){ display:flex; align-items:center; }

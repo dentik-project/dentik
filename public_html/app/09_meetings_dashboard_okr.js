@@ -586,7 +586,7 @@ function dbKpiHrHtml(){
   const today = HR.attendance.filter(a=>a.key===tk && ['present','remote','mission'].includes(a.kind));
   const me = hrMe(), bal = me ? hrLeaveBalance(me) : null, inbox = hrInbox().length;
   return dbKpiRow([...((HR.all || canHrAny()) && dashAllowed('kpiHr') ? [dbKpi('کارمندان فعال', fmtNum(act.length), ''), dbKpi('حاضر امروز', fmtNum(today.length), `${fmtNum(today.filter(a=>hrLate(a)>0).length)} با تأخیر`)] : []),
-    dbKpi('کارتابل تأیید', fmtNum(inbox), 'درخواست مرخصی و مساعده'), ...(bal ? [dbKpi('مانده مرخصی من', `${hrDays(bal.left)} روز`, '')] : [])]);
+    dbKpi('کارتابل تأیید', fmtNum(inbox), 'درخواست مرخصی و مساعده'), ...(bal ? [dbKpi('مانده مرخصی من', hrDurDays(bal.left), '')] : [])]);
 }
 /* بخش‌های داشبورد به ترتیب: مدیریت و تسک‌ها › مارکتینگ › فروش › منابع انسانی › مالی؛ span = عرض در شبکهٔ ۱۲ ستونی */
 const DB_SECTIONS = [['mgmt','مدیریت و تسک‌ها'],['mkt','بازاریابی'],['sales','فروش'],['hr','منابع انسانی'],['fin','مالی']];

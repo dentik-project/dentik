@@ -179,6 +179,11 @@ switch ($action) {
         ")->fetchAll();
         reply($rows);
     }
+    // تعداد تیکت‌های تازه (در حال بررسی) برای عدد قرمز کنار «تیکت» در منو
+    case 'feedback_new_count': {
+        need($pdo, 'ticket.view');
+        try { reply(['n' => (int)$pdo->query("SELECT COUNT(*) FROM feedback WHERE status='review'")->fetchColumn()]); } catch (PDOException $e) { reply(['n' => 0]); }
+    }
     case 'feedback_list_mine': {
         require_login();
         $stmt = $pdo->prepare("SELECT id, text, status, year, month, day FROM feedback WHERE user_id=? ORDER BY id DESC");

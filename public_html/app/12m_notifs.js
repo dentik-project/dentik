@@ -73,3 +73,15 @@ function notifEnsureTimer(){
     if(fresh.length && !document.hidden) render();
   }, 180000);
 }
+
+/* عدد قرمز تیکت‌های تازه کنار «تیکت» در منو: هر ۲ دقیقه از سرور پرسیده می‌شود و با تغییر وضعیت تیکت‌ها هم تازه می‌شود */
+const TICKETS = { n:0, at:0, busy:false };
+function ticketBadgeHtml(){
+  if(!state.authUser || PREVIEW_UID || !perm('ticket.view')) return '';
+  if(!TICKETS.busy && Date.now() - TICKETS.at > 120000){
+    TICKETS.busy = true; TICKETS.at = Date.now();
+    api('feedback_new_count').then(d=>{ const n = +d.n||0; TICKETS.busy = false; if(n!==TICKETS.n){ TICKETS.n = n; render(); } }).catch(()=>{ TICKETS.busy = false; });
+  }
+  return TICKETS.n ? `<span class="nav-badge">${TICKETS.n>99 ? '۹۹+' : fmtNum(TICKETS.n)}</span>` : '';
+}
+function ticketBadgeRefresh(){ TICKETS.at = 0; }
