@@ -2820,3 +2820,12 @@ input.num, .inv-in.num, .ip-table .inv-in.num, input[inputmode="numeric"], input
 /* جست‌وجوی همیشه بازِ بالای جدول */
 .rpt-open-search .pg-search{ width:240px !important; }
 .rpt-open-search .pg-search input{ width:auto !important; opacity:1 !important; }
+
+/* دکمهٔ نوع فاکتور: کوچک و مینیمال */
+.seg2.doc-kind, .sale-kind.doc-kind{ display:inline-flex; width:auto; padding:2px; border-radius:8px; }
+.seg2.doc-kind button, .sale-kind.doc-kind button{ flex:none; padding:4px 10px; font-size:11.5px; font-weight:600; border-radius:6px; }
+.seg2.doc-kind button.on{ font-weight:700; }
+.ip-head{ grid-template-columns:minmax(0,1.5fr) repeat(4,minmax(0,1fr)); }
+@media (max-width:800px){ .ip-head{ grid-template-columns:1fr 1fr; } }
+.seg2.doc-kind button, .sale-kind.doc-kind button{ padding:4px 7px; font-size:11px; white-space:nowrap; }
+.seg2.doc-kind{ max-width:100%; }

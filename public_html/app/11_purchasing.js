@@ -201,7 +201,7 @@ function invPurchasesHtml(){
 /* ---- فرم خرید ----
    ردیف‌ها فقط تعداد و مبلغ واحد دارند؛ تخفیف (مبلغ) و مالیات (درصد، پیش‌فرض از تنظیمات مالی) کلی‌اند و با دکمهٔ رادیویی
    کنار برچسبشان روشن می‌شوند. هنگام ذخیره به نسبت مبلغ ردیف‌ها روی ردیف‌ها پخش می‌شوند (سند حسابداری و گزارش‌ها همان ردیف‌ها را می‌خوانند). */
-const invEmptyRow = () => ({ kind:'stock', productId:'', catId:'', description:'', qty:1, unitCost:0, discount:0, tax:0 });
+const invEmptyRow = () => ({ kind:state.invKindDef==='expense' ? 'expense' : 'stock', productId:'', catId:'', description:'', qty:1, unitCost:0, discount:0, tax:0 });
 const invGross = r => Math.round((+r.qty||0)*(+r.unitCost||0));
 /* برگشت از خرید (docType = 'return'): همان فرم با ردیف‌های فاکتور اصلی؛ در دیتابیس تعداد، تخفیف و مالیات منفی‌اند و فرم مقدار مثبت نشان می‌دهد */
 const invRowsOf = (p, asReturn) => { const ref = (p.docType==='return' ? 'pr:' : 'p:') + p.id, used = {};
@@ -222,6 +222,7 @@ function openInvPurchase(id, opts){
   state.invPrefill = src ? { unitId:src.unitId, whId:src.whId } : null;
   state.invSupplier = p ? p.supplierId : src ? src.supplierId : 0;
   serialsEnsure();
+  state.invKindDef = 'stock';
   state.invRows = p ? invRowsOf(p) : src ? invRowsOf(src, true) : [invEmptyRow()];
   state.invFile = p && p.filePath ? { path:p.filePath, name:p.fileName } : null;
   /* تخفیف و مالیات کلی از ردیف‌های ذخیره‌شده */
@@ -264,6 +265,7 @@ function invDiscAll(mode, el){
   invRecalc();
 }
 const invTaxPct = () => { const a = state.invAdj || {}; return a.taxPct===null || a.taxPct===undefined ? (FIN_VAT||0) : +a.taxPct; };
+function setPurKind(k){ invHarvest(); state.invKindDef = k; (state.invRows||[]).forEach(r=>{ if(!r.productId && !r.catId && !r.description) r.kind = k; }); SF_DIRTY.closeInvPurchase = true; render(); }
 function invRowAdd(){ invHarvest(); state.invRows.push(invEmptyRow()); SF_DIRTY.closeInvPurchase = true; render(); }
 function invRowDel(i){ invHarvest(); state.invRows.splice(i, 1); if(!state.invRows.length) state.invRows.push(invEmptyRow()); SF_DIRTY.closeInvPurchase = true; render(); }
 function invRowRefresh(){ invHarvest(); render(); }
@@ -352,6 +354,7 @@ function invPurchaseFormHtml(){
     ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openInvPurchase(${ref.id})">خرید ${faDigits(ref.docNo)}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها از انبار خارج می‌شوند و مبلغ از بدهی به تأمین‌کننده کم می‌شود.</div>` : ''}
     <div class="ip-head">
       <div class="field"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
+      ${!isRet && !ro ? `<div class="field"><label>نوع</label><div class="seg2 doc-kind"><button type="button" class="${(state.invKindDef||'stock')==='stock'?'on':''}" onclick="setPurKind('stock')">خرید کالا</button><button type="button" class="${state.invKindDef==='expense'?'on':''}" onclick="setPurKind('expense')">خدمات و هزینه</button></div></div>` : ''}
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('invp', d.year, d.month, d.day)}</div>
       <div class="field"><label>انبار</label>${whSelectHtml('ip-wh', v('ip-wh') || (p ? whOf(p.whId) : pre ? whOf(pre.whId) : whLast()), dis)}</div>
       <div class="field"><label>واحد</label>${invAllUnits() ? mkSelectHtml('ip-unit', BUSINESS_UNITS.map(u=>[u.id, u.name]), curUnit, 'انتخاب واحد', `${dis} onchange="invRowRefresh()"`) : `<div class="tf-static">${finUnitName(invMyUnit())||'—'}</div>`}</div>
