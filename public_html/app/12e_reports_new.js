@@ -230,6 +230,20 @@ function rptMarginByCatHtml(){
   return rptShell('حاشیهٔ سود دسته', `${rptKpis([dbKpi('فروش خالص', fmtToman(tn), ''), dbKpi('سود ناخالص', fmtToman(tn - tc), rptPct(tn - tc, tn) + ' حاشیه')])}
     ${dentikTable('rptMarginCat', { cols, list:rows, totals:true, emptyText:'در این بازه فروشی نیست' })}${rptNote('حاشیهٔ سود = (فروش خالص − بهای تمام‌شده) ÷ فروش خالص. خدمات و کالای غیرانباری بها ندارند. برند در فرم کالا ثبت نمی‌شود؛ اگر اضافه شود همین گزارش به تفکیک برند هم ساخته می‌شود.')}`);
 }
+/* سود خدمات: فروش، بهای تمام‌شده و سود هر خدمت (ردیف‌های غیرانباری) */
+function rptSvcProfitHtml(){
+  const P = rptPeriod(), by = {};
+  rptSaleLines(P.a, P.b).filter(l=>!l.stock).forEach(l=>{ const r = by[l.pkey] || (by[l.pkey] = { name:l.pname, qty:0, net:0, cost:0, inv:new Set() }); r.qty += l.s.docType==='return' ? -l.qty : l.qty; r.net += l.net; r.cost += l.cost; r.inv.add(l.s.id); });
+  const rows = Object.values(by), tn = rptSum(rows, r=>r.net), tc = rptSum(rows, r=>r.cost);
+  const cols = [
+    { id:'name', label:'خدمت', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name }, rnNum('inv', 'فاکتور', r=>r.inv.size), rptQtyCol('qty', 'تعداد', r=>r.qty),
+    rptMoneyCol('net', 'فروش خالص', r=>r.net), rptMoneyCol('cost', 'هزینهٔ مستقیم', r=>r.cost), rptMoneyCol('gp', 'سود', r=>r.net - r.cost),
+    { id:'mg', label:'حاشیهٔ سود', sort:r=>r.net ? (r.net-r.cost)/r.net : 0, text:r=>r.net ? Math.round((r.net-r.cost)/r.net*100) : '', cell:r=>rptPct(r.net - r.cost, r.net), total:()=>rptPct(tn - tc, tn) },
+    rnPctCol('share', 'سهم از فروش', r=>r.net, ()=>tn),
+  ];
+  return rptShell('سود خدمات', `${rptKpis([dbKpi('فروش خدمات', fmtToman(tn), ''), dbKpi('سود خدمات', fmtToman(tn - tc), rptPct(tn - tc, tn) + ' حاشیه')])}
+    ${dentikTable('rptSvcProfit', { cols, list:rows, totals:true, emptyText:'در این بازه خدمتی فروخته نشده' })}${rptNote('ردیف‌های غیرانباری (خدمات) از فاکتورهای فروش بازه؛ هزینهٔ مستقیم = بهای ثبت‌شده برای همان ردیف.')}`);
+}
 /* روند قیمت خرید هر کالا: اولین، آخرین، کمترین، بیشترین و میانگین قیمت واحد در بازه */
 function rptPurPriceHtml(){
   const P = rptPeriod(), by = {};
@@ -432,6 +446,7 @@ function rptMkCostCatHtml(){
   add('stock', 'abc', ['dio','گردش موجودی', pur, rptDioHtml, true]);
   add('stock', 'dio', ['reorder','نقطهٔ سفارش', pur, rptReorderHtml, true]);
   add('stock', 'reorder', ['marginCat','حاشیهٔ سود دسته', ()=>perm('product.cost'), rptMarginByCatHtml, true]);
+  add('product', null, ['svcProfit','سود خدمات', ()=>canSales() || canInv(), rptSvcProfitHtml, true]);
   add('purchase', null, ['purPrice','روند قیمت خرید', pur, rptPurPriceHtml, true]);
   add('statements', 'profit', ['breakEven','سربه‌سر', ()=>true, rptBreakEvenHtml, true]);
   add('statements', 'balance', ['ratios','نسبت‌های مالی', ()=>true, rptRatiosHtml, true]);

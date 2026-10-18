@@ -41,7 +41,12 @@ const rptMoneyCol = (id, label, f, extra) => Object.assign({ id, label, sort:f, 
 const rptQtyCol = (id, label, f) => ({ id, label, sort:f, text:r=>f(r)||0, cell:r=>invQtyFmt(f(r)||0), total:L=>invQtyFmt(rptSum(L, f)) });
 const rptBack = (label) => `<button type="button" class="pg-ctl" onclick="state.rptDrill=null;render()">${ICO.arrow||''}<span>${label||'بازگشت'}</span></button>`;
 function rptNote(t){ return `<div class="tf-note" style="margin-bottom:10px">${t}</div>`; }
-function rptShell(title, body, extraTools){ return pageShell({ title, tools:rptTools(extraTools), body }); }
+/* فیلترهای حالت/سطح (inv-mode) از نوار ابزار جدا و به‌صورت نوار شیشه‌ای تمام‌عرض بالای جدول می‌آیند */
+function rptShell(title, body, extraTools){
+  const segs = []; extraTools = String(extraTools||'').replace(/<div class="inv-mode[^"]*">[\s\S]*?<\/div>/g, m=>{ segs.push(m.replace(/ dt-right| fin-budmode/g, '')); return ''; });
+  const bar = segs.length ? `<div class="rpt-seg">${segs.join('')}</div>` : '';
+  return pageShell({ title, tools:rptTools(extraTools), body:bar + body });
+}
 function rptDrill(rep, id){ state.rptDrill = { rep, id }; render(); }
 function rptGoPerson(id){ openPartyLedger(id); }
 
@@ -410,7 +415,7 @@ function rptStockFlowHtml(){
     ...(perm('product.cost') ? [rptMoneyCol('value', 'ارزش موجودی', r=>Math.max(0, r.close) * r.unit)] : []),
   ];
   return rptShell('گردش کالا', `${rptNote(`ورود = خرید، موجودی اول دوره، ورود بدون خرید و اضافهٔ انبارگردانی؛ خروج = فروش، خروج بدون فروش و کسری انبارگردانی${wh ? '؛ انتقال‌ها هم ورود یا خروج همین انبار هستند' : ''}. روی هر کالا بزنید تا کاردکس آن باز شود.`)}
-    ${dentikTable('rptStockFlow', { cols, list, totals:true, emptyText:'کالای انباری گردشی ندارد', rowClick:r=>`rptDrill('stock',${r.p.id})` })}`, whPick);
+    <div class="rpt-open-search">${dentikTable('rptStockFlow', { cols, list, totals:true, emptyText:'کالای انباری گردشی ندارد', rowClick:r=>`rptDrill('stock',${r.p.id})` })}</div>`, whPick);
 }
 function rptPurchaseLines(a, b){
   return (INV.items||[]).map(i=>({ i, p:invPurchase(i.purchaseId) })).filter(x=>x.p && x.p.key>=a && x.p.key<=b);
