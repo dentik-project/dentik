@@ -70,7 +70,6 @@ async function docLinkGo(key, js){
 /* یادداشت فقط‌خواندنی بالای فرم */
 function docRoNote(o){
   if(o && o.lockedAt) return `این سند توسط مدیر مالی تأیید و قفل شده${o.lockedBy ? ` (${(APP_USERS.find(u=>String(u.id)===String(o.lockedBy))||{}).fullName||''})` : ''}؛ فقط قابل مشاهده و پرینت است.`;
-  if(o && o.legacy) return 'این سند از نرم‌افزار قبلی منتقل شده و جزو دفاتر همان دوره است؛ فقط قابل مشاهده و پرینت است.';
   return '';
 }
 const docCanLock = () => perm('approval.lock') || (state.authUser && state.authUser.roleId==='admin');

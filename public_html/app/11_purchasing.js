@@ -296,7 +296,7 @@ async function invUpload(el){
 }
 function invCanEdit(p){
   if(p ? !permRow(purchaseEntity(p), 'edit', p) : !invCanCreate()) return false;
-  if(p && (p.legacy || p.lockedAt)) return false;
+  if(p && p.lockedAt) return false;
   return !(p && finLockKey() && p.key<=finLockKey());
 }
 function invPurchaseFormHtml(){
@@ -607,7 +607,7 @@ function invMoveFormHtml(){
   const d = m.doc, isEdit = !!d;
   if(isEdit && !invDocs().some(x=>x.key===d.key)){ state.invMove = null; return ''; }
   const kinds = invMoveKinds(), kind = m.kind;
-  const locked = isEdit && (finLockKey() && d.rows.some(r=>r.key<=finLockKey()) || d.rows.some(r=>r.lockedAt || r.legacy && r.kind!=='opening'));
+  const locked = isEdit && (finLockKey() && d.rows.some(r=>r.key<=finLockKey()) || d.rows.some(r=>r.lockedAt));
   const ro = !invMoveCanKind(kind) || (isEdit && !invMoveCanKind(d.kind)) || locked || (isEdit && !d.docNo && d.rows.length>1), dis = ro ? 'disabled' : '';
   const date = d || getCurrentPersianYMD();
   const wh = imVal('im-wh') || (d ? whOf(d.whId) : whLast());

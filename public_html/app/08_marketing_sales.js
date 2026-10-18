@@ -704,7 +704,7 @@ function printSale(id){ openSalePrint(id, 'print'); }
 async function saleFormPrint(mode){
   const cur = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
   /* سند نرم‌افزار قبلی ذخیره نمی‌شود (فقط مشاهده)؛ پرینتش بدون ذخیره */
-  if(SF_DIRTY['closeSaleModal'] && !(cur && cur.legacy)){ const ok = await saveSaleModal(); if(ok!==true) return; }
+  if(SF_DIRTY['closeSaleModal']){ const ok = await saveSaleModal(); if(ok!==true) return; }
   SF_DIRTY['closeSaleModal'] = false;
   const id = state.saleModalEditId; if(!id) return;
   openSalePrint(id, mode==='pdf' ? 'pdf' : 'print');
@@ -1056,15 +1056,15 @@ function saleModalHtml(){
   const footExtra = editSaleObj && dt==='proforma' ? `<button type="button" class="btn secondary" onclick="saveSaleModal('invoice')">تبدیل به فاکتور</button>` : '';
   return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity, isEdit:!!editSaleObj, footExtra, saveLabel: editSaleObj ? null : 'ثبت', name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true, links: editSaleObj && editSaleObj.docType!=='proforma' ? docLinksHtml('sale', editSaleObj) : '', tools: editSaleObj ? docToolsHtml('sale', editSaleObj) : '',
     onPrint: editSaleObj? `saleFormPrint('print')` : null, onPdf: editSaleObj? `saleFormPrint('pdf')` : null,
-    onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj && !editSaleObj.lockedAt && !editSaleObj.legacy ? `deleteSale(${editSaleObj.id})` : null, body:`
-      ${editSaleObj && (editSaleObj.lockedAt || editSaleObj.legacy) ? `<div class="tf-note tf-keep" style="margin-bottom:10px">${docRoNote(editSaleObj)}${editSaleObj.legacy && !editSaleObj.lockedAt ? ' کارشناس، توضیحات و دلایل خرید قابل ذخیره است.' : ''}</div>` : ''}
+    onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj && !editSaleObj.lockedAt ? `deleteSale(${editSaleObj.id})` : null, body:`
+      ${editSaleObj && editSaleObj.lockedAt ? `<div class="tf-note tf-keep" style="margin-bottom:10px">${docRoNote(editSaleObj)}</div>` : ''}
 
       ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openSaleDetailModal(${ref.id})">فاکتور ${faDigits(saleNo(ref))}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها به انبار برمی‌گردند و مبلغ از حساب مشتری کم می‌شود.</div>` : ''}
       ${saleInvoiceTableHtml(items, {
         date: `<label>تاریخ</label>${calendarPopupHtml('sale', saleDate.year, saleDate.month, saleDate.day)}`,
         customer: `<label>مشتری</label>${preselected ? `<div class="tf-static" style="font-weight:700"><a class="cust-link" title="پروفایل مشتری" onclick="event.stopPropagation();openCustomerProfile(${preselected.id})">${preselected.name}</a>${preselected.phone?' — '+faDigits(preselected.phone):''}</div>` : customerComboHtml('sale', state.saleModalCustomerOverride||'')}`,
         /* نوع فاکتور: از «فروش» پیش‌فرض فاکتور فروش، از «خدمات» فاکتور خدمات؛ کاربر می‌تواند عوضش کند */
-        kind: dt==='invoice' && !(editSaleObj && (editSaleObj.lockedAt || editSaleObj.legacy)) ? `<label>نوع</label><div class="seg2 sale-kind"><button type="button" class="${!state.saleService?'on':''}" onclick="setSaleKind(false)">فاکتور فروش</button><button type="button" class="${state.saleService && !state.saleWarranty?'on':''}" onclick="setSaleKind(true)">فاکتور خدمات</button><button type="button" class="${state.saleWarranty?'on':''}" title="هزینهٔ گارانتی شرکت؛ بدهی مشتری نمی‌شود" onclick="setSaleKind('warranty')">گارانتی</button></div>` : '',
+        kind: dt==='invoice' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>نوع</label><div class="seg2 sale-kind"><button type="button" class="${!state.saleService?'on':''}" onclick="setSaleKind(false)">فاکتور فروش</button><button type="button" class="${state.saleService && !state.saleWarranty?'on':''}" onclick="setSaleKind(true)">فاکتور خدمات</button><button type="button" class="${state.saleWarranty?'on':''}" title="هزینهٔ گارانتی شرکت؛ بدهی مشتری نمی‌شود" onclick="setSaleKind('warranty')">گارانتی</button></div>` : '',
         owner: `<label>کارشناس</label><select id="sale-owner"><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(defaultOwnerId)===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select>`,
         note: state.saleModalNoteOverride!==null && state.saleModalNoteOverride!==undefined ? state.saleModalNoteOverride : (editSaleObj ? editSaleObj.note||'' : ''),
         actions: saleActionsHtml(editSaleObj, dt, items),
@@ -1076,7 +1076,7 @@ async function saveSaleModal(asType){
   { const cur = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
     if(cur && cur.lockedAt){ showToast('این فاکتور تأیید و قفل شده است؛ تغییرات ذخیره نمی‌شود'); SF_DIRTY.closeSaleModal = false; return true; }
     /* فاکتور نرم‌افزار قبلی: مبلغ و اقلامش همان سند حسابداری قبلی است؛ فروشنده، توضیحات و دلایل ذخیره می‌شود */
-    if(cur && cur.legacy){
+    if(false){
       try{ await api('sale_meta_save', {method:'POST', body:{ id:cur.id, ownerId:(document.getElementById('sale-owner')||{}).value||'', note:(document.getElementById('sale-note')||{}).value||'',
         productReason:(document.getElementById('sale-product-reason')||{}).value||'', whyUsReason:(document.getElementById('sale-why-us')||{}).value||'' }}); showToast('ذخیره شد (اقلام و مبلغ فاکتور نرم‌افزار قبلی تغییر نمی‌کند)'); }
       catch(e){ alert(e.message||'خطا'); return; }
