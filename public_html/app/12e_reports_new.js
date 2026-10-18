@@ -244,6 +244,17 @@ function rptSvcProfitHtml(){
   return rptShell('سود خدمات', `${rptKpis([dbKpi('فروش خدمات', fmtToman(tn), ''), dbKpi('سود خدمات', fmtToman(tn - tc), rptPct(tn - tc, tn) + ' حاشیه')])}
     ${dentikTable('rptSvcProfit', { cols, list:rows, totals:true, emptyText:'در این بازه خدمتی فروخته نشده' })}${rptNote('ردیف‌های غیرانباری (خدمات) از فاکتورهای فروش بازه؛ هزینهٔ مستقیم = بهای ثبت‌شده برای همان ردیف.')}`);
 }
+/* داشبورد محصول: سود کالا، سود دسته و خدمات در بازه */
+function rptProductDashHtml(){
+  const P = rptPeriod(), L = rptSaleLines(P.a, P.b), cost = perm('product.cost');
+  const byP = {}, byC = {}, bySvc = {};
+  L.forEach(l=>{ const g = l.net - (l.stock ? l.cost : 0), k = l.pname;
+    if(l.stock){ byP[k] = (byP[k]||0) + (cost ? g : l.net); const c = rptCatOf(l.pname) || 'بدون دسته'; byC[c] = (byC[c]||0) + (cost ? g : l.net); } else bySvc[k] = (bySvc[k]||0) + l.net; });
+  const net = rptSum(L, l=>l.net), gp = rptSum(L, l=>l.net - (l.stock ? l.cost : 0)), svc = rptSum(L.filter(l=>!l.stock), l=>l.net);
+  const what = cost ? 'سود' : 'فروش';
+  return rptDash('داشبورد محصول', [dbKpi('فروش خالص', fmtToman(net), ''), ...(cost ? [dbKpi('سود ناخالص', fmtToman(gp), rptPct(gp, net) + ' حاشیه')] : []), dbKpi('فروش خدمات', fmtToman(svc), rptPct(svc, net) + ' از فروش')],
+    [rdList(`${what} برترین کالاها`, rdTop(byP).map(([k, v])=>[k, fmtToman(v), v])), rdList(`${what} به تفکیک دسته`, rdTop(byC, 8).map(([k, v])=>[k, fmtToman(v), v])), rdList('خدمات پرفروش', rdTop(bySvc).map(([k, v])=>[k, fmtToman(v), v]))]);
+}
 /* روند قیمت خرید هر کالا: اولین، آخرین، کمترین، بیشترین و میانگین قیمت واحد در بازه */
 function rptPurPriceHtml(){
   const P = rptPeriod(), by = {};
@@ -446,6 +457,7 @@ function rptMkCostCatHtml(){
   add('stock', 'abc', ['dio','گردش موجودی', pur, rptDioHtml, true]);
   add('stock', 'dio', ['reorder','نقطهٔ سفارش', pur, rptReorderHtml, true]);
   add('stock', 'reorder', ['marginCat','حاشیهٔ سود دسته', ()=>perm('product.cost'), rptMarginByCatHtml, true]);
+  add('product', null, ['dash','داشبورد', ()=>canSales() || canInv(), rptProductDashHtml, true]);
   add('product', null, ['svcProfit','سود خدمات', ()=>canSales() || canInv(), rptSvcProfitHtml, true]);
   add('purchase', null, ['purPrice','روند قیمت خرید', pur, rptPurPriceHtml, true]);
   add('statements', 'profit', ['breakEven','سربه‌سر', ()=>true, rptBreakEvenHtml, true]);
