@@ -16,6 +16,28 @@ $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 $okOrigin = $origin !== '' && in_array(strtolower(rtrim($origin, '/')), array_map(fn($o) => strtolower(rtrim(trim($o), '/')), (array)$cfg['origins']), true);
 if ($okOrigin) { header('Access-Control-Allow-Origin: ' . $origin); header('Vary: Origin'); header('Access-Control-Allow-Headers: Content-Type'); header('Access-Control-Allow-Methods: GET, POST, OPTIONS'); }
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code($okOrigin ? 204 : 403); exit; }
+// وبهوک (سرور به سرور): فرم‌های ساز سایت (المنتور، گرویتی، …)، n8n، Zapier یا هر سیستم دیگر؛ بدون مرورگر و بدون دامنهٔ مجاز، فقط با «توکن وبهوک» جدا از کلید ویجت.
+// POST site.php?action=webhook&t=<توکن> (یا هدر X-Dentik-Token) با JSON یا فرم: name، mobile (یا phone)، product، page، source (مثلاً instagram)، note
+if ($action === 'webhook') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+    $tok = (string)($_GET['t'] ?? ($_SERVER['HTTP_X_DENTIK_TOKEN'] ?? ''));
+    if (empty($cfg['enabled']) || ($cfg['webhookToken'] ?? '') === '' || !hash_equals((string)$cfg['webhookToken'], $tok)) fail('توکن نامعتبر است', 403);
+    $w = input(); if (!$w) $w = $_POST;
+    $mobile = site_mobile($w['mobile'] ?? ($w['phone'] ?? '')); if ($mobile === '') fail('شمارهٔ موبایل را درست بفرستید (mobile)', 422);
+    $name = site_clean($w['name'] ?? '', 150); if (mb_strlen($name) < 2) $name = 'بی‌نام ' . $mobile;
+    $product = site_clean($w['product'] ?? '', 150); $page = site_clean($w['page'] ?? ($w['url'] ?? ''), 250);
+    $src = site_clean($w['source'] ?? '', 40); $note = site_clean($w['note'] ?? ($w['message'] ?? ''), 400);
+    try {
+        $st = $pdo->query("SELECT COUNT(*) FROM site_forms WHERE kind='webhook' AND created_at > NOW() - INTERVAL 1 HOUR");
+        if ((int)$st->fetchColumn() >= 600) fail('سقف ساعتی وبهوک پر شده است', 429);
+        $pdo->beginTransaction();
+        [$cid, $lid] = site_make_lead($pdo, $name, $mobile, $product, 'سایت - وبهوک' . ($src !== '' ? " ($src)" : ''), trim($page . ($note !== '' ? "\n$note" : '')));
+        $pdo->prepare("INSERT INTO site_forms (kind, name, mobile, product, page, customer_id, lead_id, ip_hash, day_key) VALUES ('webhook',?,?,?,?,?,?,?,?)")
+            ->execute([$name, $mobile, $product ?: null, $page ?: null, $cid, $lid, site_ip_hash(), site_day_key()]);
+        $pdo->commit();
+        reply(['ok' => true, 'customerId' => $cid, 'leadId' => $lid]);
+    } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); dk_error_log($pdo, 'api', 'site webhook: ' . $e->getMessage()); fail('ثبت نشد', 500); }
+}
 if (empty($cfg['enabled']) || $cfg['key'] === '' || !hash_equals((string)$cfg['key'], (string)($_GET['k'] ?? ''))) fail('سایت متصل نیست', 403);
 if (!$okOrigin) fail('دامنه مجاز نیست', 403);
 

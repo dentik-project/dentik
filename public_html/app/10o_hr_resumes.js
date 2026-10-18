@@ -56,7 +56,7 @@ function hrSeedField(stepId, f){
 let HR_SEED_AUTO = false;
 async function hrSeedImport(auto){
   const L = hrSeedMissing(); if(!L.length) return;
-  if(!auto && !confirm(`${fmtNum(L.length)} فرایند منابع انسانی ساخته شود؟\n${L.map(p=>'• ' + p.title).join('\n')}`)) return;
+  if(!auto && !await dkConfirm(`${fmtNum(L.length)} فرایند منابع انسانی ساخته شود؟\n${L.map(p=>'• ' + p.title).join('\n')}`)) return;
   const dept = DEPARTMENTS.includes('منابع انسانی') ? 'منابع انسانی' : (DEPARTMENTS.find(d=>d.includes('انسانی')) || '');
   const md = t => typeof bpmMd==='function' ? bpmMd(t||'') : String(t||'');
   const empty = { scheduleType:'', schYear:'', schMonth:'', schDay:'', weekday:'', monthDay:'', processStartCondition:'', timeFrom:'', timeTo:'', kpi:'', active:true, ownerRoleId:'' };
@@ -203,7 +203,7 @@ async function saveResume(){
   catch(e){ alert(e.message || 'ذخیره نشد'); }
 }
 async function deleteResume(id){
-  if(!confirm('این رزومه حذف شود؟')) return;
+  if(!await dkConfirm('این رزومه حذف شود؟')) return;
   try{ await api('hr_resume_delete', {method:'POST', body:{id}}); state.hrResume = null; await loadResumes(); render(); }catch(e){ alert(e.message || 'حذف نشد'); }
 }
 /* اجرای تازهٔ «ارزیابی داوطلب» با اطلاعات همین رزومه */

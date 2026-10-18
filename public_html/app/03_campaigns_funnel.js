@@ -356,7 +356,7 @@ async function startDraftActivityRun(){
   }catch(e){ showToast('خطا در شروع اجرا'); }
 }
 async function deleteProcessRun(logId){
-  if(!confirm('این مورد کلاً حذف شود؟')) return;
+  if(!await dkConfirm('این مورد کلاً حذف شود؟')) return;
   const log = ACTIVITY_LOGS.find(l=>l.id===logId);
   try{
     await deleteActivityLogApi(logId, log?activityLogDisplayTitle(log):'');
@@ -435,7 +435,7 @@ function settingsLoginHtml(){
 }
 async function saveAuthSettings(){
   const smsOnly = !!(document.getElementById('auth-smsonly')||{}).checked;
-  if(smsOnly && !confirm('از این به بعد کاربران (جز مدیر سیستم) فقط با کد پیامکی وارد می‌شوند. ادامه می‌دهید؟')) return;
+  if(smsOnly && !await dkConfirm('از این به بعد کاربران (جز مدیر سیستم) فقط با کد پیامکی وارد می‌شوند. ادامه می‌دهید؟')) return;
   try{ await api('app_settings_save', {method:'POST', body:{ key:'auth', value:{ smsOnly } }}); APP_SET.auth = { smsOnly }; showToast('ذخیره شد'); render(); }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
@@ -662,7 +662,7 @@ const LEGACY_LABELS = { persons:'شخص', persons_by_mobile:'شخص (با موب
   journals:'سند حسابداری', treasury_movements:'دریافت، پرداخت و انتقال', stock_opening:'موجودی اول دورهٔ کالا', warehouses:'انبار' };
 async function legacyImportRun(apply){
   if(state.dbBusy) return;
-  if(apply && !confirm('اطلاعات نرم‌افزار قبلی وارد شود؟ اول بکاپ کامل گرفته می‌شود و فقط ردیف تازه اضافه می‌شود.')) return;
+  if(apply && !await dkConfirm('اطلاعات نرم‌افزار قبلی وارد شود؟ اول بکاپ کامل گرفته می‌شود و فقط ردیف تازه اضافه می‌شود.')) return;
   state.dbBusy = apply ? 'legacy' : 'legacyCheck'; state.legacyReport = null; render();
   try{ state.legacyReport = await api('legacy_import', {method:'POST', body:{ mode: apply ? 'apply' : 'check' }}); }
   catch(e){ state.legacyReport = { error:e.message }; }
@@ -693,7 +693,7 @@ const DIDAR_LABELS = { persons:'شخص تازه (لید، یا مشتری اگر
   notes:'یادداشت', person_notes_from_activities:'اقدامِ بدون معامله که یادداشت شخص شد', happy_calls:'هپی‌کال بعدی (۶ ماه بعد از خرید)', lost_reasons:'دلیل ازدست‌رفتن تازه', channels:'شیوهٔ آشنایی تازه' };
 async function didarImportRun(apply){
   if(state.dbBusy) return;
-  if(apply && !confirm('فرصت‌های دیدار وارد شوند؟ اول بکاپ کامل گرفته می‌شود و فقط ردیف تازه اضافه می‌شود.')) return;
+  if(apply && !await dkConfirm('فرصت‌های دیدار وارد شوند؟ اول بکاپ کامل گرفته می‌شود و فقط ردیف تازه اضافه می‌شود.')) return;
   state.dbBusy = apply ? 'didar' : 'didarCheck'; state.didarReport = null; render();
   try{ state.didarReport = await api('didar_import', {method:'POST', body:{ mode: apply ? 'apply' : 'check' }}); }
   catch(e){ state.didarReport = { error:e.message }; }
@@ -721,7 +721,7 @@ const DS_KEYS = [['sales_imported','فاکتور وارد شد'],['sales_amount'
   ['receipts_imported','دریافت وارد شد'],['receipts_amount','مبلغ دریافت‌ها (تومان)'],['receipts_already','دریافتی که DENTIK داشت'],['receipts_in_books','دریافت دورهٔ دفاتر'],['receipts_zero','دریافت بی‌مبلغ']];
 async function didarSalesRun(apply){
   if(state.dbBusy) return;
-  if(apply && !confirm('فاکتورها و دریافت‌های دیدار وارد شوند؟ اول بکاپ کامل گرفته می‌شود و فقط ردیف تازه اضافه می‌شود.')) return;
+  if(apply && !await dkConfirm('فاکتورها و دریافت‌های دیدار وارد شوند؟ اول بکاپ کامل گرفته می‌شود و فقط ردیف تازه اضافه می‌شود.')) return;
   state.dbBusy = apply ? 'dsales' : 'dsalesCheck'; state.dsReport = null; render();
   try{ state.dsReport = await api('didar_sales_import', {method:'POST', body:{ mode: apply ? 'apply' : 'check' }}); }
   catch(e){ state.dsReport = { error:e.message }; }
@@ -753,7 +753,7 @@ function didarVerifyHtml(){
 const DC_LABELS = { birth:'تاریخ تولد', national_id:'کد ملی', address:'آدرس', city:'شهر', phone:'موبایل', channel:'نحوهٔ آشنایی', company:'شرکت', customer_since:'تاریخ مشتری شدن', owner:'مسئول', note:'یادداشت (تلفن، کد پستی، ایمیل، توضیح)', new_channels:'شیوهٔ آشنایی تازه' };
 async function didarCustRun(apply){
   if(state.dbBusy) return;
-  if(apply && !confirm('اطلاعات مشتریان دیدار ثبت شود؟ اول بکاپ کامل گرفته می‌شود؛ فقط خانه‌های خالی پر می‌شود.')) return;
+  if(apply && !await dkConfirm('اطلاعات مشتریان دیدار ثبت شود؟ اول بکاپ کامل گرفته می‌شود؛ فقط خانه‌های خالی پر می‌شود.')) return;
   state.dbBusy = apply ? 'dcust' : 'dcustCheck'; state.dcReport = null; render();
   try{ state.dcReport = await api('didar_customers_import', {method:'POST', body:{ mode: apply ? 'apply' : 'check' }}); }catch(e){ state.dcReport = { error:e.message }; }
   state.dbBusy = null; await loadDbStatus();
@@ -1033,7 +1033,7 @@ function channelYearTotals(channel, year){
 
 /* نام کاربری = شمارهٔ موبایل: تبدیل خودکار از پروندهٔ کارمندی (بقیه دستی در فرم کاربر) */
 async function usersMobileFill(){
-  if(!confirm('نام کاربری کاربرانی که هنوز موبایل نیست، با شمارهٔ موبایل پروندهٔ کارمندی‌شان عوض شود؟ از این به بعد با همان شماره وارد می‌شوند (رمزها عوض نمی‌شود).')) return;
+  if(!await dkConfirm('نام کاربری کاربرانی که هنوز موبایل نیست، با شمارهٔ موبایل پروندهٔ کارمندی‌شان عوض شود؟ از این به بعد با همان شماره وارد می‌شوند (رمزها عوض نمی‌شود).')) return;
   try{ const r = await api('users_mobile_fill', {method:'POST', body:{}}); await loadUsersAndRoles();
     alert(`${fmtNum(r.done.length)} کاربر تبدیل شد${r.done.length ? ':\n' + r.done.join('\n') : ''}${r.left.length ? `\n\nموبایل پیدا نشد (در فرم هر کاربر دستی بزنید):\n${r.left.join('\n')}` : ''}`); render(); }
   catch(e){ alert(e.message || 'خطا'); }

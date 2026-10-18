@@ -41,7 +41,7 @@ async function planSetQty(pid, v){
   try{ await api('purchase_plan_save', {method:'POST', body:{ period:planPeriod(), qty:e }}); TABLE_SETTINGS['plan:'+planPeriod()] = e; render(); }
   catch(err){ alert(err.message||'خطا در ذخیره'); }
 }
-async function planReset(){ if(!confirm('مقدارهای اصلاح‌شدهٔ این ماه پاک شود و پیشنهاد نرم‌افزار برگردد؟')) return;
+async function planReset(){ if(!await dkConfirm('مقدارهای اصلاح‌شدهٔ این ماه پاک شود و پیشنهاد نرم‌افزار برگردد؟')) return;
   try{ await api('purchase_plan_save', {method:'POST', body:{ period:planPeriod(), qty:{} }}); TABLE_SETTINGS['plan:'+planPeriod()] = {}; render(); }catch(err){ alert(err.message||'خطا'); } }
 function invPlanHtml(){
   const ed = canInv(), E = planEdits();

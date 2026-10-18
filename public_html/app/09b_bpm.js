@@ -200,7 +200,7 @@ async function bpmOutcome(id, i){
     const miss = (s.fields||[]).filter(f=>f.required && (d.values[f.id]===undefined || d.values[f.id]==='' || (Array.isArray(d.values[f.id]) && !d.values[f.id].length)));
     if(miss.length){ alert('این خانه‌ها را پر کنید: ' + miss.map(f=>f.label).join('، ')); return; }
     const left = (s.checklist||[]).length - d.checks.length;
-    if(left > 0 && !confirm(`${fmtNum(left)} مورد چک‌لیست تیک نخورده است. ادامه می‌دهید؟`)) return;
+    if(left > 0 && !await dkConfirm(`${fmtNum(left)} مورد چک‌لیست تیک نخورده است. ادامه می‌دهید؟`)) return;
   }
   const now = new Date(); let at = ''; try{ at = now.toLocaleDateString('fa-IR') + ' ' + now.toLocaleTimeString('fa-IR', { hour:'2-digit', minute:'2-digit' }); }catch(e){}
   d.outcome = o.label; d.by = state.authUser ? +state.authUser.id : null; d.at = at;
@@ -217,7 +217,7 @@ async function bpmOutcome(id, i){
 }
 async function bpmReopen(id){ const r = bpmRun(id); if(!r) return; const steps = bpmSteps(bpmTpl(r.template_id)); const last = (r.body.history||[]).slice(-1)[0];
   r.status = 'active'; delete r.body.stopReason; r.step_id = last && steps.some(s=>s.id===last.step) ? last.step : (steps[0]||{}).id; state.bpmStep = r.step_id; bpmTouch(r); await bpmFlush(); render(); }
-async function bpmDeleteRun(id){ if(!confirm('این اجرا حذف شود؟')) return; try{ await api('bpm_run_delete', {method:'POST', body:{id}}); state.bpmRun = null; await loadBpm(true); }catch(e){ alert(e.message||'خطا'); } }
+async function bpmDeleteRun(id){ if(!await dkConfirm('این اجرا حذف شود؟')) return; try{ await api('bpm_run_delete', {method:'POST', body:{id}}); state.bpmRun = null; await loadBpm(true); }catch(e){ alert(e.message||'خطا'); } }
 
 /* ---- اجرای جدید ---- */
 function bpmNewRun(tid){
@@ -270,7 +270,7 @@ function bpmEAddSteps(){
   e.sel = e.sel || e.body.steps[0].id; render();
 }
 function bpmEMove(i, d){ const L = bpmE().body.steps, j = i + d; if(j<0 || j>=L.length) return; [L[i], L[j]] = [L[j], L[i]]; render(); }
-function bpmEDel(i){ const e = bpmE(); if(!confirm(`مرحلهٔ «${e.body.steps[i].title}» حذف شود؟`)) return; const [x] = e.body.steps.splice(i, 1); if(e.sel===x.id) e.sel = (e.body.steps[0]||{}).id || null; render(); }
+async function bpmEDel(i){ const e = bpmE(); if(!await dkConfirm(`مرحلهٔ «${e.body.steps[i].title}» حذف شود؟`)) return; const [x] = e.body.steps.splice(i, 1); if(e.sel===x.id) e.sel = (e.body.steps[0]||{}).id || null; render(); }
 function bpmEField(op, i, k, v){
   const s = bpmES(); if(!s) return; s.fields = s.fields || [];
   if(op==='add') s.fields.push({ id:'f'+Math.random().toString(36).slice(2, 7), label:'', type:'text' });
@@ -329,7 +329,7 @@ async function bpmSaveTpl(){
     e.id = r.id; await loadBpm(true); showToast('فرایند ذخیره شد'); state.bpmEdit = null; render(); return true; }
   catch(x){ alert(x.message||'خطا'); }
 }
-async function bpmDeleteTpl(id){ if(!confirm('این فرایند حذف شود؟')) return; try{ await api('bpm_template_delete', {method:'POST', body:{id}}); state.bpmEdit = null; state.bpmNoteEdit = null; await loadBpm(true); }catch(e){ alert(e.message||'خطا'); } }
+async function bpmDeleteTpl(id){ if(!await dkConfirm('این فرایند حذف شود؟')) return; try{ await api('bpm_template_delete', {method:'POST', body:{id}}); state.bpmEdit = null; state.bpmNoteEdit = null; await loadBpm(true); }catch(e){ alert(e.message||'خطا'); } }
 
 /* ---- ویرایش «اصل» ---- */
 function bpmEditNote(id){ const n = id ? bpmTpl(id) : null; state.bpmNoteEdit = { id: n ? n.id : null, title: n ? n.title : '', text: n ? ((n.body||{}).text||'') : '' }; render(); }

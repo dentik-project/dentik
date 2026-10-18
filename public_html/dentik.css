@@ -2755,3 +2755,57 @@ input, select, textarea, button{ font-family:inherit; }
 /* عدد قرمز کنار آیتم منو (تیکت‌های تازه) */
 .nav-badge{ margin-inline-start:auto; min-width:19px; height:19px; padding:0 6px; border-radius:10px; background:#e5484d; color:#fff; font-size:11px; font-weight:800; line-height:19px; text-align:center; flex:none; }
 .nav-item:has(.nav-badge){ display:flex; align-items:center; }
+
+/* تأیید اسناد: دکمهٔ مینیمال داخل جدول */
+.appr-btn{ display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 9px; border:1px solid var(--border-strong); border-radius:12px; background:transparent; color:var(--ink-soft); font-family:inherit; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
+.appr-btn i{ width:8px; height:8px; border-radius:50%; background:var(--gray-dot); flex:none; }
+.appr-btn.on{ color:var(--green); border-color:rgba(31,122,77,.35); background:var(--green-bg); }
+.appr-btn.on i{ background:var(--green); }
+.appr-btn:hover{ border-color:var(--ink-faint); }
+
+/* دریافت چندروشی داخل فاکتور */
+.srec{ display:flex; flex-direction:column; gap:8px; margin:8px 0; }
+.srec-row{ display:grid; grid-template-columns:150px 1fr 120px 1fr 1fr 30px; gap:8px; align-items:center; }
+.srec-row:has([id$="-cheque"]){ grid-template-columns:150px 1fr 120px 1fr 1fr 30px; }
+.srec-foot{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.srec-foot .btn{ margin-inline-start:auto; }
+@media (max-width:700px){ .srec-row{ grid-template-columns:1fr 1fr; } .srec-row .icon-only-btn{ justify-self:end; } }
+
+/* فرم خدمات: مرحله‌های سند (فاکتور / تسویه) */
+.svc-step .svc-sales{ display:flex; flex-direction:column; gap:6px; margin-bottom:10px; }
+.svc-pick{ display:flex; flex-direction:column; gap:4px; margin-top:8px; max-height:220px; overflow-y:auto; border:1px solid var(--border); border-radius:10px; padding:6px; }
+.svc-pick button{ display:flex; justify-content:space-between; gap:10px; padding:8px 10px; border:0; background:transparent; border-radius:8px; font-family:inherit; font-size:12.5px; cursor:pointer; text-align:right; }
+.svc-pick button:hover{ background:var(--gray-bg); }
+
+/* ======================= موبایل ۲ (۱۴۰۵/۰۷) ======================= */
+@media (max-width:700px){
+  /* تب‌های بالای جدول‌ها وسط‌چین */
+  .pg-tabsbar .pg-tabs{ justify-content:center; }
+  .pg-tabsbar .pg-tabs:has(.chip-filter:nth-child(n+5)){ justify-content:flex-start; }   /* تب‌های زیاد: از راست، اسکرول افقی */
+  /* نوار جدول: عنوان، شمارنده و فیلتر کنار هم سمت راست (مثل دسکتاپ)؛ فقط ستون‌ها و خروجی سمت چپ */
+  .dt-bar-l .dt-title{ flex:0 1 auto; }
+  .dt-bar-l{ flex:1 1 auto; justify-content:flex-start; }
+  /* فرم‌ها: ارتفاع بر اساس صفحهٔ دیدنی (نوار آدرس مرورگر موبایل را حساب می‌کند)؛ دکمه‌های پایین همیشه دیده می‌شوند */
+  .modal.sf{ height:100vh; height:100dvh; max-height:100vh !important; max-height:100dvh !important; min-height:0 !important; }
+  .modal.sf .sf-body{ min-height:0; -webkit-overflow-scrolling:touch; }
+  .modal.sf .sf-foot{ flex:none; position:sticky; bottom:0; background:var(--surface); padding-bottom:calc(10px + env(safe-area-inset-bottom)); box-shadow:0 -6px 16px rgba(0,0,0,.05); }
+  /* جدول ردیف‌های فاکتور و سند انبار: عرض کافی برای نام و مبلغ کامل؛ در صورت نیاز اسکرول افقی */
+  .ip-wrap, .ip-wrap.ip-sale-wrap{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .ip-table, .ip-table.ip-sale, .ip-table.ip-t2{ min-width:760px; }
+  .ip-table.im-table{ min-width:680px; }
+  .ip-table.ip-sale th:nth-child(2){ min-width:220px; }
+  .ip-table td, .ip-table th{ white-space:nowrap; }
+  .ip-table td .inv-in, .ip-table td select{ min-width:70px; }
+  .ip-table td:nth-child(2) .inv-in, .ip-table td:nth-child(2) select, .ip-table td:nth-child(2) input{ min-width:200px; }
+  .inv-wrap{ overflow-x:auto; }
+}
+
+/* پرسش تأیید (جایگزین confirm مرورگر) */
+.dk-confirm-bg{ position:fixed; inset:0; z-index:3500; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.35); backdrop-filter:blur(2px); }
+.dk-confirm{ width:100%; max-width:400px; background:var(--surface); color:var(--ink); border:1px solid var(--border); border-radius:16px; box-shadow:0 24px 70px rgba(0,0,0,.28); padding:18px; animation:dkAlertIn .14s ease-out; }
+.dk-confirm-t{ font-size:13.5px; font-weight:600; line-height:2; white-space:pre-line; margin-bottom:14px; }
+.dk-confirm-b{ display:flex; gap:8px; justify-content:flex-start; }
+.dk-confirm-b .btn{ height:38px; padding:0 22px; border-radius:11px; font-size:13px; font-weight:700; }
+
+/* فیلدهای عددی و سریال: راست‌چین (چینش اعداد از راست) */
+input.num, .inv-in.num, .ip-table .inv-in.num, input[inputmode="numeric"], input[inputmode="decimal"], input[inputmode="tel"], textarea.ser-ta, .ser-ta, input[id*="serial"], textarea[id*="serial"], input[id$="-qty"], input[id*="-amount"]{ text-align:right !important; direction:ltr; }

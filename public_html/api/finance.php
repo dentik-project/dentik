@@ -133,6 +133,7 @@ switch ($action) {
                     $st = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_transactions WHERE year=? AND id<>?"); $st->execute([$year, $id]);
                     $pdo->prepare("UPDATE fin_transactions SET doc_no=? WHERE id=?")->execute([(int)$st->fetchColumn(), $id]);
                 }
+                if ($kind !== 'transfer') doc_approval_touch($pdo, 'fin_transactions', $id, $kind === 'receipt' ? 'receipt' : 'payment', false);
                 fin_txn_link_purchase($pdo, $id, $kind, $in);
                 reply(['ok' => true, 'id' => $id]);
             }
@@ -140,9 +141,23 @@ switch ($action) {
             $vals[] = (int)$st->fetchColumn(); $vals[] = $_SESSION['user_id'] ?? null;
             $pdo->prepare("INSERT INTO fin_transactions (kind, year, month, day, date_key, amount, account_id, to_account_id, person_id, category_id, unit_id, sale_id, method, ref_no, cheque_no, due_year, due_month, due_day, status, note, file_path, file_name, reconciled, doc_no, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")->execute($vals);
             $newId = (int)$pdo->lastInsertId();
+            if ($kind !== 'transfer') doc_approval_touch($pdo, 'fin_transactions', $newId, $kind === 'receipt' ? 'receipt' : 'payment', true);
             fin_txn_link_purchase($pdo, $newId, $kind, $in);
             reply(['ok' => true, 'id' => $newId]);
         } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
+    }
+    // وصل کردن یک دریافتِ بدون فاکتور به یک فاکتور (فرم خدمات › تسویه مالی › «انتخاب از دریافت‌های موجود»)
+    case 'fin_txn_link_sale': {
+        need($pdo, 'receipt.edit');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $in = input(); $id = (int)($in['id'] ?? 0); $sale = (int)($in['saleId'] ?? 0);
+        $st = $pdo->prepare("SELECT kind, person_id, sale_id FROM fin_transactions WHERE id=?"); $st->execute([$id]); $t = $st->fetch();
+        if (!$t || $t['kind'] !== 'receipt') fail('دریافت پیدا نشد', 404);
+        if (!empty($t['sale_id'])) fail('این دریافت قبلاً به فاکتور وصل شده');
+        $st = $pdo->prepare("SELECT customer_id FROM sales WHERE id=?"); $st->execute([$sale]); $s = $st->fetch();
+        if (!$s || (int)$s['customer_id'] !== (int)$t['person_id']) fail('فاکتور و دریافت باید برای یک شخص باشند');
+        $pdo->prepare("UPDATE fin_transactions SET sale_id=? WHERE id=?")->execute([$sale, $id]);
+        reply(['ok' => true]);
     }
     case 'fin_txn_delete': {
         require_login();

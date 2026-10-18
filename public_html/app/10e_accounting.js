@@ -73,7 +73,7 @@ async function saveCoa(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteCoa(id){
-  if(!confirm('این حساب حذف شود؟')) return;
+  if(!await dkConfirm('این حساب حذف شود؟')) return;
   try{ await api('fin_coa_delete', {method:'POST', body:{id}}); await loadFinData(); SF_DIRTY.closeCoa = false; closeCoa(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -197,7 +197,7 @@ async function saveFinJournal(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteFinJournal(id){
-  if(!confirm('این سند حذف شود؟')) return;
+  if(!await dkConfirm('این سند حذف شود؟')) return;
   try{ await api('fin_journal_delete', {method:'POST', body:{id}}); await loadFinData(); RPT_MEMO = null; SF_DIRTY.closeFinJournal = false; closeFinJournal(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }

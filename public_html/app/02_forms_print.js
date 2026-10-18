@@ -10,7 +10,9 @@ function stdFormTitle(o){ return o.isEdit ? `${o.entity}${o.name? ` — ${String
 /* ذخیره فقط با دکمهٔ «ذخیره»؛ «بستن» (دکمه، کلیک بیرون، Esc، Back) ذخیره نمی‌کند و اگر تغییری هست اول تأیید می‌گیرد (stdFormDismiss).
    فقط فرم‌هایی که دکمهٔ «اقدام» دارند (saveLabel، مثل «محاسبه» یا «ثبت فروش») دکمه را نگه می‌دارند.
    فرم‌هایی که بعد از ذخیره باز می‌مانند (stayOpen) باید در صورت موفقیت true برگردانند. */
-const SF_REG = {}, SF_DIRTY = {};
+const SF_REG = {}, SF_SNAP = {}, SF_STRUCT = {};
+/* هر بار که کد «تغییر نکرده» (false) می‌نویسد (بعد از ذخیره یا باز شدن) نمای اولیهٔ فیلدها هم دوباره گرفته می‌شود */
+const SF_DIRTY = new Proxy({}, { set(t, k, v){ t[k] = v; if(!v){ delete SF_SNAP[k]; SF_STRUCT[k] = false; } return true; } });
 let SF_OPEN = [];
 function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o.saveLabel); }
 /* سربرگ استاندارد:
@@ -220,10 +222,14 @@ function stdFormCancel(key){ const r = SF_REG[key]; if(!r) return; SF_DIRTY[key]
 const SF_CLOSING = {};
 function sfBusy(key, on){ const el = document.querySelector(`.sf[data-sf="${key}"]`); if(el) el.classList.toggle('sf-busy', !!on); }
 /* «بستن» (دکمه، Esc، Back): بدون ذخیره؛ اگر تغییری هست اول تأیید می‌گیرد. ذخیره فقط با دکمهٔ ذخیره */
-function stdFormDismiss(key){
+async function stdFormDismiss(key){
   const r = SF_REG[key]; if(!r || SF_CLOSING[key]) return false;
   const b = r.xfRef!==undefined ? XF_BUF[r.xfRef] : null;
-  if((SF_DIRTY[key] || (b && b.dirty)) && !confirm('تغییرات این فرم ذخیره نشده است. بدون ذخیره بسته شود؟')) return false;
+  if(SF_DIRTY[key] || (b && b.dirty)){
+    SF_CLOSING[key] = true;
+    const ok = await dkConfirm('تغییرات این فرم ذخیره نشده است. بدون ذخیره بسته شود؟', { yes:'بستن بدون ذخیره', no:'ادامهٔ ویرایش' });
+    SF_CLOSING[key] = false; if(!ok) return false;
+  }
   if(b){ XF_BUF[r.xfRef] = null; }
   SF_DIRTY[key] = false; window[r.onClose]();
   return true;
@@ -241,22 +247,29 @@ async function stdFormClose(key){
     if(!isOpen()){ SF_DIRTY[key] = false; return; }
     if(!err && r.stayOpen && ok===true){ SF_DIRTY[key] = false; closeFn(); return; }
     /* ذخیره فرم را نبست (خطا یا فیلد ناقص): تغییرها ثبت نشده‌اند */
-    if(confirm(`${err ? err + '\n' : ''}تغییرات این فرم ذخیره نشد. بدون ذخیره بسته شود؟`)){ SF_DIRTY[key] = false; closeFn(); }
+    if(await dkConfirm(`${err ? err + '\n' : ''}تغییرات این فرم ذخیره نشد. بدون ذخیره بسته شود؟`)){ SF_DIRTY[key] = false; closeFn(); }
   } finally { SF_CLOSING[key] = false; sfBusy(key, false); }
 }
-/* تغییر در فرم = «کثیف»؛ باز شدن دوبارهٔ همان فرم آن را پاک می‌کند */
+/* تغییر در فرم = «کثیف»: هشدار «بدون ذخیره بسته شود؟» فقط وقتی می‌آید که مقدار یک فیلد واقعاً با حالت اول فرق کرده باشد
+   (نمای فیلدها هنگام اولین لمس گرفته می‌شود) یا ردیف/کلید ساختاری (افزودن و حذف ردیف، کلیدهای روشن/خاموش) عوض شده باشد. کلیک ساده کثیف نمی‌کند. */
+const sfSer = sf => [...sf.querySelectorAll('.sf-body input, .sf-body textarea, .sf-body select')].filter(el=>el.type!=='file' && el.type!=='button' && el.type!=='submit' && !el.closest('[data-no-dirty]'))
+  .map(el=>(el.type==='checkbox' || el.type==='radio') ? (el.checked ? '1' : '0') : el.value).join('\u0001');
+const SF_STRUCT_SEL = '.inv-add, .ip-table button, .seg2 button, .inv-tog, .ip-adj *, .ts-row, .dash-switch, .pp-chip, [data-dirty]';
 function stdFormMarkDirty(e){
   const sf = e.target && e.target.closest && e.target.closest('.sf-body') && e.target.closest('.sf');
   if(!sf) return;
-  if(e.type==='click' && !e.target.closest('button,[onclick],input,select,label')) return;
-  SF_DIRTY[sf.dataset.sf] = true;
+  const key = sf.dataset.sf;
+  if(e.type==='pointerdown' || e.type==='keydown' || e.type==='focusin'){ if(SF_SNAP[key]===undefined) SF_SNAP[key] = sfSer(sf); return; }
+  if(SF_SNAP[key]===undefined) SF_SNAP[key] = sfSer(sf);
+  if(e.type==='click'){ if(e.target.closest(SF_STRUCT_SEL)) SF_STRUCT[key] = true; else return; }
+  if(SF_STRUCT[key] || sfSer(sf)!==SF_SNAP[key]) SF_DIRTY[key] = true;
 }
-['input','change','click'].forEach(t=>document.addEventListener(t, stdFormMarkDirty, true));
+['pointerdown','keydown','focusin','input','change','click'].forEach(t=>document.addEventListener(t, stdFormMarkDirty, true));
 function stdFormAfterRender(){
   const open = [...document.querySelectorAll('.sf[data-sf]')].map(el=>el.dataset.sf);
   const liveRefs = open.map(k=>SF_REG[k] && SF_REG[k].xfRef);
   XF_BUF.forEach((b,i)=>{ if(b && !liveRefs.includes(i)) commitXf(i); });
-  open.forEach(k=>{ if(!SF_OPEN.includes(k)) SF_DIRTY[k] = false; });
+  open.forEach(k=>{ if(!SF_OPEN.includes(k)){ SF_DIRTY[k] = false; delete SF_SNAP[k]; } });
   SF_OPEN = open;
 }
 document.addEventListener('keydown', e=>{
@@ -457,7 +470,7 @@ function purchasesFromSales(){
 async function loadSales(){
   try{
     const [salesRows, itemRows] = await Promise.all([api('sales_list'), api('sale_items_list')]);
-    const all = salesRows.map(s=>({ _v: s._v===undefined ? 1 : +s._v, docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, id:+s.id, customerId:+s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
+    const all = salesRows.map(s=>({ _v: s._v===undefined ? 1 : +s._v, docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, approval:s.approval||'approved', warranty:+s.warranty===1, id:+s.id, customerId:+s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
       legacy: +s.legacy===1, isService: s.is_service===null||s.is_service===undefined ? null : +s.is_service===1, lockedAt: s.locked_at||'', lockedBy: s.locked_by ? String(s.locked_by) : '', createdBy: s.created_by ? String(s.created_by) : '', legacyRef: s.legacy_ref||'', legacyPaid: s.legacy_paid===null||s.legacy_paid===undefined ? null : +s.legacy_paid, printMeta: s.print_meta||'', stockMove: s.stock_move===undefined||s.stock_move===null ? true : +s.stock_move===1 }));
     /* پیش‌فاکتورها جدا نگه داشته می‌شوند تا هیچ محاسبه‌ای (انبار، حساب‌ها، گزارش‌ها) آن‌ها را نبیند؛ برگشت‌ها تعداد منفی دارند و در SALES می‌مانند */
     SALES = all.filter(s=>s.docType!=='proforma'); PROFORMAS = all.filter(s=>s.docType==='proforma');
@@ -471,14 +484,14 @@ async function loadSales(){
 async function saveSaleApi(body){ return api('sales_save', {method:'POST', body}); }
 async function deleteSaleApi(id){ return api('sales_delete', {method:'POST', body:{id}}); }
 async function deleteSale(id){
-  if(!confirm('این فروش حذف شود؟')) return;
+  if(!await dkConfirm('این فروش حذف شود؟')) return;
   try{ await deleteSaleApi(id); await loadSales(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
 /* نوع فاکتور: فروش کالا، خدمات (همهٔ ردیف‌ها خدمت) یا گارانتی (هزینهٔ گارانتی شرکت؛ بدهی طرف حساب نیست) */
 const SALE_KIND_LABEL = { goods:'فروش کالا', service:'خدمات', warranty:'گارانتی' };
 const saleKindOf = s => s.warranty ? 'warranty' : (typeof saleIsService==='function' && saleIsService(s) ? 'service' : 'goods');
-function salePayState(s){ const t = saleTotal(s.id), p = finSalePaid(s.id); return p >= t ? 'paid' : p > 0 ? 'part' : 'due'; }
+function salePayState(s){ if(s.warranty) return 'warranty'; const t = saleTotal(s.id), p = finSalePaid(s.id); return p >= t ? 'paid' : p > 0 ? 'part' : 'due'; }
 /* فهرست فاکتورهای فروش یا پیش‌فاکتورها (تب‌های «فاکتور»)؛ برگشت‌ها در تب «بازگشت» */
 /* ستون‌های مبلغی فاکتور: مبلغ قبل از تخفیف و مالیات، تخفیف، مالیات، خالص (برای جدول فروش؛ یک بار برای هر فاکتور حساب می‌شود) */
 let SALE_SUM_MEMO = { sig:null, by:{} };
@@ -523,13 +536,14 @@ function pageSales(docType){
     { id:'products', label:'اقلام', sort:s=>saleItemsFor(s.id).length, text:s=>saleItemsFor(s.id).length, cell:s=>`<span class="num">${fmtNum(saleItemsFor(s.id).length)}</span>` },
     { id:'names', label:'محصولات', align:'right', filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
     ...saleMoneyCols(),
-    { id:'total', label:'مبلغ (تومان)', width:110, range:'num', sort:s=>saleTotal(s.id), text:s=>String(saleTotal(s.id)), cell:s=>`<span class="num">${fmtNum(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+(a.docType==='proforma' ? 0 : saleTotal(a.id)),0))}</span>` },
+    { id:'total', label:'مبلغ (تومان)', width:110, range:'num', sort:s=>saleTotal(s.id), text:s=>String(saleTotal(s.id)), cell:s=>s.warranty ? `<span class="num fin-dim" title="هزینهٔ گارانتی (بدهی مشتری نیست)">${fmtNum(saleWarrantyCost(s).total)}</span>` : `<span class="num">${fmtNum(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+(a.docType==='proforma' ? 0 : saleTotal(a.id)),0))}</span>` },
     /* وضعیت دریافت (فقط برای کسی که مالی را می‌بیند) */
-    ...(canFin() && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده']],
+    ...(canFin() && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده'],['warranty','گارانتی']],
       match:(s,v)=> v==='proforma' || v==='return' ? s.docType===v : s.docType==='invoice' && salePayState(s)===v, sort:s=>s.docType==='proforma' ? -1 : finSalePaid(s.id)/Math.max(1, saleTotal(s.id)),
-      text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : ({paid:'تسویه‌شده',part:'بخشی',due:'دریافت‌نشده'})[salePayState(s)],
-      cell:s=>{ if(s.docType==='proforma') return stPill('پیش‌فاکتور','b'); if(s.docType==='return') return stPill('برگشت از فروش','r'); if(s.docType!=='invoice') return '<span class="fin-dim">—</span>'; const st = salePayState(s); return st==='paid' ? stPill('تسویه‌شده','g') : st==='part' ? stPill('بخشی','a') : stPill('دریافت‌نشده','r'); } }]
+      text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : ({paid:'تسویه‌شده',part:'بخشی',due:'دریافت‌نشده',warranty:'گارانتی'})[salePayState(s)],
+      cell:s=>{ if(s.docType==='proforma') return stPill('پیش‌فاکتور','b'); if(s.docType==='return') return stPill('برگشت از فروش','r'); if(s.docType!=='invoice') return '<span class="fin-dim">—</span>'; const st = salePayState(s); if(st==='warranty') return stPill('هزینهٔ گارانتی','b'); return st==='paid' ? stPill('تسویه‌شده','g') : st==='part' ? stPill('بخشی','a') : stPill('دریافت‌نشده','r'); } }]
       : [{ id:'doc', label:'وضعیت', width:110, filter:'select', options:[['all','همه'],['invoice','فاکتور'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش']], match:(s,v)=>s.docType===v, sort:s=>s.docType, text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : 'فاکتور', cell:s=>s.docType==='proforma' ? stPill('پیش‌فاکتور','b') : s.docType==='return' ? stPill('برگشت از فروش','r') : stPill('فاکتور','n') }]),
+    docApprovalCol('sale'),
     { id:'note', label:'شرح', align:'right', defaultHidden:true, ellipsis:true, text:s=>s.note||'', cell:s=>s.note||'—' },
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:s=>docUserName(s.createdBy), cell:s=>docUserName(s.createdBy)||'—' },
     { id:'productReason', label:'دلیل انتخاب محصول', align:'right', filter:true, ellipsis:true, text:s=>s.productReason||'', cell:s=>s.productReason||'—' },
@@ -770,7 +784,28 @@ async function loadMeetingActions(){
       scheduleType:a.schedule_type, schYear:a.sch_year||'', schMonth:a.sch_month||'', schDay:a.sch_day||'',
       weekday:a.weekday||'', monthDay:a.month_day||'', schTime:a.sch_time||'', status:a.status, queued: +a.queued===1, queuePositionId: a.queue_position_id ? +a.queue_position_id : 0, rejectReason:a.reject_reason||'', caseType:a.case_type||'', caseId: a.case_id ? +a.case_id : 0, createdAt:a.created_at||'', formData:a.form_data||'', doneAt:a.done_at||'', createdBy: a.created_by_user_id? String(a.created_by_user_id) : '',
     }));
+    MEETING_ACTIONS.forEach(a=>{ if(a.status==='done' && !recurDoneCurrent(a)){ a.status = 'pending'; a.lastDoneAt = a.doneAt; a.doneAt = ''; } });
   }catch(e){ showToast('خطا در دریافت تسک‌ها'); }
+}
+/* تسک تکرارشونده (روزانه، هفتگی، ماهانه، سالانه): «انجام‌شد» فقط برای همان نوبت است؛ نوبت بعد دوباره «انجام‌نشده» می‌شود و در تسک‌ها و کارتابل می‌آید
+   (قبلاً یک بار انجام‌شد دیگر هیچ‌وقت برنمی‌گشت). این‌جا فقط نمایش عوض می‌شود؛ سابقهٔ done_at در دیتابیس می‌ماند. */
+function recurDoneCurrent(a){
+  if(!['daily','weekly','monthly','yearly'].includes(a.scheduleType)) return true;
+  const d = typeof isoToPersianYMD==='function' ? isoToPersianYMD(a.doneAt) : null; if(!d || !d.year) return false;
+  const t = getCurrentPersianYMD(), dk = finKey(d.year, d.month, d.day), tk = finKey(t.year, t.month, t.day);
+  if(a.scheduleType==='daily') return dk===tk;
+  if(a.scheduleType==='weekly'){
+    const back = (persianDateWeekdayIndex(t.year, t.month, t.day) - WEEKDAYS_FA.indexOf(a.weekday) + 7) % 7;
+    return (hrDayIndex(t.year, t.month, t.day) - hrDayIndex(d.year, d.month, d.day)) <= back;
+  }
+  if(a.scheduleType==='monthly'){
+    const md = parseFa(a.monthDay) || 1; let y = t.year, m = t.month;
+    if(parseFa(t.day) < md){ const p = shiftMonth(t.year, t.month, -1); y = p.year; m = p.month; }
+    return dk >= finKey(y, m, faDigits(String(md)));
+  }
+  /* yearly */
+  let y = t.year; if(finKey(t.year, a.schMonth, a.schDay) > tk) y = faDigits(String(parseFa(t.year) - 1));
+  return dk >= finKey(y, a.schMonth, a.schDay);
 }
 async function saveMeetingActionApi(body){ return api('meeting_actions_save', {method:'POST', body}); }
 let MEETING_ACTION_LOGS = [];
@@ -829,7 +864,7 @@ async function finishProcessRun(runId){
   }catch(e){ showToast(e.message||'خطا در اتمام اجرا'); }
 }
 async function deleteProcessRun(runId){
-  if(!confirm('این سابقهٔ اجرا حذف شود؟')) return;
+  if(!await dkConfirm('این سابقهٔ اجرا حذف شود؟')) return;
   try{
     await api('process_run_delete', {method:'POST', body:{id:runId}});
     if(state.processRunModal===runId) closeProcessRunModal();

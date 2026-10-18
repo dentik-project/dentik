@@ -226,7 +226,7 @@ async function pdMoveStep(pid, id, dir){
 }
 async function pdDeleteStep(id){
   const st = pdAct(id); if(!st) return;
-  if(!confirm(`مرحلهٔ «${st.title}» حذف شود؟`)) return;
+  if(!await dkConfirm(`مرحلهٔ «${st.title}» حذف شود؟`)) return;
   try{ await deleteActivityApi(id); await loadActivities(); const rest = sortedSteps(st.parentId); rest.forEach((s,k)=>{ s.stepOrder = k+1; }); await Promise.all(rest.map(saveActStepOrder)); await loadActivities(); render(); }
   catch(e){ alert(e.message||'خطا در حذف مرحله'); }
 }

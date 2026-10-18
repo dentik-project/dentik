@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', e=>{
 let APP_ERRORS = null;
 function loadAppErrors(){ api('app_errors_list').then(d=>{ APP_ERRORS = d; render(); }).catch(e=>{ APP_ERRORS = { ready:false, rows:[], error:e.message }; render(); }); }
 async function clearAppErrors(){
-  if(!confirm('همهٔ خطاهای ثبت‌شده پاک شوند؟')) return;
+  if(!await dkConfirm('همهٔ خطاهای ثبت‌شده پاک شوند؟')) return;
   try{ await api('app_errors_clear', {method:'POST'}); APP_ERRORS = null; render(); }catch(e){ showToast(e.message); }
 }
 function settingsErrorsHtml(){

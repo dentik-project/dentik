@@ -65,7 +65,7 @@ async function smsPreview(){
 async function smsGroupSend(){
   const text = (state.smsText||'').trim(), a = SMS.aud; if(!text) return alert('متن پیام را بنویسید.');
   if(!a || !a.count) return;
-  if(!confirm(`پیام به ${fmtNum(a.count)} نفر (حدود ${fmtNum(a.count * smsParts(text))} پیامک) ارسال شود؟ این کار برگشت ندارد.`)) return;
+  if(!await dkConfirm(`پیام به ${fmtNum(a.count)} نفر (حدود ${fmtNum(a.count * smsParts(text))} پیامک) ارسال شود؟ این کار برگشت ندارد.`)) return;
   smsOut('در حال ارسال… صفحه را نبندید', true);
   try{ const r = await api('sms_group_send', {method:'POST', body:{ filters:smsF(), text, count:a.count }}); BDAY.log = null;
     smsOut(`${fmtNum(r.sent||0)} پیام ارسال شد${r.failed ? `، ${fmtNum(r.failed)} ناموفق: ${r.error||''}` : ''}`, !r.failed); showToast('ارسال شد'); }

@@ -265,7 +265,7 @@ async function saveAssetEvent(){
   catch(e){ alert(e.message || 'ثبت نشد'); }
 }
 async function deleteAssetEvent(id){
-  if(!confirm('این رویداد حذف شود؟')) return;
+  if(!await dkConfirm('این رویداد حذف شود؟')) return;
   try{ await api('asset_event_delete', {method:'POST', body:{id}}); await assetReload(); render(); }catch(e){ alert(e.message || 'حذف نشد'); }
 }
 async function assetReload(){ await loadAssets(); if(FIN.loaded && canFin()) await loadFinData(); RPT_MEMO = null; }
@@ -288,6 +288,6 @@ async function saveAsset(){
   }catch(e){ alert(e.message || 'خطا در ذخیره'); }
 }
 async function deleteAsset(id){
-  if(!confirm('این دارایی و همهٔ سندهای حسابداری‌اش حذف شود؟ (اگر فروخته یا اسقاط شده، به‌جای حذف «واگذاری» را ثبت کنید)')) return;
+  if(!await dkConfirm('این دارایی و همهٔ سندهای حسابداری‌اش حذف شود؟ (اگر فروخته یا اسقاط شده، به‌جای حذف «واگذاری» را ثبت کنید)')) return;
   try{ await api('asset_delete', {method:'POST', body:{id}}); state.assetForm = null; await assetReload(); render(); }catch(e){ alert(e.message || 'حذف نشد'); }
 }

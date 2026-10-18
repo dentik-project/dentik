@@ -27,7 +27,15 @@ function normTopLevel(v, conv){
   for(const k in v){ const x = v[k]; o[k] = typeof x==='string' ? conv(k, x) : x; }
   return o;
 }
-const digitsOut = body => normTopLevel(body, (k,x)=> DIGIT_OUT_KEY.test(k) ? toLatinDigits(x) : x);
+/* هرچه به سرور می‌رود (در هر عمق) رقم‌هایش انگلیسی ذخیره می‌شود، چه فارسی تایپ شده چه انگلیسی؛ فقط رمز و توکن دست نمی‌خورد */
+const DIGIT_OUT_SKIP = /pass|token|secret|apikey|^key$/i;
+function digitsOutDeep(v, k){
+  if(typeof v==='string') return DIGIT_OUT_SKIP.test(k||'') ? v : toLatinDigits(v);
+  if(Array.isArray(v)) return v.map(x=>digitsOutDeep(x, k));
+  if(v && typeof v==='object'){ const o = {}; for(const kk in v) o[kk] = digitsOutDeep(v[kk], kk); return o; }
+  return v;
+}
+const digitsOut = body => digitsOutDeep(body, '');
 const digitsIn = data => normTopLevel(data, (k,x)=> DIGIT_IN_FA_KEY.test(k) ? faDigits(toLatinDigits(x)) : DIGIT_IN_EN_KEY.test(k) ? toLatinDigits(x) : x);
 const PREVIEW_UID = +(new URLSearchParams(location.search).get('previewUser') || 0) || 0;
 async function api(action, opts={}) {
@@ -182,3 +190,31 @@ function formByKey(key){ return allForms().find(f=>f.key===key) || null; }
 function formProtocols(key){ if(!key) return []; const p = protocolById(targetLinkId(normTarget({type:'form', key}), 'protocol')); return p? [p] : []; }
 function openFormGuide(key){ state.formGuideKey = key; render(); }
 function closeFormGuide(){ state.formGuideKey = null; render(); }
+
+/* ===== نمایش فارسیِ رقم‌ها همه‌جا (ذخیره در دیتابیس همیشه انگلیسی است) =====
+   ۱) هنگام تایپ در فیلدهای متنی، رقم انگلیسی همان لحظه فارسی می‌شود (جز رمز، کلید، نشانی و جست‌وجو و فیلد با data-latin).
+   ۲) متن‌های صفحه (به‌جز فیلد، کد و عنصر ltr) که رقم انگلیسی دارند فارسی نشان داده می‌شوند. فقط ظاهر عوض می‌شود. */
+const FA_SKIP_INPUT = '[type=password],[type=email],[type=url],[type=file],[type=date],[type=time],[type=number],[type=color],[type=search],[data-latin],.pg-search input,#login-username,[id*=key],[id*=url],[id*=email],[id*=token],[id*=pass]';
+function faLiveDigits(e){
+  const el = e.target; if(!el || !el.tagName || !(el.tagName==='INPUT' || el.tagName==='TEXTAREA') || (e.isComposing)) return;
+  if(el.matches(FA_SKIP_INPUT)) return;
+  const v = el.value; if(!/[0-9]/.test(v)) return;
+  const a = el.selectionStart, b = el.selectionEnd, n = v.replace(/[0-9]/g, d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+  if(n!==v){ el.value = n; try{ el.setSelectionRange(a, b); }catch(err){} }
+}
+document.addEventListener('input', faLiveDigits, true);
+const FA_SKIP_TEXT = 'input,textarea,select,script,style,code,pre,[data-latin],[dir="ltr"],.latin,.st-code,svg,a[href^="http"]';
+function faTextify(root){
+  if(!root) return;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null); const todo = []; let n;
+  while((n = walk.nextNode())){ if(/[0-9]/.test(n.nodeValue)) todo.push(n); }
+  for(const t of todo){ const p = t.parentElement; if(!p || p.closest(FA_SKIP_TEXT)) continue; t.nodeValue = t.nodeValue.replace(/[0-9]/g, d=>'۰۱۲۳۴۵۶۷۸۹'[d]); }
+}
+(function(){
+  let queue = new Set(), timer = 0;
+  const flush = ()=>{ timer = 0; const L = [...queue]; queue.clear(); L.forEach(n=>{ if(n.isConnected) faTextify(n.nodeType===3 ? n.parentNode : n); }); };
+  const obs = new MutationObserver(ms=>{ ms.forEach(m=>{ if(m.type==='characterData'){ if(/[0-9]/.test(m.target.nodeValue)) queue.add(m.target); } else m.addedNodes.forEach(a=>{ if(a.nodeType===1 || a.nodeType===3) queue.add(a); }); });
+    if(queue.size && !timer) timer = requestAnimationFrame(flush); });
+  const start = ()=>{ obs.observe(document.body, { childList:true, subtree:true, characterData:true }); faTextify(document.body); };
+  if(document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();

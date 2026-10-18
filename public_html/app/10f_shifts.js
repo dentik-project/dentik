@@ -243,7 +243,7 @@ async function hrHolAdd(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function hrHolDelete(key){
-  if(!confirm('این تعطیل رسمی حذف شود؟')) return;
+  if(!await dkConfirm('این تعطیل رسمی حذف شود؟')) return;
   try{ await api('hr_holiday_delete', {method:'POST', body:{ key }}); await hrReload(); } catch(e){ alert(e.message||'خطا'); }
 }
 /* تقویم واحدها (0026): شیفت یک واحد در روزهای انتخابی */
@@ -317,7 +317,7 @@ async function hrShiftSave(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function hrShiftDelete(id){
-  if(!confirm('این شیفت حذف شود؟ روزها و الگوهایی که این شیفت را دارند خالی می‌شوند.')) return;
+  if(!await dkConfirm('این شیفت حذف شود؟ روزها و الگوهایی که این شیفت را دارند خالی می‌شوند.')) return;
   try{ await api('hr_shift_delete', {method:'POST', body:{id}}); SF_DIRTY.hrShiftClose = false; state.hrShiftForm = null; await hrReload(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -413,7 +413,7 @@ async function hrImpSave(){
   const s = state.hrImp, week = (document.getElementById('hri-week')||{}).checked;
   const people = s.people.map((p, i)=>({ employeeId:+hrV(`hri-e-${i}`)||0, att:p.att, ...(week ? { week:p.week } : {}) }));
   const miss = s.people.filter((p, i)=>!people[i].employeeId).map(p=>p.sheet);
-  if(miss.length && !confirm(`برای ${miss.join('، ')} کارمندی انتخاب نشده و وارد نمی‌شود. ادامه؟`)) return;
+  if(miss.length && !await dkConfirm(`برای ${miss.join('، ')} کارمندی انتخاب نشده و وارد نمی‌شود. ادامه؟`)) return;
   const ids = people.map(p=>p.employeeId).filter(Boolean); if(new Set(ids).size !== ids.length) return alert('یک کارمند برای دو فایل انتخاب شده است');
   try{ const r = await api('hr_att_import', {method:'POST', body:{ people:people.filter(p=>p.employeeId), holidays:s.holidays }});
     state.hrImp = null; await hrReload();

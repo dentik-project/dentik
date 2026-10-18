@@ -358,14 +358,14 @@ async function hrPaySave(approved, rows){
   try{ await api('hr_payroll_save', {method:'POST', body:{ year:ym.year, month:ym.month, approved, rows }}); await hrReload(); showToast(approved ? 'حقوق ماه تأیید و در حسابداری ثبت شد' : 'ذخیره شد'); }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
-function hrPayApprove(on){
+async function hrPayApprove(on){
   const ym = hrYM('hrPay');
-  if(on && !confirm(`حقوق ${ym.month} ${ym.year} تأیید و سندش در حسابداری ثبت شود؟`)) return;
-  if(!on){ if(!confirm('تأیید این ماه لغو و سند حقوقش از دفتر کل برداشته شود؟')) return; hrPaySave(false, HR.payroll.filter(p=>parseFa(p.year)===parseFa(ym.year) && p.month===ym.month)); return; }
+  if(on && !await dkConfirm(`حقوق ${ym.month} ${ym.year} تأیید و سندش در حسابداری ثبت شود؟`)) return;
+  if(!on){ if(!await dkConfirm('تأیید این ماه لغو و سند حقوقش از دفتر کل برداشته شود؟')) return; hrPaySave(false, HR.payroll.filter(p=>parseFa(p.year)===parseFa(ym.year) && p.month===ym.month)); return; }
   hrPaySave(true);
 }
 async function hrPayRecompute(){
-  if(!confirm('مبلغ‌های این ماه از روی پرونده‌ها، فروش، پاداش و مساعده دوباره محاسبه شود؟ (اصلاح‌های دستی این ماه کنار گذاشته می‌شود)')) return;
+  if(!await dkConfirm('مبلغ‌های این ماه از روی پرونده‌ها، فروش، پاداش و مساعده دوباره محاسبه شود؟ (اصلاح‌های دستی این ماه کنار گذاشته می‌شود)')) return;
   hrPaySave(false, hrPayRowsAuto(hrYM('hrPay')));
 }
 
@@ -532,7 +532,7 @@ async function hrSavePos(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function hrDeletePos(id){
-  if(!confirm('این سمت حذف شود؟')) return;
+  if(!await dkConfirm('این سمت حذف شود؟')) return;
   try{ await api('hr_position_delete', {method:'POST', body:{id}}); SF_DIRTY.hrClose = false; hrClose(); await hrReload(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -556,7 +556,7 @@ async function hrSaveAtt(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function hrDeleteAtt(id){
-  if(!confirm('این ردیف حضور حذف شود؟')) return;
+  if(!await dkConfirm('این ردیف حضور حذف شود؟')) return;
   try{ await api('hr_attendance_delete', {method:'POST', body:{id}}); SF_DIRTY.hrClose = false; hrClose(); await loadHrData(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -628,7 +628,7 @@ async function hrSaveAdvance(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function hrDeleteReq(type, id){
-  if(!confirm('این درخواست حذف شود؟')) return;
+  if(!await dkConfirm('این درخواست حذف شود؟')) return;
   try{ await api('hr_request_delete', {method:'POST', body:{ type, id }}); SF_DIRTY.hrClose = false; hrClose(); await loadHrData(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -688,11 +688,11 @@ function hrBonusForm(p){
 async function hrSaveBonus(approve, unapprove){
   const f = state.hrForm, p = f.id!=='new' ? HR.bonusPeriods.find(x=>x.id===f.id) : null;
   let body;
-  if(unapprove){ if(!confirm('تأیید این دوره لغو شود؟')) return; body = { id:p.id, title:p.title, year:p.year, fromMonth:p.fromMonth, toMonth:p.toMonth, pool:p.pool, weights:p.weights, approved:false, rows:[] }; }
+  if(unapprove){ if(!await dkConfirm('تأیید این دوره لغو شود؟')) return; body = { id:p.id, title:p.title, year:p.year, fromMonth:p.fromMonth, toMonth:p.toMonth, pool:p.pool, weights:p.weights, approved:false, rows:[] }; }
   else {
     const c = hrBonusCompute(), title = hrV('hrb-title').trim(); if(!title){ alert('عنوان دوره را وارد کنید.'); return; }
     if(hrMonthIdx(c.y, c.tm) < hrMonthIdx(c.y, c.fm)){ alert('ماه پایان پیش از ماه شروع است.'); return; }
-    if(approve && !confirm('دوره تأیید شود؟ پس از تأیید، پاداش‌ها در حقوق ماه پایان دوره می‌آیند.')) return;
+    if(approve && !await dkConfirm('دوره تأیید شود؟ پس از تأیید، پاداش‌ها در حقوق ماه پایان دوره می‌آیند.')) return;
     body = { id: p ? p.id : 0, title, year:c.y, fromMonth:c.fm, toMonth:c.tm, pool:c.pool, weights:c.w, approved:!!approve,
       rows: c.rows.map(r=>({ employeeId:r.employeeId, metrics:r.metrics, managerScore:r.manager, score:r.score, amount:r.amount })) };
   }
@@ -700,7 +700,7 @@ async function hrSaveBonus(approve, unapprove){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function hrDeleteBonus(id){
-  if(!confirm('این دوره حذف شود؟')) return;
+  if(!await dkConfirm('این دوره حذف شود؟')) return;
   try{ await api('hr_bonus_delete', {method:'POST', body:{id}}); SF_DIRTY.hrClose = false; hrClose(); await loadHrData(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }

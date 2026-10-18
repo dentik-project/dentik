@@ -95,7 +95,7 @@ async function saveBirthdaySettings(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function birthdaySendNow(){
-  if(!confirm('تبریک تولد امروز (به کسانی که امسال پیام نگرفته‌اند) همین الان ارسال شود؟')) return;
+  if(!await dkConfirm('تبریک تولد امروز (به کسانی که امسال پیام نگرفته‌اند) همین الان ارسال شود؟')) return;
   try{ const r = await api('birthday_run', {method:'POST', body:{ force:true }}); BDAY.log = null;
     smsOut(r.skipped ? 'متن پیام خالی است' : `${fmtNum(r.sent||0)} پیام ارسال شد${r.failed ? `، ${fmtNum(r.failed)} ناموفق: ${r.error||''}` : ''}`, !r.failed); render(); }
   catch(e){ smsOut(e.message, false); }

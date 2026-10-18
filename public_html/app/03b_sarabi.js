@@ -106,7 +106,7 @@ async function sbApply(){
   const defWh = typeof whMain==='function' ? whMain() : null;
   const newProducts = SB.newOn && SB.stock && !SB.stock.error ? (SB.stock.newRows||[]).map(r=>({ ...r, wh:defWh })) : [];
   if(!fixes.length && !stock.length && !newProducts.length){ alert('اصلاحی انتخاب نشده است'); return; }
-  if(!confirm(`اول بکاپ کامل گرفته می‌شود، بعد ${fmtNum(fixes.length)} اصلاح سند${stock.length ? ` و موجودی اول دورهٔ ${fmtNum(stock.length)} کالا` : ''} ثبت می‌شود. ادامه؟`)) return;
+  if(!await dkConfirm(`اول بکاپ کامل گرفته می‌شود، بعد ${fmtNum(fixes.length)} اصلاح سند${stock.length ? ` و موجودی اول دورهٔ ${fmtNum(stock.length)} کالا` : ''} ثبت می‌شود. ادامه؟`)) return;
   SB.busy = 'apply'; render();
   try{
     const F = SB.files;

@@ -231,7 +231,7 @@ async function saveRoutine(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteRoutine(id){
-  if(!confirm('این کار دوره‌ای حذف شود؟ تسک‌هایی که قبلاً ساخته شده‌اند می‌مانند.')) return;
+  if(!await dkConfirm('این کار دوره‌ای حذف شود؟ تسک‌هایی که قبلاً ساخته شده‌اند می‌مانند.')) return;
   try{ await deleteActivityApi(id); SF_DIRTY.closeRoutine = false; state.routineForm = null; await loadActivities(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }

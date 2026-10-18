@@ -107,7 +107,7 @@ function menuAddForm(k){
 }
 function menuToggleTabs(setter){ menuHarvest(); state.menuDraft.open = state.menuDraft.open===setter ? null : setter; render(); }
 function menuTabToggle(setter, i){ menuHarvest(); const t = state.menuDraft.tabs[setter][i]; t.hidden = !t.hidden; state.menuDraft.dirty = true; render(); }
-function menuReset(){ if(!confirm('منو و تب‌ها به حالت پیش‌فرض برگردند؟ (تا «ذخیره» نزنید ذخیره نمی‌شود)')) return; const saved = TABLE_SETTINGS[MENU_KEY]; TABLE_SETTINGS[MENU_KEY] = {}; state.menuDraft = null; menuDraftInit(); TABLE_SETTINGS[MENU_KEY] = saved; state.menuDraft.dirty = true; render(); }
+async function menuReset(){ if(!await dkConfirm('منو و تب‌ها به حالت پیش‌فرض برگردند؟ (تا «ذخیره» نزنید ذخیره نمی‌شود)')) return; const saved = TABLE_SETTINGS[MENU_KEY]; TABLE_SETTINGS[MENU_KEY] = {}; state.menuDraft = null; menuDraftInit(); TABLE_SETTINGS[MENU_KEY] = saved; state.menuDraft.dirty = true; render(); }
 /* تایپ نام تازه دکمهٔ ذخیره را همان لحظه فعال می‌کند (قبلاً تا رندر بعدی غیرفعال می‌ماند و ذخیره کار نمی‌کرد) */
 function menuDirty(){ state.menuDraft.dirty = true; document.querySelectorAll('.mn-save').forEach(b=>{ b.disabled = false; }); }
 async function menuSave(){

@@ -40,7 +40,8 @@ const runEsc = x => String(x===undefined||x===null?'':x).replace(/&/g,'&amp;').r
 function runPanelHtml(idx, a, multi){
   const s = ACTIVITY_RUN_STEPS[idx]; if(!s) return '<div class="fin-dim">این فرایند مرحله ندارد.</div>';
   const isDraft = !!state.activityRunIsDraft, def = runStepDef(s), items = defChecklist(def), task = idx===0 ? null : referredTask(s);
-  const fieldsHtml = task
+  const svcK = typeof svcStepKind==='function' ? svcStepKind(s) : '';
+  const fieldsHtml = svcK ? svcStepDocsHtml(svcK) : task
     ? (def.fields.length ? formGridHtml('task', task.id, def.fields, taskFormData(task).fieldValues, true) : '')
     : def.fields.length ? formGridHtml('run', idx, def.fields, s.fieldValues||{}, false)
     : `<textarea class="run-note" onblur="setActivityRunStepNote(${idx},this.value)" placeholder="یادداشت…" ${runReadOnly() ? 'disabled' : ''}>${runEsc(s.note||'')}</textarea>`;
@@ -54,7 +55,7 @@ function runPanelHtml(idx, a, multi){
       ${runStepAssigneeHtml(idx, s)}
       ${task ? `<button type="button" class="icon-only-btn bp-refer on" title="ارجاع‌شده — ${ACTION_STATUS_LABEL[task.status]||''} (مشاهدهٔ تسک)" onclick="referRunStep(${idx})">${ICO.refer}</button>`
         : canRefer && !s.manualDone ? `<button type="button" class="icon-only-btn bp-refer" title="ارجاع این مرحله به‌صورت تسک" onclick="referRunStep(${idx})">${ICO.refer}</button>` : ''}</div>`;
-  const formTitle = def.fields.length ? `فرم ${idx===0 ? runShortLabel(state.activityRunModal) : s.title}` : 'یادداشت';
+  const formTitle = svcK ? (svcK==='invoice' ? 'فاکتور خدمات' : 'دریافت') : def.fields.length ? `فرم ${idx===0 ? runShortLabel(state.activityRunModal) : s.title}` : 'یادداشت';
   const proto = runProtoBlock(s.id, def.protocol);
   const next = ACTIVITY_RUN_STEPS.findIndex((x, i)=>i>idx && !computeStepDone(x));
   const outs = idx===0 || isDraft || runReadOnly() ? (idx===0 && multi && !isDraft && runRailIdx().length>1 ? `<div class="bp-outs"><button type="button" class="btn secondary" onclick="runPick(${runRailIdx()[1]})">مرحلهٔ اول ›</button></div>` : '')

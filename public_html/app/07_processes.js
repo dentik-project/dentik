@@ -117,7 +117,7 @@ document.addEventListener('mousedown', e=>{
 }, true);
 async function unlinkCtx(kind){
   const ctx = kind==='protocol' ? state.protocolBankCtx : (state.checklistForm && state.checklistForm.ctx);
-  if(!ctx || !confirm(`${LINK_KIND[kind].label} از «${targetName(ctx)}» جدا شود؟`)) return;
+  if(!ctx || !await dkConfirm(`${LINK_KIND[kind].label} از «${targetName(ctx)}» جدا شود؟`)) return;
   try{
     await setTargetLink(ctx, kind, '');
     if(kind==='protocol') closeProtocolBankModal(); else closeChecklistForm();
@@ -165,12 +165,12 @@ async function setActivityForm(activityId, formId){
 async function unlinkFormFromActivity(){
   const d = state.fieldBuilderDraft; if(!d || !d.ctx) return;
   const a = ACTIVITIES.find(x=>x.id===d.ctx.activityId);
-  if(!confirm(`فرم از «${a? a.title : ''}» جدا شود؟`)) return;
+  if(!await dkConfirm(`فرم از «${a? a.title : ''}» جدا شود؟`)) return;
   try{ await setActivityForm(d.ctx.activityId, ''); closeFieldBuilder(); showToast('جدا شد'); }catch(e){ alert(e.message||'خطا'); }
 }
 async function deleteCustomForm(id){
   const f = CUSTOM_FORMS.find(x=>x.id===String(id)); if(!f) return;
-  if(!confirm(`فرم «${f.title}» حذف شود؟`)) return;
+  if(!await dkConfirm(`فرم «${f.title}» حذف شود؟`)) return;
   try{ await api('custom_forms_delete', {method:'POST', body:{id}}); closeFieldBuilder(); await loadActivities(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -241,7 +241,7 @@ async function deleteProtocolBankRow(id){
   if(!p) return;
   const nA = linkedActivitiesOf('protocol', id).length, nF = linkedFormsOf('protocol', id).filter(f=>f.kind==='app').length;
   if(nA || nF){ alert(`این پروتکل روی ${nA? fmtNum(nA)+' فعالیت' : ''}${nA&&nF?' و ':''}${nF? fmtNum(nF)+' فرم' : ''} استفاده شده است — ابتدا آن‌ها را جدا کنید.`); return; }
-  if(!confirm(`پروتکل «${p.title}» حذف شود؟`)) return;
+  if(!await dkConfirm(`پروتکل «${p.title}» حذف شود؟`)) return;
   try{ await deleteProtocolApi(id); if(state.protocolBankModal===String(id)) closeProtocolBankModal(); await loadActivities(); render(); }
   catch(e){ alert(e.message||'خطا در حذف پروتکل'); }
 }
@@ -307,7 +307,7 @@ async function deleteChecklist(id){
   const c = checklistById(id); if(!c) return;
   const nA = linkedActivitiesOf('checklist', id).length, nF = linkedFormsOf('checklist', id).filter(f=>f.kind==='app').length;
   if(nA || nF){ alert('این چک‌لیست روی فعالیت یا فرمی استفاده شده است — ابتدا آن‌ها را جدا کنید.'); return; }
-  if(!confirm(`چک‌لیست «${c.title}» حذف شود؟`)) return;
+  if(!await dkConfirm(`چک‌لیست «${c.title}» حذف شود؟`)) return;
   try{ await api('checklists_delete', {method:'POST', body:{id}}); state.checklistForm = null; await loadActivities(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -1010,7 +1010,7 @@ async function deleteActivity(id){
   const a = ACTIVITIES.find(x=>x.id===id);
   if(!a) return;
   if(processHasActiveRun(id)){ alert('این فرایند در حال اجراست و قابل حذف نیست — ابتدا اجرای آن را لغو کنید.'); return; }
-  if(!confirm('«'+a.title+'» حذف شود؟')) return;
+  if(!await dkConfirm('«'+a.title+'» حذف شود؟')) return;
   try{ await deleteActivityApi(id); await loadActivities(); render(); }
   catch(e){ alert(e.message || 'خطا در حذف فعالیت'); }
 }

@@ -86,6 +86,23 @@ function dkAlert(msg){
     el.append(t, b); box.appendChild(el); setTimeout(()=>b.focus(), 30);
   }catch(e){ try{ window.__nativeAlert(msg); }catch(e2){} }
 }
+/* پرسش تأیید با ظاهر برنامه به‌جای confirm مرورگر: await dkConfirm('متن') ← true / false (Enter = تأیید، Esc = انصراف) */
+function dkConfirm(msg, o){
+  o = o || {};
+  return new Promise(res=>{
+    const bg = document.createElement('div'); bg.className = 'dk-confirm-bg'; bg.setAttribute('role', 'dialog');
+    const box = document.createElement('div'); box.className = 'dk-confirm';
+    const t = document.createElement('div'); t.className = 'dk-confirm-t'; t.textContent = String(msg===undefined ? '' : msg);
+    const row = document.createElement('div'); row.className = 'dk-confirm-b';
+    const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn'; yes.textContent = o.yes || 'تأیید';
+    const no = document.createElement('button'); no.type = 'button'; no.className = 'btn secondary'; no.textContent = o.no || 'انصراف';
+    const done = v=>{ document.removeEventListener('keydown', onKey, true); bg.remove(); res(v); };
+    const onKey = e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); done(false); } else if(e.key==='Enter'){ e.preventDefault(); e.stopPropagation(); done(true); } };
+    yes.onclick = ()=>done(true); no.onclick = ()=>done(false); bg.onclick = e=>{ if(e.target===bg) done(false); };
+    document.addEventListener('keydown', onKey, true);
+    row.append(yes, no); box.append(t, row); bg.appendChild(box); document.body.appendChild(bg); setTimeout(()=>yes.focus(), 30);
+  });
+}
 window.__nativeAlert = window.alert.bind(window);
 window.alert = dkAlert;
 function showToast(msg){
@@ -121,7 +138,7 @@ async function applyRouteFromUrl(){
   if(!r || !routeAllowed(r.page)) return false;
   /* فرم‌های باز با Back بسته می‌شوند (بدون ذخیره، مثل دکمهٔ بستن) */
   const open = [...document.querySelectorAll('.sf[data-sf]')].map(el=>el.dataset.sf).reverse();
-  for(const k of open){ try{ if(stdFormDismiss(k)===false) return false; }catch(e){} }
+  for(const k of open){ try{ if((await stdFormDismiss(k))===false) return false; }catch(e){} }
   const k = HUB_TAB_KEY[r.page];
   if(k) state[k] = r.tab || null;
   ROUTE_APPLYING = true;

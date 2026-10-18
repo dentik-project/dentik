@@ -50,7 +50,7 @@ async function loadFinData(){
     FIN.ready = d.ready!==false; FIN.myUnit = +d.myUnit||0; FIN.allUnits = !!d.allUnits;
     FIN.accounts = (d.accounts||[]).map(a=>({ id:+a.id, name:a.name||'', kind:a.kind||'bank', unitId: a.unit_id? +a.unit_id : 0, accountNo:a.account_no||'', opening:+a.opening_balance||0, active:+a.active!==0, sortOrder:+a.sort_order||0 }));
     FIN.cats = finMapCats(d.categories);
-    FIN.txns = digitsIn(d.transactions||[]).map(t=>({ _v: t._v===undefined ? 1 : +t._v, _vc: +t._vc===1, id:+t.id, docNo:+t.doc_no||0, kind:t.kind, year:t.year, month:t.month, day:t.day, key:+t.date_key||0, amount:+t.amount||0,
+    FIN.txns = digitsIn(d.transactions||[]).map(t=>({ _v: t._v===undefined ? 1 : +t._v, _vc: +t._vc===1, approval:t.approval||'approved', id:+t.id, docNo:+t.doc_no||0, kind:t.kind, year:t.year, month:t.month, day:t.day, key:+t.date_key||0, amount:+t.amount||0,
       accountId: t.account_id? +t.account_id : 0, toAccountId: t.to_account_id? +t.to_account_id : 0, personId: t.person_id? +t.person_id : 0, catId: t.category_id? +t.category_id : 0,
       unitId: t.unit_id? +t.unit_id : 0, saleId: t.sale_id? +t.sale_id : 0, purchaseId: t.purchase_id? +t.purchase_id : 0, method:t.method||'transfer', refNo:t.ref_no||'', chequeNo:t.cheque_no||'',
       dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), rawStatus:t.status||'', note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'',
@@ -285,6 +285,7 @@ function finTxnsHtml(kind){
     { id:'method', label:'روش', filter:true, text:t=>mkLabel(FIN_METHODS, t.method), cell:t=>`${mkLabel(FIN_METHODS, t.method)}${t.method==='cheque' && t.dueYear ? `<span class="fin-sub">سررسید ${fmtDateShort(t.dueDay, t.dueMonth, t.dueYear)}</span>` : ''}` },
     { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtNum(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'], ...Object.entries(ACTION_STATUS_LABEL)], match:(t,v)=>t.status===v, cell:t=>t.method==='cheque' ? chqStatusPill(t) : statusBadge3(t.status) },
+    ...(kind==='transfer' ? [] : [docApprovalCol('txn')]),
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:t=>docUserName(t.createdBy), cell:t=>docUserName(t.createdBy)||'—' },
   ];
   const tk = 'finTxns_'+kind;
@@ -470,7 +471,7 @@ async function saveFinTxn(){
   }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteFinTxn(id){
-  if(!confirm('این سند حذف شود؟')) return;
+  if(!await dkConfirm('این سند حذف شود؟')) return;
   try{ await api('fin_txn_delete', {method:'POST', body:{id}}); await Promise.all([loadFinData(), INV.loaded ? loadInvData() : null]); SF_DIRTY.closeFinTxn = false; closeFinTxn(); showToast('حذف شد'); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -535,7 +536,7 @@ async function saveFinAccount(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteFinAccount(id){
-  if(!confirm('این حساب حذف شود؟')) return;
+  if(!await dkConfirm('این حساب حذف شود؟')) return;
   try{ await api('fin_account_delete', {method:'POST', body:{id}}); await loadFinData(); SF_DIRTY.closeFinAccount = false; closeFinAccount(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -627,14 +628,14 @@ function finBudSpread(catId, val, unitId){
   const year = state.finBudYear || fiscalYear(), total = parseFa(val), base = Math.floor(total/12);
   finBudSave(year, +unitId||0, MONTHS.map((_,i)=>({ catId, month:i+1, amount: i===11 ? total - base*11 : base })));
 }
-function finBudCopyPrev(){
+async function finBudCopyPrev(){
   const year = state.finBudYear || fiscalYear(), prev = faDigits(parseFa(year)-1), unit = finScopeUnit();
   const units = unit ? [unit] : [0];
   const cells = {};
   FIN.budgets.filter(b=>b.year===prev && units.includes(b.unitId)).forEach(b=>{ (cells[b.unitId] = cells[b.unitId]||[]).push({ catId:b.catId, month:b.month, amount:b.amount }); });
   const n = Object.values(cells).reduce((s,a)=>s+a.length, 0);
   if(!n){ alert(`برای سال ${prev} بودجه‌ای ثبت نشده.`); return; }
-  if(!confirm(`بودجهٔ سال ${prev} روی سال ${year} کپی شود؟ خانه‌های هم‌نام جایگزین می‌شوند.`)) return;
+  if(!await dkConfirm(`بودجهٔ سال ${prev} روی سال ${year} کپی شود؟ خانه‌های هم‌نام جایگزین می‌شوند.`)) return;
   Object.entries(cells).forEach(([u, list])=>finBudSave(year, +u, list));
 }
 
@@ -764,7 +765,7 @@ async function saveFinCat(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteFinCat(id){
-  if(!confirm('این سرفصل حذف شود؟')) return;
+  if(!await dkConfirm('این سرفصل حذف شود؟')) return;
   try{ await api('fin_category_delete', {method:'POST', body:{id}}); await loadFinData(); SF_DIRTY.closeFinCat = false; closeFinCat(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }

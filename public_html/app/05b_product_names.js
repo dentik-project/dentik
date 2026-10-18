@@ -42,7 +42,7 @@ async function saveProductNames(){
   const f = state.pnForm; if(!f) return true;
   const items = f.rows.filter(r=>!f.skip[r.id]).map(r=>({ id:r.id, name:((document.getElementById('pn-'+r.id)||{}).value||r.neu).trim() })).filter(x=>x.name);
   if(!items.length){ alert('نامی انتخاب نشده است.'); return; }
-  if(!confirm(`${fmtNum(items.length)} نام کالا عوض شود؟`)) return;
+  if(!await dkConfirm(`${fmtNum(items.length)} نام کالا عوض شود؟`)) return;
   try{ const r = await api('products_rename', {method:'POST', body:{ items }}); await loadProducts(); showToast(`${fmtNum(r.n||items.length)} نام کالا یکدست شد`); state.pnForm = null; render(); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }

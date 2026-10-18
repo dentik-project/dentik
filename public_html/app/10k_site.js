@@ -93,10 +93,10 @@ async function siteChatLead(id){
 function pageSiteForms(){
   if(!SITE.forms){ api('site_forms_list').then(r=>{ SITE.forms = (r||[]).map(f=>({ ...f, id:+f.id, leadId:+f.lead_id||0, customerId:+f.customer_id||0, key:+f.day_key||0 })); render(); }).catch(()=>{ SITE.forms = []; render(); });
     return pageShell({ title:'فرم‌های سایت', body:'<div class="tf-note">در حال دریافت…</div>' }); }
-  const kindL = k => k==='chat' ? 'سایت - چت آنلاین' : 'سایت - فرم مشاوره';
+  const kindL = k => k==='chat' ? 'سایت - چت آنلاین' : k==='webhook' ? 'سایت - وبهوک' : 'سایت - فرم مشاوره';
   const cols = [
     { id:'date', label:'زمان', sort:f=>f.id, text:f=>f.created_at, cell:f=>{ const t = isoToFaDateTime(f.created_at); return `<span class="num">${t.date} ${t.time||''}</span>`; } },
-    { id:'kind', label:'منشأ', filter:'select', options:[['all','همه'],['consult','سایت - فرم مشاوره'],['chat','سایت - چت آنلاین']], match:(f,v)=>f.kind===v, text:f=>kindL(f.kind), cell:f=>f.kind==='chat' ? stPill(kindL(f.kind),'b') : stPill(kindL(f.kind),'g') },
+    { id:'kind', label:'منشأ', filter:'select', options:[['all','همه'],['consult','سایت - فرم مشاوره'],['chat','سایت - چت آنلاین'],['webhook','سایت - وبهوک']], match:(f,v)=>f.kind===v, text:f=>kindL(f.kind), cell:f=>f.kind==='chat' ? stPill(kindL(f.kind),'b') : stPill(kindL(f.kind),'g') },
     { id:'name', label:'نام', align:'right', strong:true, keepDigits:true, filter:true, sort:f=>f.name, text:f=>f.name||'', cell:f=>f.customerId ? customerLinkHtml(f.customerId, f.name||'—') : siteEsc(f.name||'—') },
     { id:'mobile', label:'موبایل', text:f=>f.mobile, cell:f=>`<span class="num">${faDigits(f.mobile)}</span>` },
     { id:'product', label:'کالای مورد نظر', filter:true, text:f=>f.product||'', cell:f=>siteEsc(f.product||'—') },
@@ -155,6 +155,12 @@ function pageSiteInstall(){
     ${c.key ? `<div class="field"><label>کد نصب (در وردپرس: افزونهٔ DENTIK Connect، یا این کد در فوتر سایت)</label><textarea readonly class="st-code" onclick="this.select()">${siteEsc(code)}</textarea>
       <div class="de-hint">کلید سایت: <span class="num" dir="ltr">${siteEsc(c.key)}</span>${ed ? ` — <a class="cust-link" onclick="siteSaveSettings(true)">ساخت کلید تازه</a> (کد نصب قبلی از کار می‌افتد)` : ''}</div>
       <div class="de-hint">فرم مشاوره: در هر برگه یا نوشته، کد کوتاه <b dir="ltr">[dentik_consult]</b> (با افزونه) یا <b dir="ltr">&lt;div class="dentik-consult"&gt;&lt;/div&gt;</b>.</div></div>` : '<div class="de-hint">بعد از اولین ذخیره، کلید و کد نصب ساخته می‌شود.</div>'}
+    ${c.webhookToken ? `<div class="settings-h" style="margin:16px 0 4px">وبهوک (API برای فرم‌های دیگر)</div>
+      <div class="de-hint" style="margin-bottom:6px">برای فرم‌هایی که با ویجت ما نیستند (المنتور، Gravity Forms، n8n، Zapier، لندینگ‌پیج، …): هر ارسال، شخص و فرصت تازه می‌سازد. سرور به سرور است، پس دامنه‌ای لازم نیست؛ توکن را فقط در سرور نگه دارید.</div>
+      <textarea readonly class="st-code" onclick="this.select()" style="min-height:110px">curl -X POST '${base}site.php?action=webhook&t=${siteEsc(c.webhookToken)}' \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"علی رضایی","mobile":"09123456789","product":"دوچرخه برقی","page":"https://example.ir/landing","source":"instagram","note":"..."}'</textarea>
+      <div class="de-hint">فیلدها: <b dir="ltr">name</b>، <b dir="ltr">mobile</b> (یا phone؛ لازم)، <b dir="ltr">product</b>، <b dir="ltr">page</b>، <b dir="ltr">source</b>، <b dir="ltr">note</b>. پاسخ موفق: <span dir="ltr">{"ok":true,"customerId":…,"leadId":…}</span>. ${ed ? `<a class="cust-link" onclick="siteSaveSettings(false, true)">ساخت توکن تازه</a> (توکن قبلی از کار می‌افتد)` : ''}</div>` : (ed ? '<div class="de-hint" style="margin-top:12px">برای ساخت توکن وبهوک (دریافت فرم از سیستم‌های دیگر) یک بار «ذخیره» را بزنید.</div>' : '')}
     <div class="settings-h" style="margin:16px 0 4px">ویجت گفتگو</div>
     <div class="co-grid">${f('st-title', 'عنوان', c.title)}${f('st-agent', 'زیرعنوان (نام پشتیبانی)', c.agentName)}
       <div class="field"><label>رنگ</label><input id="st-color" type="color" ${dis} value="${siteEsc(c.color||'#111111')}" style="height:42px;padding:4px"/></div></div>
@@ -168,11 +174,12 @@ function pageSiteInstall(){
     ${ed ? `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="siteSaveSettings(false)">ذخیره</button></div>` : ''}
   </div>` });
 }
-async function siteSaveSettings(newKey){
-  if(newKey && !confirm('کلید تازه ساخته شود؟ تا کد نصب سایت را عوض نکنید، سایت قطع می‌ماند.')) return;
+async function siteSaveSettings(newKey, newWebhook){
+  if(newWebhook && !await dkConfirm('توکن وبهوک تازه ساخته شود؟ هر سیستمی که توکن قبلی را دارد از کار می‌افتد.')) return;
+  if(newKey && !await dkConfirm('کلید تازه ساخته شود؟ تا کد نصب سایت را عوض نکنید، سایت قطع می‌ماند.')) return;
   const v = id => (document.getElementById(id)||{}).value || '', lines = id => v(id).split('\n').map(s=>s.trim()).filter(Boolean);
   const body = { enabled: !!(document.getElementById('st-on')||{}).checked, chat: !!(document.getElementById('st-chat')||{}).checked, origins: lines('st-origins'), title:v('st-title'), agentName:v('st-agent'),
-    color:v('st-color'), greeting:v('st-greet'), offline:v('st-off'), products: lines('st-products'), ownerUserId: +v('st-owner')||0, chatLimit: +toLatinDigits(v('st-chatlim'))||0, formLimit: +toLatinDigits(v('st-formlim'))||0, newKey: !!newKey };
+    color:v('st-color'), greeting:v('st-greet'), offline:v('st-off'), products: lines('st-products'), ownerUserId: +v('st-owner')||0, chatLimit: +toLatinDigits(v('st-chatlim'))||0, formLimit: +toLatinDigits(v('st-formlim'))||0, newKey: !!newKey, newWebhook: !!newWebhook };
   if(body.enabled && !body.origins.length){ alert('دامنهٔ سایت را وارد کنید (مثلاً https://www.example.ir).'); return; }
   try{ await api('site_settings_save', {method:'POST', body}); SITE.cfg = null; showToast('ذخیره شد'); render(); }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }

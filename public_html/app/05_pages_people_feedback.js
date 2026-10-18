@@ -369,7 +369,7 @@ async function saveBrandItemForm(){
 }
 async function deleteBrandItem(id){
   const f = BRANDING_FIELDS.find(x=>x.id===id); if(!f) return;
-  if(!confirm(`«${f.label}» از برندبوک حذف شود؟`)) return;
+  if(!await dkConfirm(`«${f.label}» از برندبوک حذف شود؟`)) return;
   try{ await api('branding_fields_save', {method:'POST', body:{fields:BRANDING_FIELDS.filter(x=>x.id!==id)}}); state.brandItemForm = null; await loadBranding(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -458,7 +458,7 @@ async function saveSegmentGroupModal(){
   }catch(e){ alert(e.message||'خطا در ثبت گروه'); }
 }
 async function deleteSegmentGroup(id){
-  if(!confirm('این گروه و همهٔ بخش‌های زیرمجموعه‌اش حذف شوند؟')) return;
+  if(!await dkConfirm('این گروه و همهٔ بخش‌های زیرمجموعه‌اش حذف شوند؟')) return;
   try{ await deleteSegmentGroupApi(id); await Promise.all([loadSegmentGroups(), loadSegments()]); render(); }
   catch(e){ showToast('خطا در حذف'); }
 }
@@ -492,7 +492,7 @@ async function saveSegmentModal(){
   }catch(e){ alert(e.message||'خطا در ثبت بخش'); }
 }
 async function deleteSegment(id){
-  if(!confirm('این بخش حذف شود؟')) return;
+  if(!await dkConfirm('این بخش حذف شود؟')) return;
   try{ await deleteSegmentApi(id); await loadSegments(); render(); }
   catch(e){ showToast('خطا در حذف'); }
 }
@@ -578,7 +578,7 @@ async function saveBulkPrices(){
   }catch(e){ alert(e.message||'خطا در ذخیرهٔ لیست قیمت'); }
 }
 async function deleteBusinessUnit(id){
-  if(!confirm('این واحد حذف شود؟')) return;
+  if(!await dkConfirm('این واحد حذف شود؟')) return;
   try{ await deleteBusinessUnitApi(id); state.simpleForm = null; await loadBusinessUnits(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -649,7 +649,7 @@ function closeCategoryManager(){
 async function deleteProductCategory(id){
   const cat = PRODUCT_CATEGORIES.find(x=>x.id===id); if(!cat) return;
   const affected = PRODUCTS.filter(p=>p.category===cat.name);
-  if(!confirm(`دستهٔ «${cat.name}»${affected.length? ` (استفاده‌شده در ${affected.length} محصول)`:''} حذف شود؟`)) return;
+  if(!await dkConfirm(`دستهٔ «${cat.name}»${affected.length? ` (استفاده‌شده در ${affected.length} محصول)`:''} حذف شود؟`)) return;
   try{
     await deleteProductCategoryApi(id);
     state.simpleForm = null;
@@ -693,7 +693,7 @@ async function saveProductModal(){
   }catch(e){ alert(e.message||'خطا در ثبت محصول'); }
 }
 async function deleteProduct(id){
-  if(!confirm('این محصول حذف شود؟')) return;
+  if(!await dkConfirm('این محصول حذف شود؟')) return;
   try{ await deleteProductApi(id); await loadProducts(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -886,7 +886,7 @@ async function saveFeedbackAdminForm(){
   }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteFeedback(id){
-  if(!confirm('این تیکت حذف شود؟')) return;
+  if(!await dkConfirm('این تیکت حذف شود؟')) return;
   try{ await api('feedback_delete', {method:'POST', body:{id}}); state.feedbackAdminForm = null; await loadFeedbackList(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -922,7 +922,7 @@ async function toggleUserActive(id){
 async function deleteUser(id){
   const u = APP_USERS.find(x=>x.id===id);
   if(!u) return;
-  if(!confirm('کاربر «'+u.fullName+'» حذف شود؟')) return;
+  if(!await dkConfirm('کاربر «'+u.fullName+'» حذف شود؟')) return;
   try{ await api('users_delete', {method:'POST', body:{id}}); if(state.userModal===id) state.userModal = null; await loadUsersAndRoles(); render(); }
   catch(e){ alert(e.message || 'خطا در حذف کاربر'); }
 }
@@ -945,7 +945,7 @@ async function saveRoleModal(){
 async function deleteRole(id){
   const ro = roleById(id);
   if(!ro) return;
-  if(!confirm('نقش «'+ro.name+'» حذف شود؟')) return;
+  if(!await dkConfirm('نقش «'+ro.name+'» حذف شود؟')) return;
   try{ await api('roles_delete', {method:'POST', body:{id}}); if(state.roleModal===id) state.roleModal = null; await loadUsersAndRoles(); render(); }
   catch(e){ alert(e.message || 'این نقش به یک یا چند کاربر اختصاص دارد؛ ابتدا نقش آن کاربران را تغییر دهید.'); }
 }

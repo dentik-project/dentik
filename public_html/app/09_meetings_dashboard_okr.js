@@ -100,7 +100,7 @@ async function saveMeetingModal(){
   }catch(e){ alert(e.message || 'خطا در ثبت جلسه'); }
 }
 async function deleteMeeting(id){
-  if(!confirm('این جلسه و همهٔ تسک‌ها آن حذف شود؟')) return;
+  if(!await dkConfirm('این جلسه و همهٔ تسک‌ها آن حذف شود؟')) return;
   try{ await deleteMeetingApi(id); await Promise.all([loadMeetings(), loadMeetingActions()]); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -197,7 +197,7 @@ function canDeleteTask(id){
 async function deleteMeetingAction(id){
   const a = MEETING_ACTIONS.find(x=>x.id===id);
   if(a && isTaskDelegated(a)){ alert('این تسک از جای دیگری ارجاع داده شده و قابل حذف نیست.'); return; }
-  if(!confirm('این تسک حذف شود؟')) return;
+  if(!await dkConfirm('این تسک حذف شود؟')) return;
   try{ await deleteMeetingActionApi(id); if(state.meetingActionModal===id) closeMeetingActionModal(); await loadMeetingActions(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -247,7 +247,7 @@ async function setTaskStatus(id, status){
     const missing = validateFields(def.fields, taskFormData(a).fieldValues);
     if(missing){ alert(`فیلد «${missing}» اجباری است و باید پر شود.`); return; }
     const fd = taskFormData(a), left = def.checklist.filter((_, i)=>!fd.checklistDone[i]).length;
-    if(left && !confirm(`${fmtNum(left)} مورد از چک‌لیست تیک نخورده است. کار تمام شود؟`)) return;
+    if(left && !await dkConfirm(`${fmtNum(left)} مورد از چک‌لیست تیک نخورده است. کار تمام شود؟`)) return;
   }
   await quickSetActionStatus(id, status);
 }
@@ -508,7 +508,14 @@ function dbKartableHtml(){
   if(!state.dbRunsLoaded){ state.dbRunsLoaded = true; loadActivityLogs().then(r=>{ ACTIVITY_LOGS = r; render(); }); }
   const rows = myKartableRuns();
   const dt = v => String(v||'').split('-').reverse().map(x=>/^\d+$/.test(x) ? fmtNum(+x) : x).join(' ');
-  return dbCard(`کارتابل${rows.length ? ` <span class="db-muted num">${fmtNum(rows.length)}</span>` : ''}`, rows.length ? `<div class="db-list db-scroll">${rows.map(r=>`<div class="db-li" onclick="openActivityRunLog(${r.log.id})">
+  /* کارهای تکرارشوندهٔ من که امروز نوبتشان است و ساعتشان رسیده (یا ساعت ندارند) هم در کارتابل می‌آیند */
+  const nowMin = new Date().getHours()*60 + new Date().getMinutes(), me = state.authUser ? String(state.authUser.id) : '';
+  const rec = MEETING_ACTIONS.filter(a=>a.ownerId===me && a.status!=='done' && ['daily','weekly','monthly','yearly'].includes(a.scheduleType) && isActionDueToday(a)
+    && (!a.schTime || (hrLvMin ? hrLvMin(a.schTime) : 0) <= nowMin)).sort((a, b)=>String(a.schTime||'').localeCompare(String(b.schTime||'')));
+  const recHtml = rec.map(a=>`<div class="db-li" onclick="openActionDetail(${a.id})"><div class="db-li-main"><span class="db-li-t">${a.title||a.description||'کار تکراری'}</span><span class="db-li-s">کار تکراری${a.schTime ? ' · ساعت ' + faDigits(a.schTime) : ''}</span></div><span class="db-li-v db-muted">امروز</span></div>`).join('');
+  const total = rows.length + rec.length;
+  if(rec.length && !rows.length) return dbCard(`کارتابل <span class="db-muted num">${fmtNum(total)}</span>`, `<div class="db-list db-scroll">${recHtml}</div>`);
+  return dbCard(`کارتابل${total ? ` <span class="db-muted num">${fmtNum(total)}</span>` : ''}`, rows.length ? `<div class="db-list db-scroll">${recHtml}${rows.map(r=>`<div class="db-li" onclick="openActivityRunLog(${r.log.id})">
       <div class="db-li-main"><span class="db-li-t">${r.title}</span><span class="db-li-s">${r.proc.title}${r.step && r.step!==r.title ? ' · ' + r.step : ''}</span></div>
       <span class="db-li-v db-muted">${dt(r.log.date)}</span></div>`).join('')}</div>` : dbEmpty('فرایندی در کارتابل شما نیست'));
 }
@@ -801,7 +808,7 @@ async function saveProcessModal(){
   }catch(e){ alert(e.message||'خطا در ثبت فرایند'); }
 }
 async function deleteProcess(id){
-  if(!confirm('این فرایند حذف شود؟')) return;
+  if(!await dkConfirm('این فرایند حذف شود؟')) return;
   try{ await deleteProcessApi(id); if(state.processDetailId===id) state.processDetailId=null; await loadProcesses(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -875,7 +882,7 @@ async function toggleActionDoneQuick(id){
 async function deleteMeetingActionInline(id){
   const a = MEETING_ACTIONS.find(x=>x.id===id);
   if(a && isTaskDelegated(a)){ showToast('این تسک از جای دیگری ارجاع داده شده و قابل حذف نیست.'); return; }
-  if(!confirm('این تسک حذف شود؟')) return;
+  if(!await dkConfirm('این تسک حذف شود؟')) return;
   try{ await deleteMeetingActionApi(id); MEETING_ACTIONS = MEETING_ACTIONS.filter(a=>a.id!==id); render(); }
   catch(e){ showToast('خطا در حذف'); }
 }
@@ -960,7 +967,7 @@ async function saveObjectiveModal(){
   }catch(e){ alert(e.message||'خطا در ثبت هدف'); }
 }
 async function deleteObjective(id){
-  if(!confirm('این هدف حذف شود؟ (KRهای آن هم حذف می‌شوند)')) return;
+  if(!await dkConfirm('این هدف حذف شود؟ (KRهای آن هم حذف می‌شوند)')) return;
   try{ await deleteOkrObjectiveApi(id); if(state.okrExpandedObjId===id) state.okrExpandedObjId=null; await Promise.all([loadOkrObjectives(), loadOkrKrs()]); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -1023,7 +1030,7 @@ async function saveKrModal(){
   }catch(e){ alert(e.message||'خطا در ثبت KR'); }
 }
 async function deleteKr(id){
-  if(!confirm('این KR حذف شود؟')) return;
+  if(!await dkConfirm('این KR حذف شود؟')) return;
   try{ await deleteOkrKrApi(id); await loadOkrKrs(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }

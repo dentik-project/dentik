@@ -1064,8 +1064,10 @@ function newUnifiedRunSteps(processId){
 /* تا وقتی اجرا در جریان است پروتکل/چک‌لیست/فرم زنده از تعریف فعالیت خوانده می‌شود؛ بعد از پایان، نسخهٔ ثبت‌شده */
 function runStepDef(s){
   const live = state.activityRunStatus==='in_progress' ? ACTIVITIES.find(x=>x.id===s.id) : null;
-  if(live) return { protocol:activityProtocol(live), checklist:live.checklist||'', fields:activityFormFields(live) };
-  return { protocol:s.protocol||'', checklist:s.checklist||'', fields:s.fields||[] };
+  const d = live ? { protocol:activityProtocol(live), checklist:live.checklist||'', fields:activityFormFields(live) } : { protocol:s.protocol||'', checklist:s.checklist||'', fields:s.fields||[] };
+  /* فرم خدمات: در مرحلهٔ «صدور فاکتور» و «تسویه مالی» فیلد جدا نیست؛ خودِ سند (فاکتور / دریافت) از همان‌جا ساخته یا انتخاب می‌شود (svcStepKind) */
+  if(typeof svcStepKind==='function' && svcStepKind(s)) d.fields = (d.fields||[]).filter(f=>!/^sv(in|py)_/.test(String(f.id)));
+  return d;
 }
 function defChecklist(def){ try{ const v = JSON.parse(def.checklist||'[]'); return Array.isArray(v)? v : []; }catch(e){ return []; } }
 async function startActivityRun(processId, campaignId, forceNew){
@@ -1188,7 +1190,7 @@ async function referRunStep(idx){
   if(s.blocked){ s.delegatedTaskId = null; }
   const u = s.assignedUserId ? APP_USERS.find(x=>String(x.id)===String(s.assignedUserId)) : null;
   if(!u){ alert('ابتدا مسئول این مرحله را انتخاب کنید.'); return; }
-  if(!confirm(`مرحلهٔ «${s.title}» به‌صورت تسک به ${u.fullName} ارجاع شود؟`)) return;
+  if(!await dkConfirm(`مرحلهٔ «${s.title}» به‌صورت تسک به ${u.fullName} ارجاع شود؟`)) return;
   if(state.activityRunIsDraft){
     await startDraftActivityRun();
     if(state.activityRunIsDraft) return;

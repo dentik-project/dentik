@@ -33,7 +33,7 @@ async function loadInvData(){
     if(!canInv()) throw new Error('no access');
     const d = await api('inv_data');
     INV.ready = d.ready!==false;
-    INV.purchases = digitsIn(d.purchases||[]).map(p=>({ _v: p._v===undefined ? 1 : +p._v, id:+p.id, docNo:+p.doc_no||0, supplierId: p.supplier_id? +p.supplier_id : 0, unitId: p.unit_id? +p.unit_id : 0,
+    INV.purchases = digitsIn(d.purchases||[]).map(p=>({ _v: p._v===undefined ? 1 : +p._v, approval:p.approval||'approved', id:+p.id, docNo:+p.doc_no||0, supplierId: p.supplier_id? +p.supplier_id : 0, unitId: p.unit_id? +p.unit_id : 0,
       year:p.year, month:p.month, day:p.day, key:+p.date_key||0, whId: p.warehouse_id ? +p.warehouse_id : 0, docType: p.doc_type==='return' ? 'return' : 'invoice', refId: p.ref_id ? +p.ref_id : 0, refNo:p.ref_no||'', note:p.note||'', filePath:p.file_path||'', fileName:p.file_name||'', createdBy: p.created_by? String(p.created_by) : '',
       legacy: +p.legacy===1, lockedAt: p.locked_at||'', legacyRef: p.legacy_ref||'' }));
     INV.items = (d.items||[]).map(i=>({ id:+i.id, purchaseId:+i.purchase_id, kind:i.kind==='expense' ? 'expense' : 'stock', productId: i.product_id? +i.product_id : 0, catId: i.category_id? +i.category_id : 0,
@@ -190,6 +190,7 @@ function invPurchasesHtml(){
     { id:'total', label:'مبلغ کل (تومان)', range:'num', sort:p=>invPurchaseTotal(p.id), cell:p=>`<b class="num">${fmtNum(invPurchaseTotal(p.id))}</b>`, total:L=>fmtNum(L.reduce((s,p)=>s+invPurchaseTotal(p.id), 0)) },
     { id:'left', label:'مانده پرداخت', sort:left, filter:'select', options:[['all','همه'],['due','پرداخت‌نشده'],['paid','تسویه‌شده']], match:(p,v)=> v==='due' ? left(p)>0 : left(p)<=0,
       cell:p=>{ if(p.docType==='return') return '<span class="fin-dim">—</span>'; const l = left(p); return l>0 ? `<span class="num fin-a-payment">${fmtNum(l)}</span>` : '<span class="fin-a-receipt">تسویه</span>'; }, total:L=>fmtNum(L.reduce((s,p)=>s+Math.max(0, left(p)), 0)) },
+    docApprovalCol('purchase'),
     { id:'note', label:'شرح', align:'right', defaultHidden:true, ellipsis:true, text:p=>p.note||'', cell:p=>p.note||'—' },
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:p=>docUserName(p.createdBy), cell:p=>docUserName(p.createdBy)||'—' },
   ];
@@ -409,7 +410,7 @@ async function saveInvPurchase(){
   }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteInvPurchase(id){
-  if(!confirm('این خرید حذف شود؟ پرداخت‌های آن به‌صورت پیش‌پرداخت به تأمین‌کننده باقی می‌مانند.')) return;
+  if(!await dkConfirm('این خرید حذف شود؟ پرداخت‌های آن به‌صورت پیش‌پرداخت به تأمین‌کننده باقی می‌مانند.')) return;
   try{ await api('inv_purchase_delete', {method:'POST', body:{id}}); await Promise.all([loadInvData(), FIN.loaded ? loadFinData() : null]); SF_DIRTY.closeInvPurchase = false; closeInvPurchase(); showToast('حذف شد'); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -683,7 +684,7 @@ async function saveInvMove(){
 }
 async function deleteInvMove(){
   const d = state.invMove && state.invMove.doc; if(!d) return;
-  if(!confirm('این سند انبار حذف شود؟')) return;
+  if(!await dkConfirm('این سند انبار حذف شود؟')) return;
   try{ await api('inv_move_delete', {method:'POST', body: d.docNo ? { year:parseFa(d.year), docNo:d.docNo } : { id:d.id }}); await loadInvData(); SF_DIRTY.closeInvMove = false; closeInvMove(); showToast('حذف شد'); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -694,7 +695,7 @@ SIMPLE_ENTITIES.warehouse = { entity:'انبار', plural:'انبارها', list
   read: ()=>({ active: document.getElementById('sf-wh-active').checked }),
   save: async (id, d)=>{ await api('warehouse_save', {method:'POST', body:Object.assign(id? {id} : {}, { name:d.name, active:d.active })}); await loadWarehouses(); INV_MEMO = null; } };
 async function deleteWarehouse(id){
-  if(!confirm('این انبار حذف شود؟')) return;
+  if(!await dkConfirm('این انبار حذف شود؟')) return;
   try{ await api('warehouse_delete', {method:'POST', body:{id}}); state.simpleForm = null; await loadWarehouses(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }

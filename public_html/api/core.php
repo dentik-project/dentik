@@ -250,6 +250,16 @@ function scope_flag(array $rows, callable $entityOf, callable $ownersOf) {
     unset($r);
     return $rows;
 }
+// تأیید اسناد (0054): سند تازه «تأییدنشده» است مگر کسی که ثبتش می‌کند اجازهٔ تأیید همان سند را داشته باشد؛ ویرایش سند تأییدشده توسط کسی که اجازهٔ تأیید ندارد، آن را دوباره «تأییدنشده» می‌کند.
+// $table ∈ sales | fin_purchases | fin_transactions؛ $entity = بخش دسترسی (saleInvoice، serviceInvoice، purchaseInvoice، receipt، payment، …)
+function doc_approval_touch($pdo, $table, $id, $entity, $isNew) {
+    if (!in_array($table, ['sales', 'fin_purchases', 'fin_transactions'], true) || !$id) return;
+    try {
+        $mayApprove = can($pdo, "$entity.approve");
+        if ($isNew) $pdo->prepare("UPDATE $table SET approval=?, approved_by=?, approved_at=? WHERE id=?")->execute([$mayApprove ? 'approved' : 'pending', $mayApprove ? ($_SESSION['user_id'] ?? null) : null, $mayApprove ? date('Y-m-d H:i:s') : null, $id]);
+        elseif (!$mayApprove) $pdo->prepare("UPDATE $table SET approval='pending', approved_by=NULL, approved_at=NULL WHERE id=? AND approval='approved'")->execute([$id]);
+    } catch (PDOException $e) { /* ستون‌های 0054 هنوز نیست */ }
+}
 // بخشِ هر سند فروش و هر شخص
 function sale_entity($docType, $isService) {
     if ($docType === 'proforma') return 'proforma';

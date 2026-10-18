@@ -96,7 +96,7 @@ function budProposeHtml(){
 async function applyBudPropose(){
   const A = budPropAnalysis(), F = budPropFillMonths(), unit = finScopeUnit() || 0;
   if(!F.list.length){ alert('ماهی برای بودجه باقی نمانده — سال بودجه را عوض کنید.'); return false; }
-  if(!confirm(`${fmtNum(A.rows.length)} سرفصل بودجه ساخته و بودجهٔ ${fmtNum(F.list.length)} ماه (${MONTHS[F.list[0]-1]} تا اسفند ${F.year}) نوشته شود؟`)) return false;
+  if(!await dkConfirm(`${fmtNum(A.rows.length)} سرفصل بودجه ساخته و بودجهٔ ${fmtNum(F.list.length)} ماه (${MONTHS[F.list[0]-1]} تا اسفند ${F.year}) نوشته شود؟`)) return false;
   try{
     for(const g of A.rows){
       let head = FIN.cats.find(c=>c.type==='expense' && c.name===g.name && !c.parentId);

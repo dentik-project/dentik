@@ -90,7 +90,7 @@ const DOC_ICO = {
 const DOC_LOCK_TYPE = { sale:'sale', purchase:'purchase', txn:'txn', journal:'journal', stock:'stock' };
 async function docLock(type, ids, lock){
   if(!ids.length) return;
-  if(!confirm(lock ? `${fmtNum(ids.length)} سند تأیید و قفل شود؟ بعد از قفل، تغییر و حذف ممکن نیست.` : `قفل ${fmtNum(ids.length)} سند باز شود؟`)) return;
+  if(!await dkConfirm(lock ? `${fmtNum(ids.length)} سند تأیید و قفل شود؟ بعد از قفل، تغییر و حذف ممکن نیست.` : `قفل ${fmtNum(ids.length)} سند باز شود؟`)) return;
   try{
     await api('doc_lock', {method:'POST', body:{ type:DOC_LOCK_TYPE[type], ids, lock }});
     await Promise.all([type==='sale' ? loadSales() : null, ['purchase','stock'].includes(type) && INV.loaded ? loadInvData() : null, ['txn','journal'].includes(type) && FIN.loaded ? loadFinData() : null]);
@@ -211,7 +211,7 @@ let FIN_LOCK_ROWS = {};
 async function finLockBulk(rows, lock){
   rows = rows.filter(Boolean).filter(r=>lock ? !r.lockedAt : !!r.lockedAt);
   if(!rows.length){ showToast(lock ? 'سند قفل‌نشده‌ای انتخاب نشده' : 'سند قفل‌شده‌ای انتخاب نشده'); return; }
-  if(!confirm(lock ? `${fmtNum(rows.length)} سند تأیید و قفل شود؟ بعد از قفل، تغییر و حذف ممکن نیست.` : `قفل ${fmtNum(rows.length)} سند باز شود؟`)) return;
+  if(!await dkConfirm(lock ? `${fmtNum(rows.length)} سند تأیید و قفل شود؟ بعد از قفل، تغییر و حذف ممکن نیست.` : `قفل ${fmtNum(rows.length)} سند باز شود؟`)) return;
   const by = {}; rows.forEach(r=>{ (by[r.type] = by[r.type] || []).push(...r.ids); });
   try{
     for(const [type, ids] of Object.entries(by)) await api('doc_lock', {method:'POST', body:{ type, ids, lock }});

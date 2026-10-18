@@ -14,6 +14,7 @@ const RPT_ACC = {
   ap:['2110','حساب‌های پرداختنی'], payroll:['2130','حقوق پرداختنی'], advance:['1170','مساعدهٔ کارکنان'], vatOut:['2310','مالیات بر ارزش افزودهٔ فروش'], equity:['3100','سرمایه و مانده‌های اول دوره'],
   sales:['4110','فروش'], otherIncome:['4900','سایر درآمدها'], cogs:['5110','بهای تمام‌شدهٔ کالای فروش‌رفته'], shrink:['5120','کسری و اضافات انبار'],
   internalUse:['5130','مصرف داخلی کالا'], samples:['5140','نمونه و هدیهٔ کالا'],
+  warranty:['6120','هزینهٔ گارانتی'], warrantySvc:['4120','خدمات داخلی گارانتی (انتقال هزینه)'],
   salary:['6110','حقوق و دستمزد'], commission:['6111','پورسانت فروش'], bonus:['6112','پاداش خلق ارزش'],
 };
 const RPT_CLASS = [['1','دارایی‌ها'],['2','بدهی‌ها'],['3','حقوق صاحبان سرمایه'],['4','درآمدها'],['5','بهای تمام‌شده'],['6','هزینه‌ها'],['7','سایر'],['8','سایر'],['9','سایر']];
@@ -82,6 +83,12 @@ function rptLedger(){
     if(s.legacy) return;
     const items = saleItemsFor(s.id), m = saleSums(items, saleCfgOf(s)), rev = m.gross - m.disc;
     const pname = s.customerName || (CUSTOMERS.find(c=>c.id===+s.customerId)||{}).name || '';
+    if(s.warranty){   /* گارانتی: هزینه به‌جای فروش؛ قطعه از موجودی، خدمات به‌عنوان انتقال داخلی؛ طرف حساب بدهکار نمی‌شود */
+      const w = saleWarrantyCost(s), WL = [ ln(RPT_ACC.warranty, null, w.total, 0) ];
+      if(w.parts) WL.push(ln(RPT_ACC.stock, null, 0, w.parts));
+      if(w.svc) WL.push(ln(RPT_ACC.warrantySvc, null, 0, w.svc));
+      E.push({ key:finKey(s.year, s.month, s.day), doc:`گارانتی ${faDigits(saleNo(s))}`, desc:pname, kind:'sale', ref:s, lines:WL }); return;
+    }
     const L = [ ln(RPT_ACC.ar, `${RPT_ACC.ar[1]} — ${pname}`, m.payable, 0, { pid:+s.customerId }), ln(salesAcc, null, 0, rev) ];
     if(m.tax) L.push(ln(RPT_ACC.vatOut, null, 0, m.tax));
     const c = items.reduce((t, si)=>t + (cogs[si.id]||0), 0);

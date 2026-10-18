@@ -164,6 +164,23 @@ switch ($action) {
         $pdo->prepare("UPDATE sales SET owner_user_id=?, note=?, product_reason=?, why_us_reason=? WHERE id=?")->execute([!empty($in['ownerId']) ? (int)$in['ownerId'] : null, mb_substr((string)($in['note'] ?? ''), 0, 2000), (string)($in['productReason'] ?? ''), (string)($in['whyUsReason'] ?? ''), $id]);
         reply(['ok' => true]);
     }
+    // تأیید / عدم تأیید سند از خود جدول (0054): type = sale | purchase | txn
+    case 'doc_approve': {
+        require_login();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $in = input(); $id = (int)($in['id'] ?? 0); $type = (string)($in['type'] ?? '');
+        $map = ['sale' => ['sales', 'doc_type, is_service'], 'purchase' => ['fin_purchases', 'doc_type'], 'txn' => ['fin_transactions', 'kind']];
+        if (!isset($map[$type]) || !$id) fail('سند نامعتبر');
+        [$tbl, $cols] = $map[$type];
+        $st = $pdo->prepare("SELECT $cols FROM $tbl WHERE id=?"); $st->execute([$id]); $r = $st->fetch();
+        if (!$r) fail('سند پیدا نشد', 404);
+        $entity = $type === 'sale' ? sale_entity($r['doc_type'] ?? 'invoice', $r['is_service'] ?? 0) : ($type === 'purchase' ? purchase_entity($r['doc_type'] ?? 'invoice') : (($r['kind'] ?? '') === 'receipt' ? 'receipt' : 'payment'));
+        need($pdo, "$entity.approve");
+        $ok = !empty($in['approve']);
+        try { $pdo->prepare("UPDATE $tbl SET approval=?, approved_by=?, approved_at=? WHERE id=?")->execute([$ok ? 'approved' : 'pending', $ok ? (int)$_SESSION['user_id'] : null, $ok ? date('Y-m-d H:i:s') : null, $id]); }
+        catch (PDOException $e) { fail('اول به‌روزرسانی دیتابیس (0054) را اجرا کنید', 500); }
+        reply(['ok' => true, 'approval' => $ok ? 'approved' : 'pending']);
+    }
     case 'sales_list': {
         require_login();
         // همهٔ اسناد برای موجودی، بهای تمام‌شده و گزارش‌ها می‌آیند؛ «_v» = در دامنهٔ مشاهدهٔ همان نوع سند (فهرست‌ها و پروفایل‌ها)
@@ -217,6 +234,8 @@ switch ($action) {
             if (array_key_exists('stockMove', $in)) { try { $pdo->prepare("UPDATE sales SET stock_move=? WHERE id=?")->execute([empty($in['stockMove']) ? 0 : 1, $saleId]); } catch (PDOException $e) {} }
             // فاکتور خدمات (0039): با ردیف لوازم جانبی هم «خدمات» می‌ماند؛ ثبت‌کننده فقط بار اول
             if (array_key_exists('isService', $in)) { try { $pdo->prepare("UPDATE sales SET is_service=? WHERE id=?")->execute([empty($in['isService']) ? 0 : 1, $saleId]); } catch (PDOException $e) {} }
+            if (array_key_exists('warranty', $in)) { try { $pdo->prepare("UPDATE sales SET warranty=? WHERE id=?")->execute([empty($in['warranty']) ? 0 : 1, $saleId]); } catch (PDOException $e) {} }
+            doc_approval_touch($pdo, 'sales', $saleId, sale_entity($docType, !empty($in['isService'])), empty($in['id']));
             if (empty($in['id'])) { try { $pdo->prepare("UPDATE sales SET created_by=? WHERE id=?")->execute([(int)$_SESSION['user_id'], $saleId]); } catch (PDOException $e) {} }
             // شمارهٔ فاکتور پشت‌سرهم؛ پیش‌فاکتور شماره ندارد و با تبدیل به فاکتور شماره می‌گیرد
             if ($docType !== 'proforma') $pdo->prepare("UPDATE sales SET invoice_no = (SELECT n FROM (SELECT COALESCE(MAX(invoice_no), 0) + 1 AS n FROM sales) x) WHERE id=? AND invoice_no IS NULL")->execute([$saleId]);

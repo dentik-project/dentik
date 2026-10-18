@@ -549,7 +549,7 @@ async function mkTimelineAdd(oppId){
   }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteMkNote(id){
-  if(!confirm('این یادداشت حذف شود؟')) return;
+  if(!await dkConfirm('این یادداشت حذف شود؟')) return;
   try{ mkHarvestOpp(); await api('notes_delete', {method:'POST', body:{id}}); await mkReload(state.mkLeadForm && state.mkLeadForm!=='new' ? +state.mkLeadForm : null); render(); }catch(e){ alert(e.message||'خطا در حذف'); }
 }
 async function toggleMkInteractionDone(id){
@@ -573,7 +573,7 @@ async function saveMkLead(){
       if(!first && !last){ alert('شخص موجود را انتخاب کنید یا نام شخص جدید را بنویسید.'); return; }
       const name = (first+' '+last).trim(), phone = readLatinNum('mko-phone');
       const dup = personDupByPhone(phone);
-      if(dup && confirm(`«${dup.name}» از قبل ثبت شده — فرصت برای همین شخص ثبت شود؟`)) cid = dup.id;
+      if(dup && await dkConfirm(`«${dup.name}» از قبل ثبت شده — فرصت برای همین شخص ثبت شود؟`)) cid = dup.id;
       else if(dup){ return; }
       else {
         const t = getCurrentPersianYMD(), channelId = v('mko-channel');
@@ -592,7 +592,7 @@ async function saveMkLead(){
   }catch(e){ alert(e.message||'خطا در ثبت فرصت'); }
 }
 async function deleteMkLead(id){
-  if(!confirm('این فرصت و سوابقش حذف شود؟')) return;
+  if(!await dkConfirm('این فرصت و سوابقش حذف شود؟')) return;
   try{ await api('mk_leads_delete', {method:'POST', body:{id}}); await loadMkData(); closeMkLead(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
@@ -626,7 +626,7 @@ async function saveMkInteraction(){
   }catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteMkInteraction(id){
-  if(!confirm('این اقدام حذف شود؟')) return;
+  if(!await dkConfirm('این اقدام حذف شود؟')) return;
   const x = mkIntById(id);
   try{ await api('mk_interactions_delete', {method:'POST', body:{id}}); await mkReload(x && x.oppId); closeMkInteraction(); }catch(e){ alert(e.message||'خطا در حذف'); }
 }

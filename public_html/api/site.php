@@ -99,6 +99,7 @@ switch ($action) {
         $v = [
             'enabled' => !empty($in['enabled']), 'chat' => !empty($in['chat']),
             'key' => !empty($in['newKey']) || $cur['key'] === '' ? bin2hex(random_bytes(12)) : $cur['key'],
+            'webhookToken' => !empty($in['newWebhook']) || ($cur['webhookToken'] ?? '') === '' ? bin2hex(random_bytes(20)) : $cur['webhookToken'],
             'origins' => array_values(array_filter(array_map(fn($o) => rtrim(strtolower(trim((string)$o)), '/'), (array)($in['origins'] ?? [])), fn($o) => preg_match('#^https?://[a-z0-9.\-]+(:\d+)?$#', $o))),
             'title' => site_clean($in['title'] ?? '', 80), 'greeting' => site_clean($in['greeting'] ?? '', 300), 'offline' => site_clean($in['offline'] ?? '', 300),
             'agentName' => site_clean($in['agentName'] ?? '', 60), 'color' => preg_match('/^#[0-9a-fA-F]{6}$/', (string)($in['color'] ?? '')) ? $in['color'] : '#111111',
@@ -111,7 +112,7 @@ switch ($action) {
     }
     case 'site_settings_get': {
         need($pdo, ['siteSettings.view', 'siteChat.view']);
-        $c = site_cfg($pdo); if (!has_cap($pdo, 'siteSettings.edit')) unset($c['key']);
+        $c = site_cfg($pdo); if (!has_cap($pdo, 'siteSettings.edit')) { unset($c['key']); unset($c['webhookToken']); }
         reply($c);
     }
 }

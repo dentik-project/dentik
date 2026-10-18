@@ -134,7 +134,7 @@ async function serialExportStock(){
   wb.Workbook = { Views:[{ RTL:true }] }; XLSX.writeFile(wb, 'dentik-serials.xlsx');
   showToast(`${fmtNum(rows.length)} ردیف (یک ردیف برای هر واحد موجود)؛ ستون «سریال» را پر کنید و همین‌جا وارد کنید`);
 }
-function serialImportFile(input){
+async function serialImportFile(input){
   const f = input.files && input.files[0]; if(!f) return;
   const rd = new FileReader();
   rd.onload = async e=>{
@@ -146,7 +146,7 @@ function serialImportFile(input){
       const rows = aoa.slice(1).map(r=>{ const pid = +r[ci('شناسه کالا')] || byName[srchNorm(r[ci('نام کالا')])] || 0;
         return serialSplit(r[ci('سریال')]).map(serial=>({ productId:pid, whId: ci('شناسه انبار')>=0 ? +r[ci('شناسه انبار')]||0 : 0, serial })); }).flat().filter(r=>r.productId && r.serial);
       if(!rows.length){ alert('هیچ ردیفی سریال ندارد.'); return; }
-      if(!confirm(`${fmtNum(rows.length)} سریال برای کالاهای موجود ثبت شود؟`)) return;
+      if(!await dkConfirm(`${fmtNum(rows.length)} سریال برای کالاهای موجود ثبت شود؟`)) return;
       const r = await api('serials_import', {method:'POST', body:{ rows }});
       await Promise.all([loadSerials(), loadProducts ? loadProducts() : null]);
       alert(`${fmtNum(r.added)} سریال ثبت شد${r.skipped && r.skipped.length ? `؛ ${fmtNum(r.skipped.length)} رد شد:\n${r.skipped.slice(0, 20).join('\n')}` : ''}`); render();

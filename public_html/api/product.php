@@ -424,6 +424,7 @@ switch ($action) {
             $pdo->beginTransaction();
             $vals = [$supplier, $unit, $year, $in['month'], fa2en($in['day']), $dk, mb_substr(fa2en((string)($in['refNo'] ?? '')), 0, 60) ?: null, (string)($in['note'] ?? ''),
                 mb_substr((string)($in['filePath'] ?? ''), 0, 255) ?: null, mb_substr((string)($in['fileName'] ?? ''), 0, 255) ?: null];
+            $isEditPurchase = (bool)$id;
             if ($id) {
                 $vals[] = $id;
                 $pdo->prepare("UPDATE fin_purchases SET supplier_id=?, unit_id=?, year=?, month=?, day=?, date_key=?, ref_no=?, note=?, file_path=?, file_name=? WHERE id=?")->execute($vals);
@@ -434,6 +435,7 @@ switch ($action) {
                 $pdo->prepare("INSERT INTO fin_purchases (supplier_id, unit_id, year, month, day, date_key, ref_no, note, file_path, file_name, doc_no, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")->execute($vals);
                 $id = (int)$pdo->lastInsertId();
             }
+            doc_approval_touch($pdo, 'fin_purchases', $id, purchase_entity($docType), !$isEditPurchase);
             if ($wh) { try { $pdo->prepare("UPDATE fin_purchases SET warehouse_id=? WHERE id=?")->execute([$wh, $id]); } catch (PDOException $e) {} }
             try { $pdo->prepare("UPDATE fin_purchases SET doc_type=?, ref_id=? WHERE id=?")->execute([$docType, $refId, $id]); } catch (PDOException $e) {}
             $ins = $pdo->prepare("INSERT INTO fin_purchase_items (purchase_id, kind, product_id, category_id, description, qty, unit_cost, discount, tax) VALUES (?,?,?,?,?,?,?,?,?)");

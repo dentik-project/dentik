@@ -117,7 +117,7 @@ async function saveWarrantyType(){
   catch(e){ alert(e.message||'خطا در ذخیره'); }
 }
 async function deleteWarrantyType(id){
-  if(!confirm('این گارانتی حذف شود؟ (اگر روی فاکتوری ثبت شده باشد فقط غیرفعال می‌شود)')) return;
+  if(!await dkConfirm('این گارانتی حذف شود؟ (اگر روی فاکتوری ثبت شده باشد فقط غیرفعال می‌شود)')) return;
   try{ const r = await api('warranties_delete', {method:'POST', body:{id}}); await loadWarranties(); state.warForm = { id: WARRANTIES[0] ? WARRANTIES[0].id : 'new' }; showToast(r && r.deactivated ? 'غیرفعال شد' : 'حذف شد'); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
