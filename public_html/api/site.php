@@ -24,7 +24,9 @@ switch ($action) {
         $id = (int)($_GET['id'] ?? 0); $after = (int)($_GET['after'] ?? 0);
         $st = $pdo->prepare("SELECT id, sender, user_id, kind, text, created_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id"); $st->execute([$id, $after]);
         if (has_cap($pdo, 'siteChat.reply')) $pdo->prepare("UPDATE site_chats SET unread_agent=0 WHERE id=?")->execute([$id]);
-        reply(['messages' => $st->fetchAll()]);
+        $msgsOut = $st->fetchAll();
+        $typing = false; try { $ty = $pdo->prepare("SELECT visitor_typing_at > NOW() - INTERVAL 5 SECOND FROM site_chats WHERE id=?"); $ty->execute([$id]); $typing = (bool)$ty->fetchColumn(); } catch (PDOException $e) {}
+        reply(['messages' => $msgsOut, 'typing' => $typing]);
     }
     case 'site_chat_reply': {
         need($pdo, 'siteChat.reply');
@@ -35,6 +37,12 @@ switch ($action) {
         if ($text === '') fail('پیام خالی است');
         $pdo->prepare("INSERT INTO site_chat_messages (chat_id, sender, user_id, kind, text) VALUES (?, 'agent', ?, ?, ?)")->execute([$id, (int)$_SESSION['user_id'], $kind, $text]);
         $pdo->prepare("UPDATE site_chats SET last_at=NOW(), unread_visitor=unread_visitor+1, unread_agent=0, status='open', assigned_user_id=COALESCE(assigned_user_id, ?) WHERE id=?")->execute([(int)$_SESSION['user_id'], $id]);
+        reply(['ok' => true]);
+    }
+    // «در حال تایپ…» کارشناس
+    case 'site_chat_typing': {
+        need($pdo, 'siteChat.reply');
+        $in = input(); try { $pdo->prepare("UPDATE site_chats SET agent_typing_at=NOW() WHERE id=?")->execute([(int)($in['id'] ?? 0)]); } catch (PDOException $e) {}
         reply(['ok' => true]);
     }
     case 'site_chat_status': {

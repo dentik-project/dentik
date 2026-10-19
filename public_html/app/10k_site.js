@@ -2,7 +2,7 @@
    سایت وردپرس با اسکریپت site.js (یا افزونهٔ dentik-connect) به site.php وصل است: پیام‌های گفتگو اینجا جواب داده می‌شوند،
    فرم مشاوره و فرم اطلاعات تماس گفتگو خودشان لید و فرصت می‌سازند (منشأ «سایت - فرم مشاوره» / «سایت - چت آنلاین»)،
    و بازدید صفحه‌ها روزانه جمع می‌شود. */
-let SITE = { chats:[], chatsAt:0, forms:null, msgs:{}, cfg:null, report:null, reportKey:'', unread:0 };
+let SITE = { typing:{}, chats:[], chatsAt:0, forms:null, msgs:{}, cfg:null, report:null, reportKey:'', unread:0 };
 const siteEsc = x => String(x===null||x===undefined ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 function siteTime(t){ if(!t) return ''; const f = isoToFaDateTime(t); return f.time || ''; }
 function siteWhen(t){ if(!t) return ''; const f = isoToFaDateTime(t), today = isoToFaDateTime(new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0, 19).replace('T', ' ')).date; return f.date===today ? f.time : f.date; }
@@ -12,7 +12,7 @@ async function siteLoadChats(){ try{ SITE.chats = (await api('site_chats_list')|
 async function siteLoadMsgs(id){
   const cur = SITE.msgs[id] || [], after = cur.length ? cur[cur.length-1].id : 0;
   try{ const r = await api(`site_chat_get&id=${id}&after=${after}`); const add = (r.messages||[]).map(m=>({ ...m, id:+m.id }));
-    SITE.msgs[id] = cur.concat(add); const c = SITE.chats.find(x=>x.id===id); if(c) c.unread = 0; return add.length; }catch(e){ return 0; }
+    const wasTyping = !!SITE.typing[id]; SITE.typing[id] = !!r.typing; SITE.msgs[id] = cur.concat(add); const c = SITE.chats.find(x=>x.id===id); if(c) c.unread = 0; return add.length || (wasTyping !== !!r.typing ? 1 : 0); }catch(e){ return 0; }
 }
 /* نشان پیام‌های خوانده‌نشده روی منو + اعلان، هر ۲۰ ثانیه */
 let SITE_TIMER = null;
@@ -30,7 +30,7 @@ function siteBadgeLoop(){
   };
   SITE_TIMER = setInterval(tick, 20000); setTimeout(tick, 3000);
 }
-/* وقتی صفحهٔ گفتگوها باز است: پیام‌های گفتگوی انتخاب‌شده هر ۴ ثانیه */
+/* وقتی صفحهٔ گفتگوها باز است: پیام‌ها و «در حال تایپ» گفتگوی انتخاب‌شده هر ۲ ثانیه */
 let SITE_FAST = null;
 function siteFastLoop(on){
   if(!on){ if(SITE_FAST){ clearInterval(SITE_FAST); SITE_FAST = null; } return; }
@@ -40,7 +40,7 @@ function siteFastLoop(on){
     let ch = 0; if(state.siteChat) ch = await siteLoadMsgs(state.siteChat);
     if(Date.now() - SITE.chatsAt > 10000){ await siteLoadChats(); ch = 1; }
     if(ch){ const ta = document.getElementById('site-reply'), v = ta ? ta.value : null, focus = document.activeElement===ta; render(); const t2 = document.getElementById('site-reply'); if(t2 && v!==null){ t2.value = v; if(focus) t2.focus(); } }
-  }, 4000);
+  }, 2000);
 }
 
 /* ---- گفتگوها ---- */
@@ -60,14 +60,15 @@ function pageSiteChats(){
     const who = id => (userById(String(id))||{}).fullName || 'کارشناس';
     const bubbles = ms.map(m=> m.kind==='form' ? `<div class="sc-sys">✓ اطلاعات تماس ثبت شد: ${siteEsc(m.text)}</div>`
       : `<div class="sc-b ${m.sender==='visitor' ? 'v' : 'a'}">${m.kind==='form_request' ? '<span class="sc-tag">درخواست اطلاعات تماس</span>' : ''}${siteEsc(m.text)}<span class="sc-t">${m.sender==='agent' ? who(m.user_id)+' · ' : ''}<span class="num">${siteTime(m.created_at)}</span></span></div>`).join('');
+    const typingB = SITE.typing[sel.id] ? '<div class="sc-b v sc-typing"><i></i><i></i><i></i></div>' : '';
     const info = [sel.mobile ? `<span class="num">${faDigits(sel.mobile)}</span>` : '', sel.device==='mobile' ? 'موبایل' : sel.device ? 'رایانه' : '', sel.page ? `<a href="${siteEsc(sel.page)}" target="_blank" rel="noopener" class="sc-page">${siteEsc(sel.page.replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : ''].filter(Boolean).join(' · ');
     thread = `<div class="sc-head"><div><b>${siteEsc(siteChatName(sel))}</b><div class="fin-dim" style="font-size:12px">${info}</div></div>
-        <div class="sc-acts">${sel.leadId ? `<button class="btn secondary small" onclick="openMkLead(${sel.leadId})">فرصت</button>` : can ? `<button class="btn secondary small" onclick="siteChatLead(${sel.id})">ثبت فرصت</button>` : ''}
+        <div class="sc-acts">${sel.leadId ? `<button class="btn secondary small" onclick="siteOpenLead(${sel.leadId})">فرصت</button>` : can ? `<button class="btn secondary small" onclick="siteChatLead(${sel.id})">ثبت فرصت</button>` : ''}
           ${sel.customerId ? `<button class="btn secondary small" onclick="openCustomerProfile(${sel.customerId})">شخص</button>` : ''}
           ${can ? `<button class="btn secondary small" onclick="siteChatStatus(${sel.id}, '${sel.status==='open' ? 'closed' : 'open'}')">${sel.status==='open' ? 'بستن گفتگو' : 'باز کردن'}</button>` : ''}</div></div>
-      <div class="sc-msgs" id="sc-msgs">${bubbles || '<div class="sc-sys">پیامی نیست</div>'}</div>
-      ${can ? `<div class="sc-comp"><textarea id="site-reply" placeholder="پاسخ… (Enter ارسال، Shift+Enter خط تازه)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();siteReply(${sel.id})}"></textarea>
-        <div class="sc-comp-b"><button class="btn" onclick="siteReply(${sel.id})">ارسال</button>${sel.mobile ? '' : `<button class="btn secondary small" title="فرم نام و شماره در گفتگوی مشتری باز می‌شود" onclick="siteReply(${sel.id}, 'form_request')">درخواست اطلاعات تماس</button>`}</div></div>` : ''}`;
+      <div class="sc-msgs" id="sc-msgs">${bubbles || '<div class="sc-sys">پیامی نیست</div>'}${typingB}</div>
+      ${can ? `<div class="sc-comp"><textarea id="site-reply" placeholder="پاسخ… (Enter ارسال، Shift+Enter خط تازه)" oninput="siteTypingPing(${sel.id})" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();siteReply(${sel.id})}"></textarea>
+        <div class="sc-comp-b"><button class="btn" onclick="siteReply(${sel.id})">ارسال</button></div></div>` : ''}`;
     setTimeout(()=>{ const b = document.getElementById('sc-msgs'); if(b) b.scrollTop = b.scrollHeight; }, 0);
   }
   return pageShell({ title:'گفتگوها', tools: viewToggleHtml(filt, `setViewPref('siteChatFilter','%V%');render()`, [['open','باز'],['closed','بسته'],['all','همه']]), body:`
@@ -79,6 +80,13 @@ async function siteReply(id, kind){
   try{ await api('site_chat_reply', {method:'POST', body:{ id, text: kind==='form_request' ? '' : text, kind: kind||'text' }}); if(ta && kind!=='form_request') ta.value = ''; await siteLoadMsgs(id); render(); setTimeout(()=>{ const t = document.getElementById('site-reply'); if(t) t.focus(); }, 0); }
   catch(e){ alert(e.message||'خطا در ارسال'); }
 }
+/* فرم فرصت فقط داخل صفحهٔ «ارتباط مشتری › فرصت» رسم می‌شود؛ فرصتی که سایت ساخته هنوز در فهرست بارگذاری‌شده نیست، پس اول دادهٔ بازاریابی تازه خوانده و به آن صفحه رفته می‌شود */
+async function siteOpenLead(id){
+  try{ await loadMkData(); }catch(e){}
+  state.crmTab = 'leads'; nav('crm'); state.crmTab = 'leads'; openMkLead(id);
+}
+let SITE_TYPING_AT = 0;
+function siteTypingPing(id){ const n = Date.now(); if(n - SITE_TYPING_AT < 2500) return; SITE_TYPING_AT = n; api('site_chat_typing', {method:'POST', body:{ id }}).catch(()=>{}); }
 async function siteChatStatus(id, status){ try{ await api('site_chat_status', {method:'POST', body:{ id, status }}); await siteLoadChats(); render(); }catch(e){ alert(e.message||'خطا'); } }
 async function siteChatLead(id){
   const c = SITE.chats.find(x=>x.id===id) || {};
@@ -101,10 +109,10 @@ function pageSiteForms(){
     { id:'mobile', label:'موبایل', text:f=>f.mobile, cell:f=>`<span class="num">${faDigits(f.mobile)}</span>` },
     { id:'product', label:'کالای مورد نظر', filter:true, text:f=>f.product||'', cell:f=>siteEsc(f.product||'—') },
     { id:'page', label:'صفحه', text:f=>f.page||'', cell:f=>f.page ? `<a href="${siteEsc(f.page)}" target="_blank" rel="noopener" class="sc-page" onclick="event.stopPropagation()">${siteEsc(f.page.replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : '—' },
-    { id:'opp', label:'فرصت', text:f=>f.leadId||'', cell:f=>f.leadId ? `<a class="cust-link" onclick="event.stopPropagation();openMkLead(${f.leadId})">باز کردن</a>` : '—' },
+    { id:'opp', label:'فرصت', text:f=>f.leadId||'', cell:f=>f.leadId ? `<a class="cust-link" onclick="event.stopPropagation();siteOpenLead(${f.leadId})">باز کردن</a>` : '—' },
   ];
   return pageShell({ title:'فرم‌های سایت', tableKey:'siteForms', tools:`<button class="icon-only-btn" title="تازه کردن" onclick="SITE.forms=null;render()">${ICO.refresh||'↺'}</button>${dtSearchBoxHtml('siteForms', cols)}`, body:`
-    ${dentikTable('siteForms', { cols, list:SITE.forms, emptyText:'هنوز فرمی از سایت نرسیده', rowClick:f=>f.leadId ? `openMkLead(${f.leadId})` : null })}
+    ${dentikTable('siteForms', { cols, list:SITE.forms, emptyText:'هنوز فرمی از سایت نرسیده', rowClick:f=>f.leadId ? `siteOpenLead(${f.leadId})` : null })}
     <div class="tf-note">هر فرم یک لید (شخص) و یک فرصت در «فروش › فرصت» با مرحلهٔ «مشاوره» و یک اقدام «تماس» برای امروز می‌سازد؛ اگر همان شماره در ۳۰ روز اخیر فرصت باز از سایت داشته باشد، فقط یادداشت به همان فرصت اضافه می‌شود.</div>` });
 }
 

@@ -326,6 +326,7 @@ function dtSetFilter(key, col, val){
   if(el){ el.focus(); try{ el.setSelectionRange(val.length, val.length); }catch(e){} }
 }
 /* جست‌وجو و فیلترهای ستونیِ یک جدول روی یک فهرست (برای خود جدول و برای نمای کانبانِ همان داده) */
+const DT_HAY = {};
 function dtFilterList(key, cols, src){
   const st = getTableState(key), canFilter = tableCfg(key, 'filter', true);
   const qs = tableCfg(key, 'search', true) ? srchTokens(st.search||'') : [];
@@ -337,8 +338,18 @@ function dtFilterList(key, cols, src){
     if(c.filter==='select') return c.match ? { c, test:r=>sel.some(v=>c.match(r, v)) } : null;
     if(c.filter===true){ const vals = dtTextFilterValues(key, c); if(!vals) return null; const want = new Set(sel.map(v=>vals[+v]).filter(x=>x!==undefined)); return { c, test:r=>want.has(dtCellText(c, r)) }; }
     return null; }).filter(Boolean) : [];
+  /* جدول‌های بزرگ: متن جست‌وجوی هر ردیف یک بار ساخته و تا ۱۰ ثانیه نگه داشته می‌شود؛ قبلاً با هر حرف، همهٔ سلول‌های همهٔ ردیف‌ها دوباره ساخته می‌شد */
+  let hayOf = null;
+  if(qs.length && src.length > 300){
+    const sig = cols.map(c=>c.id).join('|'); let ch = DT_HAY[key];
+    if(!ch || ch.sig!==sig || Date.now() - ch.t > 10000) ch = DT_HAY[key] = { sig, t:Date.now(), m:new WeakMap() };
+    hayOf = r=>{ let e = ch.m.get(r); if(!e){ const h = srchNorm(cols.map(c=>searchText(c, r)).join(' ')); e = { h, hs:h.replace(/ /g, '') }; ch.m.set(r, e); } return e; };
+  }
   return src.filter(r=>{
-    if(qs.length && !srchMatch(cols.map(c=>searchText(c, r)), qs)) return false;   /* کلمه‌ها به هر ترتیب و در هر ستون */
+    if(qs.length){
+      if(hayOf){ const e = hayOf(r); for(let i = 0; i < qs.length; i++){ if(!e.h.includes(qs[i]) && !e.hs.includes(qs[i])) return false; } }
+      else if(!srchMatch(cols.map(c=>searchText(c, r)), qs)) return false;   /* کلمه‌ها به هر ترتیب و در هر ستون */
+    }
     /* چند گزینه در یک فیلتر = هر کدام (یا)؛ چند فیلتر با هم = همه (و) */
     return active.every(f=>f.test(r));
   });

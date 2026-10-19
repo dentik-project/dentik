@@ -95,6 +95,36 @@ switch ($action) {
     }
 
     // گفتگو: باز کردن (یا ادامهٔ همان گفتگوی قبلی این مرورگر)، ارسال، و گرفتن پیام‌های تازه
+    // شروع گفتگو: اول نام و شماره گرفته می‌شود؛ همان لحظه شخص و فرصت ساخته می‌شود و کارشناس فرمی برای ثبت اطلاعات لازم ندارد
+    case 'chat_start': {
+        if (empty($cfg['chat'])) fail('گفتگو فعلاً فعال نیست');
+        if (!empty($in['website'])) reply(['ok' => true]);
+        $mobile = site_mobile($in['mobile'] ?? ''); if ($mobile === '') fail('شمارهٔ موبایل را درست وارد کنید (مثلاً ۰۹۱۲۳۴۵۶۷۸۹)');
+        $name = site_clean($in['name'] ?? '', 150); if (mb_strlen($name) < 2) fail('نام و نام خانوادگی را وارد کنید');
+        $page = site_clean($in['page'] ?? '', 250); $ip = site_ip_hash();
+        $chat = $chatOf();
+        if (!$chat) {
+            $st = $pdo->prepare("SELECT COUNT(*) FROM site_chats WHERE ip_hash=? AND created_at > NOW() - INTERVAL 1 HOUR"); $st->execute([$ip]);
+            $lim = (int)$cfg['chatLimit']; if ($lim > 0 && (int)$st->fetchColumn() >= $lim) fail('لطفاً کمی بعد دوباره امتحان کنید', 429);
+            $vis = bin2hex(random_bytes(16));
+            $pdo->prepare("INSERT INTO site_chats (visitor, page, referrer, device, ip_hash, last_at) VALUES (?,?,?,?,?,NOW())")
+                ->execute([$vis, $page ?: null, site_clean($in['ref'] ?? '', 250) ?: null, $device, $ip]);
+            $chat = $chatOf();
+        }
+        if (!$chat) fail('سرویس موقتاً در دسترس نیست', 500);
+        $pdo->beginTransaction();
+        [$cid, $lid] = site_make_lead($pdo, $name, $mobile, '', 'سایت - چت آنلاین', $page);
+        $pdo->prepare("INSERT INTO site_forms (kind, name, mobile, page, chat_id, customer_id, lead_id, ip_hash, day_key) VALUES ('chat',?,?,?,?,?,?,?,?)")
+            ->execute([$name, $mobile, $page ?: null, (int)$chat['id'], $cid, $lid, $ip, site_day_key()]);
+        $pdo->prepare("UPDATE site_chats SET name=?, mobile=?, customer_id=?, lead_id=?, last_at=NOW() WHERE id=?")->execute([$name, $mobile, $cid, $lid, (int)$chat['id']]);
+        $pdo->commit();
+        reply(['ok' => true, 'visitor' => $chat['visitor']]);
+    }
+    // «در حال تایپ…» بازدیدکننده
+    case 'chat_typing': {
+        $chat = $chatOf(); if ($chat) { try { $pdo->prepare("UPDATE site_chats SET visitor_typing_at=NOW() WHERE id=?")->execute([(int)$chat['id']]); } catch (PDOException $e) {} }
+        reply(['ok' => true]);
+    }
     case 'chat_open': {
         if (empty($cfg['chat'])) fail('گفتگو فعلاً فعال نیست');
         $chat = $chatOf();
@@ -126,7 +156,8 @@ switch ($action) {
         $chat = $chatOf(); if (!$chat) reply(['messages' => []]);
         $m = $msgs((int)$chat['id'], (int)($in['since'] ?? 0));
         if ($m && !empty($in['open'])) $pdo->prepare("UPDATE site_chats SET unread_visitor=0 WHERE id=?")->execute([(int)$chat['id']]);
-        reply(['messages' => $m, 'unread' => !empty($in['open']) ? 0 : (int)$chat['unread_visitor']]);
+        $typing = false; try { $ty = $pdo->prepare("SELECT agent_typing_at > NOW() - INTERVAL 5 SECOND FROM site_chats WHERE id=?"); $ty->execute([(int)$chat['id']]); $typing = (bool)$ty->fetchColumn(); } catch (PDOException $e) {}
+        reply(['messages' => $m, 'typing' => $typing, 'unread' => !empty($in['open']) ? 0 : (int)$chat['unread_visitor']]);
     }
 }
 fail('درخواست نامعتبر', 404);

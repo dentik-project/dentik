@@ -23,7 +23,7 @@
   post('hit', { path: location.pathname, ref: document.referrer, utm: utm ? decodeURIComponent(utm) : '', visitor: vid }).catch(function(){});
 
   var CFG = null;
-  post('config').then(function(c){ CFG = c; css(); forms(); if(c.chat && tag.getAttribute('data-chat')!=='off') chat(); }).catch(function(){});
+  post('config').then(function(c){ CFG = c; css(); forms(); if(c.chat && tag.getAttribute('data-chat')!=='off') chat(); }).catch(function(e){ if(window.console) console.error('DENTIK', e); });
 
   function css(){
     var col = CFG.color || '#111';
@@ -38,6 +38,7 @@
       + '.dkw-head{background:'+col+';color:#fff;padding:14px 16px}.dkw-head b{display:block;font-size:15px}.dkw-head span{font-size:12px;opacity:.85}.dkw-x{float:left;background:none;border:0;color:#fff;font-size:22px;cursor:pointer;line-height:1}'
       + '.dkw-body{flex:1;overflow-y:auto;padding:14px;background:#F6F6F4;display:flex;flex-direction:column;gap:8px}'
       + '.dkw-b{max-width:82%;padding:9px 12px;border-radius:14px;font-size:13.5px;line-height:1.9;white-space:pre-wrap;word-wrap:break-word}.dkw-b.v{align-self:flex-start;background:'+col+';color:#fff;border-bottom-right-radius:4px}.dkw-b.a{align-self:flex-end;background:#fff;color:#111;border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.06)}.dkw-b.s{align-self:center;background:transparent;color:#888;font-size:12px;text-align:center}'
+      + '.dkw-typing{display:flex;gap:4px;padding:12px 14px;width:58px}.dkw-typing i{width:7px;height:7px;border-radius:50%;background:#999;animation:dkwt 1.1s infinite ease-in-out}.dkw-typing i:nth-child(2){animation-delay:.18s}.dkw-typing i:nth-child(3){animation-delay:.36s}@keyframes dkwt{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-5px);opacity:1}}'
       + '.dkw-b .t{display:block;font-size:10.5px;opacity:.6;margin-top:2px}.dkw-in{display:flex;gap:6px;padding:10px;border-top:1px solid #eee;background:#fff}.dkw-in textarea{flex:1;resize:none;height:42px;border:1px solid #ddd;border-radius:12px;padding:10px;font-size:13.5px}'
       + '.dkw-in .dkw-btn{padding:0 14px}.dkw-lead{align-self:stretch;background:#fff;border-radius:14px;padding:12px}.dkw-lead .dkw-form{max-width:none}.dkw-link{background:none;border:0;color:'+col+';font-size:12.5px;cursor:pointer;padding:4px 10px;text-decoration:underline}'
       + '@media(max-width:480px){.dkw-panel{right:12px;bottom:84px;height:calc(100vh - 100px)}}';
@@ -70,56 +71,82 @@
   }
   /* ---- گفتگو ---- */
   function chat(){
-    var open = false, loaded = false, since = 0, timer = null, hasContact = false;
+    var open = false, loaded = false, since = 0, timer = null, hasContact = false, started = false, lastTyping = 0, typingEl = null;
     var fab = document.createElement('button'); fab.className = 'dkw dkw-fab'; fab.setAttribute('aria-label', 'گفتگوی آنلاین');
     fab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span class="dkw-badge" style="display:none"></span>';
     var panel = document.createElement('div'); panel.className = 'dkw dkw-panel'; panel.style.display = 'none';
     panel.innerHTML = '<div class="dkw-head"><button class="dkw-x" aria-label="بستن">×</button><b>'+esc(CFG.title)+'</b><span>'+esc(CFG.agentName)+'</span></div>'
-      + '<div class="dkw-body"></div><div style="text-align:center;background:#fff"><button class="dkw-link" type="button">ثبت نام و شماره برای تماس کارشناس</button></div>'
+      + '<div class="dkw-body"></div>'
       + '<div class="dkw-in"><textarea placeholder="پیامتان را بنویسید…"></textarea><button class="dkw-btn" type="button">ارسال</button></div>';
     document.body.appendChild(fab); document.body.appendChild(panel);
-    var body = panel.querySelector('.dkw-body'), ta = panel.querySelector('textarea'), badge = fab.querySelector('.dkw-badge');
-    var bubble = function(cls, html){ var d = document.createElement('div'); d.className = 'dkw-b ' + cls; d.innerHTML = html; body.appendChild(d); body.scrollTop = body.scrollHeight; return d; };
+    var body = panel.querySelector('.dkw-body'), ta = panel.querySelector('textarea'), badge = fab.querySelector('.dkw-badge'), inbar = panel.querySelector('.dkw-in');
+    var bubble = function(cls, html){ var d = document.createElement('div'); d.className = 'dkw-b ' + cls; d.innerHTML = html; if(typingEl && typingEl.parentNode) body.insertBefore(d, typingEl); else body.appendChild(d); body.scrollTop = body.scrollHeight; return d; };
     var time = function(t){ var m = String(t||'').match(/(\d{2}):(\d{2})/); return m ? fa(m[1]+':'+m[2]) : ''; };
-    function leadForm(){
-      if(body.querySelector('.dkw-lead form')) return;
-      var d = document.createElement('div'); d.className = 'dkw-lead'; d.innerHTML = formHtml('chat'); body.appendChild(d); body.scrollTop = body.scrollHeight;
-      bindForm(d.querySelector('form'), function(){ hasContact = true; setTimeout(function(){ d.remove(); poll(); }, 1500); });
+    /* «در حال تایپ…» کارشناس: سه نقطهٔ متحرک ته گفتگو */
+    function showTyping(on){
+      if(on){ if(!typingEl){ typingEl = document.createElement('div'); typingEl.className = 'dkw-b a dkw-typing'; typingEl.innerHTML = '<i></i><i></i><i></i>'; }
+        if(!typingEl.parentNode){ body.appendChild(typingEl); body.scrollTop = body.scrollHeight; } }
+      else if(typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+    }
+    /* اول نام و شماره؛ همان لحظه گفتگو، شخص و فرصت ساخته می‌شود */
+    function startForm(){
+      inbar.style.display = 'none';
+      var d = document.createElement('div'); d.className = 'dkw-lead';
+      d.innerHTML = '<div style="font-size:13px;line-height:1.9;margin-bottom:8px">'+esc(CFG.greeting)+'</div>'
+        + '<form class="dkw dkw-form" novalidate><input name="name" placeholder="نام و نام خانوادگی" autocomplete="name" required/>'
+        + '<input name="mobile" placeholder="تلفن همراه" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" required/>'
+        + '<div class="dkw-hp" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"/></div>'
+        + '<button type="submit" class="dkw-btn">شروع گفتگو</button><div class="dkw-msg"></div></form>';
+      body.appendChild(d);
+      var f = d.querySelector('form');
+      f.addEventListener('submit', function(e){
+        e.preventDefault();
+        var b = f.querySelector('button'), m = f.querySelector('.dkw-msg'), v = function(n){ return (f.querySelector('[name='+n+']')||{}).value || ''; };
+        b.disabled = true; m.className = 'dkw-msg'; m.textContent = '';
+        post('chat_start', { visitor:LS.get('dentik_chat') || '', name:v('name'), mobile:v('mobile'), website:v('website'), page:location.href, ref:document.referrer })
+          .then(function(r){ if(r.visitor) LS.set('dentik_chat', r.visitor); hasContact = true; d.remove(); inbar.style.display = ''; bubble('a', esc(CFG.greeting)); ta.focus(); schedule(); })
+          .catch(function(err){ m.className = 'dkw-msg err'; m.textContent = err.message; b.disabled = false; });
+      });
     }
     function add(m){
       since = Math.max(since, +m.id);
-      if(m.kind==='form'){ bubble('s', '✓ اطلاعات تماس ثبت شد'); return; }
+      if(m.kind==='form'){ return; }
+      showTyping(false);
       bubble(m.sender==='visitor' ? 'v' : 'a', esc(m.text) + '<span class="t">'+time(m.created_at)+'</span>');
-      if(m.kind==='form_request' && !hasContact) leadForm();
     }
     function poll(){
       if(!LS.get('dentik_chat')) return;
       post('chat_poll', { visitor:LS.get('dentik_chat'), since:since, open:open?1:0 }).then(function(r){
-        if(open) (r.messages||[]).forEach(add);
+        if(open){ (r.messages||[]).forEach(add); showTyping(!!r.typing); }
         if(!open && r.unread){ badge.style.display = 'flex'; badge.textContent = fa(r.unread); }
       }).catch(function(){});
     }
-    function schedule(){ clearInterval(timer); timer = setInterval(poll, open ? 4000 : 25000); }
+    /* باز و فعال: هر ۱٫۵ ثانیه؛ تب پنهان یا گفتگوی بسته: کم‌تر */
+    function schedule(){ clearInterval(timer); timer = setInterval(function(){ if(document.hidden && open) return; poll(); }, open ? 1500 : 25000); }
     function first(){
-      body.innerHTML = ''; since = 0; bubble('a', esc(CFG.greeting));
+      body.innerHTML = ''; since = 0;
       var v = LS.get('dentik_chat');
-      if(!v){ return; }
-      post('chat_open', { visitor:v }).then(function(r){ if(!r.visitor){ LS.set('dentik_chat', ''); return; } hasContact = !!r.hasContact; (r.messages||[]).forEach(add); }).catch(function(){});
+      if(!v){ startForm(); return; }
+      post('chat_open', { visitor:v }).then(function(r){
+        if(!r.visitor){ LS.set('dentik_chat', ''); startForm(); return; }
+        hasContact = !!r.hasContact; bubble('a', esc(CFG.greeting)); (r.messages||[]).forEach(add);
+        if(!hasContact) startForm();
+      }).catch(function(){ bubble('a', esc(CFG.greeting)); });
     }
     function send(){
       var t = ta.value.trim(); if(!t) return; ta.value = '';
       var tmp = bubble('v', esc(t)); tmp.style.opacity = '.6';
       post('chat_send', { visitor:LS.get('dentik_chat') || '', text:t, since:since, page:location.href, ref:document.referrer }).then(function(r){
         tmp.remove(); if(r.visitor) LS.set('dentik_chat', r.visitor);
-        var isFirst = !since; (r.messages||[]).forEach(add);
-        if(isFirst && !hasContact) setTimeout(function(){ bubble('s', esc(CFG.offline)); leadForm(); }, 600);
+        (r.messages||[]).forEach(add); poll();
       }).catch(function(err){ tmp.remove(); bubble('s', esc(err.message)); });
     }
     fab.addEventListener('click', function(){ open = !open; panel.style.display = open ? 'flex' : 'none'; if(open){ badge.style.display = 'none'; if(!loaded){ loaded = true; first(); } else poll(); ta.focus(); } schedule(); });
     panel.querySelector('.dkw-x').addEventListener('click', function(){ open = false; panel.style.display = 'none'; schedule(); });
     panel.querySelector('.dkw-in .dkw-btn').addEventListener('click', send);
     ta.addEventListener('keydown', function(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
-    panel.querySelector('.dkw-link').addEventListener('click', leadForm);
+    /* به کارشناس خبر می‌دهیم مشتری در حال تایپ است (حداکثر هر ۲٫۵ ثانیه) */
+    ta.addEventListener('input', function(){ var n = Date.now(); if(LS.get('dentik_chat') && n - lastTyping > 2500){ lastTyping = n; post('chat_typing', { visitor:LS.get('dentik_chat') }).catch(function(){}); } });
     if(LS.get('dentik_chat')){ schedule(); poll(); }
   }
 })();
