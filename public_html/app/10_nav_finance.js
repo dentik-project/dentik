@@ -125,28 +125,49 @@ function legacyPayMap(){
   LEGACY_PAY = { sig, sale, pur };
   return LEGACY_PAY;
 }
-function finSalePaid(saleId, exceptId){ const s = SALES.find(x=>+x.id===+saleId); const base = s && s.legacy ? (legacyPayMap().sale[+saleId]||0) : 0; return base + FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
-function finSaleOpen(saleId, exceptId){ return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && !finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
+/* نمایهٔ دریافت‌ها و مانده‌حساب اشخاص: قبلاً هر فاکتور و هر شخص در هر بار پرسیده‌شدن همهٔ تراکنش‌ها/فاکتورها/سندها را می‌گشت
+   (با ده‌ها هزار شخص، جست‌وجو و مرتب‌سازی فهرست اشخاص و فروش را قفل می‌کرد). حالا یک بار ساخته می‌شود و با تغییر داده‌ها (آرایهٔ تازه،
+   طول تازه یا هر ذخیره = LOADER_EPOCH) دوباره ساخته می‌شود. نتیجه دقیقاً همان قاعدهٔ قبلی است. */
+const NO_ROWS = [];   /* آرایهٔ خالیِ ثابت: «|| []» هر بار آرایهٔ تازه می‌ساخت و نمایه همیشه کهنه حساب می‌شد */
+let FIN_IDX = null;
+function finIdx(){
+  const T = FIN.txns || NO_ROWS, J = FIN.journals || NO_ROWS, PY = FIN.payroll || NO_ROWS, PU = INV.purchases || NO_ROWS, IT = INV.items || NO_ROWS, SI = saleIdx();
+  const X = FIN_IDX;
+  if(X && X.e===LOADER_EPOCH && X.si===SI && X.T===T && X.nT===T.length && X.J===J && X.nJ===J.length && X.PY===PY && X.nPY===PY.length && X.PU===PU && X.nPU===PU.length && X.IT===IT && X.nIT===IT.length) return X;
+  const paid = new Map(), open = new Map(), txById = new Map(), bal = new Map();
+  const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+  T.forEach(t=>{
+    txById.set(t.id, t);
+    if(t.kind==='receipt'){ if(finDone(t)) add(paid, t.saleId, t.amount); else add(open, t.saleId, t.amount); }
+  });
+  SALES.forEach(x=>{ if(!x.legacy) add(bal, +x.customerId, saleTotal(x.id)); });
+  PU.forEach(p=>{ if(!p.legacy) add(bal, p.supplierId, -invPurchaseTotal(p.id)); });
+  J.forEach(j=>{ if(j.legacy) j.lines.forEach(l=>{ if(/^[123]/.test(l.code)) add(bal, l.personId, l.debit - l.credit); }); });
+  T.forEach(t=>{
+    if(!finDone(t) || t.legacy) return;
+    if(t.kind==='receipt' && !t.catId) add(bal, t.personId, -t.amount);
+    if(t.kind==='payment' && !t.catId) add(bal, t.personId, t.amount);
+    if(t.kind==='payment' && t.catId && finCatCode(finCat(t.catId))==='1170') add(bal, t.personId, t.amount);   /* مساعدهٔ پرداختی به کارمند */
+  });
+  /* حقوق تأییدشده: خالص پرداختنی به کارمند و قسط مساعدهٔ کسرشده */
+  PY.forEach(p=>add(bal, p.personId, -(p.net + p.advance)));
+  return FIN_IDX = { e:LOADER_EPOCH, si:SI, T, nT:T.length, J, nJ:J.length, PY, nPY:PY.length, PU, nPU:PU.length, IT, nIT:IT.length, paid, open, txById, bal };
+}
+/* دریافت‌های یک فاکتور؛ exceptId = تراکنشی که الان در حال ویرایش است و نباید شمرده شود */
+function finRcptSum(m, saleId, exceptId, wantDone){
+  const k = +saleId; let v = m.get(k) || 0;
+  if(exceptId){ const t = finIdx().txById.get(exceptId); if(t && t.kind==='receipt' && t.saleId===k && finDone(t)===wantDone) v -= t.amount; }
+  return v;
+}
+function finSalePaid(saleId, exceptId){ const s = saleById(saleId); const base = s && s.legacy ? (legacyPayMap().sale[+saleId]||0) : 0; return base + finRcptSum(finIdx().paid, saleId, exceptId, true); }
+function finSaleOpen(saleId, exceptId){ return finRcptSum(finIdx().open, saleId, exceptId, false); }
 /* مانده‌حساب شخص: + = بدهکار (طلب ما)، − = بستانکار */
 /* درآمد فروش یک فاکتور = مبلغ پس از تخفیف، بدون مالیات (مالیات بدهی است، نه درآمد) */
 function finSaleRevenue(s){ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s)); return m.gross - m.disc; }
 function finCatCode(c){ return c ? (c.code || (c.type==='income' ? '4900' : c.type==='expense' ? '6900' : c.type==='purchase' ? '1150' : '1990')) : ''; }
 /* سند حسابداری دوطرفهٔ یک تراکنش */
 /* اسناد نرم‌افزار قبلی (legacy) در مانده حساب نمی‌آیند؛ به‌جایشان ردیف‌های سندهای حسابداری همان نرم‌افزار روی حساب‌های ترازنامه‌ای شخص (دریافتنی، پرداختنی، اسناد، حقوق، …) */
-function finPersonBalance(pid){
-  let b = SALES.filter(s=>+s.customerId===+pid && !s.legacy).reduce((s,x)=>s+saleTotal(x.id), 0);
-  b -= INV.purchases.filter(p=>p.supplierId===+pid && !p.legacy).reduce((s,p)=>s+invPurchaseTotal(p.id), 0);
-  (FIN.journals||[]).forEach(j=>{ if(j.legacy) j.lines.forEach(l=>{ if(l.personId===+pid && /^[123]/.test(l.code)) b += l.debit - l.credit; }); });
-  FIN.txns.forEach(t=>{
-    if(!finDone(t) || t.personId!==+pid || t.legacy) return;
-    if(t.kind==='receipt' && !t.catId) b -= t.amount;
-    if(t.kind==='payment' && !t.catId) b += t.amount;
-    if(t.kind==='payment' && t.catId && finCatCode(finCat(t.catId))==='1170') b += t.amount;   /* مساعدهٔ پرداختی به کارمند */
-  });
-  /* حقوق تأییدشده: خالص پرداختنی به کارمند و قسط مساعدهٔ کسرشده */
-  (FIN.payroll||[]).forEach(p=>{ if(p.personId===+pid) b -= p.net + p.advance; });
-  return b;
-}
+function finPersonBalance(pid){ return finIdx().bal.get(+pid) || 0; }
 const finIsEmployee = pid => { const c = pid && CUSTOMERS.find(x=>x.id===+pid); return !!(c && c.personType==='employee'); };
 function finJournal(t){
   const acc = id => ({ code:'1110', name:`موجودی نقد و بانک — ${(finAcc(id)||{}).name||'؟'}` });

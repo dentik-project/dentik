@@ -305,9 +305,17 @@ const oppOwnerName = o => (userById(o.ownerId)||{}).fullName || o.legacyOwner ||
 const oppOwnerKey = o => o.ownerId ? String(o.ownerId) : (o.legacyOwner ? 'L:'+o.legacyOwner : '');
 const oppName = o => { const p = oppPerson(o); return p ? p.name : (o.name||'—'); };
 const oppChannel = o => { const p = oppPerson(o); return p ? (p.channelId||'') : (o.channelId||''); };
-const oppProducts = o => (o.productIds||[]).map(id=>(PRODUCTS.find(p=>String(p.id)===String(id))||{}).name).filter(Boolean);
+let PROD_NAME_MAP = null, PROD_NAME_SIG = '';
+const prodNameById = id => { const sg = objSig(PRODUCTS); if(PROD_NAME_SIG!==sg){ PROD_NAME_MAP = new Map(); PRODUCTS.forEach(p=>{ const k = String(p.id); if(!PROD_NAME_MAP.has(k)) PROD_NAME_MAP.set(k, p.name); }); PROD_NAME_SIG = sg; } return PROD_NAME_MAP.get(String(id)); };
+const oppProducts = o => (o.productIds||[]).map(id=>prodNameById(id)).filter(Boolean);
 const oppIsOpen = o => o.status==='open';
-function personHasSale(cid){ return SALES.some(s=>+s.customerId===+cid); }
+/* مشتری‌هایی که فاکتور فروش دارند (یک بار ساخته می‌شود؛ قبلاً برای هر شخصِ بی‌نوع کل فاکتورها گشته می‌شد) */
+let SALE_CUST_SET = null, SALE_CUST_SIG = '';
+function personHasSale(cid){
+  const sg = objSig(SALES) + '|' + LOADER_EPOCH;
+  if(SALE_CUST_SIG!==sg){ SALE_CUST_SET = new Set(SALES.map(s=>+s.customerId)); SALE_CUST_SIG = sg; }
+  return SALE_CUST_SET.has(+cid);
+}
 /* تعامل زمان‌دارِ بعدی (انجام‌نشده) یک فرصت */
 function oppNextInteraction(o){ return MK.nextByOpp[o.id] || null; }
 /* موعد کوتاه برای کارت: «۷/۲۰ ۱۳:۰۰» (سال فقط اگر سال جاری نیست) */
@@ -342,6 +350,7 @@ function mkLeadsHtml(){
   const inPeriod = l => { const d = mkDayNum(l.year, l.month, l.day); return d===null || (d>=P.a && d<=P.b); };
   const view = viewPref('mkLeads')==='board' ? 'board' : 'list';
   const status = viewPref('mkOppStatus') || 'open';
+  const cacheSig = dtSig('mkLeads', [objSig(MK.leads), objSig(MK.nextByOpp), objSig(CUSTOMERS), objSig(PRODUCTS), objSig(MKT_CHANNELS), objSig(APP_USERS), view, status, JSON.stringify(P), state.authUser && state.authUser.id].join('|'));
   const chName = id => id ? mktChannelName(id) : '—';
   let list = MK.leads.filter(inPeriod).filter(inScope);
   if(view==='list' && status!=='all') list = list.filter(o=>o.status===status);
@@ -367,7 +376,7 @@ function mkLeadsHtml(){
   const statusTabs = view==='list' ? viewToggleHtml(status, `setMkOppStatus('%V%')`, [['open','باز'],['won','موفق'],['lost','ازدست‌رفته'],['all','همه']]).replace('dt-views','') : '';
   /* کانبان هم همان جست‌وجو و فیلترهای جدول را دارد (بالای کانبان) */
   const board = view==='board' ? dtBoardBar('mkLeads', cols, list.filter(o=>o.status!=='lost'), 'فرصت') : null;
-  const body = board ? board.bar + mkLeadBoardHtml(board.list) : dentikTable('mkLeads', { cols, list, emptyText:'فرصتی در این دوره نیست', rowClick: o=>`openMkLead(${o.id})` });
+  const body = board ? board.bar + mkLeadBoardHtml(board.list) : dentikTable('mkLeads', { cols, list, cacheSig, emptyText:'فرصتی در این دوره نیست', rowClick: o=>`openMkLead(${o.id})` });
   return pageShell({ title:'فرصت‌ها', tools:`${mkPeriodTool()}${viewToggleHtml(view, `setMkLeadView('%V%')`)}${statusTabs}${dtSearchBoxHtml('mkLeads', cols)}
       ${perm('mktSettings.edit')? `<button class="icon-only-btn" title="دلایل ازدست‌رفتن" onclick="openMkLostReasons()">${ICO.settings}</button>` : ''}
       ${perm('opportunity.create')? `<button class="btn" onclick="openMkLead()">+ فرصت جدید</button>` : ''}`,

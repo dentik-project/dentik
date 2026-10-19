@@ -278,6 +278,11 @@ function pagePersons(type){
   const ptype = PERSON_TYPES.some(t=>t[0]===type) ? type : 'customer';
   state.personsType = ptype;
   const key = 'persons_'+ptype;
+  const leadShow = state.personsLeadShow || 'active';
+  /* امضای داده‌های این جدول (۲۸ هزار شخص): تا چیزی از این‌ها عوض نشده، جست‌وجو/مرتب‌سازی دوباره حساب نمی‌شود */
+  const cacheSig = dtSig(key, [objSig(CUSTOMERS), objSig(SALES), objSig(SALE_ITEMS), objSig(PRODUCTS), objSig(INV.purchases), objSig(INV.items), objSig(FIN.txns), objSig(FIN.journals), objSig(FIN.payroll),
+    objSig(MK.leads), objSig(MK.nextByOpp), objSig(MKT_CHANNELS), objSig(APP_USERS), MK.loaded, canFin() && FIN.loaded, state.authUser && state.authUser.id, ptype, leadShow,
+    JSON.stringify(state.personsDateFrom || null), JSON.stringify(state.personsDateTo || null)].join('|'));
   const list0 = CUSTOMERS.filter(c=>personTypeOf(c)===ptype && inScope(c)).filter(c=>{
     if(ptype!=='lead') return true;   /* بازهٔ تاریخ آشنایی فقط برای لیدها */
     if(state.personsDateFrom && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateFrom.year,state.personsDateFrom.month,state.personsDateFrom.day) < 0) return false;
@@ -288,8 +293,8 @@ function pagePersons(type){
   if(ptype==='lead' && !MK.loaded && !MK.loading){ MK.loading = true; loadMkData().then(()=>{ MK.loading = false; render(); }).catch(()=>{ MK.loading = false; }); }
   const S = personStats(), fin = canFin() && FIN.loaded;
   /* لیدی که همهٔ فرصت‌هایش از دست رفته (دلیل شکست ثبت شده) و فرصت بازی ندارد از فهرست «لید» بیرون می‌رود؛ با فیلتر «از دست رفته / همه» دیده می‌شود */
-  const leadShow = state.personsLeadShow || 'active';
-  const lostLead = c => { const L = (MK.leads||[]).filter(o=>o.customerId===c.id && o.kind!=='repeat'); return L.length>0 && !L.some(o=>o.status!=='lost'); };
+  const leadsOf = new Map(); if(ptype==='lead') (MK.leads||[]).forEach(o=>{ if(o.kind==='repeat') return; const L = leadsOf.get(o.customerId); if(L) L.push(o); else leadsOf.set(o.customerId, [o]); });
+  const lostLead = c => { const L = leadsOf.get(c.id); return !!L && !L.some(o=>o.status!=='lost'); };
   const shown = ptype==='lead' && MK.loaded && leadShow!=='all' ? list.filter(c=>leadShow==='lost' ? lostLead(c) : !lostLead(c)) : list;
   const C = {
     company: { id:'company', label:'شرکت', strong:true, align:'right', sort:c=>c.company||c.name, text:c=>c.company||'', cell:c=>c.company||'—' },
@@ -333,7 +338,7 @@ function pagePersons(type){
       <button class="btn" onclick="openCustomerModal(false, '${ptype}')">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list:shown, totals: ptype==='customer' || ptype==='supplier', emptyText:'در این دسته کسی ثبت نشده',
+    cols, list:shown, cacheSig, totals: ptype==='customer' || ptype==='supplier', emptyText:'در این دسته کسی ثبت نشده',
     rowClick: c=>`editCustomer(${c.id})`,
     rowActions: c=>`<td class="dt-actions" onclick="event.stopPropagation()"><button class="icon-only-btn" style="width:28px;height:24px" title="سوابق" onclick="openPersonHistory(${c.id})">${ICO.clock}</button></td>`,
   })}
@@ -495,7 +500,7 @@ function personHistoryModalHtml(){
 }
 /* نام مشتری در جدول‌ها: کلیک = پروفایل خود مشتری (نه فرم ردیف) */
 function customerLinkHtml(id, name){
-  const c = CUSTOMERS.find(x=>String(x.id)===String(id)) || (name ? CUSTOMERS.find(x=>(x.name||'').trim()===String(name).trim()) : null);
+  const c = (id!==null && id!==undefined && id!=='' ? custById(id) : null) || (name ? CUSTOMERS.find(x=>(x.name||'').trim()===String(name).trim()) : null);
   if(!c) return name || '—';
   return `<a class="cust-link" onclick="event.stopPropagation();openCustomerProfile(${c.id})">${c.name}</a>`;
 }
@@ -998,7 +1003,7 @@ const CC_ON_PICK = {};
 function customerComboListHtml(prefix, query){
   /* فقط ۶۰ نتیجهٔ اول ساخته می‌شود (قبلاً هر بار همهٔ ده‌ها هزار شخص ساخته می‌شد و فرم فاکتور کند بود) */
   const toks = srchTokens(query), out = [];
-  for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(!toks.length || srchMatch([c.name, c.company, c.phone], toks)){ out.push(c); if(out.length >= 60) break; } }
+  for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(custMatch(c, toks)){ out.push(c); if(out.length >= 60) break; } }
   const more = toks.length ? '' : `<div style="padding:8px 12px;font-size:11.5px;color:var(--ink-faint)">برای پیدا کردن بقیه، نام یا موبایل را تایپ کنید</div>`;
   const filtered = out;
   return (filtered.length ? '' : `<div style="padding:8px 12px;font-size:12px;color:var(--ink-faint)">پیدا نشد</div>`) + filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.company ? `${c.company} <span class="fin-dim">(${c.name})</span>` : c.name}</button>`).join('') + (filtered.length ? more : '');

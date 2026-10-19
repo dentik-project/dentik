@@ -525,6 +525,8 @@ function pageSales(docType){
     if(state.salesDateTo && compareYMD(s.year,s.month,s.day, state.salesDateTo.year,state.salesDateTo.month,state.salesDateTo.day) > 0) return false;
     return true;
   });
+  const cacheSig = dtSig(key, [docType, objSig(SALES), objSig(PROFORMAS), objSig(SALE_ITEMS_ALL), objSig(PRODUCTS), objSig(CUSTOMERS), objSig(APP_USERS), objSig(ACTIVITY_LOGS), objSig(FIN.txns), objSig(FIN.journals), objSig(INV.purchases), objSig(INV.items),
+    canFin() && FIN.loaded, state.authUser && state.authUser.id, JSON.stringify(state.salesDateFrom || null), JSON.stringify(state.salesDateTo || null)].join('|'));
   const prodStr = s => saleItemsFor(s.id).map(i=>i.productName).join('، ');
   const svBySale = seeAny('survey') ? surveyBySale() : {};
   const cols = [
@@ -561,7 +563,7 @@ function pageSales(docType){
       <button class="btn" onclick="${docType==='proforma' ? `openSaleModal(null,null,false,{docType:'proforma'})` : docType==='service' ? `openSaleModal(null,null,false,{service:true})` : 'openSaleModal()'}">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list, totals:true, emptyText: docType==='proforma' ? 'پیش‌فاکتوری ثبت نشده' : docType==='service' ? 'هنوز فاکتور خدماتی ثبت نشده' : 'هنوز فروشی ثبت نشده',
+    cols, list, cacheSig, totals:true, emptyText: docType==='proforma' ? 'پیش‌فاکتوری ثبت نشده' : docType==='service' ? 'هنوز فاکتور خدماتی ثبت نشده' : 'هنوز فروشی ثبت نشده',
     rowClick: s=>`openSaleDetailModal(${s.id})`, lockType: docType==='proforma' ? null : 'sale',
   })}
   ` });

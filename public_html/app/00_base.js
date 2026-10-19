@@ -656,7 +656,12 @@ let CHANNEL_STATS = [];
 let CUSTOMERS = [];
 let PURCHASES = [];
 let MKT_ADS = [];
-function mktChannelName(id){ const c = MKT_CHANNELS.find(x=>x.id===Number(id)); return c? c.name : '—'; }
+let MKT_CH_MAP = null, MKT_CH_SIG = '';
+function mktChannelName(id){
+  const sg = objSig(MKT_CHANNELS) + '|' + (typeof LOADER_EPOCH!=='undefined' ? LOADER_EPOCH : 0);
+  if(MKT_CH_SIG!==sg){ MKT_CH_MAP = new Map(); MKT_CHANNELS.forEach(c=>{ if(!MKT_CH_MAP.has(c.id)) MKT_CH_MAP.set(c.id, c); }); MKT_CH_SIG = sg; }
+  const c = MKT_CH_MAP.get(Number(id)); return c? c.name : '—';
+}
 function channelStatFor(channelId, year, month){
   return CHANNEL_STATS.find(s=> s.channelId===String(channelId) && s.year===year && s.month===month) || {visitors:0, leads:0};
 }
@@ -688,6 +693,9 @@ function srchNorm(s){
   return toLatinDigits(String(s===undefined||s===null?'':s)).toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[ةۀ]/g,'ه').replace(/[أإآ]/g,'ا')
     .replace(/[\u064B-\u0652\u0640]/g,'').replace(/[\u200c\u200f\u200e\-_،,.\/()]+/g,' ').replace(/\s+/g,' ').trim();
 }
+/* شناسهٔ کوتاه آرایه/شیء برای ساختن «امضای داده»: با آرایهٔ تازه یا طول تازه عوض می‌شود (کش جدول‌ها و نمایه‌ها با آن کهنه می‌شوند) */
+const OBJ_IDS = new WeakMap(); let OBJ_SEQ = 0;
+function objSig(a){ if(!a || typeof a!=='object') return String(a); let i = OBJ_IDS.get(a); if(!i) OBJ_IDS.set(a, i = ++OBJ_SEQ); return i + (a.length===undefined ? '' : ':' + a.length); }
 function srchTokens(q){ const n = srchNorm(q); return n ? n.split(' ') : []; }
 /* hay: متن (یا آرایهٔ متن‌ها)؛ q: عبارت یا آرایهٔ توکن‌های آماده — همهٔ کلمه‌های جست‌وجو باید جایی در متن باشند */
 function srchMatch(hay, q){
@@ -695,6 +703,15 @@ function srchMatch(hay, q){
   const h = Array.isArray(hay) ? hay.map(srchNorm).join(' ') : srchNorm(hay);
   const hs = h.replace(/ /g, '');
   return toks.every(t=>h.includes(t) || hs.includes(t));
+}
+/* جست‌وجوی شخص در ده‌ها هزار نفر: متن نرمال‌شدهٔ هر شخص یک بار ساخته می‌شود (WeakMap؛ با شیء تازهٔ شخص خودش تازه می‌شود)،
+   نه اینکه با هر حرف تایپ‌شده برای هر شخص چند ده عمل نرمال‌سازی تکرار شود */
+const CUST_HAY = [new WeakMap(), new WeakMap()];
+function custMatch(c, toks, noCompany){
+  if(!toks.length) return true;
+  const m = CUST_HAY[noCompany ? 1 : 0]; let h = m.get(c);
+  if(!h){ const n = srchNorm((noCompany ? [c.name, c.phone] : [c.name, c.company, c.phone]).join(' ')); h = { n, s:n.replace(/ /g, '') }; m.set(c, h); }
+  return toks.every(t=>h.n.includes(t) || h.s.includes(t));
 }
 function scheduleLabel(a){
   const timeSuffix = a.schTime ? ` — ساعت ${faDigits(a.schTime)}` : '';

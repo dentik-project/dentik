@@ -186,7 +186,8 @@ function globalSearchResults(){
     if(x.label.toLowerCase().includes(q)) out.push({type:'صفحه', label:x.label, sub:'', onclick:`goToGlobalResult('${x.page}')`});
     if(d) domainTabs(x.page).forEach(t=>{ if(String(t[1]).toLowerCase().includes(q)) out.push({type:'صفحه', label:t[1], sub:x.label, onclick:`goToGlobalResult('${x.page}','${d.key}','${t[0]}')`}); }); });
   if(typeof RPT_GROUPS!=='undefined') domainTabs('reports').forEach(t=>{ const G = RPT_GROUPS[t[0]]; if(G) G.items.filter(it=>it[0]!=='dash' && it[2]() && String(it[1]).toLowerCase().includes(q)).forEach(it=>out.push({type:'گزارش', label:it[1], sub:t[1], onclick:`state['${G.key}']='${it[0]}';goToGlobalResult('reports','repTab','${t[0]}')`})); });
-  if((canPersons() || canSales())) CUSTOMERS.filter(c=>!c.mergedInto && srchMatch([c.name, c.phone, c.company], q)).slice(0,5)
+  const qTok = srchTokens(q);
+  if((canPersons() || canSales())) CUSTOMERS.filter(c=>!c.mergedInto && custMatch(c, qTok)).slice(0,5)
     .forEach(c=>out.push({type:'شخص', label:c.name, sub:c.phone?faDigits(c.phone):'', onclick:`closeGlobalSearch();openCustomerProfile(${c.id})`}));
   /* فاکتورها: شمارهٔ فاکتور (با ارقام فارسی یا لاتین؛ شمارهٔ دقیق اول و جلوتر از بقیهٔ نتیجه‌ها) یا نام طرف حساب */
   if(canSales() && SALES_LOADED){
