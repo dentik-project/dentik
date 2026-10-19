@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DENTIK Connect
  * Description: اتصال سایت به DENTIK: گفتگوی آنلاین (پاسخ از داخل DENTIK)، فرم مشاوره [dentik_consult] و شمارش بازدید صفحه‌ها. لیدها مستقیم در فرصت‌های DENTIK ثبت می‌شوند.
- * Version: 1.1.0
+ * Version: 1.1.1
  * Author: DENTIK
  * Text Domain: dentik-connect
  */
@@ -10,7 +10,18 @@ if (!defined('ABSPATH')) exit;
 
 // تنظیمات › DENTIK: آدرس DENTIK و کلید سایت (از DENTIK › سایت › تنظیمات)
 add_action('admin_menu', function () {
+    // هم منوی اصلی پیشخوان (آیکون پیام‌ها) و هم زیر «تنظیمات»؛ برای کاربرانی که یکی را پیدا نمی‌کنند
+    add_menu_page('DENTIK', 'DENTIK', 'manage_options', 'dentik-connect', 'dentik_connect_settings_page', 'dashicons-format-chat', 58);
     add_options_page('DENTIK', 'DENTIK', 'manage_options', 'dentik-connect', 'dentik_connect_settings_page');
+});
+// لینک «تنظیمات» کنار نام افزونه در فهرست افزونه‌ها
+add_filter('plugin_action_links_' . plugin_basename(__FILE__), function ($l) {
+    array_unshift($l, '<a href="' . esc_url(admin_url('admin.php?page=dentik-connect')) . '">تنظیمات</a>'); return $l;
+});
+// تا وقتی کلید سایت وارد نشده، در پیشخوان یادآوری می‌شود
+add_action('admin_notices', function () {
+    if (!current_user_can('manage_options') || get_option('dentik_connect_key', '') !== '') return;
+    echo '<div class="notice notice-warning"><p>DENTIK Connect فعال است ولی هنوز وصل نشده. <a href="' . esc_url(admin_url('admin.php?page=dentik-connect')) . '">آدرس، کلید سایت و توکن را وارد کنید</a>.</p></div>';
 });
 add_action('admin_init', function () {
     register_setting('dentik_connect', 'dentik_connect_url', ['sanitize_callback' => 'esc_url_raw', 'default' => 'https://dentik.ir/']);
@@ -44,7 +55,7 @@ function dentik_connect_settings_page() { ?>
 add_action('wp_enqueue_scripts', function () {
     $key = get_option('dentik_connect_key', ''); if ($key === '') return;
     $url = trailingslashit(get_option('dentik_connect_url', 'https://dentik.ir/'));
-    wp_enqueue_script('dentik-site', $url . 'site.js', [], '1.1.0', ['in_footer' => true, 'strategy' => 'defer']);
+    wp_enqueue_script('dentik-site', $url . 'site.js', [], '1.1.1', ['in_footer' => true, 'strategy' => 'defer']);
 });
 add_filter('script_loader_tag', function ($tag, $handle) {
     if ($handle !== 'dentik-site') return $tag;
