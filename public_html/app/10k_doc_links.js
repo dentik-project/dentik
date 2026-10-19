@@ -14,6 +14,8 @@ function docRelated(type, o){
     : docRelated('purchase', invPurchase(o.id)).filter(r=>!/خودکار/.test(r.label)).concat([{ grp:'فاکتور', label:'فاکتور خرید', date:'', amount:null, open:`openInvPurchase(${o.id})` }]);
   const R = [], add = (grp, label, date, amount, open, note) => R.push({ grp, label, date, amount, open, note:note||'' });
   const txnRow = t => add('دریافت و پرداخت', `${finKindLabel(t.kind)} ${faDigits(t.docNo)}${t.method==='cheque' ? ' — چک' + (t.chequeNo ? ' ' + faDigits(t.chequeNo) : '') : ''}`, docDate(t), t.amount, `openFinTxn(${t.id})`, chqStatusLabel(t));
+  /* کاردکس کالاهای یک سند: با انتخاب هر کالا، همهٔ گردشش باز می‌شود */
+  const cardexRows = ids => { if(!perm('stock.view')) return; [...new Set(ids.map(Number).filter(Boolean))].forEach(pid=>{ const pr = invProduct(pid); if(pr && pr.isStock!==false) add('کاردکس کالا', pr.name, '', null, `openInvCardex(${pid})`); }); };
   const stockRows = ref => docStockOf(ref).forEach(a=>add('انبار', `سند انبار ${INV_KINDS[a.kind]||''}${a.docNo ? ' ' + faDigits(a.docNo) : ''}`, docDate(a), null, `openInvMove('${invDocKey(a)}')`));
   if(type==='sale'){
     if(FIN.loaded) FIN.txns.filter(t=>t.saleId===o.id).forEach(txnRow);
@@ -23,6 +25,7 @@ function docRelated(type, o){
     if(o.refId){ const r = saleById(o.refId); if(r) add('فاکتور', `فاکتور اصلی ${faDigits(saleNo(r))}`, docDate(r), saleTotal(r.id), `openSaleModal(null, ${r.id})`); }
     SALES.filter(s=>s.docType==='return' && s.refId===o.id).forEach(s=>add('فاکتور', `برگشت از فروش ${faDigits(saleNo(s))}`, docDate(s), saleTotal(s.id), `openSaleModal(null, ${s.id})`));
     if(o.customerId) add('طرف حساب', `دفتر حساب ${docPartyName(o.customerId)}`, '', null, `openPartyLedger(${o.customerId})`);
+    cardexRows(saleItemsFor(o.id).map(i=>(invProductForItem(i)||{}).id));
   } else if(type==='purchase'){
     if(FIN.loaded) FIN.txns.filter(t=>t.purchaseId===o.id).forEach(txnRow);
     if(invItemsOf(o.id).some(i=>i.kind==='stock')) add('انبار', `سند انبار ${o.docType==='return' ? 'خروج' : 'ورود'} (خودکار)`, docDate(o), null, `openInvAutoDoc('p',${o.id})`);
@@ -30,6 +33,7 @@ function docRelated(type, o){
     if(o.refId){ const r = invPurchase(o.refId); if(r) add('فاکتور', `خرید اصلی ${faDigits(r.docNo)}`, docDate(r), invPurchaseTotal(r.id), `openInvPurchase(${r.id})`); }
     (INV.purchases||[]).filter(p=>p.docType==='return' && p.refId===o.id).forEach(p=>add('فاکتور', `برگشت از خرید ${faDigits(p.docNo)}`, docDate(p), invPurchaseTotal(p.id), `openInvPurchase(${p.id})`));
     if(o.supplierId) add('طرف حساب', `دفتر حساب ${docPartyName(o.supplierId)}`, '', null, `openPartyLedger(${o.supplierId})`);
+    cardexRows(invItemsOf(o.id).filter(i=>i.kind==='stock').map(i=>i.productId));
   } else if(type==='txn'){
     if(o.saleId){ const s = saleById(o.saleId); if(s) add('فاکتور', `فاکتور فروش ${faDigits(saleNo(s))}`, docDate(s), saleTotal(s.id), `openSaleModal(null, ${s.id})`); }
     if(o.purchaseId){ const p = invPurchase(o.purchaseId); if(p) add('فاکتور', `فاکتور خرید ${faDigits(p.docNo)}`, docDate(p), invPurchaseTotal(p.id), `openInvPurchase(${p.id})`); }
@@ -39,6 +43,7 @@ function docRelated(type, o){
   } else if(type==='journal'){
     [...new Set((o.lines||[]).map(l=>+l.personId).filter(Boolean))].forEach(pid=>add('طرف حساب', `دفتر حساب ${docPartyName(pid)}`, '', null, `openPartyLedger(${pid})`));
   } else if(type==='stock'){
+    cardexRows((o.rows || [o]).map(r=>r.productId));
     const [t, id] = String(o.refDoc||'').split(':');
     if(t==='s'){ const s = saleById(id); if(s) add('فاکتور', `${s.docType==='return' ? 'برگشت از فروش' : 'فاکتور فروش'} ${faDigits(saleNo(s))}`, docDate(s), saleTotal(s.id), `openSaleModal(null, ${s.id})`); }
     if(t==='p'){ const p = invPurchase(id); if(p) add('فاکتور', `${p.docType==='return' ? 'برگشت از خرید' : 'فاکتور خرید'} ${faDigits(p.docNo)}`, docDate(p), invPurchaseTotal(p.id), `openInvPurchase(${p.id})`); }
@@ -71,6 +76,14 @@ async function docLinkGo(key, js){
 function docRoNote(o){
   if(o && o.lockedAt) return `این سند توسط مدیر مالی تأیید و قفل شده${o.lockedBy ? ` (${(APP_USERS.find(u=>String(u.id)===String(o.lockedBy))||{}).fullName||''})` : ''}؛ فقط قابل مشاهده و پرینت است.`;
   return '';
+}
+/* کارشناس (انتخابی) + ثبت‌کننده و زمان ثبت (خودکار، از سیستم) در فرم هر سند. withOwner=false: فقط ثبت‌کننده و زمان (فرم فروش کارشناس خودش را دارد) */
+function docWhenHtml(o){ if(!o || !o.createdAt) return ''; const f = isoToFaDateTime(o.createdAt); return f.date + (f.time ? ` — ساعت ${f.time}` : ''); }
+function docMetaFieldsHtml(prefix, o, dis, withOwner){
+  const me = state.authUser ? String(state.authUser.id) : '', cur = o ? (o.ownerId || '') : me;
+  const sel = withOwner === false ? '' : `<div class="field"><label>کارشناس</label><select id="${prefix}-owner" ${dis||''}><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(cur)===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select></div>`;
+  const who = o ? (docUserName(o.createdBy) || '—') : ((state.authUser && state.authUser.fullName) || '—'), when = o ? docWhenHtml(o) : 'هنگام ذخیره';
+  return `<div class="sf-row">${sel}<div class="field"><label>ثبت‌کننده و زمان ثبت <span class="fin-dim">(خودکار)</span></label><div class="tf-static">${who}${when ? ' — ' + when : ''}</div></div></div>`;
 }
 const docCanLock = () => perm('approval.lock') || (state.authUser && state.authUser.roleId==='admin');
 /* ابزارهای سربرگ: کپی و قفل */
@@ -177,7 +190,7 @@ function finLockRows(){
   SALES.filter(s=>!s.legacy && (s.docType==='invoice' || s.docType==='return')).forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(!inP(k)) return;
     R.push({ id:'sale:'+s.id, type:'sale', ids:[s.id], k, no:saleNo(s), label: s.docType==='return' ? 'برگشت از فروش' : (saleIsService(s) ? 'فاکتور خدمات' : 'فاکتور فروش'), party:s.customerName||'', amount:saleTotal(s.id), lockedAt:s.lockedAt, open:`openSaleModal(null, ${s.id})` }); });
   if(INV.loaded) (INV.purchases||[]).filter(p=>!p.legacy && inP(p.key)).forEach(p=>R.push({ id:'purchase:'+p.id, type:'purchase', ids:[p.id], k:p.key, no:p.docNo, label: p.docType==='return' ? 'برگشت از خرید' : 'فاکتور خرید', party:invSupplierName(p), amount:invPurchaseTotal(p.id), lockedAt:p.lockedAt, open:`openInvPurchase(${p.id})` }));
-  (FIN.txns||[]).filter(t=>!t.legacy && inP(t.key)).forEach(t=>R.push({ id:'txn:'+t.id, type:'txn', ids:[t.id], k:t.key, no:t.docNo, label:finKindLabel(t.kind), party: t.personId ? docPartyName(t.personId) : finSubject(t), amount:t.amount, lockedAt:t.lockedAt, open:`openFinTxn(${t.id})` }));
+  (FIN.txns||[]).filter(t=>!t.legacy && inP(t.key)).forEach(t=>R.push({ id:'txn:'+t.id, type:'txn', ids:[t.id], k:t.key, no:t.docNo, label:finKindLabel(t.kind), party: t.personId ? docPartyName(t.personId) : finSubject(t), amount:t.amount, lockedAt:t.lockedAt, rec: finDone(t) ? (t.reconciled ? 'yes' : 'no') : '', open:`openFinTxn(${t.id})` }));
   (FIN.journals||[]).filter(j=>!j.legacy && inP(j.key)).forEach(j=>R.push({ id:'journal:'+j.id, type:'journal', ids:[j.id], k:j.key, no:j.docNo, label:'سند حسابداری', party:j.description||'', amount:j.lines.reduce((t, l)=>t + (+l.debit||0), 0), lockedAt:j.lockedAt, open:`openFinJournal(${j.id})` }));
   if(INV.loaded) invDocs().filter(d=>d.docNo).forEach(d=>{ const k = finKey(d.year, d.month, d.day); if(!inP(k) || d.rows.every(r=>r.legacy)) return;
     R.push({ id:'stock:'+d.key, type:'stock', ids:d.rows.map(r=>r.id), k, no:d.docNo, label:`سند انبار ${INV_KINDS[d.kind]||''}`, party:d.rows.map(r=>(invProduct(r.productId)||{}).name||'').filter(Boolean).slice(0, 3).join('، '), amount:null, lockedAt: d.rows.some(r=>r.lockedAt) ? d.rows.find(r=>r.lockedAt).lockedAt : '', open:`openInvMove('${d.key}')` }); });
@@ -193,20 +206,28 @@ function finLockDocsHtml(tabs){
     { id:'no', label:'شماره', sort:r=>+r.no||0, text:r=>r.no, cell:r=>`<span class="num">${faDigits(r.no)}</span>` },
     { id:'party', label:'طرف حساب / شرح', align:'right', keepDigits:true, filter:true, text:r=>r.party, cell:r=>r.party||'—' },
     { id:'amount', label:'مبلغ (تومان)', range:'num', sort:r=>r.amount||0, text:r=>r.amount||'', cell:r=>r.amount===null ? '—' : `<span class="num">${fmtNum(r.amount)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((t, r)=>t + (r.amount||0), 0))}</span>` },
-    { id:'lock', label:'وضعیت', sort:r=>r.lockedAt ? 1 : 0, text:r=>r.lockedAt ? 'قفل' : 'باز', cell:r=>r.lockedAt ? `${stPill('قفل', 'g')}` : stPill('باز', '') },
+    { id:'rec', label:'تأیید', filter:'select', options:[['all','همه'],['yes','تأییدشده'],['no','تأییدنشده']], match:(r, v)=>r.rec===v, sort:r=>r.rec, text:r=>r.rec==='yes' ? 'تأییدشده' : r.rec==='no' ? 'تأییدنشده' : '', cell:r=>r.rec==='yes' ? stPill('تأییدشده', 'g') : r.rec==='no' ? stPill('تأییدنشده', 'a') : '<span class="fin-dim">—</span>' },
+    { id:'lock', label:'قفل', sort:r=>r.lockedAt ? 1 : 0, text:r=>r.lockedAt ? 'قفل' : 'باز', cell:r=>r.lockedAt ? `${stPill('قفل', 'g')}` : stPill('باز', '') },
   ];
-  const can = docCanLock();
+  const can = docCanLock(), canRec = perm('approval.reconcile');
   FIN_LOCK_ROWS = {}; all.forEach(r=>{ FIN_LOCK_ROWS[r.id] = r; });
-  return pageShell({ title:'قفل اسناد', tableKey:'finLockDocs', tabs, tools:`${dateFilterDropdownHtml('fin')}
+  return pageShell({ title:'تأیید اسناد', tableKey:'finLockDocs', tabs, tools:`${dateFilterDropdownHtml('fin')}
       <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finLockShow='open';render()">قفل‌نشده</button><button type="button" class="${show==='locked'?'on':''}" onclick="state.finLockShow='locked';render()">قفل‌شده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finLockShow='all';render()">همه</button></div>
       ${dtToolsHtml('finLockDocs', cols)}`,
     body:`${dentikTable('finLockDocs', { cols, list, totals:true, paging:true, emptyText:'سندی نیست', rowClick:r=>r.open,
-      bulkActions: can ? [['قفل', rows=>finLockBulk(rows, true)], ['باز کردن قفل', rows=>finLockBulk(rows, false)]] : [],
-      rowActions: can ? r=>`<td class="dt-actions" onclick="event.stopPropagation()"><button type="button" class="btn secondary small" onclick="finLockBulk([FIN_LOCK_ROWS['${r.id}']], ${!r.lockedAt})">${r.lockedAt ? 'باز کردن' : 'قفل'}</button></td>` : null, actionsWidth:90 })}
+      bulkActions: [...(canRec ? [['تأیید', rows=>finRecBulk(rows, true)], ['لغو تأیید', rows=>finRecBulk(rows, false)]] : []), ...(can ? [['قفل', rows=>finLockBulk(rows, true)], ['باز کردن قفل', rows=>finLockBulk(rows, false)]] : [])],
+      rowActions: (can || canRec) ? r=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">${canRec && r.rec ? `<button type="button" class="btn secondary small" onclick="finRecBulk([FIN_LOCK_ROWS['${r.id}']], ${r.rec!=='yes'})">${r.rec==='yes' ? 'لغو تأیید' : 'تأیید'}</button> ` : ''}${can ? `<button type="button" class="btn secondary small" onclick="finLockBulk([FIN_LOCK_ROWS['${r.id}']], ${!r.lockedAt})">${r.lockedAt ? 'باز کردن قفل' : 'قفل'}</button>` : ''}</td>` : null, actionsWidth:(can && canRec) ? 170 : 100 })}
     <div class="tf-note">سند قفل‌شده (تأییدشدهٔ مدیر مالی) قابل ویرایش یا حذف نیست؛ قفل و باز کردن قفل فقط همین‌جا و با دسترسی «تأیید و قفل اسناد». چند سند را تیک بزنید و از نوار بالای جدول «قفل» یا «باز کردن قفل» را بزنید.</div>`,
   });
 }
 let FIN_LOCK_ROWS = {};
+/* تأیید (تطبیق بانکی) دریافت، پرداخت و انتقال‌های انجام‌شده؛ کنار «قفل» در همان صفحه */
+async function finRecBulk(rows, approved){
+  const ids = rows.filter(Boolean).filter(r=>r.type==='txn' && r.rec && (approved ? r.rec==='no' : r.rec==='yes')).map(r=>r.ids[0]);
+  if(!ids.length){ showToast(approved ? 'دریافت یا پرداخت تأییدنشده‌ای انتخاب نشده' : 'سند تأییدشده‌ای انتخاب نشده'); return; }
+  try{ await api('fin_txn_approve', {method:'POST', body:{ ids, approved }}); await loadFinData(); dtSelSet('finLockDocs').clear(); showToast(approved ? 'تأیید شد' : 'تأیید لغو شد'); render(); }
+  catch(e){ alert(e.message||'خطا'); }
+}
 async function finLockBulk(rows, lock){
   rows = rows.filter(Boolean).filter(r=>lock ? !r.lockedAt : !!r.lockedAt);
   if(!rows.length){ showToast(lock ? 'سند قفل‌نشده‌ای انتخاب نشده' : 'سند قفل‌شده‌ای انتخاب نشده'); return; }

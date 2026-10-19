@@ -285,6 +285,7 @@ switch ($action) {
             $out['vatRate'] = $v === false ? null : (float)$v;
             $cm = $pdo->query("SELECT v FROM fin_settings WHERE k='costMethod'")->fetchColumn();
             $out['costMethod'] = $cm === 'avg' ? 'avg' : 'last';
+            $out['allowNegStock'] = neg_stock_allowed($pdo);
         } catch (PDOException $e) { $out['categories'] = []; }
         reply($out);
     }

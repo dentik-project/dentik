@@ -54,11 +54,11 @@ async function loadFinData(){
       accountId: t.account_id? +t.account_id : 0, toAccountId: t.to_account_id? +t.to_account_id : 0, personId: t.person_id? +t.person_id : 0, catId: t.category_id? +t.category_id : 0,
       unitId: t.unit_id? +t.unit_id : 0, saleId: t.sale_id? +t.sale_id : 0, purchaseId: t.purchase_id? +t.purchase_id : 0, method:t.method||'transfer', refNo:t.ref_no||'', chequeNo:t.cheque_no||'',
       dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), rawStatus:t.status||'', note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'',
-      reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', lockedAt:t.locked_at||'', legacy: +t.legacy===1 }));
+      reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', ownerId: t.owner_user_id ? String(t.owner_user_id) : '', lockedAt:t.locked_at||'', legacy: +t.legacy===1 }));
     FIN.budgets = digitsIn(d.budgets||[]).map(b=>({ year:b.year, month:+b.month, catId:+b.category_id, unitId:+b.unit_id||0, amount:+b.amount||0 }));
     FIN.settings = d.settings || {};
     const jl = d.journalLines || [];
-    FIN.journals = digitsIn(d.journals||[]).map(j=>({ _v: j._v===undefined ? 1 : +j._v, id:+j.id, lockedAt:j.locked_at||'', docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.legacy_desc||j.description||'', legacy: +j.legacy===1, legacyRef: j.legacy_ref||'',
+    FIN.journals = digitsIn(d.journals||[]).map(j=>({ _v: j._v===undefined ? 1 : +j._v, id:+j.id, lockedAt:j.locked_at||'', docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.legacy_desc||j.description||'', createdBy: j.created_by ? String(j.created_by) : '', createdAt:j.created_at||'', ownerId: j.owner_user_id ? String(j.owner_user_id) : '', legacy: +j.legacy===1, legacyRef: j.legacy_ref||'',
       lines: jl.filter(l=>+l.journal_id===+j.id).map(l=>({ code:String(l.code), name:l.name||'', personId: l.person_id ? +l.person_id : 0, unitId: l.unit_id ? +l.unit_id : 0, debit:+l.debit||0, credit:+l.credit||0, note:l.note||'',
         debitRial: l.debit_rial===null||l.debit_rial===undefined ? null : +l.debit_rial, creditRial: l.credit_rial===null||l.credit_rial===undefined ? null : +l.credit_rial })) }));
     FIN.payroll = digitsIn(d.payroll||[]).map(p=>({ year:p.year, month:p.month, key:+p.date_key||0, employeeId:+p.employee_id, personId:+p.person_id||0, name:p.full_name||'', unitId:+p.unit_id||0,
@@ -367,7 +367,7 @@ async function finTxnUpload(el){
 function finTxnRemoveFile(){ finTxnHarvest(); state.finTxnFile = null; SF_DIRTY.closeFinTxn = true; render(); }
 function finTxnCanEdit(t){
   if(!t) return finCanCreate(state.finTxnKind || 'receipt');
-  if(t.legacy || t.lockedAt) return false;
+  if(t.lockedAt) return false;
   if(finLockKey() && t.key<=finLockKey()) return false;
   if(!perm(`${t.kind}.edit`) || !inScope(t)) return false;
   return perm('finScope.others') || (state.authUser && t.createdBy===String(state.authUser.id));
@@ -446,6 +446,7 @@ function finTxnFormHtml(){
       <div class="field"><label>شمارهٔ چک</label>${latinNumInputHtml('ft-cheque', t ? t.chequeNo : '')}</div>
       <div class="field"><label>سررسید</label>${calendarPopupHtml('finduetx', t && t.dueYear || d.year, t && t.dueMonth || d.month, t ? t.dueDay : '')}</div>
     </div>` : ''}
+    ${docMetaFieldsHtml('ft', t, dis)}
     <div class="field"><label>شرح</label><textarea id="ft-note" ${dis} rows="2">${t ? String(t.note).replace(/</g,'&lt;') : (pre.note||'')}</textarea></div>
     <div class="sf-row">
       <div class="field"><label>پیوست (رسید / فیش)</label>${state.finTxnFile ? `<div class="tf-static fin-file"><a href="${state.finTxnFile.path}" target="_blank" rel="noopener">${state.finTxnFile.name||'فایل'}</a>${ro? '' : `<button type="button" title="حذف پیوست" onclick="finTxnRemoveFile()">×</button>`}</div>` : (ro ? '<div class="tf-static">—</div>' : `<input type="file" onchange="finTxnUpload(this)"/>`)}</div>
@@ -466,10 +467,9 @@ async function saveFinTxn(){
   const day = v('cal-date-day-fintx'); if(!day){ alert('تاریخ را انتخاب کنید.'); return; }
   if(!v('ft-account')){ alert('حساب را انتخاب کنید.'); return; }
   if(kind==='transfer' && !v('ft-to')){ alert('حساب مقصد را انتخاب کنید.'); return; }
-  if(kind!=='transfer' && !isEdit && !(+state.finTxnPerson) && !v('ft-cat')){ alert('طرف حساب (شخص یا سرفصل) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود.'); return; }
+  if(kind!=='transfer' && !(+state.finTxnPerson)){ alert('طرف حساب (شخص) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود.'); return; }
   const catId = kind==='transfer' || (kind==='receipt' && state.finTxnSale) || (kind==='payment' && state.finTxnPurchase) ? '' : v('ft-cat');
   const personId = kind==='transfer' ? '' : (state.finTxnPerson||'');
-  if(kind!=='transfer' && !catId && !personId){ alert('«بابت» یا «طرف حساب» را مشخص کنید.'); return; }
   const unitId = kind==='transfer' ? '' : (FIN.allUnits ? v('ft-unit') : finMyUnitId());
   if(kind!=='transfer' && !unitId){ alert('واحد را انتخاب کنید.'); return; }
   const year = v('cal-date-year-fintx'), month = v('cal-date-month-fintx');
@@ -480,7 +480,7 @@ async function saveFinTxn(){
   const body = { kind, amount, year, month, day, accountId:v('ft-account'), toAccountId: kind==='transfer' ? v('ft-to') : '', unitId, categoryId:catId, personId,
     saleId: kind==='receipt' ? (state.finTxnSale||'') : '', purchaseId: kind==='payment' ? (state.finTxnPurchase||'') : '', method:v('ft-method'), refNo:readLatinNum('ft-ref'), chequeNo:readLatinNum('ft-cheque'),
     dueYear: v('ft-method')==='cheque' ? v('cal-date-year-finduetx') : '', dueMonth: v('ft-method')==='cheque' ? v('cal-date-month-finduetx') : '', dueDay: v('ft-method')==='cheque' ? v('cal-date-day-finduetx') : '',
-    status: state.finTxnStatus||'done', note:v('ft-note'), filePath: state.finTxnFile ? state.finTxnFile.path : '', fileName: state.finTxnFile ? state.finTxnFile.name : '',
+    status: state.finTxnStatus||'done', note:v('ft-note'), ownerId:v('ft-owner'), filePath: state.finTxnFile ? state.finTxnFile.path : '', fileName: state.finTxnFile ? state.finTxnFile.name : '',
     reconciled: isEdit ? !!(FIN.txns.find(x=>x.id===state.finTxnForm)||{}).reconciled : false };   /* تأیید فقط در «حسابداری › مغایرت‌گیری» */
   if(isEdit) body.id = state.finTxnForm;
   try{
@@ -733,6 +733,11 @@ function finSettingsOtherHtml(){
           <div class="tf-note" style="margin:0 0 10px">با تورم بالا «آخرین قیمت خرید» بهای واقعی‌تری می‌دهد؛ ارزش موجودی انبار هم با همین روش حساب می‌شود. سندهای نرم‌افزار قبلی تغییری نمی‌کنند.</div>
           <div class="inv-mode tl-mode">${[['last','آخرین قیمت خرید'],['avg','میانگین موزون']].map(([k, l])=>`<button type="button" class="${(s.costMethod==='avg' ? 'avg' : 'last')===k?'on':''}" onclick="finSaveSettings({costMethod:'${k}'}).then(()=>{ INV.costMethod='${k}'; INV_MEMO=null; render(); })">${l}</button>`).join('')}</div>
         </div>
+        <div class="card card-pad" style="margin-bottom:14px">
+          <div class="settings-h" style="margin-bottom:6px">موجودی منفی</div>
+          <div class="tf-note" style="margin:0 0 10px">پیش‌فرض خاموش است: کالای بدون موجودی فقط با پیش‌فاکتور فروخته می‌شود و فاکتور فروش بیش از موجودی صادر نمی‌شود. با روشن کردن آن، خرید و فروش کالا با موجودی منفی ممکن می‌شود.</div>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" ${s.allowNegStock==='1' ? 'checked' : ''} onchange="finSaveSettings({allowNegStock:this.checked ? '1' : '0'})"/> امکان خرید و فروش کالا با موجودی منفی</label>
+        </div>
         <div class="card card-pad">
           <div class="settings-h" style="margin-bottom:6px">قفل دوره</div>
           <div class="tf-note" style="margin:0 0 10px">اسناد تا این تاریخ (مثلاً پس از بستن ماه یا اظهارنامه) قابل ثبت، ویرایش یا حذف نیستند.</div>
@@ -816,8 +821,7 @@ async function finSetStatus(id, status){
 }
 function finChequesHtml(){
   const all = finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer' && (t._vc || state.authUser.roleId==='admin'));
-  const show = state.finChqShow || 'open';
-  const list = all.filter(t=>show==='all' || chqStatusOf(t)==='pending').sort((a,b)=>(finDueDays(a)??1e9)-(finDueDays(b)??1e9) || b.id-a.id);
+  const list = all.slice().sort((a,b)=>(finDueDays(a)??1e9)-(finDueDays(b)??1e9) || b.id-a.id);
   const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
   const cols = [
     { id:'due', label:'سررسید', width:96, range:'date', sort:t=>t.dueYear ? finKey(t.dueYear, t.dueMonth, t.dueDay) : 0, cell:t=>t.dueYear ? fmtDateShort(t.dueDay, t.dueMonth, t.dueYear) : '—' },
@@ -832,10 +836,9 @@ function finChequesHtml(){
   ];
   const canAct = t => finTxnCanEdit(t);
   return pageShell({ title:'چک‌ها', tableKey:'finCheques', tools:`${finUnitPicker()}
-      <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finChqShow='open';render()">پاس نشده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finChqShow='all';render()">همه</button></div>
       ${dtToolsHtml('finCheques', cols)}${permAny(['receipt.create','payment.create'])? `<button class="btn" onclick="finNewCheque()">+ ثبت چک</button>` : ''}`,
     body:`${finNotes()}<div class="tf-note" style="margin-bottom:10px">چک همان دریافت یا پرداختی است که روشش «چک» است. تا وصول یا پاس نشده «در حال انجام» است و روی موجودی حساب اثر ندارد؛ با «وصول شد / پاس شد» انجام‌شده می‌شود. چک برگشتی را «انجام‌نشده» کنید و در شرح بنویسید.</div>
-    ${dentikTable('finCheques', { cols, list, lockType:'txn', emptyText: show==='open' ? 'چک در جریانی نیست' : 'چکی ثبت نشده', rowClick:t=>`openFinTxn(${t.id})`,
+    ${dentikTable('finCheques', { cols, list, select:true, lockType:'txn', emptyText:'چکی ثبت نشده', rowClick:t=>`openFinTxn(${t.id})`,
       rowActions:t=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">${canAct(t) ? `<select class="chq-st" title="تغییر وضعیت چک" onchange="finSetStatus(${t.id}, this.value==='pending' ? 'in_progress' : this.value)">${CHQ_STATUS.map(([k,l])=>`<option value="${k}" ${chqStatusOf(t)===k?'selected':''}>${l}</option>`).join('')}</select>` : ''}
         <button type="button" class="icon-only-btn" title="دفتر حساب طرف چک" style="width:28px;height:28px" ${t.personId ? `onclick="openPartyLedger(${t.personId})"` : 'disabled'}>${ICO.user}</button></td>`, actionsWidth:150 })}` });
 }

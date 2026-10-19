@@ -67,8 +67,20 @@ function log_audit($pdo, $userId, $action, $label, $data = null) {
         }
     } catch (Exception $e) { /* never let audit logging break the real request */ }
 }
+// کارشناس سند (انتخابی): ثبت‌کننده و زمان ثبت خودکارند (created_by / created_at)؛ کارشناس را کاربر در فرم انتخاب می‌کند و همین‌جا بعد از ذخیرهٔ موفق می‌نشیند
+$DOC_OWNER_TABLES = ['fin_txn_save' => 'fin_transactions', 'fin_journal_save' => 'fin_journals', 'inv_purchase_save' => 'fin_purchases', 'inv_move_save' => 'fin_stock_adjust'];
+function doc_owner_apply($pdo, $table, $data) {
+    $in = input();
+    if (!is_array($data) || !array_key_exists('ownerId', $in)) return;
+    $oid = !empty($in['ownerId']) ? (int)$in['ownerId'] : null;
+    try {
+        if ($table === 'fin_stock_adjust') { if (isset($data['docNo'], $data['year'])) $pdo->prepare("UPDATE fin_stock_adjust SET owner_user_id=? WHERE year=? AND doc_no=?")->execute([$oid, $data['year'], $data['docNo']]); }
+        elseif (!empty($data['id'])) $pdo->prepare("UPDATE `$table` SET owner_user_id=? WHERE id=?")->execute([$oid, (int)$data['id']]);
+    } catch (PDOException $e) { /* ستون owner_user_id (0055) هنوز نیست */ }
+}
 function reply($data, $code = 200) {
-    global $pdo, $action, $AUDIT_USER_ID;
+    global $pdo, $action, $AUDIT_USER_ID, $DOC_OWNER_TABLES;
+    if ($code < 400 && isset($pdo, $action, $DOC_OWNER_TABLES[$action]) && $_SERVER['REQUEST_METHOD'] === 'POST') doc_owner_apply($pdo, $DOC_OWNER_TABLES[$action], $data);
     if ($code < 400 && isset($pdo) && isset($action)) {
         $label = humanize_audit_action($action);
         if ($label) log_audit($pdo, $AUDIT_USER_ID ?? null, $action, $label, $data);
@@ -738,6 +750,10 @@ function inv_wh_qty($pdo, $pid, $wh, $dk, $skip = null) {
     return round($q, 2);
 }
 
+// «امکان خرید و فروش کالا با موجودی منفی» (حسابداری › تنظیمات)؛ پیش‌فرض خاموش
+function neg_stock_allowed($pdo) {
+    try { return (string)$pdo->query("SELECT v FROM fin_settings WHERE k='allowNegStock'")->fetchColumn() === '1'; } catch (PDOException $e) { return false; }
+}
 // کد محصول تازه: کالا = کد دسته + شمارهٔ چهاررقمی بعدی در همان دسته (مثلاً ۴۰۰۵۳)؛ خدمات = ۹ + شمارهٔ چهاررقمی (۹۰۰۰۱)
 function product_next_code($pdo, $category, $isStock = true) {
     try {

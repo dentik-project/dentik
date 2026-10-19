@@ -517,7 +517,7 @@ function pageProducts(){
       <button class="btn" onclick="state.productNewKind='${svc ? 'service' : 'stock'}';openProductModal()">+افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list, emptyText: svc ? 'هنوز خدمتی تعریف نشده' : 'هنوز کالایی تعریف نشده',
+    cols, list, select:true, emptyText: svc ? 'هنوز خدمتی تعریف نشده' : 'هنوز کالایی تعریف نشده',
     rowClick: p=>`editProduct(${p.id})`,
   })}
   ${priceUpdateModalHtml()}${productNamesHtml()}
