@@ -125,10 +125,10 @@ async function siteChatLead(id, btn){
 function pageSiteForms(){
   if(!SITE.forms){ api('site_forms_list').then(r=>{ SITE.forms = (r||[]).map(f=>({ ...f, id:+f.id, leadId:+f.lead_id||0, customerId:+f.customer_id||0, key:+f.day_key||0 })); render(); }).catch(()=>{ SITE.forms = []; render(); });
     return pageShell({ title:'فرم‌های سایت', body:'<div class="tf-note">در حال دریافت…</div>' }); }
-  const kindL = k => k==='chat' ? 'سایت - چت آنلاین' : k==='webhook' ? 'سایت - وبهوک' : k==='custom' ? 'سایت - فرم‌ساز' : 'سایت - فرم مشاوره';
+  const kindL = k => k==='chat' ? 'سایت - چت آنلاین' : k==='webhook' ? 'سایت - فرم مشاوره' : k==='custom' ? 'سایت - فرم‌ساز' : 'سایت - فرم مشاوره';
   const cols = [
     { id:'date', label:'زمان', sort:f=>f.id, text:f=>f.created_at, cell:f=>{ const t = isoToFaDateTime(f.created_at); return `<span class="num">${t.date} ${t.time||''}</span>`; } },
-    { id:'kind', label:'منشأ', filter:'select', options:[['all','همه'],['consult','سایت - فرم مشاوره'],['custom','سایت - فرم‌ساز'],['chat','سایت - چت آنلاین'],['webhook','سایت - وبهوک']], match:(f,v)=>f.kind===v, text:f=>kindL(f.kind), cell:f=>f.kind==='chat' ? stPill(kindL(f.kind),'b') : stPill(kindL(f.kind),'g') },
+    { id:'kind', label:'منشأ', filter:'select', options:[['all','همه'],['consult','سایت - فرم مشاوره'],['custom','سایت - فرم‌ساز'],['chat','سایت - چت آنلاین']], match:(f,v)=>f.kind===v, text:f=>kindL(f.kind), cell:f=>f.kind==='chat' ? stPill(kindL(f.kind),'b') : stPill(kindL(f.kind),'g') },
     { id:'name', label:'نام', align:'right', strong:true, keepDigits:true, filter:true, sort:f=>f.name, text:f=>f.name||'', cell:f=>f.customerId ? customerLinkHtml(f.customerId, f.name||'—') : siteEsc(f.name||'—') },
     { id:'mobile', label:'موبایل', text:f=>f.mobile, cell:f=>`<span class="num">${faDigits(f.mobile)}</span>` },
     { id:'product', label:'کالای مورد نظر', filter:true, text:f=>f.product||'', cell:f=>siteEsc(f.product||'—') },

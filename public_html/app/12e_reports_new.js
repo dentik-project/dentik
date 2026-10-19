@@ -407,7 +407,7 @@ function rptSiteLeadsHtml(){
   if(!MK.loaded){ if(canMk()) loadMkData().then(render); return rnWait('فرصت‌ها و فروش سایت'); }
   const P = rptPeriod(), inP = o=>{ const k = finKey(o.year, o.month, o.day); return k>=P.a && k<=P.b; };
   const L = MK.leads.filter(o=>/^سایت/.test(o.sourceDetail||'') && inP(o));
-  const kindOf = o => /چت/.test(o.sourceDetail) ? 'چت آنلاین' : /وبهوک/.test(o.sourceDetail) ? 'وبهوک / فرم‌ساز' : 'فرم مشاوره';
+  const kindOf = o => /چت/.test(o.sourceDetail) ? 'چت آنلاین' : /فرم:/.test(o.sourceDetail) ? 'فرم‌ساز' : 'فرم مشاوره';
   const byCust = {}; SALES.filter(x=>x.docType==='invoice').forEach(x=>{ (byCust[x.customerId] = byCust[x.customerId] || []).push(x); });
   const rev = o => o.customerId ? rptSum((byCust[o.customerId]||[]).filter(x=>finKey(x.year, x.month, x.day) >= finKey(o.year, o.month, o.day)), x=>saleTotal(x.id)) : 0;
   const mk = () => ({ n:0, open:0, won:0, lost:0, revenue:0, buyers:0 });
@@ -425,7 +425,7 @@ function rptSiteLeadsHtml(){
       <div class="db-cell" style="grid-column:span 6">${tbl('rptSiteLeadKind', 'به تفکیک ورودی', Object.values(byKind))}</div>
       <div class="db-cell" style="grid-column:span 6">${tbl('rptSiteLeadOwner', 'به تفکیک مسئول', Object.values(byOwner))}</div>
       <div class="db-cell" style="grid-column:span 12">${tbl('rptSiteLeadWeek', 'هفته', Object.values(byWeek).sort((a, b)=>b.k-a.k))}</div>
-    </div>${rptNote('فرصت‌های منشأ «سایت» (فرم مشاوره، چت آنلاین، وبهوک) در بازه. فروش بعد از فرصت = جمع فاکتورهای فروش همان شخص از تاریخ فرصت به بعد، فقط برای فرصت‌های برنده.')}`);
+    </div>${rptNote('فرصت‌های منشأ «سایت» (فرم مشاوره، فرم‌ساز، چت آنلاین) در بازه. فروش بعد از فرصت = جمع فاکتورهای فروش همان شخص از تاریخ فرصت به بعد، فقط برای فرصت‌های برنده.')}`);
 }
 /* ---------- ارتباطات ---------- */
 let RN_CHAT = { key:'', rows:null, busy:false };

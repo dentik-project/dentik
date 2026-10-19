@@ -51,7 +51,7 @@ if ($action === 'webhook') {
         $st = $pdo->query("SELECT COUNT(*) FROM site_forms WHERE kind='webhook' AND created_at > NOW() - INTERVAL 1 HOUR");
         if ((int)$st->fetchColumn() >= 600) fail('سقف ساعتی وبهوک پر شده است', 429);
         $pdo->beginTransaction();
-        [$cid, $lid] = site_make_lead($pdo, $name, $mobile, $product, 'سایت - وبهوک' . ($src !== '' ? " ($src)" : ''), trim($page . ($note !== '' ? "\n$note" : '')));
+        [$cid, $lid] = site_make_lead($pdo, $name, $mobile, $product, 'سایت - فرم مشاوره' . ($src !== '' ? " ($src)" : ''), trim($page . ($note !== '' ? "\n$note" : '')));
         $pdo->prepare("INSERT INTO site_forms (kind, name, mobile, product, page, customer_id, lead_id, ip_hash, day_key) VALUES ('webhook',?,?,?,?,?,?,?,?)")
             ->execute([$name, $mobile, $product ?: null, $page ?: null, $cid, $lid, site_ip_hash(), site_day_key()]);
         $pdo->commit();
