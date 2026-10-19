@@ -5,7 +5,7 @@
    • قفل: سند تأییدشدهٔ مدیر مالی دیگر تغییر یا حذف نمی‌شود (دسترسی «تأیید و قفل اسناد»؛ قفل در سرور هم بررسی می‌شود) */
 const DOC_CLOSE = { sale:'closeSaleModal', purchase:'closeInvPurchase', txn:'closeFinTxn', journal:'closeFinJournal', stock:'closeInvMove', auto:'closeInvAutoDoc' };
 const docDate = o => o && o.year ? fmtDateShort(o.day, o.month, o.year) : '';
-function docPartyName(pid){ return pid ? ((CUSTOMERS.find(c=>c.id===+pid)||{}).name || '') : ''; }
+function docPartyName(pid){ return pid ? ((custById(pid)||{}).name || '') : ''; }
 /* سندهای انبار دستیِ وصل به یک فاکتور (ref_doc = s:id یا p:id) */
 function docStockOf(ref){ if(!INV.loaded) return []; const seen = {}; return INV.adjust.filter(a=>a.refDoc===ref).filter(a=>{ const k = invDocKey(a); if(seen[k]) return false; return seen[k] = true; }); }
 function docRelated(type, o){
@@ -199,7 +199,10 @@ function finLockRows(){
 function finLockDocsHtml(tabs){
   invEnsure();
   const show = state.finLockShow || 'open';
-  const all = finLockRows(), list = all.filter(r=>show==='all' || (show==='open' ? !r.lockedAt : !!r.lockedAt));
+  const P0 = finPeriod(), sigL = [objSig(SALES), objSig(INV.purchases), objSig(INV.adjust), objSig(FIN.txns), objSig(FIN.journals), objSig(CUSTOMERS), INV.loaded, P0.a, P0.b, LOADER_EPOCH].join('|');
+  if(!FIN_LOCK_MEMO || FIN_LOCK_MEMO.sig!==sigL) FIN_LOCK_MEMO = { sig:sigL, rows:finLockRows() };
+  const cacheSig = dtSig('finLockDocs', sigL + '|' + (state.finLockShow || 'open'));
+  const all = FIN_LOCK_MEMO.rows, list = all.filter(r=>show==='all' || (show==='open' ? !r.lockedAt : !!r.lockedAt));
   const cols = [
     { id:'date', label:'تاریخ', width:96, range:'date', sort:r=>r.k, text:r=>rptDate(r.k), cell:r=>`<span class="num">${rptDate(r.k)}</span>` },
     { id:'type', label:'نوع سند', filter:'select', options:[['all','همه'], ...Object.entries(DOC_TYPE_LABEL)], match:(r, v)=>r.type===v, sort:r=>r.label, text:r=>r.label, cell:r=>r.label },
@@ -214,13 +217,13 @@ function finLockDocsHtml(tabs){
   return pageShell({ title:'تأیید اسناد', tableKey:'finLockDocs', tabs, tools:`${dateFilterDropdownHtml('fin')}
       <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finLockShow='open';render()">قفل‌نشده</button><button type="button" class="${show==='locked'?'on':''}" onclick="state.finLockShow='locked';render()">قفل‌شده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finLockShow='all';render()">همه</button></div>
       ${dtToolsHtml('finLockDocs', cols)}`,
-    body:`${dentikTable('finLockDocs', { cols, list, totals:true, paging:true, emptyText:'سندی نیست', rowClick:r=>r.open,
+    body:`${dentikTable('finLockDocs', { cols, list, cacheSig, totals:true, paging:true, emptyText:'سندی نیست', rowClick:r=>r.open,
       bulkActions: [...(canRec ? [['تأیید', rows=>finRecBulk(rows, true)], ['لغو تأیید', rows=>finRecBulk(rows, false)]] : []), ...(can ? [['قفل', rows=>finLockBulk(rows, true)], ['باز کردن قفل', rows=>finLockBulk(rows, false)]] : [])],
       rowActions: (can || canRec) ? r=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">${canRec && r.rec ? `<button type="button" class="btn secondary small" onclick="finRecBulk([FIN_LOCK_ROWS['${r.id}']], ${r.rec!=='yes'})">${r.rec==='yes' ? 'لغو تأیید' : 'تأیید'}</button> ` : ''}${can ? `<button type="button" class="btn secondary small" onclick="finLockBulk([FIN_LOCK_ROWS['${r.id}']], ${!r.lockedAt})">${r.lockedAt ? 'باز کردن قفل' : 'قفل'}</button>` : ''}</td>` : null, actionsWidth:(can && canRec) ? 170 : 100 })}
     <div class="tf-note">سند قفل‌شده (تأییدشدهٔ مدیر مالی) قابل ویرایش یا حذف نیست؛ قفل و باز کردن قفل فقط همین‌جا و با دسترسی «تأیید و قفل اسناد». چند سند را تیک بزنید و از نوار بالای جدول «قفل» یا «باز کردن قفل» را بزنید.</div>`,
   });
 }
-let FIN_LOCK_ROWS = {};
+let FIN_LOCK_ROWS = {}, FIN_LOCK_MEMO = null;
 /* تأیید (تطبیق بانکی) دریافت، پرداخت و انتقال‌های انجام‌شده؛ کنار «قفل» در همان صفحه */
 async function finRecBulk(rows, approved){
   const ids = rows.filter(Boolean).filter(r=>r.type==='txn' && r.rec && (approved ? r.rec==='no' : r.rec==='yes')).map(r=>r.ids[0]);

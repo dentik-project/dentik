@@ -200,6 +200,7 @@ function mobileTopbarHtml(){
     <div class="mt-zone left">
       <button class="mobile-menu-btn" title="جست‌وجو" onclick="openGlobalSearch()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
       ${notifBellHtml('mobile-menu-btn')}
+      <button class="mobile-menu-btn" title="ثبت تیکت پشتیبانی" onclick="openFeedbackModal()">${ICO.support}</button>
       <button class="mobile-user-btn" onclick="toggleMobileUserMenu()">${initials(name||'?')}</button>
       ${state.mobileUserMenuOpen ? `<div class="mobile-user-dropdown">
         <div class="mud-name">${name}</div>

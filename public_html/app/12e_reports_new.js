@@ -441,6 +441,40 @@ function rptMkCostCatHtml(){
     ${rptNote('دسته‌ها استاندارد هزینهٔ بازاریابی‌اند و هر «روش تبلیغ» زیر یکی از آن‌هاست (تنظیمات › CRM و بازاریابی › روش‌های تبلیغات). در حسابداری هم برای پرداخت‌های بازاریابی سرفصل هم‌نام گروه ۶۲ را بزنید.')}`);
 }
 
+/* ---------- بازاریابی: گزارش مالی (هزینه‌های بازاریابی در حسابداری، حساب‌های ۶۲xx) ----------
+   همهٔ حساب‌های هزینهٔ بازاریابی (حتی بی‌گردش) و همهٔ طرف‌حساب‌ها (مثلاً هر رسانه یا آژانس تبلیغاتی) با گردش واقعی اسناد در بازه */
+function rptMkFinanceHtml(){
+  const P = rptPeriod(), L = rptLedger(), is62 = c=>/^62/.test(String(c));
+  const view = state.mkFinView==='party' ? 'party' : 'acc';
+  const by = {}, ps = {};
+  coaLeaves().filter(l=>is62(l.code)).forEach(l=>{ by[l.code] = { code:l.code, name:l.name, debit:0, credit:0, n:0 }; });
+  L.entries.forEach(e=>{
+    if(e.key<P.a || e.key>P.b) return;
+    const ref = e.ref || {};
+    e.lines.forEach(l=>{
+      if(!is62(l.code)) return;
+      const a = by[l.code] || (by[l.code] = { code:String(l.code), name:l.name||'', debit:0, credit:0, n:0 });
+      a.debit += l.debit||0; a.credit += l.credit||0; a.n++;
+      const pid = l.pid || ref.supplierId || ref.personId || 0, pn = pid ? ((custById(pid)||{}).name || '—') : (e.desc || 'بدون طرف حساب'), pk = pid ? 'p'+pid : 'n'+pn;
+      const r = ps[pk] || (ps[pk] = { key:pk, pid, name:pn, debit:0, credit:0, n:0 });
+      r.debit += l.debit||0; r.credit += l.credit||0; r.n++;
+    });
+  });
+  const net = r => r.debit - r.credit;
+  const rows = Object.values(view==='acc' ? by : ps).sort((x, y)=>view==='acc' ? x.code.localeCompare(y.code) : net(y) - net(x));
+  const tot = rptSum(rows, net);
+  const cols = [
+    ...(view==='acc' ? [{ id:'code', label:'کد', sort:r=>r.code, text:r=>r.code, cell:r=>`<span class="num">${faDigits(r.code)}</span>` }] : []),
+    { id:'name', label: view==='acc' ? 'حساب' : 'طرف حساب', align:'right', strong:true, keepDigits:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name||'—' },
+    rnNum('n', 'ردیف سند', r=>r.n), rptMoneyCol('debit', 'بدهکار', r=>r.debit), rptMoneyCol('credit', 'بستانکار', r=>r.credit), rptMoneyCol('net', 'هزینهٔ خالص', net), rnPctCol('share', 'سهم', net, ()=>tot),
+  ];
+  const adCost = canMk() ? rptSum(MKT_ADS, ad=>(+ad.cost||0) * (mkAdShareIn(ad, rnKeyDay(P.a) ?? -1e9, rnKeyDay(P.b) ?? 1e9) || 0)) : 0;
+  const tool = `<div class="inv-mode fin-budmode dt-right"><button type="button" class="${view==='acc'?'on':''}" onclick="state.mkFinView='acc';render()">به تفکیک حساب</button><button type="button" class="${view==='party'?'on':''}" onclick="state.mkFinView='party';render()">به تفکیک طرف حساب</button></div>`;
+  return rptShell('گزارش مالی بازاریابی', `${rptKpis([dbKpi('هزینهٔ بازاریابی در حسابداری', fmtToman(tot), 'حساب‌های ۶۲xx در بازه'), dbKpi('هزینهٔ تبلیغات ثبت‌شده در بازاریابی', fmtToman(adCost), 'تب تبلیغات'), dbKpi('تعداد حساب با گردش', fmtNum(Object.values(by).filter(r=>r.n).length), '')])}
+    ${dentikTable('rptMkFinance' + (view==='acc' ? 'Acc' : 'Party'), { cols, list:rows, totals:true, emptyText:'حساب هزینهٔ بازاریابی تعریف نشده' })}
+    ${rptNote('هزینهٔ بازاریابی = حساب‌های گروه ۶۲ (تبلیغات دیجیتال، اینفلوئنسر، سئو، محتوا، تبلیغات محیطی و …) در اسناد حسابداری: پرداخت‌ها، فاکتورهای خرید و اسناد دستی. هر حساب تعریف‌شده حتی بدون گردش در فهرست می‌آید.')}`, tool);
+}
+
 /* ---------- ثبت در تب‌های گزارش ---------- */
 (function(){
   const add = (g, after, it) => { const G = RPT_GROUPS[g]; if(!G) return; const i = after ? G.items.findIndex(x=>x[0]===after) : -1; G.items.splice(i<0 ? G.items.length : i + 1, 0, it); };
@@ -454,6 +488,7 @@ function rptMkCostCatHtml(){
   add('crm', 'cohort', ['clv','ارزش مشتری', ()=>sal() && mk(), rptClvHtml, true]);
   add('crm', null, ['nps','روند NPS', ()=>seeAny('survey'), rptNpsTrendHtml, true]);
   add('mkt', 'mkAds', ['mkCostCat','هزینه به تفکیک دسته', mk, rptMkCostCatHtml, true]);
+  add('mkt', 'mkCostCat', ['mkFinance','گزارش مالی بازاریابی', ()=>canMk() && canFin(), ()=>finReady(rptMkFinanceHtml), true]);
   add('stock', 'abc', ['dio','گردش موجودی', pur, rptDioHtml, true]);
   add('stock', 'dio', ['reorder','نقطهٔ سفارش', pur, rptReorderHtml, true]);
   add('stock', 'reorder', ['marginCat','حاشیهٔ سود دسته', ()=>perm('product.cost'), rptMarginByCatHtml, true]);

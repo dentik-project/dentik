@@ -18,6 +18,7 @@ function coaNextCode(kol){
   const m = Math.max(...used), n = m + 10 <= +(kol + '99') ? m + 10 : m + 1;
   return n <= +(kol + '99') ? String(n) : '';
 }
+function coaSetQ(v){ state.coaQ = v; render(); const el = document.getElementById('coa-q'); if(el){ el.focus(); try{ el.setSelectionRange(v.length, v.length); }catch(e){} } }
 function finCoaHtml(){
   const coa = FIN.coa || [], leaves = coaLeaves(), ed = coaCan();
   const groups = coa.filter(x=>x.level===1), kols = coa.filter(x=>x.level===2);
@@ -26,16 +27,23 @@ function finCoaHtml(){
       <span class="coa-code num">${faDigits(l.code)}</span><span class="coa-name">${l.name}</span>
       <span class="coa-flag">${l.sys ? stPill('سیستمی', 'n') : l.cat && l.cat.sys ? stPill('سیستمی', 'n') : ''}${l.cat && l.cat.ctrl ? stPill('کنترلی', 'a') : ''}${l.cat && !l.cat.active ? stPill('غیرفعال', 'n') : ''}</span></div>`;
   const placed = new Set();
+  /* جست‌وجو در درخت: کد یا نام حساب؛ با جست‌وجو شاخه‌های هم‌خوان باز می‌شوند */
+  const qt = srchTokens(state.coaQ || ''), hit = x => srchMatch([x.code, x.name], qt);
+  const open = c => qt.length ? true : coaIsOpen(c);
+  kols.forEach(k=>leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)).forEach(l=>placed.add(l.code+'|'+l.name)));
+  const orphanHit = l => !qt.length || hit(l);
   const body = groups.map(g=>{
-    const ks = kols.filter(k=>k.code[0]===g.code);
+    let ks = kols.filter(k=>k.code[0]===g.code);
+    if(qt.length && !hit(g)) ks = ks.filter(k=>hit(k) || leaves.some(l=>l.code.length>2 && l.code.startsWith(k.code) && hit(l)));
+    if(qt.length && !hit(g) && !ks.length) return '';
     return `<div class="coa-group">
       <div class="mn-row coa-row coa-l1" ${ed ? `onclick="openCoa(${g.id})"` : ''}>${coaTogBtn(g.code)}<span class="coa-code num">${faDigits(g.code)}</span><span class="coa-name">${g.name}</span><span class="coa-flag">${btn('افزودن کل', `openCoa('new','${g.code}')`)}</span></div>
-      ${coaIsOpen(g.code) ? ks.map(k=>{ const L = leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)); L.forEach(l=>placed.add(l.code+'|'+l.name));
+      ${open(g.code) ? ks.map(k=>{ const L0 = leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)), L = qt.length && !hit(g) && !hit(k) ? L0.filter(hit) : L0; L0.forEach(l=>placed.add(l.code+'|'+l.name));
         return `<div class="mn-row coa-row coa-l2" ${ed ? `onclick="openCoa(${k.id})"` : ''}>${coaTogBtn(k.code)}<span class="coa-code num">${faDigits(k.code)}</span><span class="coa-name">${k.name}</span><span class="coa-flag">${fmtNum(L.length)} معین ${btn('افزودن معین', `openCoaLeaf('${k.code}')`)}</span></div>
-        ${coaIsOpen(k.code) ? L.map(leafRow).join('') : ''}`; }).join('') : (ks.forEach(k=>leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)).forEach(l=>placed.add(l.code+'|'+l.name))), '')}
+        ${open(k.code) ? L.map(leafRow).join('') : ''}`; }).join('') : (ks.forEach(k=>leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)).forEach(l=>placed.add(l.code+'|'+l.name))), '')}
     </div>`; }).join('');
-  const orphan = leaves.filter(l=>!placed.has(l.code+'|'+l.name));
-  const tools = `<button type="button" class="dt-colbtn" title="باز کردن همه" onclick="coaToggleAll(true)">+</button><button type="button" class="dt-colbtn" title="بستن همه" onclick="coaToggleAll(false)">−</button>
+  const orphan = leaves.filter(l=>!placed.has(l.code+'|'+l.name) && orphanHit(l));
+  const tools = `<label class="pg-search ${state.coaQ ? 'has-val' : ''}" title="جست‌وجو"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="coa-q" type="text" placeholder="جستجو" value="${String(state.coaQ || '').replace(/"/g, '&quot;')}" oninput="coaSetQ(this.value)"/></label><button type="button" class="dt-colbtn" title="باز کردن همه" onclick="coaToggleAll(true)">+</button><button type="button" class="dt-colbtn" title="بستن همه" onclick="coaToggleAll(false)">−</button>
     <button type="button" class="dt-colbtn" title="دانلود اکسل" onclick="coaExcelDownload()">${ICO.excel}</button>
     ${ed ? `<input type="file" id="coa-upload" accept=".xlsx,.xls" style="display:none" onchange="coaExcelUpload(this)"/><button type="button" class="dt-colbtn" title="بارگذاری از اکسل (افزودن یا تغییر نام؛ چیزی حذف نمی‌شود)" onclick="document.getElementById('coa-upload').click()">${ICO.upload}</button><button class="btn" onclick="openCoa('new','')">+ گروه</button>` : ''}`;
   return pageShell({ title:'درخت حساب‌ها', tools:`<div class="dt-right coa-tools">${tools}</div>`, body:`${finNotes()}

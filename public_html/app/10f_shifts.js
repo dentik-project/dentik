@@ -433,14 +433,36 @@ function hrPunchSliderHtml(){
   /* اطلاعات شیفت داخل خود دکمه: خط اول کار، خط دوم شیفت یا ساعت ورود */
   const sub = out ? `ورود ${hrTime(today.timeIn)}` : (sh.off ? 'امروز طبق شیفت تعطیل است' : `شیفت ${sh.title ? sh.title+' ' : ''}از ${faDigits(sh.start)} تا ${faDigits(sh.end)}`);
   return `<div class="punch ${out?'out':''}">
-    <div class="punch-track"><span class="punch-label"><b>${out ? 'بکشید برای ثبت خروج' : 'بکشید برای ثبت ورود'}</b><i>${sub}</i></span>
-      <input type="range" min="0" max="100" value="0" class="punch-range" aria-label="${out ? 'ثبت خروج' : 'ثبت ورود'}" oninput="hrPunchSlide(this)" onchange="hrPunchRelease(this)" ontouchend="hrPunchRelease(this)" onmouseup="hrPunchRelease(this)"/></div></div>`;
+    <div class="punch-track" onpointerdown="hrPunchDown(event)"><span class="punch-label"><b>${out ? 'بکشید برای ثبت خروج' : 'بکشید برای ثبت ورود'}</b><i>${sub}</i></span>
+      <span class="punch-thumb" role="slider" aria-label="${out ? 'ثبت خروج' : 'ثبت ورود'}"></span></div></div>`;
 }
-function hrPunchSlide(el){ el.parentElement.style.setProperty('--p', el.value + '%'); }
-async function hrPunchRelease(el){
-  if(+el.value < 92){ el.value = 0; hrPunchSlide(el); return; }
-  if(el.dataset.busy) return; el.dataset.busy = '1'; el.disabled = true;
+/* کشو با رویدادهای pointer (نه input range): با بازرندر صفحه وسط کشیدن، و با اسکرول لمسی، قطع نمی‌شود؛ حرکت و رها کردن روی document گوش داده می‌شود */
+let PUNCH_DRAG = null;
+function hrPunchSet(tr, f){ tr.style.setProperty('--f', f); tr.style.setProperty('--p', (f * 100) + '%'); }
+function hrPunchTrack(){ const t = PUNCH_DRAG && PUNCH_DRAG.tr; if(t && t.isConnected) return t; return PUNCH_DRAG && ([...document.querySelectorAll('.punch-track')].find(x=>x.offsetParent) || null); }
+function hrPunchDown(e){
+  const tr = e.currentTarget; if(tr.dataset.busy || (e.button!==undefined && e.button>0)) return;
+  e.preventDefault();
+  const th = tr.querySelector('.punch-thumb'), r = th.getBoundingClientRect();
+  PUNCH_DRAG = { tr, grab: e.target.closest('.punch-thumb') ? e.clientX - (r.left + r.width/2) : 0, f: 0 };
+  hrPunchMove(e);
+}
+function hrPunchMove(e){
+  if(!PUNCH_DRAG) return;
+  const tr = hrPunchTrack(); if(!tr) return;
+  const th = tr.querySelector('.punch-thumb'), r = tr.getBoundingClientRect(), w = th.offsetWidth;
+  PUNCH_DRAG.tr = tr; PUNCH_DRAG.f = Math.max(0, Math.min(1, (e.clientX - PUNCH_DRAG.grab - r.left - w/2 - 3) / Math.max(1, r.width - w - 6)));
+  hrPunchSet(tr, PUNCH_DRAG.f);
+}
+async function hrPunchUp(){
+  const d = PUNCH_DRAG; if(!d) return; PUNCH_DRAG = null;
+  const tr = d.tr.isConnected ? d.tr : ([...document.querySelectorAll('.punch-track')].find(x=>x.offsetParent) || d.tr);
+  if(d.f < 0.92){ hrPunchSet(tr, 0); return; }
+  if(tr.dataset.busy) return; tr.dataset.busy = '1'; hrPunchSet(tr, 1);
   await hrPunch();
   /* اگر ثبت نشد (مثلاً بیرون از اینترنت شرکت)، کشو به اول برمی‌گردد */
-  if(document.body.contains(el)){ el.disabled = false; delete el.dataset.busy; el.value = 0; hrPunchSlide(el); }
+  if(tr.isConnected){ delete tr.dataset.busy; hrPunchSet(tr, 0); }
 }
+document.addEventListener('pointermove', e=>{ if(PUNCH_DRAG){ e.preventDefault(); hrPunchMove(e); } }, { passive:false });
+document.addEventListener('pointerup', ()=>hrPunchUp());
+document.addEventListener('pointercancel', ()=>hrPunchUp());

@@ -1155,8 +1155,8 @@ function pageShell(o){
   /* تنظیمات › جدول‌ها: «دکمهٔ افزودن» و «انتخاب حالت نمایش» برای جدول(های) همین صفحه قابل خاموش‌کردن‌اند */
   const keys = [...String(o.body||'').matchAll(/id="dt-src-([\w-]+)"/g)].map(m=>m[1]).concat(o.tableKey ? [o.tableKey] : []);
   let tools = plusify(o.tools||'');
-  /* گزارش‌ها: جدولِ تکِ صفحه همیشه جست‌وجو دارد، حتی اگر خود گزارش کادرش را نگذاشته باشد */
-  { const uk = [...new Set(keys)]; if(state.page==='reports' && uk.length===1 && DT_COLS[uk[0]] && !/pg-search/.test(tools)) tools += dtSearchBoxHtml(uk[0], DT_COLS[uk[0]]); }
+  /* جدولِ تکِ هر صفحه (گزارش‌ها، حسابداری، انبار، …) همیشه جست‌وجو دارد، حتی اگر خود صفحه کادرش را نگذاشته باشد */
+  { const uk = [...new Set(keys)]; if(uk.length===1 && DT_COLS[uk[0]] && !/pg-search/.test(tools)) tools += dtSearchBoxHtml(uk[0], DT_COLS[uk[0]]); }
   if(keys.some(k=>tableCfg(k,'add',true)===false)) tools = tools.replace(/<button class="btn-add"[^>]*>[\s\S]*?<\/button>/g, '');
   if(keys.some(k=>tableCfg(k,'views',true)===false)){
     tools = tools.replace(/<div class="inv-mode mk-view dt-views">[\s\S]*?<\/div>/g, '');

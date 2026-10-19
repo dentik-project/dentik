@@ -2829,3 +2829,17 @@ input.num, .inv-in.num, .ip-table .inv-in.num, input[inputmode="numeric"], input
 @media (max-width:800px){ .ip-head{ grid-template-columns:1fr 1fr; } }
 .seg2.doc-kind button, .sale-kind.doc-kind button{ padding:4px 7px; font-size:11px; white-space:nowrap; }
 .seg2.doc-kind{ max-width:100%; }
+
+/* کشوی ورود و خروج (pointer): دستگیره روی مسیر؛ touch-action:none تا کشیدن افقی با اسکرول صفحه قطع نشود */
+.punch-track{ touch-action:none; user-select:none; -webkit-user-select:none; direction:ltr; --th:38px; --f:0; }
+.punch-thumb{ position:absolute; top:50%; width:var(--th); height:var(--th); margin-top:calc(var(--th) / -2); left:calc(3px + (100% - var(--th) - 6px) * var(--f)); border-radius:50%; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.25); cursor:grab; }
+.punch-track[data-busy] .punch-thumb{ opacity:.7; }
+.punch-mob .punch-track{ --th:46px; }
+.punch-label{ direction:rtl; }
+
+/* ویرایشگرهای متن (فرایند و پروتکل): هر متن چسبانده‌شده با همان فونت و اندازهٔ ویرایشگر؛ فهرست نقطه‌ای و شماره‌دار همیشه دیده می‌شود */
+.proto-ed, .pd-proto-ed, .proto-ed *, .pd-proto-ed *{ font-family:inherit !important; }
+.pd-proto-ed p, .pd-proto-ed div, .pd-proto-ed li, .pd-proto-ed span, .pd-proto-ed font, .pd-proto-ed a, .pd-proto-ed td, .pd-proto-ed th, .pd-proto-ed b, .pd-proto-ed i, .pd-proto-ed u{ font-size:inherit !important; line-height:inherit; color:inherit; background:transparent; }
+.proto-ed ul, .pd-proto-ed ul{ list-style:disc outside; margin:4px 0; padding-inline-start:24px; }
+.proto-ed ol, .pd-proto-ed ol{ list-style:decimal outside; margin:4px 0; padding-inline-start:24px; }
+.proto-ed li, .pd-proto-ed li{ display:list-item; }

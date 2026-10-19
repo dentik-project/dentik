@@ -53,13 +53,14 @@ async function loadInvData(){
 }
 function invEnsure(){ if(!INV.loaded && !INV.loading){ INV.loading = true; loadInvData().then(()=>{ INV.loading = false; render(); }); } }
 async function loadStockLevels(){ try{ const r = await api('stock_levels'); STOCK_LEVELS = r && r.levels ? r.levels : null; STOCK_BY_WH = r && r.byWh ? r.byWh : null; }catch(e){ STOCK_LEVELS = null; STOCK_BY_WH = null; } }
-const invPurchase = id => INV.purchases.find(p=>p.id===+id);
+let INV_PUR_MAP = null, INV_PUR_SIG = '';
+const invPurchase = id => { const sg = objSig(INV.purchases) + '|' + LOADER_EPOCH; if(INV_PUR_SIG!==sg){ INV_PUR_MAP = new Map(); INV.purchases.forEach(p=>{ if(!INV_PUR_MAP.has(p.id)) INV_PUR_MAP.set(p.id, p); }); INV_PUR_SIG = sg; } return INV_PUR_MAP.get(+id); };
 const invItemsOf = pid => INV.items.filter(i=>i.purchaseId===+pid);
 const invLineNet = i => Math.round(i.qty*i.unitCost) - i.discount;
 function invTotals(items){ const r = { gross:0, disc:0, tax:0, total:0, stock:0, expense:0 }; items.forEach(i=>{ const g = Math.round(i.qty*i.unitCost); r.gross += g; r.disc += i.discount; r.tax += i.tax; r.total += g - i.discount + i.tax; r[i.kind] += g - i.discount; }); return r; }
 function invPurchaseTotal(pid){ return invTotals(invItemsOf(pid)).total; }
 function invPaid(pid){ const p = invPurchase(pid); if(p && p.legacy) return { paid: legacyPayMap().pur[+pid]||0, open:0 }; return INV.paid[+pid] || { paid:0, open:0 }; }
-function invSupplierName(p){ return p && p.supplierId ? personLabel(CUSTOMERS.find(c=>c.id===p.supplierId)) : ''; }
+function invSupplierName(p){ return p && p.supplierId ? personLabel(custById(p.supplierId)) : ''; }
 /* نام نمایشی شخص: نام شرکت (اگر دارد)، وگرنه نام */
 const personLabel = c => c ? (c.company || c.name || '') : '';
 function invAllUnits(){ return INV.allUnits || FIN.allUnits; }
@@ -465,23 +466,25 @@ function invStockHtml(){
 function openInvCardex(pid){ state.invCardex = +pid; render(); }
 /* انبار › کاردکس کالا: گردش یک کالا (یا همهٔ کالاها) در بازه با ماندهٔ جاری؛ کلیک روی ردیف = سند منبع */
 function invCardexPageHtml(){
-  /* هر کالا یک رکورد؛ با کلیک، همهٔ گردش همان کالا (ورود، خروج، مانده، بهای واحد) باز می‌شود */
-  const { st } = invCompute(), cost = perm('product.cost');
-  const list = invStockProducts().filter(p=>st[p.id] && st[p.id].rows.length).sort((a, b)=>a.name.localeCompare(b.name, 'fa')).map(p=>({ p, s:st[p.id], id:p.id }));
-  const lastKey = r => r.s.rows.reduce((m, e)=>e.key>m ? e.key : m, 0);
+  /* هر کالا یک رکورد: اول دوره، ورود، خروج و موجودی پایان دوره (تعداد و مبلغ)؛ با کلیک، همهٔ گردش همان کالا باز می‌شود */
+  const P = invPeriod(), { st } = invCompute(), cost = perm('product.cost'), many = whMany(), fw = many && state.invWh ? +state.invWh : 0;
+  const list = invStockProducts().filter(p=>st[p.id] && st[p.id].rows.length).sort((a, b)=>a.name.localeCompare(b.name, 'fa')).map(p=>Object.assign({ p, id:p.id, s:st[p.id] }, invStockFlow(p.id, fw, P.a, P.b)));
+  const q = (id, label, f, extra) => Object.assign({ id, label, sort:f, text:f, cell:r=>{ const v = f(r); return `<span class="num ${v<0?'fin-a-payment':v===0?'fin-dim':''}">${invQtyFmt(v)}</span>`; }, total:L=>invQtyFmt(L.reduce((t, r)=>t + f(r), 0)) }, extra||{});
+  const m = (id, label, f) => ({ id, label, sort:f, text:r=>Math.round(f(r)), cell:r=>f(r) ? `<span class="num">${fmtNum(Math.round(f(r)))}</span>` : '<span class="fin-dim">—</span>', total:L=>`<span class="num">${fmtNum(Math.round(L.reduce((t, r)=>t + f(r), 0)))}</span>` });
+  const lastKey = r => r.s.rows.reduce((mx, e)=>e.key>mx ? e.key : mx, 0);
   const cols = [
     { id:'code', label:'کد', sort:r=>+r.p.code||0, text:r=>r.p.code||'', cell:r=>r.p.code ? `<span class="num">${faDigits(r.p.code)}</span>` : '—' },
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     { id:'cat', label:'دسته', filter:true, text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
-    { id:'qty', label:'موجودی', sort:r=>r.s.qty, text:r=>r.s.qty, cell:r=>`<b class="num ${r.s.qty<0?'fin-a-payment':''}">${invQtyFmt(r.s.qty)}</b>`, total:L=>invQtyFmt(L.reduce((t, r)=>t + r.s.qty, 0)) },
-    ...(cost ? [{ id:'unit', label:'بهای واحد', sort:r=>r.s.unit||0, text:r=>Math.round(r.s.unit||0), cell:r=>r.s.unit ? `<span class="num">${fmtNum(Math.round(r.s.unit))}</span>` : '—' },
-      { id:'val', label:'ارزش موجودی (تومان)', sort:r=>Math.max(0, r.s.qty)*(r.s.unit||0), text:r=>Math.round(Math.max(0, r.s.qty)*(r.s.unit||0)), cell:r=>`<span class="num">${fmtNum(Math.round(Math.max(0, r.s.qty)*(r.s.unit||0)))}</span>`, total:L=>`<span class="num">${fmtNum(Math.round(L.reduce((t, r)=>t + Math.max(0, r.s.qty)*(r.s.unit||0), 0)))}</span>` }] : []),
-    { id:'n', label:'تعداد گردش', sort:r=>r.s.rows.length, text:r=>r.s.rows.length, cell:r=>`<span class="num">${fmtNum(r.s.rows.length)}</span>` },
-    { id:'last', label:'آخرین گردش', range:'date', sort:lastKey, text:r=>rptDate(lastKey(r)), cell:r=>`<span class="num">${rptDate(lastKey(r))}</span>` },
+    q('open', 'اول دوره', r=>r.open), q('in', 'ورود', r=>r.inQ), q('out', 'خروج', r=>r.outQ), q('close', 'موجودی', r=>r.close),
+    ...(cost ? [m('openV', 'اول دوره (تومان)', r=>r.openV), m('inV', 'ورود (تومان)', r=>r.inV), m('outV', 'خروج (تومان)', r=>r.outV), m('closeV', 'موجودی (تومان)', r=>r.closeV)] : []),
+    { id:'n', label:'تعداد گردش', defaultHidden:true, sort:r=>r.s.rows.length, text:r=>r.s.rows.length, cell:r=>`<span class="num">${fmtNum(r.s.rows.length)}</span>` },
+    { id:'last', label:'آخرین گردش', range:'date', defaultHidden:true, sort:lastKey, text:r=>rptDate(lastKey(r)), cell:r=>`<span class="num">${rptDate(lastKey(r))}</span>` },
   ];
-  return pageShell({ title:'کاردکس کالا', tableKey:'invCardexPage', tools:dtToolsHtml('invCardexPage', cols),
+  const whPick = many ? pgSelectHtml('invWh', [['','همهٔ انبارها'], ...WAREHOUSES.map(w=>[String(w.id), w.name])], fw ? String(fw) : '', "state.invWh='%V%';render()") : '';
+  return pageShell({ title:'کاردکس کالا', tableKey:'invCardexPage', tools:`${dateFilterDropdownHtml('inv')}${whPick}${dtToolsHtml('invCardexPage', cols)}`,
     body:`${dentikTable('invCardexPage', { cols, list, totals:true, select:true, emptyText:'کالایی گردش نداشته', rowClick:r=>`openInvCardex(${r.p.id})` })}
-    <div class="tf-note">روی هر کالا بزنید تا همهٔ گردش آن (ورود، خروج و مانده به ترتیب تاریخ) باز شود؛ از همان‌جا هر ردیف سند منبعش را باز می‌کند.</div>` });
+    <div class="tf-note">اول دوره، جمع ورود و خروج و موجودی پایان هر کالا در بازهٔ انتخابی (تعداد و مبلغ)؛ روی هر کالا بزنید تا همهٔ گردش آن به ترتیب تاریخ باز شود و هر ردیفِ آن سند منبعش را باز کند.</div>` });
 }
 function closeInvCardex(){ state.invCardex = null; render(); }
 /* شرح یک ردیف گردش (کاردکس و گزارش گردش کالا) */
@@ -499,9 +502,12 @@ function invCardexFormHtml(){
   const p = invProduct(state.invCardex); if(!p){ state.invCardex = null; return ''; }
   const s = invStockOf(p.id), showCost = perm('product.cost'), many = whMany();
   const rows = s.rows.slice().reverse();
+  const tin = rows.reduce((t, e)=>t + Math.max(0, e.qty), 0), tout = rows.reduce((t, e)=>t + Math.max(0, -e.qty), 0);
+  const vin = rows.reduce((t, e)=>t + Math.max(0, e.qty) * (e.unitCost||0), 0), vout = rows.reduce((t, e)=>t + Math.max(0, -e.qty) * (e.unitCost||0), 0);
+  const first = s.rows.find(e=>e.type==='opening');
   const whTxt = many ? Object.entries(s.wh).filter(([,q])=>q).map(([w,q])=>`${whName(+w)}: <b class="num">${invQtyFmt(q)}</b>`).join(' — ') : '';
   return stdFormHtml({ entity:'کاردکس', isEdit:true, name:p.name, width:820, readOnly:true, onClose:'closeInvCardex', body:`
-    <div class="fin-accbal">موجودی: <b class="num">${invQtyFmt(s.qty)}</b>${showCost && s.avg ? ` — میانگین بهای واحد: <b class="num">${fmtNum(Math.round(s.avg))}</b> تومان` : ''}${whTxt ? `<div class="de-hint" style="margin:4px 0 0">${whTxt}</div>` : ''}</div>
+    <div class="fin-accbal">${first ? `اول دوره: <b class="num">${invQtyFmt(first.qty)}</b> — ` : ''}جمع ورود: <b class="num">${invQtyFmt(tin)}</b>${showCost ? ` (${fmtNum(Math.round(vin))} تومان)` : ''} — جمع خروج: <b class="num">${invQtyFmt(tout)}</b>${showCost ? ` (${fmtNum(Math.round(vout))} تومان)` : ''} — موجودی: <b class="num">${invQtyFmt(s.qty)}</b>${showCost && s.avg ? ` — میانگین بهای واحد: <b class="num">${fmtNum(Math.round(s.avg))}</b> تومان` : ''}${whTxt ? `<div class="de-hint" style="margin:4px 0 0">${whTxt}</div>` : ''}</div>
     <div class="field" data-print="کاردکس">${rows.length ? `<div class="fin-ledger" style="max-height:420px"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>شرح</th>${many ? '<th>انبار</th>' : ''}<th>ورود</th><th>خروج</th><th>مانده</th>${showCost ? '<th>بهای واحد</th>' : ''}</tr></thead><tbody>
       ${rows.map(e=>`<tr class="fin-ledger-row" onclick="${invEventOpen(e)}"><td class="num">${fmtDateShort(e.ref.day, e.ref.month, e.ref.year)}</td><td>${invEventLabel(e)}</td>${many ? `<td>${whName(e.wh)}</td>` : ''}<td class="num">${e.qty>0 ? invQtyFmt(e.qty) : ''}</td><td class="num">${e.qty<0 ? invQtyFmt(-e.qty) : ''}</td><td class="num">${invQtyFmt(e.balance)}</td>${showCost ? `<td class="num">${e.unitCost ? fmtNum(Math.round(e.unitCost)) : '—'}</td>` : ''}</tr>`).join('')}
       </tbody></table></div>` : '<div class="de-hint">هنوز گردشی ندارد.</div>'}</div>` });

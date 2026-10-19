@@ -191,7 +191,7 @@ function finSubject(t){
   if(t.kind==='transfer') return 'انتقال بین حساب‌ها';
   const c = finCat(t.catId);
   if(c) return c.name;
-  if(t.saleId){ const s = SALES.find(x=>+x.id===t.saleId); return s ? `تسویهٔ فاکتور ${faDigits(saleNo(s))}` : 'تسویهٔ فاکتور'; }
+  if(t.saleId){ const s = saleById(t.saleId); return s ? `تسویهٔ فاکتور ${faDigits(saleNo(s))}` : 'تسویهٔ فاکتور'; }
   if(t.purchaseId){ const p = invPurchase(t.purchaseId); return p ? `تسویهٔ خرید ${faDigits(p.docNo)}` : 'تسویهٔ خرید'; }
   return t.kind==='receipt' ? 'دریافت از طرف حساب' : 'پرداخت به طرف حساب';
 }

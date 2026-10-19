@@ -867,7 +867,15 @@ function sanitizePastedHtml(html){
     Array.from(node.childNodes).forEach(ch=>{
       if(ch.nodeType===8){ ch.remove(); return; }
       if(ch.nodeType!==1) return;
-      const tag = ch.tagName.toUpperCase();
+      let tag = ch.tagName.toUpperCase();
+      /* Google Docs کل متن را در <b style="font-weight:normal"> می‌پیچد: پررنگ نیست؛ بازشده می‌شود */
+      if((tag==='B' || tag==='STRONG') && /font-weight:\s*(normal|[1-4]00)\b/i.test(ch.getAttribute('style')||'')){ clean(ch); while(ch.firstChild) ch.parentNode.insertBefore(ch.firstChild, ch); ch.remove(); return; }
+      /* پررنگ و کجِ ثبت‌شده با استایل (Word و Docs) به B و I تبدیل می‌شود؛ فونت و اندازهٔ منبع کنار گذاشته می‌شود */
+      if(tag==='SPAN'){ const sty = ch.getAttribute('style')||'';
+        const bold = /font-weight:\s*(bold|[6-9]00)\b/i.test(sty), ital = /font-style:\s*italic/i.test(sty);
+        if(bold || ital){ let w = null; const mk = t=>{ const n = doc.createElement(t); if(w) w.appendChild(n); else w = n; return n; };
+          let inner = null; if(bold) inner = mk('b'); if(ital) inner = mk('i');
+          while(ch.firstChild) inner.appendChild(ch.firstChild); ch.parentNode.replaceChild(w, ch); clean(w); return; } }
       if(DROP[tag] || tag.indexOf(':')>=0 && !ch.textContent.trim()){ ch.remove(); return; }
       clean(ch);
       if(!KEEP[tag]){ while(ch.firstChild) ch.parentNode.insertBefore(ch.firstChild, ch); ch.remove(); return; }
@@ -878,7 +886,7 @@ function sanitizePastedHtml(html){
   return doc.body.innerHTML;
 }
 document.addEventListener('paste', e=>{
-  const ed = e.target && e.target.closest ? e.target.closest('.proto-ed') : null;
+  const ed = e.target && e.target.closest ? e.target.closest('.proto-ed, .pd-proto-ed') : null;
   if(!ed || !e.clipboardData) return;
   const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
   e.preventDefault();
@@ -893,12 +901,21 @@ document.addEventListener('selectionchange', ()=>{
   const ed = host && host.closest && host.closest('.proto-ed');
   if(ed){ RT_RANGE = r.cloneRange(); window._lastProtoEd = ed; }
 });
+/* فهرست داخل تیتر ساخته نمی‌شود (بعد از تیتر، موردهای بعدی فهرست اضافه نمی‌شدند): اول بلوک جاری «متن ساده» می‌شود */
+function rtListPrep(cmd){
+  if(cmd!=='insertUnorderedList' && cmd!=='insertOrderedList') return;
+  try{ document.execCommand('defaultParagraphSeparator', false, 'p'); }catch(e){}
+  const sel = document.getSelection(); if(!sel || !sel.anchorNode) return;
+  const el = sel.anchorNode.nodeType===1 ? sel.anchorNode : sel.anchorNode.parentElement;
+  if(el && el.closest && el.closest('h1,h2,h3,h4,h5,h6')) document.execCommand('formatBlock', false, '<P>');
+}
 function richTextExec(cmd, value){
   const ed = window._lastProtoEd;
   if(!ed || !document.body.contains(ed)) return;
   if(document.activeElement!==ed) ed.focus();
   if(RT_RANGE && ed.contains(RT_RANGE.commonAncestorContainer)){ const sel = document.getSelection(); sel.removeAllRanges(); sel.addRange(RT_RANGE); }
   document.execCommand('styleWithCSS', false, false);
+  rtListPrep(cmd);
   document.execCommand(cmd, false, value||null);
 }
 function protocolDocHtml(a){
