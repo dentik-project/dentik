@@ -27,7 +27,7 @@ function surveyRows(){
   return ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result).map(l=>{ let d = null; try{ d = JSON.parse(l.result); }catch(e){} if(!d || Array.isArray(d) || !d.status) return null;
     const saleTitle = String(svValue(d, 'sale')||''), sale = saleTitle ? SALES.find(s=>saleInvoiceTitle(s)===saleTitle) || null : null;
     const custName = String(svValue(d, 'customer')||'') || (sale ? sale.customerName : '');
-    const cust = CUSTOMERS.find(c=>c.name===custName) || (sale ? CUSTOMERS.find(c=>c.id===sale.customerId) : null);
+    const cust = CUSTOMERS.find(c=>c.name===custName) || (sale ? custById(sale.customerId) : null);
     const ownerId = sale && sale.ownerId ? sale.ownerId : (cust && cust.ownerId) || '';
     const expert = (sale && sale.ownerName) || ((APP_USERS.find(u=>String(u.id)===String(ownerId))||{}).fullName) || '';
     const [y, m, dd] = (l.date||'').split('-');

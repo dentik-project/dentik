@@ -12,7 +12,7 @@ function runCustomerId(){
       if(!(f.optionsSource==='customers' || f.type==='customer')) continue;
       let v = (s.fieldValues||{})[f.id]; if(Array.isArray(v)) v = v[0];
       if(v===undefined || v===null || v==='') continue;
-      const byId = CUSTOMERS.find(c=>String(c.id)===String(v)); if(byId) return byId.id;
+      const byId = custByIdS(v); if(byId) return byId.id;
       const n = srchNorm(v), byName = CUSTOMERS.find(c=>!c.mergedInto && srchNorm(c.name)===n); if(byName) return byName.id;
     }
   }

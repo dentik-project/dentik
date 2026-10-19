@@ -1006,8 +1006,8 @@ const CAP_GUARDS = {
   // اشخاص: لید، مشتری، تأمین‌کننده هر کدام جدا
   openCustomerModal: (fromSale, ptype)=> ptype ? perm(personEntity(ptype) + '.create') : permAny(['lead.create','customer.create','supplier.create']),
   openCustomerModalForField: ()=> perm('customer.create'),
-  editCustomer: id=> { const c = CUSTOMERS.find(x=>x.id===+id); return permRow(personEntity(c), 'edit', c) || seeAny(personEntity(c)); },
-  deleteCustomer: id=> { const c = CUSTOMERS.find(x=>x.id===+id); return permRow(personEntity(c), 'delete', c); },
+  editCustomer: id=> { const c = custById(+id); return permRow(personEntity(c), 'edit', c) || seeAny(personEntity(c)); },
+  deleteCustomer: id=> { const c = custById(+id); return permRow(personEntity(c), 'delete', c); },
   handleCustomersUpload: ()=> permAny(['lead.import','customer.import','supplier.import']),
   // کالا
   openProductModal: ()=> perm('product.create'),

@@ -161,7 +161,7 @@ function finJournalFormHtml(){
   const row = (l, i) => `<tr>
     <td class="num ip-n">${faDigits(i+1)}</td>
     <td><input id="fj-${i}-code" class="inv-in" data-no-value-restore list="fj-acc-list" autocomplete="off" placeholder="کد یا نام حساب معین" value="${(()=>{ const a = accs.find(x=>x.code===String(l.code)); return a ? fjAccLabel(a).replace(/"/g,'&quot;') : ''; })()}"/></td>
-    <td><input id="fj-${i}-person" class="inv-in" data-no-value-restore list="fj-person-list" autocomplete="off" oninput="fjPersonList(this.value)" onfocus="fjPersonList(this.value)" placeholder="—" value="${(()=>{ const c = CUSTOMERS.find(x=>String(x.id)===String(l.personId)); return c ? c.name.replace(/"/g,'&quot;') : ''; })()}"/></td>
+    <td><input id="fj-${i}-person" class="inv-in" data-no-value-restore list="fj-person-list" autocomplete="off" oninput="fjPersonList(this.value)" onfocus="fjPersonList(this.value)" placeholder="—" value="${(()=>{ const c = custByIdS(l.personId); return c ? c.name.replace(/"/g,'&quot;') : ''; })()}"/></td>
     <td><input id="fj-${i}-note" class="inv-in" data-no-value-restore value="${String(l.note||'').replace(/"/g,'&quot;')}" placeholder="—"/></td>
     <td>${money(i, 'debit', l.debit)}</td><td>${money(i, 'credit', l.credit)}</td>
     <td><button type="button" class="ip-del" title="حذف ردیف" onclick="fjDel(${i})">×</button></td></tr>`;
@@ -213,7 +213,7 @@ function finApproveHtml(){
   if(sub==='lock') return finLockDocsHtml(tabs);
   const show = state.finApvShow || 'open';
   const list = finTxnsInScope().filter(t=>finDone(t) && (show==='all' || !t.reconciled)).sort((a,b)=>a.key-b.key || a.id-b.id);
-  const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
+  const party = t => t.personId ? ((custById(t.personId)||{}).name||'') : '';
   const cols = [
     { id:'date', label:'تاریخ', width:96, sort:t=>t.key, text:t=>fmtDateShort(t.day, t.month, t.year), cell:t=>fmtDateShort(t.day, t.month, t.year) },
     { id:'no', label:'شماره', width:64, sort:t=>t.docNo, text:t=>t.docNo, cell:t=>`<span class="num">${faDigits(t.docNo)}</span>` },

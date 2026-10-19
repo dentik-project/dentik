@@ -125,8 +125,18 @@ function legacyPayMap(){
   LEGACY_PAY = { sig, sale, pur };
   return LEGACY_PAY;
 }
-function finSalePaid(saleId, exceptId){ const s = SALES.find(x=>+x.id===+saleId); const base = s && s.legacy ? (legacyPayMap().sale[+saleId]||0) : 0; return base + FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
-function finSaleOpen(saleId, exceptId){ return FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+saleId && !finDone(t) && t.id!==exceptId).reduce((s,t)=>s+t.amount, 0); }
+/* دریافت‌های هر فاکتور: یک بار برای کل فهرست شاخص می‌شود (قبلاً برای هر ردیفِ جدول، همهٔ تراکنش‌ها و فاکتورها پیمایش می‌شد) */
+let FIN_RCPT_IDX = null;
+function finReceiptIdx(){
+  const X = FIN_RCPT_IDX, T = FIN.txns;
+  if(X && X.t===T && X.n===T.length && X.e===LOADER_EPOCH) return X;
+  const paid = new Map(), open = new Map();
+  T.forEach(t=>{ if(t.kind!=='receipt' || !t.saleId) return; const m = finDone(t) ? paid : open; m.set(t.saleId, (m.get(t.saleId)||0) + t.amount); });
+  return FIN_RCPT_IDX = { t:T, n:T.length, e:LOADER_EPOCH, paid, open };
+}
+function finExcept(saleId, exceptId, done){ if(!exceptId) return 0; const t = FIN.txns.find(x=>x.id===exceptId); return t && t.kind==='receipt' && t.saleId===+saleId && finDone(t)===done ? t.amount : 0; }
+function finSalePaid(saleId, exceptId){ const s = saleById(saleId); const base = s && s.legacy ? (legacyPayMap().sale[+saleId]||0) : 0; return base + (finReceiptIdx().paid.get(+saleId)||0) - finExcept(saleId, exceptId, true); }
+function finSaleOpen(saleId, exceptId){ return (finReceiptIdx().open.get(+saleId)||0) - finExcept(saleId, exceptId, false); }
 /* مانده‌حساب شخص: + = بدهکار (طلب ما)، − = بستانکار */
 /* درآمد فروش یک فاکتور = مبلغ پس از تخفیف، بدون مالیات (مالیات بدهی است، نه درآمد) */
 function finSaleRevenue(s){ const m = saleSums(saleItemsFor(s.id), saleCfgOf(s)); return m.gross - m.disc; }
@@ -147,10 +157,10 @@ function finPersonBalance(pid){
   (FIN.payroll||[]).forEach(p=>{ if(p.personId===+pid) b -= p.net + p.advance; });
   return b;
 }
-const finIsEmployee = pid => { const c = pid && CUSTOMERS.find(x=>x.id===+pid); return !!(c && c.personType==='employee'); };
+const finIsEmployee = pid => { const c = pid && custById(+pid); return !!(c && c.personType==='employee'); };
 function finJournal(t){
   const acc = id => ({ code:'1110', name:`موجودی نقد و بانک — ${(finAcc(id)||{}).name||'؟'}` });
-  const pname = personLabel(CUSTOMERS.find(c=>c.id===t.personId));
+  const pname = personLabel(custById(t.personId));
   const cat = () => { const c = finCat(t.catId); return { code:finCatCode(c), name: c ? c.name : '؟' }; };
   const L = [], dr = x => L.push({ ...x, debit:t.amount, credit:0 }), cr = x => L.push({ ...x, debit:0, credit:t.amount });
   if(t.kind==='transfer'){ dr(acc(t.toAccountId)); cr(acc(t.accountId)); }
@@ -273,7 +283,7 @@ function finTxnsHtml(kind){
   const scope = finTxnsInScope().filter(t=>t.kind===kind && inScope(t));
   const list = scope.filter(t=>t.key>=P.a && t.key<=P.b);
   const kindLabel = mkLabel(FIN_KINDS, kind);
-  const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
+  const party = t => t.personId ? ((custById(t.personId)||{}).name||'') : '';
   const accTxt = t => t.kind==='transfer' ? `${(finAcc(t.accountId)||{}).name||'—'} ← ${(finAcc(t.toAccountId)||{}).name||'—'}` : ((finAcc(t.accountId)||{}).name||'—');
   const cols = [
     { id:'no', label:'شماره', width:64, sort:t=>t.docNo, cell:t=>`${faDigits(t.docNo)}${t.lockedAt ? `<span class="dt-lock" title="تأیید و قفل‌شده">${DOC_ICO.lock}</span>` : ''}` },
@@ -393,7 +403,7 @@ function finTxnFormHtml(){
     return { p, left: invPurchaseTotal(p.id) - pd.paid - pd.open + own }; }).filter(x=>x.left>0 || x.p.id===state.finTxnPurchase) : [];
   const budget = kind==='payment' && curCat ? finBudgetStatus(curCat, curUnit, curYear, MONTHS.indexOf(curMonth)+1, t? t.id : 0, 0) : null;
   const method = v('ft-method')!==undefined ? v('ft-method') : (t ? t.method : 'transfer');
-  const pname = person ? ((CUSTOMERS.find(c=>c.id===+person)||{}).name||'') : '';
+  const pname = person ? ((custById(+person)||{}).name||'') : '';
   const locked = t && finLockKey() && t.key<=finLockKey();
   const body = `
     <!-- هر نوع (دریافت / پرداخت / انتقال) فرم جدای خودش را دارد؛ نوع از تبی که فرم از آن باز شده می‌آید -->
@@ -508,7 +518,7 @@ function finAccountFormHtml(){
       return { t, inn, out, run };
     }).reverse();
     ledger = `<div class="field" data-print="گردش حساب"><label>گردش حساب</label>${rows.length ? `<div class="fin-ledger"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>شماره</th><th>شرح</th><th>واریز</th><th>برداشت</th><th>مانده</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr class="fin-ledger-row" onclick="openFinTxn(${r.t.id})"><td class="num">${fmtDateShort(r.t.day, r.t.month, r.t.year)}</td><td class="num">${faDigits(r.t.docNo)}</td><td>${finSubject(r.t)}${r.t.personId? ' — '+((CUSTOMERS.find(c=>c.id===r.t.personId)||{}).name||'') : ''}</td><td class="num">${r.inn? fmtNum(r.inn) : ''}</td><td class="num">${r.out? fmtNum(r.out) : ''}</td><td class="num">${fmtNum(r.run)}</td></tr>`).join('')}
+      ${rows.map(r=>`<tr class="fin-ledger-row" onclick="openFinTxn(${r.t.id})"><td class="num">${fmtDateShort(r.t.day, r.t.month, r.t.year)}</td><td class="num">${faDigits(r.t.docNo)}</td><td>${finSubject(r.t)}${r.t.personId? ' — '+((custById(r.t.personId)||{}).name||'') : ''}</td><td class="num">${r.inn? fmtNum(r.inn) : ''}</td><td class="num">${r.out? fmtNum(r.out) : ''}</td><td class="num">${fmtNum(r.run)}</td></tr>`).join('')}
       <tr><td></td><td></td><td>مانده اول دوره</td><td></td><td></td><td class="num">${fmtNum(a.opening)}</td></tr></tbody></table></div>` : '<div class="de-hint">هنوز گردشی ندارد.</div>'}</div>`;
   }
   return stdFormHtml({ entity:'حساب', isEdit, name: a ? a.name : '', width:620, readOnly:ro, onSave: ro ? null : 'saveFinAccount()', onClose:'closeFinAccount', onDelete: isEdit && !ro ? `deleteFinAccount(${a.id})` : null, body:`
@@ -797,7 +807,7 @@ function finChequesHtml(){
   const all = finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer' && (t._vc || state.authUser.roleId==='admin'));
   const show = state.finChqShow || 'open';
   const list = all.filter(t=>show==='all' || chqStatusOf(t)==='pending').sort((a,b)=>(finDueDays(a)??1e9)-(finDueDays(b)??1e9) || b.id-a.id);
-  const party = t => t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : '';
+  const party = t => t.personId ? ((custById(t.personId)||{}).name||'') : '';
   const cols = [
     { id:'due', label:'سررسید', width:96, range:'date', sort:t=>t.dueYear ? finKey(t.dueYear, t.dueMonth, t.dueDay) : 0, cell:t=>t.dueYear ? fmtDateShort(t.dueDay, t.dueMonth, t.dueYear) : '—' },
     { id:'left', label:'مانده تا سررسید', sort:t=>finDone(t) ? 1e9 : (finDueDays(t)??1e9), cell:finDueBadge },
@@ -852,7 +862,7 @@ function dbFinUpcomingHtml(){
   finEnsure();
   const rows = finTxnsInScope().filter(t=>!finDone(t) && t.kind!=='transfer').sort((a,b)=>(finDueDays(a)??1e9)-(finDueDays(b)??1e9)).slice(0, 6);
   return dbCard('دریافت و پرداخت‌های پیش رو', !FIN.loaded ? dbEmpty('در حال دریافت…') : rows.length ? `<div class="db-list">${rows.map(t=>{ const n = finDueDays(t);
-      const who = t.personId ? ((CUSTOMERS.find(c=>c.id===t.personId)||{}).name||'') : finSubject(t);
+      const who = t.personId ? ((custById(t.personId)||{}).name||'') : finSubject(t);
       return `<div class="db-li" onclick="openFinTxn(${t.id})"><div class="db-li-main"><span class="db-li-t">${who}</span>
         <span class="db-li-s">${t.method==='cheque' ? 'چک ' : ''}${t.kind==='receipt' ? 'دریافتی' : 'پرداختی'} · <span class="${n!==null && n<0 ? 'fin-a-payment' : ''}">${n===null ? '' : n<0 ? `${fmtNum(-n)} روز گذشته` : n===0 ? 'امروز' : `${fmtNum(n)} روز دیگر`}</span></span></div>
         ${finAmountHtml(t)}</div>`; }).join('')}</div>` : dbEmpty('سند انجام‌نشده یا چک در جریانی نیست'),

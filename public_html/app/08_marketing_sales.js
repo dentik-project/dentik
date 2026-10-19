@@ -289,7 +289,7 @@ function pagePersons(type){
   const S = personStats(), fin = canFin() && FIN.loaded;
   /* لیدی که همهٔ فرصت‌هایش از دست رفته (دلیل شکست ثبت شده) و فرصت بازی ندارد از فهرست «لید» بیرون می‌رود؛ با فیلتر «از دست رفته / همه» دیده می‌شود */
   const leadShow = state.personsLeadShow || 'active';
-  const lostLead = c => { const L = (MK.leads||[]).filter(o=>o.customerId===c.id && o.kind!=='repeat'); return L.length>0 && !L.some(o=>o.status!=='lost'); };
+  const lostLead = c => { const L = (mkLeadsOf(c.id)).filter(o=>o.kind!=='repeat'); return L.length>0 && !L.some(o=>o.status!=='lost'); };
   const shown = ptype==='lead' && MK.loaded && leadShow!=='all' ? list.filter(c=>leadShow==='lost' ? lostLead(c) : !lostLead(c)) : list;
   const C = {
     company: { id:'company', label:'شرکت', strong:true, align:'right', sort:c=>c.company||c.name, text:c=>c.company||'', cell:c=>c.company||'—' },
@@ -357,6 +357,17 @@ function saleIsService(s){
   }
   return !!SALE_SVC.by[s.id];
 }
+/* فرصت‌های هر شخص: یک بار شاخص می‌شود (جدول اشخاص برای هر ردیف همهٔ فرصت‌ها را پیمایش می‌کرد: ۲۸ هزار شخص × ۲۳ هزار فرصت) */
+let MK_BY_CUST = null;
+const MK_NONE = [];
+function mkLeadsOf(cid){
+  const L = MK.leads || MK_NONE, X = MK_BY_CUST;
+  if(!X || X.l!==L || X.n!==L.length || X.e!==LOADER_EPOCH){
+    const m = new Map(); L.forEach(o=>{ let a = m.get(o.customerId); if(!a) m.set(o.customerId, a = []); a.push(o); });
+    MK_BY_CUST = { l:L, n:L.length, e:LOADER_EPOCH, m };
+  }
+  return MK_BY_CUST.m.get(cid) || MK_NONE;
+}
 function saleItemsFor(saleId){ const L = saleIdx().items.get(+saleId); return L ? L.slice() : []; }
 /* ===== محاسبهٔ فاکتور فروش =====
    cfg = { discOn, discPct, taxOn, taxPct } — تخفیف/مالیات خاموش = صفر؛ حالت «٪» = درصد، وگرنه مبلغ ردیف.
@@ -412,7 +423,7 @@ function customerTransactions(c){
   if(canMk() && MK.loaded){
     /* سوابق فرصت‌های شخص یک بار از سرور گرفته می‌شود (mk_history) */
     if(!MK.custHist[c.id] && !MK.custHist['p'+c.id]){ MK.custHist['p'+c.id] = 1; loadMkHistory({ customer:c.id }).then(()=>render()).catch(()=>{}); }
-    MK.leads.filter(o=>o.customerId===c.id).forEach(o=>{
+    mkLeadsOf(c.id).forEach(o=>{
       const prods = oppProducts(o).join('، '), h = MK.hist[o.id] || { interactions:[], notes:[] };
       out.push({ y:o.year, m:o.month, d:o.day, kind:'فرصت', title: prods || o.interest || 'فرصت', meta: mkStageBadge(o), open:`openMkLead(${o.id})` });
       h.interactions.forEach(x=>{ const pd = isoToPersianYMD(x.createdAt) || {};
@@ -456,7 +467,7 @@ function customerTransactions(c){
 }
 function personHistoryModalHtml(){
   if(!state.personHistoryId) return '';
-  const c = CUSTOMERS.find(x=>x.id===state.personHistoryId);
+  const c = custById(state.personHistoryId);
   if(!c){ state.personHistoryId = null; return ''; }
   if(!FORM_VALUES.task) loadFormValues('task').then(()=>{ if(state.personHistoryId) render(); });
   if(canMk() && !MK.loaded && !MK.loading){ MK.loading = true; loadMkData().then(()=>{ MK.loading = false; if(state.personHistoryId) render(); }); }
@@ -469,7 +480,7 @@ function personHistoryModalHtml(){
   const ret = SALES.filter(s=>s.customerId===c.id && s.docType==='return').reduce((t, s)=>t + Math.abs(saleTotal(s.id)), 0);
   const ymdKey = s => +toLatinDigits(String(s.year||0)) * 10000 + (MONTHS.indexOf(s.month) + 1) * 100 + (+toLatinDigits(String(s.day||0)));
   const sorted = inv.slice().sort((a, b)=>ymdKey(a) - ymdKey(b)), last = sorted[sorted.length - 1], first = sorted[0];
-  const openOpp = canMk() && MK.loaded ? MK.leads.filter(o=>o.customerId===c.id && o.status==='open').length : null;
+  const openOpp = canMk() && MK.loaded ? mkLeadsOf(c.id).filter(o=>o.status==='open').length : null;
   const tile = (l, v, sub) => `<div class="ph-kpi"><span>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
   const kpis = [
     inv.length ? tile('جمع خرید', `<span class="num">${fmtNum(buy - ret)}</span>`, `${fmtNum(inv.length)} فاکتور${ret ? ` · برگشت ${fmtNum(ret)}` : ''}`) : tile('جمع خرید', '—', 'هنوز خریدی ندارد'),
@@ -495,7 +506,7 @@ function personHistoryModalHtml(){
 }
 /* نام مشتری در جدول‌ها: کلیک = پروفایل خود مشتری (نه فرم ردیف) */
 function customerLinkHtml(id, name){
-  const c = CUSTOMERS.find(x=>String(x.id)===String(id)) || (name ? CUSTOMERS.find(x=>(x.name||'').trim()===String(name).trim()) : null);
+  const c = custByIdS(id) || (name ? CUSTOMERS.find(x=>(x.name||'').trim()===String(name).trim()) : null);
   if(!c) return name || '—';
   return `<a class="cust-link" onclick="event.stopPropagation();openCustomerProfile(${c.id})">${c.name}</a>`;
 }
@@ -510,7 +521,7 @@ function closeCustomerModal(){ state.customerModal = null; state.customerModalFr
 function customerModalHtml(){
   if(!state.customerModal) return '';
   const isEdit = state.customerModal!=='new';
-  const c = isEdit ? CUSTOMERS.find(x=>x.id===state.customerModal) : null;
+  const c = isEdit ? custById(state.customerModal) : null;
   const today = getCurrentPersianYMD();
   const nameParts = c ? (c.name||'').trim().split(' ') : [];
   const firstName = c ? (nameParts.shift()||'') : '';
@@ -620,7 +631,7 @@ async function saveCustomerModal(){
     state.customerModalForField = null;
     await refreshCustomer(newId);
     if(forField && !isEdit && newId){
-      const newC = CUSTOMERS.find(x=>x.id===newId);
+      const newC = custById(newId);
       if(newC) setFieldVal(forField.scope, forField.ref, forField.fid, newC.name, false);
     }
     if(fromSale && newId){
@@ -632,7 +643,7 @@ async function saveCustomerModal(){
   }catch(e){ alert(e.message || 'خطا در ذخیره مشتری'); }
 }
 async function deleteCustomer(id){
-  const c = CUSTOMERS.find(x=>x.id===id);
+  const c = custById(id);
   if(!c) return;
   if(!await dkConfirm('«'+c.name+'» حذف شود؟')) return;
   try{ await deleteCustomerApi(id); await loadCustomers(); render(); }
@@ -1016,7 +1027,7 @@ function filterCustomerComboNow(prefix, query){
   if(list) list.innerHTML = customerComboListHtml(prefix, query);
 }
 function selectCustomerForCombo(prefix, customerId){
-  const c = CUSTOMERS.find(x=>String(x.id)===String(customerId));
+  const c = custByIdS(customerId);
   const idEl = document.getElementById(`cc-${prefix}-id`);
   const searchEl = document.getElementById(`cc-${prefix}-search`);
   const panel = document.getElementById(`cc-${prefix}-combo`);
@@ -1027,7 +1038,7 @@ function selectCustomerForCombo(prefix, customerId){
   if(CC_ON_PICK[prefix]) CC_ON_PICK[prefix](customerId);
 }
 function customerComboHtml(prefix, selectedCustomerId){
-  const c = selectedCustomerId ? CUSTOMERS.find(x=>String(x.id)===String(selectedCustomerId)) : null;
+  const c = selectedCustomerId ? custByIdS(selectedCustomerId) : null;
   const fieldStyle = "font-family:inherit;font-size:13.5px;padding:12px 14px;border:none;border-radius:12px;background:#F7F7F7;box-sizing:border-box";
   return `<div style="position:relative" onclick="event.stopPropagation()">
     <input type="hidden" id="cc-${prefix}-id" value="${selectedCustomerId||''}"/>
@@ -1044,7 +1055,7 @@ function customerComboHtml(prefix, selectedCustomerId){
 function saleModalHtml(){
   if(!state.saleModalOpen) return '';
   const editSaleObj = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
-  const preselected = state.saleModalCustomerId ? CUSTOMERS.find(c=>c.id===state.saleModalCustomerId) : null;
+  const preselected = state.saleModalCustomerId ? custById(state.saleModalCustomerId) : null;
   const today = getCurrentPersianYMD();
   const saleDate = editSaleObj ? {year:editSaleObj.year, month:editSaleObj.month, day:editSaleObj.day} : today;
   if(!state.saleAdj) state.saleAdj = { disc:false, tax:false, taxPct:null };

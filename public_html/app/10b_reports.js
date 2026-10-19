@@ -87,7 +87,7 @@ function rptLedger(){
   SALES.forEach(s=>{
     if(s.legacy) return;
     const items = saleItemsFor(s.id), m = saleSums(items, saleCfgOf(s)), rev = m.gross - m.disc;
-    const pname = s.customerName || (CUSTOMERS.find(c=>c.id===+s.customerId)||{}).name || '';
+    const pname = s.customerName || (custById(+s.customerId)||{}).name || '';
     if(s.warranty){   /* گارانتی: هزینه به‌جای فروش؛ قطعه از موجودی، خدمات به‌عنوان انتقال داخلی؛ طرف حساب بدهکار نمی‌شود */
       const w = saleWarrantyCost(s), WL = [ ln(RPT_ACC.warranty, null, w.total, 0) ];
       if(w.parts) WL.push(ln(RPT_ACC.stock, null, 0, w.parts));
@@ -270,7 +270,7 @@ function rptBalanceSheetHtml(){
 function rptPersons(a, b){
   const by = {};
   rptLedger().lines.forEach(l=>{ if(!l.pid) return; const k = l.entry.key; if(k>b) return;
-    const r = by[l.pid] || (by[l.pid] = { id:l.pid, name:(CUSTOMERS.find(c=>c.id===l.pid)||{}).name || '—', open:0, debit:0, credit:0 });
+    const r = by[l.pid] || (by[l.pid] = { id:l.pid, name:(custById(l.pid)||{}).name || '—', open:0, debit:0, credit:0 });
     if(k<a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
   return Object.values(by).map(r=>Object.assign(r, { close: r.open + r.debit - r.credit }));
 }

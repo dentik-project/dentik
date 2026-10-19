@@ -95,7 +95,7 @@ function assetLedgerEntries(E, ln){
     /* تحصیل */
     const L = [ ln(ASSET_ACC.ppe, ASSET_ACC.ppe[1] + nm, a.cost, 0, u) ];
     if(a.funding==='cash'){ const acc = (FIN.accounts||[]).find(x=>x.id===a.accountId); L.push(ln(RPT_ACC.cash, `${RPT_ACC.cash[1]} — ${acc ? acc.name : ''}`, 0, a.cost, { accId:a.accountId, unitId:acc ? acc.unitId : 0 })); }
-    else if(a.funding==='ap'){ const c = CUSTOMERS.find(x=>x.id===a.supplierId); L.push(ln(RPT_ACC.ap, `${RPT_ACC.ap[1]} — ${c ? c.name : ''}`, 0, a.cost, { pid:a.supplierId })); }
+    else if(a.funding==='ap'){ const c = custById(a.supplierId); L.push(ln(RPT_ACC.ap, `${RPT_ACC.ap[1]} — ${c ? c.name : ''}`, 0, a.cost, { pid:a.supplierId })); }
     else { if(a.openingAccDep) L.push(ln(ASSET_ACC.accDep, ASSET_ACC.accDep[1] + nm, 0, a.openingAccDep, u)); L.push(ln(RPT_ACC.equity, null, 0, a.cost - a.openingAccDep)); }
     E.push({ key:a.acqKey, doc:`${a.funding==='opening' ? 'اموال اول دوره' : 'تحصیل اموال'} ${faDigits(a.code||'')}`, desc:a.name, kind:'asset', ref:a, lines:L });
     const sch = assetSchedule(a, upto);
@@ -185,7 +185,7 @@ function assetFormHtml(){
   const txt = (id, v, ph) => `<input id="${id}" value="${assetEsc(v)}" placeholder="${ph||''}" ${can ? '' : 'disabled'}/>`;
   const accOpts = sel => `<option value="">— انتخاب حساب —</option>` + (FIN.accounts||[]).filter(a=>a.active!==false || a.id===sel).map(a=>`<option value="${a.id}" ${a.id===sel ? 'selected' : ''}>${assetEsc(a.name)}</option>`).join('');
   const sups = CUSTOMERS.filter(c=>!c.mergedInto && (c.personType==='supplier' || c.id===F.supplierId));
-  const supName = F.supplierText!==undefined ? F.supplierText : ((CUSTOMERS.find(c=>c.id===F.supplierId)||{}).name || '');
+  const supName = F.supplierText!==undefined ? F.supplierText : ((custById(F.supplierId)||{}).name || '');
   const cats = [...new Set(ASSETS.list.map(a=>a.category).filter(Boolean).concat(['رایانه و تجهیزات اداری','اثاثه و منصوبات','ماشین‌آلات و ابزار کارگاه','وسایط نقلیه','ساختمان و تأسیسات']))];
   const tabs = [['info','مشخصات'], ['value','ارزش و استهلاک']].concat(isEdit ? [['schedule','جدول استهلاک'], ['events','کاهش ارزش / تجدید ارزیابی'], ['disposal','واگذاری']] : []);
   const t = state.assetTab || 'info', show = k => t===k ? '' : 'style="display:none"';

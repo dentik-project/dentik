@@ -145,7 +145,7 @@ function rptClvHtml(){
   if(!rnMkReady()) return rnWait('ارزش مشتری');
   const P = rptPeriod(), da = rnKeyDay(P.a) ?? -1e9, db = rnKeyDay(P.b) ?? 1e9, ctx = mkCtx();
   const tot = {}; rnInvoices().forEach(s=>{ if(s.customerId) tot[s.customerId] = (tot[s.customerId]||0) + saleTotal(s.id); });
-  const chOf = id => (CUSTOMERS.find(c=>c.id===+id)||{}).channelId || '';
+  const chOf = id => (custById(+id)||{}).channelId || '';
   const by = {}; Object.keys(tot).forEach(c=>{ const ch = chOf(c); const r = by[ch] || (by[ch] = { ch, n:0, rev:0 }); r.n++; r.rev += tot[c]; });
   const rows = Object.values(by).map(r=>{ const m = r.ch ? mkMetrics(da, db, { channelId:r.ch }, ctx) : null; const clv = r.n ? r.rev/r.n : 0, cac = m && m.newCustomers ? m.cost/m.newCustomers : null;
     return { ...r, name: r.ch ? mktChannelName(r.ch) : 'بدون کانال', clv, cac, cost: m ? m.cost : 0, newC: m ? m.newCustomers : 0, ratio: cac ? clv/cac : null }; });
@@ -402,6 +402,31 @@ function rptTasksOnTimeHtml(){
     ${dentikTable('rptTasksOnTime', { cols, list:rows, totals:true, emptyText:'در این بازه تسکی نیست' })}${rptNote('تسک‌های یک‌باره با موعد در بازه. به‌موقع = روز انجام تا روز موعد. تسک‌هایی که پیش از ثبت زمان انجام بسته شده‌اند به‌موقع حساب می‌شوند.')}`);
 }
 
+/* فرصت‌ها و فروش سایت: هر فرصتی که منشأش «سایت - …» است؛ تا فروش (برنده شدن و مبلغ فاکتورهای بعد از فرصت) */
+function rptSiteLeadsHtml(){
+  if(!MK.loaded){ if(canMk()) loadMkData().then(render); return rnWait('فرصت‌ها و فروش سایت'); }
+  const P = rptPeriod(), inP = o=>{ const k = finKey(o.year, o.month, o.day); return k>=P.a && k<=P.b; };
+  const L = MK.leads.filter(o=>/^سایت/.test(o.sourceDetail||'') && inP(o));
+  const kindOf = o => /چت/.test(o.sourceDetail) ? 'چت آنلاین' : /وبهوک/.test(o.sourceDetail) ? 'وبهوک / فرم‌ساز' : 'فرم مشاوره';
+  const byCust = {}; SALES.filter(x=>x.docType==='invoice').forEach(x=>{ (byCust[x.customerId] = byCust[x.customerId] || []).push(x); });
+  const rev = o => o.customerId ? rptSum((byCust[o.customerId]||[]).filter(x=>finKey(x.year, x.month, x.day) >= finKey(o.year, o.month, o.day)), x=>saleTotal(x.id)) : 0;
+  const mk = () => ({ n:0, open:0, won:0, lost:0, revenue:0, buyers:0 });
+  const add = (r, o) => { r.n++; r[o.status==='won' ? 'won' : o.status==='lost' ? 'lost' : 'open']++; const v = o.status==='won' ? rev(o) : 0; r.revenue += v; if(v>0) r.buyers++; };
+  const byKind = {}, byOwner = {}, byWeek = {};
+  L.forEach(o=>{ add(byKind[kindOf(o)] = byKind[kindOf(o)] || { name:kindOf(o), ...mk() }, o);
+    const on = (userById(String(o.ownerId))||{}).fullName || 'بدون مسئول'; add(byOwner[on] = byOwner[on] || { name:on, ...mk() }, o);
+    const wk = Math.floor(((mkDayNum(o.year, o.month, o.day)||0) + 3)/7); const wr = byWeek[wk] = byWeek[wk] || { k:wk, name:'', first:finKey(o.year, o.month, o.day), ...mk() }; wr.first = Math.min(wr.first, finKey(o.year, o.month, o.day)); wr.name = 'هفتهٔ از ' + rptDate(wr.first); add(wr, o); });
+  const cols = nameLabel => [{ id:'name', label:nameLabel, align:'right', strong:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name }, rnNum('n', 'فرصت', r=>r.n), rnNum('open', 'باز', r=>r.open), rnNum('won', 'برنده', r=>r.won), rnNum('lost', 'ازدست‌رفته', r=>r.lost),
+    rnPctCol('wr', 'نرخ برد', r=>r.won, r=>r.n), rptMoneyCol('rev', 'فروش بعد از فرصت', r=>r.revenue), rnNum('buyers', 'خریدار', r=>r.buyers)];
+  const tot = mk(); L.forEach(o=>add(tot, o));
+  const tbl = (key, label, list) => dbCard(label, dentikTable(key, { cols:cols(label==='هفته' ? 'هفته' : label), list, totals:true, emptyText:'—' }));
+  return rptShell('فرصت‌ها و فروش سایت', `${rptKpis([dbKpi('فرصت از سایت', fmtNum(tot.n), `${fmtNum(tot.open)} باز`), dbKpi('برنده', fmtNum(tot.won), rptPct(tot.won, tot.n) + ' نرخ برد'), dbKpi('ازدست‌رفته', fmtNum(tot.lost), ''), dbKpi('فروش بعد از فرصت', fmtToman(tot.revenue), `${fmtNum(tot.buyers)} خریدار`)])}
+    <div class="db-grid" style="margin-top:14px">
+      <div class="db-cell" style="grid-column:span 6">${tbl('rptSiteLeadKind', 'به تفکیک ورودی', Object.values(byKind))}</div>
+      <div class="db-cell" style="grid-column:span 6">${tbl('rptSiteLeadOwner', 'به تفکیک مسئول', Object.values(byOwner))}</div>
+      <div class="db-cell" style="grid-column:span 12">${tbl('rptSiteLeadWeek', 'هفته', Object.values(byWeek).sort((a, b)=>b.k-a.k))}</div>
+    </div>${rptNote('فرصت‌های منشأ «سایت» (فرم مشاوره، چت آنلاین، وبهوک) در بازه. فروش بعد از فرصت = جمع فاکتورهای فروش همان شخص از تاریخ فرصت به بعد، فقط برای فرصت‌های برنده.')}`);
+}
 /* ---------- ارتباطات ---------- */
 let RN_CHAT = { key:'', rows:null, busy:false };
 function rptChatPerfHtml(){
@@ -468,6 +493,6 @@ function rptMkCostCatHtml(){
   add('hr', 'payroll', ['staffCost','هزینهٔ نیرو', hrP, ()=>hrReady(rptStaffCostHtml), true]);
   add('perf', 'tasks', ['onTime','تسک به‌موقع', ()=>perm('task.view'), rptTasksOnTimeHtml, true]);
   /* ارتباطات: «سایت» و «گفتگو» دو گزارش یک تب */
-  RPT_GROUPS.site = { key:'repSiteTab', items:[['site','سایت', ()=>perm('report.site'), ()=>pageSiteReport(), true], ['chat','عملکرد گفتگو', ()=>perm('report.site'), rptChatPerfHtml, true]] };
+  RPT_GROUPS.site = { key:'repSiteTab', items:[['site','سایت', ()=>perm('report.site'), ()=>pageSiteReport(), true], ['chat','عملکرد گفتگو', ()=>perm('report.site'), rptChatPerfHtml, true], ['siteLeads','فرصت‌ها و فروش', ()=>perm('report.site') && canMk(), rptSiteLeadsHtml, true]] };
   const t = DOMAINS.reports.tabs.find(x=>x[0]==='site'); if(t) t[4] = ()=>pageRptGroup('site');
 })();

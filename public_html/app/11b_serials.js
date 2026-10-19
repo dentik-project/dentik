@@ -31,7 +31,7 @@ function serialRefInfo(ref){
   return { label:ref, open:'' };
 }
 const serKeyDate = k => k ? faDigits(`${Math.floor(k/10000)}/${Math.floor(k/100)%100}/${k%100}`) : '';
-const serParty = id => { const c = id ? CUSTOMERS.find(x=>x.id===+id) : null; return c ? personLabel(c) : ''; };
+const serParty = id => { const c = id ? custById(+id) : null; return c ? personLabel(c) : ''; };
 
 /* کادر سریال زیر ردیف (خرید، حواله، برگشت از خرید): mode = in (ورود: تایپ یا ساخت خودکار) | out (خروج: از موجودها) */
 function serialBoxHtml(pfx, i, r, mode, colspan, ro, ref){

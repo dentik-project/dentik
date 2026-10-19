@@ -654,6 +654,15 @@ let ADS = [];
 let MKT_CHANNELS = [];
 let CHANNEL_STATS = [];
 let CUSTOMERS = [];
+/* جست‌وجوی شخص با شناسه: شاخص یک‌بار ساخته می‌شود (CUSTOMERS.find برای هر ردیف جدول روی ده‌ها هزار شخص، سیستم‌های ضعیف را قفل می‌کرد) */
+let CUST_IDX = null;
+function custIdx(){
+  const X = CUST_IDX;
+  if(X && X.l===CUSTOMERS && X.n===CUSTOMERS.length && X.e===(typeof LOADER_EPOCH==='undefined' ? 0 : LOADER_EPOCH)) return X;
+  const m = new Map(), ms = new Map(); CUSTOMERS.forEach(c=>{ if(!m.has(c.id)) m.set(c.id, c); const k = String(c.id); if(!ms.has(k)) ms.set(k, c); });
+  return CUST_IDX = { l:CUSTOMERS, n:CUSTOMERS.length, e:(typeof LOADER_EPOCH==='undefined' ? 0 : LOADER_EPOCH), m, ms };
+}
+const custByIdS = id => custIdx().ms.get(String(id));
 let PURCHASES = [];
 let MKT_ADS = [];
 function mktChannelName(id){ const c = MKT_CHANNELS.find(x=>x.id===Number(id)); return c? c.name : '—'; }

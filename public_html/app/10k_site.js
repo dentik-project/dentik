@@ -159,7 +159,7 @@ function pageSiteReport(){
   const srcCols = [{ id:'s', label:'منبع', align:'right', filter:true, text:r=>r.source, cell:r=>siteEsc(r.source) }, num('v','بازدید', r=>+r.views), num('u','بازدیدکنندهٔ یکتا', r=>svis[r.source]||0)];
   const dev = k => rptSum(R.devices.filter(d=>d.device===k), d=>+d.views);
   return rptShell('گزارش سایت', `${rptKpis([dbKpi('بازدید صفحه', fmtNum(views), ''), dbKpi('بازدیدکنندهٔ یکتا', fmtNum(vis), 'بر اساس روز'), dbKpi('فرم مشاوره', fmtNum(consult), ''), dbKpi('لید از چت', fmtNum(chatL), ''),
-      dbKpi('نرخ تبدیل', vis ? rptPct(consult+chatL, vis) : '—', 'فرم ÷ بازدیدکننده'), dbKpi('موبایل', views ? rptPct(dev('mobile'), views) : '—', `رایانه ${views ? rptPct(dev('desktop'), views) : '—'}`)])}
+      dbKpi('نرخ تبدیل', vis ? rptPct(consult+chatL, vis) : '—', 'فرم ÷ بازدیدکننده'), dbKpi('صفحه به‌ازای هر بازدیدکننده', vis ? fmtNum(Math.round(views/vis*10)/10) : '—', ''), dbKpi('پربازدیدترین منبع', (R.sources[0]||{}).source ? siteEsc(R.sources[0].source) : '—', R.sources[0] ? `${fmtNum(+R.sources[0].views)} بازدید` : ''), dbKpi('موبایل', views ? rptPct(dev('mobile'), views) : '—', `رایانه ${views ? rptPct(dev('desktop'), views) : '—'}`)])}
     <div class="db-grid" style="margin-top:14px">
       <div class="db-cell" style="grid-column:span 12">${dbCard('روزانه', dentikTable('siteRptDays', { cols:dayCols, list:Object.values(byDay).sort((a, b)=>b.k-a.k), totals:true, emptyText:'در این بازه بازدیدی ثبت نشده' }))}</div>
       <div class="db-cell" style="grid-column:span 7">${dbCard('صفحه‌های پربازدید', dentikTable('siteRptPages', { cols:pageCols, list:R.pages, totals:true, emptyText:'—' }))}</div>
@@ -224,8 +224,6 @@ function setSiteTab(t){ state.siteTab = t; render(); }
 DOMAINS.site = { title:'سایت', key:'siteTab', setter:'setSiteTab', pre:()=>{ if(!MK.loaded && canMk()) loadMkData().then(render); }, tabs:[
   ['chats','گفتگوها', ()=>perm('siteChat.view'), 'site', ()=>pageSiteChats()],
   ['forms','فرم‌ها', ()=>perm('siteForm.view'), 'site', ()=>pageSiteForms()],
-  ['report','گزارش سایت', ()=>perm('report.site'), 'site', ()=>pageSiteReport()],
-  ['install','تنظیمات', ()=>perm('siteSettings.view'), 'site', ()=>pageSiteInstall()],
 ]};
 HUB_TAB_KEY.site = 'siteTab';
 DOMAINS.reports.tabs.splice(Math.max(0, DOMAINS.reports.tabs.findIndex(t=>t[0]==='crm') + 1), 0, ['site','ارتباطات', ()=>perm('report.site'), 'site', ()=>pageSiteReport()]);

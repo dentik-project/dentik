@@ -299,7 +299,7 @@ function closeRecordHistory(){ state.recHist = null; render(); }
 function histValue(k, v){
   if(v===null || v===undefined || v==='') return '—';
   if(['ownerId','observerId'].includes(k)){ const u = APP_USERS.find(x=>String(x.id)===String(v)); if(u) return u.fullName; }
-  if(['customerId','supplierId','personId'].includes(k)){ const c = CUSTOMERS.find(x=>String(x.id)===String(v)); if(c) return c.name; }
+  if(['customerId','supplierId','personId'].includes(k)){ const c = custByIdS(v); if(c) return c.name; }
   if(typeof v==='object') return Array.isArray(v) ? `${fmtNum(v.length)} ردیف` : '…';
   const t = formPlain(String(v)); return formEsc(t.length > 80 ? t.slice(0, 80)+'…' : faDigits(t));
 }

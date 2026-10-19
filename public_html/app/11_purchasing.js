@@ -58,7 +58,7 @@ const invLineNet = i => Math.round(i.qty*i.unitCost) - i.discount;
 function invTotals(items){ const r = { gross:0, disc:0, tax:0, total:0, stock:0, expense:0 }; items.forEach(i=>{ const g = Math.round(i.qty*i.unitCost); r.gross += g; r.disc += i.discount; r.tax += i.tax; r.total += g - i.discount + i.tax; r[i.kind] += g - i.discount; }); return r; }
 function invPurchaseTotal(pid){ return invTotals(invItemsOf(pid)).total; }
 function invPaid(pid){ const p = invPurchase(pid); if(p && p.legacy) return { paid: legacyPayMap().pur[+pid]||0, open:0 }; return INV.paid[+pid] || { paid:0, open:0 }; }
-function invSupplierName(p){ return p && p.supplierId ? personLabel(CUSTOMERS.find(c=>c.id===p.supplierId)) : ''; }
+function invSupplierName(p){ return p && p.supplierId ? personLabel(custById(p.supplierId)) : ''; }
 /* نام نمایشی شخص: نام شرکت (اگر دارد)، وگرنه نام */
 const personLabel = c => c ? (c.company || c.name || '') : '';
 function invAllUnits(){ return INV.allUnits || FIN.allUnits; }

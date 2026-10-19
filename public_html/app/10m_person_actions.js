@@ -24,7 +24,7 @@ function personActionsBtn(c){
 }
 function personActionsOpen(ev, id){
   ev.stopPropagation();
-  const c = CUSTOMERS.find(x=>x.id===+id); if(!c) return;
+  const c = custById(+id); if(!c) return;
   document.querySelectorAll('.add-menu-pop').forEach(e=>e.remove());
   const b = ev.currentTarget.getBoundingClientRect(), m = document.createElement('div');
   m.className = 'row-menu-panel add-menu-pop';
@@ -41,7 +41,7 @@ async function personActionGo(js){
 }
 function personNewServiceForm(cid){
   const p = servicesProcess(); if(!p) return;
-  const c = CUSTOMERS.find(x=>x.id===+cid);
+  const c = custById(+cid);
   openUnifiedRunDraft(p.id);
   /* اولین فیلد «مشتری» فرم خدمات با همین شخص پر می‌شود */
   for(const s of ACTIVITY_RUN_STEPS){ const f = (runStepDef(s).fields||[]).find(f=>f.optionsSource==='customers' || f.type==='customer'); if(f && c){ s.fieldValues = s.fieldValues || {}; s.fieldValues[f.id] = c.name; break; } }
@@ -49,12 +49,12 @@ function personNewServiceForm(cid){
 }
 function personNewPurchase(cid){ invEnsure(); openInvPurchase('new'); state.invSupplier = +cid; render(); }
 function personNewLead(cid){
-  const c = CUSTOMERS.find(x=>x.id===+cid);
+  const c = custById(+cid);
   openMkLead('new');
   setTimeout(()=>{ const id = document.getElementById('cc-opp-id'), q = document.getElementById('cc-opp-search'); if(id && c){ id.value = c.id; if(q) q.value = personLabel ? personLabel(c) : c.name; } }, 40);
 }
 function personNewTask(cid){
-  const c = CUSTOMERS.find(x=>x.id===+cid);
+  const c = custById(+cid);
   openMeetingActionModal();
   setTimeout(()=>{ const t = document.getElementById('ma2-title'); if(t && !t.value && c) t.value = `پیگیری ${c.name}`; }, 40);
 }
@@ -63,7 +63,7 @@ function openPersonSms(cid){ state.personSms = { id:+cid, text:'' }; render(); s
 function closePersonSms(){ state.personSms = null; render(); }
 function personSmsHtml(){
   const P = state.personSms; if(!P) return '';
-  const c = CUSTOMERS.find(x=>x.id===P.id); if(!c){ state.personSms = null; return ''; }
+  const c = custById(P.id); if(!c){ state.personSms = null; return ''; }
   return stdFormHtml({ entity:'پیامک', isEdit:true, name:c.name, width:460, z:1400, noPrint:true, saveLabel:'ارسال', onSave:'sendPersonSms()', onClose:'closePersonSms', body:`
     <div class="field"><label>گیرنده</label><div class="tf-static">${String(c.name||'').replace(/</g,'&lt;')} — <span class="num" dir="ltr">${faDigits(c.phone||'—')}</span></div></div>
     <div class="field"><label>متن پیام</label><textarea id="psms-text" rows="5" oninput="state.personSms.text=this.value;const n=document.getElementById('psms-n');if(n)n.textContent=faDigits(String(smsParts(this.value)))+' پیامک'" placeholder="مثلاً: {نام} عزیز، دوچرخهٔ شما آماده تحویل است.">${String(P.text||'').replace(/</g,'&lt;')}</textarea>

@@ -5,7 +5,7 @@
    • قفل: سند تأییدشدهٔ مدیر مالی دیگر تغییر یا حذف نمی‌شود (دسترسی «تأیید و قفل اسناد»؛ قفل در سرور هم بررسی می‌شود) */
 const DOC_CLOSE = { sale:'closeSaleModal', purchase:'closeInvPurchase', txn:'closeFinTxn', journal:'closeFinJournal', stock:'closeInvMove', auto:'closeInvAutoDoc' };
 const docDate = o => o && o.year ? fmtDateShort(o.day, o.month, o.year) : '';
-function docPartyName(pid){ return pid ? ((CUSTOMERS.find(c=>c.id===+pid)||{}).name || '') : ''; }
+function docPartyName(pid){ return pid ? ((custById(+pid)||{}).name || '') : ''; }
 /* سندهای انبار دستیِ وصل به یک فاکتور (ref_doc = s:id یا p:id) */
 function docStockOf(ref){ if(!INV.loaded) return []; const seen = {}; return INV.adjust.filter(a=>a.refDoc===ref).filter(a=>{ const k = invDocKey(a); if(seen[k]) return false; return seen[k] = true; }); }
 function docRelated(type, o){

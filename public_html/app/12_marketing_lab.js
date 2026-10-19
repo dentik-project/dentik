@@ -84,11 +84,15 @@ async function mkReload(oppId){ await loadMkData(); if(oppId) await loadMkHistor
 function mkLostReasons(){ const v = MK.settings.lostReasons; return Array.isArray(v) && v.length ? v : MK_DEFAULT_LOST; }
 
 /* ---- تاریخ: هر تاریخ شمسی ← شمارهٔ روز (برای همپوشانی بازه‌ها) ---- */
+const MK_DAYNUM = new Map();
 function mkDayNum(y, m, d){
   if(!y || !m) return null;
+  const key = y + '|' + m + '|' + d, hit = MK_DAYNUM.get(key); if(hit!==undefined) return hit;
   const mi = MONTHS.indexOf(m); if(mi<0) return null;
   const [gy,gm,gd] = j2g(parseFa(y), mi+1, Math.max(1, parseFa(d)||1));
-  return Math.round(Date.UTC(gy, gm-1, gd)/86400000);
+  const v = Math.round(Date.UTC(gy, gm-1, gd)/86400000);
+  if(MK_DAYNUM.size > 20000) MK_DAYNUM.clear();
+  MK_DAYNUM.set(key, v); return v;
 }
 function mkMonthSpan(y, m){ const s = mkDayNum(y, m, '۱'); return s===null ? null : [s, s + calendarMonthLength(m) - 1]; }
 function mkFrac(s, e, a, b){ if(s===null || e===null) return 0; if(e<s) e = s; const o = Math.min(e,b) - Math.max(s,a) + 1; return o>0 ? o/(e-s+1) : 0; }
@@ -582,7 +586,7 @@ async function saveMkLead(){
         cid = res && res.id; await refreshCustomer(cid);
       }
     }
-    const person = CUSTOMERS.find(c=>c.id===cid) || {};
+    const person = custById(cid) || {};
     const t = getCurrentPersianYMD();
     const res = await api('mk_leads_save', {method:'POST', body:{ name:person.name||'', customerId:cid, productIds, ownerId:v('mko-owner'), stage:'consult', status:'open',
       oppKind: personHasSale(cid) ? 'repeat' : 'new', year:t.year, month:t.month, day:t.day }});
@@ -895,7 +899,7 @@ async function saveMkChannel(){
 function closeMkAttr(){ state.mkAttrForm = null; render(); }
 function mkAttrFormHtml(){
   if(!state.mkAttrForm) return '';
-  const c = CUSTOMERS.find(x=>x.id===state.mkAttrForm);
+  const c = custById(state.mkAttrForm);
   if(!c){ state.mkAttrForm = null; return ''; }
   const man = MK.attribution[String(c.id)] || {};
   const auto = mkSourceMap()[c.id] || {};

@@ -140,7 +140,7 @@ function salePrintMeta(s){
   let m = null; try{ m = s.printMeta ? JSON.parse(s.printMeta) : null; }catch(e){}
   const taxed = saleCfgOf(s).taxOn, kind = m && m.kind ? m.kind : (taxed ? 'legal' : 'personal');
   const co = (appSettings().company || {})[kind] || {};
-  const c = CUSTOMERS.find(x=>x.id===s.customerId) || {};
+  const c = custById(s.customerId) || {};
   const addr = String(c.address||'').trim(), city = String(c.city||'').trim();
   /* مقدارهای ذخیره‌شدهٔ پرینت قبلی فقط وقتی پر باشند جای اطلاعات شرکت/پروندهٔ مشتری را می‌گیرند (خانهٔ خالیِ پرینت قبلی، اطلاعات تازه را پاک نمی‌کند) */
   const filled = o => Object.fromEntries(Object.entries(o||{}).filter(([, v])=>String(v||'').trim()));
