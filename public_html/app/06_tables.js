@@ -1280,7 +1280,7 @@ function fieldPickerHtml(ref_, v, list, label, addFn, pickFn){
   const open = state.fieldPickerOpen===ref_;
   const domId = 'fp-input-'+ref_.replace(/[^A-Za-z0-9]/g,'_');
   const query = state.fieldPickerQuery||'';
-  const items = list.filter(x=>!query || x.name.includes(query));
+  const items = list.filter(x=>!query || srchMatch(x.name, query)).slice(0, 60);
   const q = x=>(x===undefined||x===null?'':String(x)).replace(/"/g,'&quot;');
   return `<div style="position:relative">
     <input id="${domId}" data-no-value-restore type="text" value="${open?q(query):q(v)}" placeholder="جست‌وجو یا انتخاب ${label}…" autocomplete="off"
@@ -1301,7 +1301,8 @@ function openFieldPicker(scope, ref, fid){
   state.fieldPickerQuery = '';
   render();
 }
-function setFieldPickerQuery(v){ state.fieldPickerQuery = v; render(); }
+let FP_TIMER = 0;
+function setFieldPickerQuery(v){ state.fieldPickerQuery = v; clearTimeout(FP_TIMER); FP_TIMER = setTimeout(render, 150); }
 function pickEntityFieldValue(scope, ref, fid, name){ setFieldVal(scope, ref, fid, name, false); state.fieldPickerOpen = null; render(); }
 function openCustomerModalForField(scope, ref, fid){
   state.customerModalForField = {scope, ref, fid};
@@ -1316,7 +1317,9 @@ function openProductModalForField(scope, ref, fid){
 const ENTITY_QUICK_ADD = { customers:'openCustomerModalForField', products:'openProductModalForField' };
 function entityFieldPickerHtml(ref_, v, entityKey){
   const e = ENTITY_REGISTRY.find(x=>x.key===entityKey);
-  const list = e ? e.list().map(x=>({name: String(x[e.nameField]||'')})).filter(x=>x.name) : [];
+  /* فهرست‌های بزرگ (ده‌ها هزار شخص): فقط ۶۰ ردیف هم‌خوان با تایپ ساخته می‌شود، نه همهٔ ردیف‌ها در هر حرف */
+  const toks = srchTokens(state.fieldPickerQuery||''), list = [];
+  if(e) for(const x of e.list()){ if(x.mergedInto) continue; const nm = String(x[e.nameField]||''); if(!nm) continue; if(toks.length && !srchMatchRow(x, [e.nameField], toks)) continue; list.push({ name:nm }); if(list.length >= 60) break; }
   return fieldPickerHtml(ref_, v, list, e?e.label:'', ENTITY_QUICK_ADD[entityKey]||null, 'pickEntityFieldValue');
 }
 function toggleFieldChk(scope, ref, fid, i){

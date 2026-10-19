@@ -23,16 +23,23 @@ function ssOpen(sel){
   pop.innerHTML = `<input class="ss-q" placeholder="جست‌وجو…" autocomplete="off"/><div class="ss-list"></div>`;
   document.body.appendChild(pop);
   SS.open = { sel, pop, idx:-1 };
-  const q = pop.firstChild, list = pop.lastChild;
+  const q = pop.firstChild, list = pop.lastChild, opts0 = sel.options.length;
+  /* گزینه‌های فهرست‌های بزرگ (ده‌ها هزار شخص): متن نرمال‌شده یک بار ساخته می‌شود و فقط ۸۰ نتیجهٔ اول در صفحه می‌آید */
+  const LIM = 80; let items = null;
+  const build = ()=>{ items = []; const opts = sel.options; for(let i = 0; i < opts.length; i++){ const o = opts[i], t = o.textContent, h = srchNorm(t); items.push({ i, o, t, h, hs:h.replace(/ /g, '') }); } };
   const draw = ()=>{
-    const v = q.value.trim().toLowerCase(), out = []; let group = null;
-    [...sel.options].forEach((o, i)=>{
-      const t = o.textContent.trim();
-      if(v && !srchMatch(t, v)) return;
+    if(!items) build();
+    const toks = srchTokens(q.value), out = []; let group = null, shown = 0, more = false;
+    for(let n = 0; n < items.length; n++){
+      const it = items[n];
+      if(toks.length){ let ok = true; for(let k = 0; k < toks.length; k++){ if(!it.h.includes(toks[k]) && !it.hs.includes(toks[k])){ ok = false; break; } } if(!ok) continue; }
+      if(shown >= LIM && it.i!==sel.selectedIndex){ more = true; continue; }
+      const o = it.o, t = it.t.trim();
       const g = o.parentElement && o.parentElement.tagName==='OPTGROUP' ? o.parentElement.label : null;
       if(g!==group){ group = g; if(g) out.push(`<div class="ss-group">${g.replace(/</g,'&lt;')}</div>`); }
-      out.push(`<button type="button" class="ss-opt ${i===sel.selectedIndex?'on':''}" data-i="${i}" ${o.disabled?'disabled':''}>${t.replace(/</g,'&lt;') || '—'}</button>`);
-    });
+      out.push(`<button type="button" class="ss-opt ${it.i===sel.selectedIndex?'on':''}" data-i="${it.i}" ${o.disabled?'disabled':''}>${t.replace(/</g,'&lt;') || '—'}</button>`); shown++;
+    }
+    if(more) out.push('<div class="ss-none">برای دیدن بقیه، بخشی از نام را تایپ کنید</div>');
     list.innerHTML = out.join('') || '<div class="ss-none">موردی پیدا نشد</div>';
     SS.open.idx = -1;
   };
@@ -45,7 +52,7 @@ function ssOpen(sel){
   if(below < 260 && r.top > below){ pop.style.bottom = (vh - r.top + 4) + 'px'; } else { pop.style.top = (r.bottom + 4) + 'px'; }
   pop.style.maxHeight = Math.min(340, Math.max(160, (below < 260 && r.top > below ? r.top : below) - 16)) + 'px';
   const cur = list.querySelector('.ss-opt.on'); if(cur) cur.scrollIntoView({ block:'nearest' });
-  q.addEventListener('input', draw);
+  let qt = 0; q.addEventListener('input', ()=>{ clearTimeout(qt); qt = setTimeout(draw, opts0 > 400 ? 120 : 0); });
   q.addEventListener('keydown', e=>{
     const opts = [...list.querySelectorAll('.ss-opt:not([disabled])')];
     if(e.key==='ArrowDown' || e.key==='ArrowUp'){ e.preventDefault(); if(!opts.length) return;
