@@ -241,6 +241,6 @@ async function finApprove(ids, approved){
 function fjPersonList(q){
   const dl = document.getElementById('fj-person-list'); if(!dl) return;
   const toks = srchTokens(q), out = [];
-  for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(!toks.length || srchMatch([c.name, c.phone], toks)){ out.push(c); if(out.length >= 50) break; } }
+  for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(!toks.length || srchMatchRow(c, ['name','phone'], toks)){ out.push(c); if(out.length >= 50) break; } }
   dl.innerHTML = out.map(c=>`<option value="${String(c.name).replace(/"/g,'&quot;')}"></option>`).join('');
 }

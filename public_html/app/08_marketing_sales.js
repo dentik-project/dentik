@@ -839,7 +839,7 @@ function faNumWords(n){
 function productComboListHtml(idx, query){
   /* فاکتور خدمات: اول خدمات، بعد لوازم جانبی و قطعات (همهٔ کالاها) */
   const toks = srchTokens(query);
-  let filtered = PRODUCTS.filter(p=>p.active!==false && (!toks.length || srchMatch([p.name, p.category, p.code], toks)));
+  let filtered = PRODUCTS.filter(p=>p.active!==false && (!toks.length || srchMatchRow(p, ['name','category','code'], toks)));
   if(state.saleService) filtered = [...filtered.filter(p=>p.isStock===false), ...filtered.filter(p=>p.isStock!==false)];
   return filtered.map(p=>{ const q = p.isStock!==false ? invAvailable(p.id) : null;
     return `<button type="button" onclick="selectProductForLine(${idx}, ${p.id})" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px"><span>${p.name}</span>${q===null ? '' : `<span class="${q>0?'fin-dim':'fin-a-payment'}" style="font-size:11px">موجودی ${invQtyFmt(q)}</span>`}</button>`; }).join('') || `<div style="padding:8px 12px;color:var(--ink-faint);font-size:12px">یافت نشد</div>`;
@@ -998,12 +998,18 @@ const CC_ON_PICK = {};
 function customerComboListHtml(prefix, query){
   /* فقط ۶۰ نتیجهٔ اول ساخته می‌شود (قبلاً هر بار همهٔ ده‌ها هزار شخص ساخته می‌شد و فرم فاکتور کند بود) */
   const toks = srchTokens(query), out = [];
-  for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(!toks.length || srchMatch([c.name, c.company, c.phone], toks)){ out.push(c); if(out.length >= 60) break; } }
+  for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(!toks.length || srchMatchRow(c, ['name','company','phone'], toks)){ out.push(c); if(out.length >= 60) break; } }
   const more = toks.length ? '' : `<div style="padding:8px 12px;font-size:11.5px;color:var(--ink-faint)">برای پیدا کردن بقیه، نام یا موبایل را تایپ کنید</div>`;
   const filtered = out;
   return (filtered.length ? '' : `<div style="padding:8px 12px;font-size:12px;color:var(--ink-faint)">پیدا نشد</div>`) + filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.company ? `${c.company} <span class="fin-dim">(${c.name})</span>` : c.name}</button>`).join('') + (filtered.length ? more : '');
 }
+let CC_TIMER = 0;
+/* با هر حرف فهرست ساخته نشود: ۱۲۰ میلی‌ثانیه بعد از آخرین حرف */
 function filterCustomerCombo(prefix, query){
+  clearTimeout(CC_TIMER); const panel0 = document.getElementById(`cc-${prefix}-combo`); if(panel0) panel0.style.display = 'block';
+  CC_TIMER = setTimeout(()=>filterCustomerComboNow(prefix, query), 120);
+}
+function filterCustomerComboNow(prefix, query){
   const panel = document.getElementById(`cc-${prefix}-combo`);
   if(panel) panel.style.display='block';
   const list = document.getElementById(`cc-${prefix}-combo-list`);

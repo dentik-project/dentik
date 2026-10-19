@@ -121,10 +121,14 @@ function dtDrop(e, key, targetId){
   p.order.splice(p.order.indexOf(targetId), 0, dtDragId);
   dtDragId = null; dtSavePrefs(key, p); render();
 }
+let DT_SEARCH_TIMER = 0;
+/* جدول بزرگ با هر حرف از نو ساخته نشود: بعد از ۲۰۰ میلی‌ثانیه سکوتِ تایپ */
 function dtSetSearch(key, val){
-  const st = getTableState(key); st.search = val; st.page = 1; render();
-  const el = document.getElementById('dts-'+key);
-  if(el){ el.focus(); try{ el.setSelectionRange(val.length, val.length); }catch(e){} }
+  const st = getTableState(key); st.search = val; st.page = 1;
+  clearTimeout(DT_SEARCH_TIMER);
+  DT_SEARCH_TIMER = setTimeout(()=>{ render();
+    const el = document.getElementById('dts-'+key);
+    if(el){ el.focus(); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} } }, 200);
 }
 function pgSelectHtml(id, options, current, exprTemplate){
   const found = options.find(o=>o[0]!==null && String(o[0])===String(current));

@@ -696,6 +696,16 @@ function srchMatch(hay, q){
   const hs = h.replace(/ /g, '');
   return toks.every(t=>h.includes(t) || hs.includes(t));
 }
+/* نسخهٔ سریع برای فهرست‌های بزرگ (اشخاص، کالاها): متن نرمال‌شدهٔ هر ردیف یک بار ساخته و نگه داشته می‌شود، نه در هر حرفِ تایپ‌شده برای همهٔ ردیف‌ها */
+const SRCH_CACHE = new WeakMap();
+function srchMatchRow(row, fields, toks){
+  if(!toks.length) return true;
+  let e = SRCH_CACHE.get(row), ok = !!e;
+  if(ok) for(let i = 0; i < fields.length; i++){ if(e.v[i] !== row[fields[i]]){ ok = false; break; } }
+  if(!ok){ const v = fields.map(f=>row[f]), h = srchNorm(v.map(x=>x===undefined||x===null ? '' : x).join(' ')); e = { v, h, hs:h.replace(/ /g, '') }; SRCH_CACHE.set(row, e); }
+  for(let i = 0; i < toks.length; i++){ if(!e.h.includes(toks[i]) && !e.hs.includes(toks[i])) return false; }
+  return true;
+}
 function scheduleLabel(a){
   const timeSuffix = a.schTime ? ` — ساعت ${faDigits(a.schTime)}` : '';
   if(a.scheduleType==='range'){ const e = taskRangeEnd(a); return e ? `از ${fmtDate(a.schDay,a.schMonth,a.schYear)} تا ${fmtDate(e.day,e.month,e.year)}${timeSuffix}` : `از ${fmtDate(a.schDay,a.schMonth,a.schYear)}${timeSuffix}`; }

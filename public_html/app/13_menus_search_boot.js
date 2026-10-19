@@ -186,7 +186,7 @@ function globalSearchResults(){
     if(x.label.toLowerCase().includes(q)) out.push({type:'صفحه', label:x.label, sub:'', onclick:`goToGlobalResult('${x.page}')`});
     if(d) domainTabs(x.page).forEach(t=>{ if(String(t[1]).toLowerCase().includes(q)) out.push({type:'صفحه', label:t[1], sub:x.label, onclick:`goToGlobalResult('${x.page}','${d.key}','${t[0]}')`}); }); });
   if(typeof RPT_GROUPS!=='undefined') domainTabs('reports').forEach(t=>{ const G = RPT_GROUPS[t[0]]; if(G) G.items.filter(it=>it[0]!=='dash' && it[2]() && String(it[1]).toLowerCase().includes(q)).forEach(it=>out.push({type:'گزارش', label:it[1], sub:t[1], onclick:`state['${G.key}']='${it[0]}';goToGlobalResult('reports','repTab','${t[0]}')`})); });
-  if((canPersons() || canSales())) CUSTOMERS.filter(c=>!c.mergedInto && srchMatch([c.name, c.phone, c.company], q)).slice(0,5)
+  if((canPersons() || canSales())) CUSTOMERS.filter((tk=>c=>!c.mergedInto && srchMatchRow(c, ['name','phone','company'], tk))(srchTokens(q))).slice(0,5)
     .forEach(c=>out.push({type:'شخص', label:c.name, sub:c.phone?faDigits(c.phone):'', onclick:`closeGlobalSearch();openCustomerProfile(${c.id})`}));
   /* فاکتورها: شمارهٔ فاکتور (با ارقام فارسی یا لاتین؛ شمارهٔ دقیق اول و جلوتر از بقیهٔ نتیجه‌ها) یا نام طرف حساب */
   if(canSales() && SALES_LOADED){
@@ -197,7 +197,7 @@ function globalSearchResults(){
     if(isNum) out.unshift(...inv); else out.push(...inv);
   }
   /* کالا و خدمت: نام یا کد */
-  if(perm('product.view')) PRODUCTS.filter(x=>srchMatch([x.name, x.code], q)).slice(0,5)
+  if(perm('product.view')) PRODUCTS.filter((tk=>x=>srchMatchRow(x, ['name','code'], tk))(srchTokens(q))).slice(0,5)
     .forEach(x=>out.push({type:'کالا', label:x.name, sub:x.code ? faDigits(x.code) : (x.category||''), onclick:`closeGlobalSearch();editProduct(${JSON.stringify(x.id)})`}));
   /* سریال کالا */
   if(q.length>=3 && (serialsEnsure(), SER.loaded)) SER.list.filter(s=>s.serial.toLowerCase().includes(toLatinDigits(q))).slice(0,5)
