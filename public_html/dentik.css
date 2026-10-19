@@ -2917,3 +2917,9 @@ input.num, .inv-in.num, .ip-table .inv-in.num, input[inputmode="numeric"], input
 .fbp input[type=text], .fbp input[type=date], .fbp select, .fbp textarea{ width:100%; box-sizing:border-box; font:inherit; font-size:13px; padding:9px 11px; border:1px solid #d9d9d9; border-radius:var(--rad); background:#fff; color:#1b1b1b; }
 .fbp.dark input[type=text], .fbp.dark select, .fbp.dark textarea{ background:#2a2a2d; border-color:#444; color:#f2f2f2; }
 .fbp-o{ display:flex; align-items:center; gap:7px; font-size:13px; margin:3px 0; } .fbp-b{ margin-top:12px; width:100%; font:inherit; font-weight:700; font-size:13.5px; color:#fff; background:var(--acc); border:0; border-radius:var(--rad); padding:11px; cursor:default; }
+/* فرم‌ساز: ستون فیلدها + تنظیمات (راست)، پیش‌نمایش + کد (چپ) */
+.fb-sep{ height:1px; background:var(--border); margin:18px 0 14px; }
+.fb-prev{ width:100%; height:300px; border:0; display:block; background:transparent; }
+.fb-prevbox{ border:1px dashed var(--border); border-radius:14px; padding:14px; background:#fff; }
+.fb-prevbox.dark{ background:#e9e9ec; }
+.fb-right #fb-code{ margin-top:4px; }

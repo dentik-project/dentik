@@ -8,7 +8,7 @@ const FB_ROLES = [['', 'بدون نقش'], ['name', 'نام مشتری'], ['mobi
 let FB = { defs:null, draft:null, busy:false, notReady:false };
 const fbEsc = x => String(x===null||x===undefined ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const fbHasOpts = t => t==='select' || t==='radio' || t==='checkbox';
-const fbDefaults = () => ({ title:'', desc:'', button:'ارسال', success:'ثبت شد؛ سپاسگزاریم.', accent:'#111111', radius:12, theme:'light', createLead:true, redirect:'' });
+const fbDefaults = () => ({ title:'', desc:'', button:'ارسال', success:'ثبت شد؛ سپاسگزاریم.', accent:'#111111', radius:12, theme:'light', font:'inherit', createLead:true, redirect:'' });
 function fbNewField(type){ return { id:'f' + Math.random().toString(36).slice(2, 8), type, label: (FB_TYPES.find(t=>t[0]===type)||['', 'فیلد'])[1], placeholder:'', help:'', required:false, role:'', options: fbHasOpts(type) ? ['گزینهٔ ۱', 'گزینهٔ ۲'] : [], optionsFrom:'', width:'full' }; }
 
 async function fbLoad(){
@@ -62,25 +62,17 @@ async function fbSave(){
     showToast('✓ فرم ذخیره شد'); const keep = r.id || d.id; FB.defs = null; FB.draft = null; FB.busy = false; await fbLoad(); fbEdit(keep);
   }catch(e){ FB.busy = false; if(btn){ btn.disabled = false; btn.classList.remove('is-busy'); btn.textContent = 'ذخیره'; } alert(e.message||'خطا در ذخیره'); }
 }
-/* ---- پیش‌نمایش (شبیه فرمی که در سایت رسم می‌شود) ---- */
-function fbPreviewHtml(d){
-  const S = d.settings, prods = (SITE.cfg && SITE.cfg.products) || [];
-  const fld = f=>{
-    const opts = f.optionsFrom==='products' ? prods : (f.options||[]), req = f.required ? '<span class="fbp-r">*</span>' : '', lab = f.label ? `<label class="fbp-l">${fbEsc(f.label)}${req}</label>` : '', ph = fbEsc(f.placeholder||'');
-    let c = '';
-    if(f.type==='textarea') c = `<textarea placeholder="${ph}" rows="3"></textarea>`;
-    else if(f.type==='select') c = `<select><option>${ph || 'انتخاب کنید'}</option>${opts.map(o=>`<option>${fbEsc(o)}</option>`).join('')}</select>`;
-    else if(f.type==='radio' || f.type==='checkbox') c = opts.map(o=>`<label class="fbp-o"><input type="${f.type}" disabled/>${fbEsc(o)}</label>`).join('');
-    else if(f.type==='consent') return `<div class="fbp-w ${f.width==='half' ? 'h' : ''}"><label class="fbp-o"><input type="checkbox" disabled/>${fbEsc(f.label)}${req}</label></div>`;
-    else c = `<input type="${f.type==='date' ? 'date' : 'text'}" placeholder="${ph}" ${f.type==='mobile' || f.type==='email' || f.type==='number' ? 'dir="ltr" style="text-align:right"' : ''}/>`;
-    return `<div class="fbp-w ${f.width==='half' ? 'h' : ''}">${lab}${c}${f.help ? `<div class="fbp-h">${fbEsc(f.help)}</div>` : ''}</div>`;
-  };
-  return `<div class="fbp ${S.theme==='dark' ? 'dark' : ''}" style="--acc:${fbEsc(S.accent)};--rad:${+S.radius||0}px">
-    ${S.title ? `<h3>${fbEsc(S.title)}</h3>` : ''}${S.desc ? `<p class="fbp-d">${fbEsc(S.desc)}</p>` : ''}
-    <div class="fbp-g">${d.fields.map(fld).join('') || '<div class="fin-dim">فیلدی نیست</div>'}</div>
-    <button type="button" class="fbp-b">${fbEsc(S.button||'ارسال')}</button></div>`;
+/* ---- پیش‌نمایش: همان صفحهٔ form.php (دقیقاً همان رسم نهایی) در یک iframe؛ پیش‌نویس با POST می‌رود و ذخیره نمی‌شود ---- */
+function fbPreviewHtml(){ return '<iframe name="fb-prev" id="fb-prev" class="fb-prev" title="پیش‌نمایش"></iframe>'; }
+let FB_PT = 0;
+function fbPreview(){ clearTimeout(FB_PT); FB_PT = setTimeout(fbPreviewNow, 250); }
+function fbPreviewNow(){
+  const d = FB.draft; if(!d || !document.getElementById('fb-prev')) return;
+  let f = document.getElementById('fb-pf');
+  if(!f){ f = document.createElement('form'); f.id = 'fb-pf'; f.method = 'post'; f.target = 'fb-prev'; f.style.display = 'none'; f.innerHTML = '<input type="hidden" name="d"/>'; document.body.appendChild(f); }
+  f.action = 'form.php?preview=1&e=1'; f.firstChild.value = JSON.stringify({ name:d.name, fields:d.fields, settings:d.settings }); f.submit();
 }
-function fbPreview(){ const el = document.getElementById('fb-preview'); if(el && FB.draft) el.innerHTML = fbPreviewHtml(FB.draft); }
+window.addEventListener('message', e=>{ const m = e.data; if(m && m.dentikForm==='height' && m.code==='preview'){ const fr = document.getElementById('fb-prev'); if(fr) fr.style.height = Math.max(140, +m.h || 0) + 'px'; } });
 function fbCodesHtml(d){
   if(!d.id) return '<div class="tf-note">بعد از اولین ذخیره، لینک و کد این فرم ساخته می‌شود.</div>';
   const c = SITE.cfg || {}, base = location.origin + location.pathname.replace(/[^/]*$/, ''), link = `${base}form.php?c=${d.code}`;
@@ -110,6 +102,7 @@ function fbFieldHtml(f, i, n){
   </div>`;
 }
 function fbEditorHtml(){
+  setTimeout(fbPreviewNow, 40);
   const d = FB.draft, S = d.settings, ed = perm('siteSettings.edit'), dis = ed ? '' : 'disabled';
   const sf = (label, k, ph) => `<div class="field"><label>${label}</label><input ${dis} value="${fbEsc(S[k])}" placeholder="${ph||''}" oninput="fbSetS('${k}', this.value)"/></div>`;
   return pageShell({ title:'فرم‌ساز', body:`<div class="fb-wrap tf-clean">
@@ -123,26 +116,29 @@ function fbEditorHtml(){
         <div class="settings-h" style="margin:0 0 8px">فیلدها</div>
         ${d.fields.map((f, i)=>fbFieldHtml(f, i, d.fields.length)).join('')}
         ${ed ? `<div class="fb-add"><span class="fin-dim">افزودن:</span>${FB_TYPES.map(([v, l])=>`<button type="button" class="sc-act" onclick="fbAdd('${v}')">+ ${l}</button>`).join('')}</div>` : ''}
-      </div>
-      <div class="fb-right">
-        <div class="settings-h" style="margin:0 0 8px">پیش‌نمایش</div>
-        <div class="fb-prevbox ${S.theme==='dark' ? 'dark' : ''}"><div id="fb-preview">${fbPreviewHtml(d)}</div></div>
-        <div class="settings-h" style="margin:16px 0 8px">ظاهر و رفتار</div>
+        <div class="fb-sep"></div>
+        <div class="settings-h" style="margin:0 0 8px">ظاهر و رفتار</div>
         ${sf('عنوان بالای فرم', 'title', 'مثلاً مشاورهٔ رایگان')}${sf('توضیح زیر عنوان', 'desc', '')}
         <div class="co-grid">${sf('متن دکمه', 'button', 'ارسال')}${sf('پیام بعد از ارسال', 'success', '')}</div>
         <div class="co-grid">
           <div class="field"><label>رنگ دکمه و تأکید</label><input type="color" ${dis} value="${fbEsc(S.accent)}" style="height:40px;padding:4px" oninput="fbSetS('accent', this.value)"/></div>
           <div class="field"><label>گردی گوشه‌ها: <b id="fb-rv" class="num">${fmtNum(S.radius)}</b></label><input type="range" min="0" max="28" ${dis} value="${+S.radius||0}" oninput="document.getElementById('fb-rv').textContent=faDigits(this.value);fbSetS('radius', +this.value)"/></div>
-          <div class="field"><label>پوسته</label><select ${dis} onchange="fbSetS('theme', this.value);render()"><option value="light" ${S.theme==='light' ? 'selected' : ''}>روشن</option><option value="dark" ${S.theme==='dark' ? 'selected' : ''}>تیره</option><option value="auto" ${S.theme==='auto' ? 'selected' : ''}>خودکار (مثل دستگاه)</option></select></div>
+        </div>
+        <div class="co-grid">
+          <div class="field"><label>پوسته</label><select ${dis} onchange="fbSetS('theme', this.value)"><option value="light" ${S.theme==='light' ? 'selected' : ''}>روشن</option><option value="dark" ${S.theme==='dark' ? 'selected' : ''}>تیره</option><option value="auto" ${S.theme==='auto' ? 'selected' : ''}>خودکار (مثل دستگاه)</option></select></div>
+          <div class="field"><label>فونت</label><select ${dis} onchange="fbSetS('font', this.value)"><option value="inherit" ${S.font==='inherit' ? 'selected' : ''}>فونت سایت (در لینک و iframe: وزیرمتن)</option><option value="dentik" ${S.font==='dentik' ? 'selected' : ''}>همیشه وزیرمتن</option><option value="system" ${S.font==='system' ? 'selected' : ''}>فونت سیستم</option></select></div>
         </div>
         <label class="ts-row"><input type="checkbox" ${S.createLead ? 'checked' : ''} ${dis} onchange="fbSetS('createLead', this.checked)"/> هر ارسال، شخص و فرصت تازه بسازد (فیلد «موبایل مشتری» لازم است)</label>
         ${sf('بعد از ارسال به این آدرس برود (اختیاری)', 'redirect', 'https://…')}
+      </div>
+      <div class="fb-right">
+        <div class="settings-h" style="margin:0 0 8px">پیش‌نمایش</div>
+        <div class="fb-prevbox ${S.theme==='dark' ? 'dark' : ''}">${fbPreviewHtml()}</div>
         <div class="settings-h" style="margin:16px 0 8px">کد نصب</div>
         ${fbCodesHtml(d)}
       </div></div></div>` });
 }
-function fbWatch(){ return null; }
-/* ثبت در منو: ارتباطات › فرم‌ساز */
-if(typeof DOMAINS!=='undefined' && DOMAINS.comm){
-  DOMAINS.comm.tabs.push(['builder', 'فرم‌ساز', ()=>perm('siteSettings.view') || perm('siteForm.view'), 'site', ()=>{ if(HUB_CTX) HUB_CTX.subTabs = ''; return pageFormBuilder(); }]);
+/* ثبت در منو: ارتباطات › سایت › فرم‌ساز (زیرتب‌های سایت: گفتگوها، فرم‌ها، فرم‌ساز) */
+if(typeof DOMAINS!=='undefined' && DOMAINS.site){
+  DOMAINS.site.tabs.push(['builder', 'فرم‌ساز', ()=>perm('siteSettings.view') || perm('siteForm.view'), 'site', ()=>pageFormBuilder()]);
 }

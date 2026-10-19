@@ -11,12 +11,18 @@ header('Content-Security-Policy: frame-ancestors *');   // جاسازی در ه�
 header('X-Robots-Tag: noindex');
 $pdo = get_db(); $cfg = site_cfg($pdo);
 $code = preg_replace('/[^a-zA-Z0-9]/', '', (string)($_GET['c'] ?? ''));
+$preview = !empty($_GET['preview']);   // پیش‌نمایش زندهٔ فرم‌ساز: پیش‌نویس با POST می‌آید و ذخیره نمی‌شود
+if ($preview) {
+    $draft = json_decode((string)($_POST['d'] ?? ''), true);
+    $d = is_array($draft) ? ['code' => 'preview', 'name' => site_clean($draft['name'] ?? 'فرم', 150), 'active' => 1, 'fields_a' => site_form_clean_fields($draft['fields'] ?? []), 'settings_a' => site_form_clean_settings($draft['settings'] ?? [])] : null;
+} else
 try { $d = $code !== '' ? site_form_def($pdo, $code) : null; }
 catch (Throwable $e) { dk_error_log($pdo, 'site', 'صفحهٔ فرم باز نشد: ' . $e->getMessage(), 'کد فرم: ' . $code); http_response_code(500); echo '<!doctype html><meta charset="utf-8"><body style="font-family:Tahoma,sans-serif;direction:rtl;padding:24px;color:#555">فرم موقتاً در دسترس نیست. (مدیر: جزئیات در تنظیمات › گزارش خطاها)</body>'; exit; }
 $h = fn($x) => htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8');
 if (!$d || !(int)$d['active']) { http_response_code(404); echo '<!doctype html><meta charset="utf-8"><body style="font-family:Tahoma,sans-serif;direction:rtl;padding:24px;color:#555">این فرم پیدا نشد یا غیرفعال است.</body>'; exit; }
 
-$S = $d['settings_a'] + ['title' => '', 'desc' => '', 'button' => 'ارسال', 'accent' => '#111111', 'radius' => 12, 'theme' => 'light'];
+$S = $d['settings_a'] + ['title' => '', 'desc' => '', 'button' => 'ارسال', 'accent' => '#111111', 'radius' => 12, 'theme' => 'light', 'font' => 'inherit'];
+$fontFam = ($S['font'] ?? 'dentik') === 'system' ? 'Tahoma,"Segoe UI",sans-serif' : "'Vazirmatn',Tahoma,sans-serif";
 $acc = preg_match('/^#[0-9a-fA-F]{6}$/', (string)$S['accent']) ? $S['accent'] : '#111111'; $rad = max(0, min(28, (int)$S['radius'])); $dark = $S['theme'] === 'dark';
 $fields = $d['fields_a'];
 foreach ($fields as &$f) if (($f['optionsFrom'] ?? '') === 'products') $f['options'] = array_values((array)$cfg['products']); unset($f);
@@ -39,18 +45,21 @@ function render_field($f, $h) {
 }
 ?><!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= $h($S['title'] ?: $d['name']) ?></title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300..700&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}html,body{margin:0}body{font-family:Vazirmatn,Tahoma,"Segoe UI",sans-serif;line-height:1.7;color:<?= $dark ? '#f2f2f2' : '#1b1b1b' ?>;background:<?= $embed ? 'transparent' : ($dark ? '#111' : '#f4f4f2') ?>;<?= $embed ? '' : 'min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:24px 14px' ?>}
-.card{width:100%;max-width:560px;<?= $embed ? '' : 'background:' . ($dark ? '#1c1c1e' : '#fff') . ';border-radius:' . ($rad + 6) . 'px;box-shadow:0 8px 30px rgba(0,0,0,.08);padding:24px' ?>}
-<?= $embed && $dark ? '.card{background:#1c1c1e;border-radius:' . ($rad + 6) . 'px;padding:20px}' : '' ?>
-h1{margin:0 0 4px;font-size:19px}.d{margin:0 0 16px;font-size:13.5px;opacity:.75}.g{display:flex;flex-wrap:wrap;gap:12px}.w{flex:1 1 100%;min-width:0}.w.h{flex:1 1 calc(50% - 6px)}
-label.l{display:block;font-size:13px;font-weight:600;margin-bottom:5px}.r{color:#d33;margin-right:3px}.hp{font-size:12px;opacity:.65;margin-top:3px}
-input[type=text],input[type=tel],input[type=email],input[type=date],select,textarea{width:100%;font:inherit;font-size:15px;color:inherit;background:<?= $dark ? '#2a2a2d' : '#fff' ?>;border:1px solid <?= $dark ? '#444' : '#d9d9d9' ?>;border-radius:<?= $rad ?>px;padding:11px 13px;outline:none;-webkit-appearance:none;appearance:none}
-textarea{min-height:96px;resize:vertical}input:focus,select:focus,textarea:focus{border-color:<?= $acc ?>;box-shadow:0 0 0 3px <?= $acc ?>26}
-.o{display:flex;align-items:center;gap:9px;font-size:14.5px;margin:5px 0;cursor:pointer}.o input{width:auto;accent-color:<?= $acc ?>}
-.b{margin-top:16px;width:100%;font:inherit;font-weight:700;font-size:15px;color:#fff;background:<?= $acc ?>;border:0;border-radius:<?= $rad ?>px;padding:13px;cursor:pointer;transition:opacity .15s,transform .15s}.b:hover{opacity:.92}.b:active{transform:scale(.985)}.b[disabled]{opacity:.55;cursor:default}
-.m{margin-top:12px;font-size:14px;min-height:1.3em}.m.ok{color:#2E7D46;font-weight:600}.m.err{color:#c0392b}.hpx{position:absolute;opacity:0;height:0;width:0;padding:0;border:0;overflow:hidden;pointer-events:none}
-@media(max-width:480px){.w.h{flex-basis:100%}.card{<?= $embed ? '' : 'padding:18px' ?>}}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:<?= $fontFam ?>;font-size:14px;line-height:1.75;color:<?= $dark ? '#ececec' : '#1b1b1b' ?>;background:<?= $embed || $preview ? 'transparent' : ($dark ? '#111' : '#f4f4f2') ?>;<?= $embed || $preview ? '' : 'min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:24px 14px' ?>}
+.card{width:100%;max-width:520px;<?= $embed || $preview ? '' : 'background:' . ($dark ? '#1c1c1e' : '#fff') . ';border-radius:' . ($rad + 6) . 'px;box-shadow:0 8px 30px rgba(0,0,0,.07);padding:24px' ?>}
+<?= ($embed || $preview) && $dark ? '.card{background:#1c1c1e;border-radius:' . ($rad + 6) . 'px;padding:18px}' : '' ?>
+h1{margin:0 0 2px;font-size:17px;font-weight:700}.d{margin:0 0 14px;font-size:12.5px;opacity:.7}.g{display:flex;flex-wrap:wrap;gap:10px}.w{flex:1 1 100%;min-width:0}.w.h{flex:1 1 calc(50% - 5px)}
+label.l{display:block;font-size:12px;font-weight:500;margin-bottom:3px;opacity:.85}.r{color:#d33;margin-right:3px}.hp{font-size:11.5px;opacity:.6;margin-top:2px}
+input[type=text],input[type=tel],input[type=email],input[type=date],select,textarea{width:100%;font:inherit;font-size:13.5px;color:inherit;background:<?= $dark ? 'rgba(255,255,255,.06)' : '#fff' ?>;border:1px solid <?= $dark ? 'rgba(255,255,255,.16)' : '#e4e4e4' ?>;border-radius:<?= $rad ?>px;padding:7px 11px;outline:none;-webkit-appearance:none;appearance:none;transition:border-color .15s,box-shadow .15s}
+textarea{min-height:74px;resize:vertical}input:focus,select:focus,textarea:focus{border-color:<?= $acc ?>;box-shadow:0 0 0 3px <?= $acc ?>1f}
+.o{display:flex;align-items:center;gap:8px;font-size:13.5px;margin:4px 0;cursor:pointer}.o input{width:auto;accent-color:<?= $acc ?>}
+.b{margin-top:14px;display:inline-block;width:auto;font:inherit;font-weight:600;font-size:13.5px;color:#fff;background:<?= $acc ?>;border:0;border-radius:<?= $rad ?>px;padding:7px 22px;cursor:pointer;transition:opacity .15s,transform .15s}.b:hover{opacity:.9}.b:active{transform:scale(.98)}.b[disabled]{opacity:.55;cursor:default}
+.m{margin-top:10px;font-size:13px;min-height:1.3em}.m.ok{color:#2E7D46;font-weight:600}.m.err{color:#c0392b}.hpx{position:absolute;opacity:0;height:0;width:0;padding:0;border:0;overflow:hidden;pointer-events:none}
+@media(max-width:480px){.w.h{flex-basis:100%}<?= $embed || $preview ? '' : '.card{padding:18px}' ?>}
 </style></head><body>
 <form class="card" id="f" novalidate>
 <?php if ($S['title']): ?><h1><?= $h($S['title']) ?></h1><?php endif; ?>
@@ -73,6 +82,7 @@ textarea{min-height:96px;resize:vertical}input:focus,select:focus,textarea:focus
       else if(fl.type==='consent') vals[fl.id] = els[0] && els[0].checked ? 1 : 0;
       else vals[fl.id] = els[0] ? els[0].value : ''; });
     btn.disabled = true; msg.className = 'm'; msg.textContent = '';
+    if(<?= $preview ? 'true' : 'false' ?>){ msg.className = 'm ok'; msg.textContent = 'پیش‌نمایش؛ ارسال نمی‌شود'; btn.disabled = false; return; }
     fetch('site.php?action=hosted_submit', { method:'POST', headers:{ 'Content-Type':'text/plain' }, body:JSON.stringify({ code:CODE, values:vals, page:document.referrer || location.href, website:(f.querySelector('[name=website]')||{}).value||'' }) })
       .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j && j.error || 'خطا'); return j; }); })
       .then(function(r){ msg.className = 'm ok'; msg.textContent = r.message || 'ثبت شد'; f.reset(); tell(); try{ parent.postMessage({ dentikForm:'sent', code:CODE }, '*'); }catch(e){} if(r.redirect) setTimeout(function(){ location.href = r.redirect; }, 1200); })

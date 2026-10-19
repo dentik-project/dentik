@@ -96,7 +96,7 @@ function site_form_clean_settings($s, $builtin = false) {
     return ['builtin' => $builtin, 'title' => site_clean($s['title'] ?? '', 120), 'desc' => site_clean($s['desc'] ?? '', 300), 'button' => site_clean($s['button'] ?? '', 40) ?: 'ارسال',
         'success' => site_clean($s['success'] ?? '', 300) ?: 'ثبت شد؛ سپاسگزاریم.', 'accent' => preg_match('/^#[0-9a-fA-F]{6}$/', (string)($s['accent'] ?? '')) ? $s['accent'] : '#111111',
         'radius' => max(0, min(28, (int)($s['radius'] ?? 12))), 'theme' => in_array($s['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $s['theme'] : 'light',
-        'createLead' => !empty($s['createLead']), 'redirect' => preg_match('#^https?://#i', (string)($s['redirect'] ?? '')) ? mb_substr((string)$s['redirect'], 0, 300) : ''];
+        'font' => in_array($s['font'] ?? '', ['dentik', 'system', 'inherit'], true) ? $s['font'] : 'inherit', 'createLead' => !empty($s['createLead']), 'redirect' => preg_match('#^https?://#i', (string)($s['redirect'] ?? '')) ? mb_substr((string)$s['redirect'], 0, 300) : ''];
 }
 /* اگر مایگریشن 0056 هنوز اجرا نشده باشد، همان تغییرات (فقط افزودن جدول/ستون/فرم پیش‌فرض) یک بار خودکار انجام می‌شود تا فرم‌ها کار کنند */
 function site_forms_ensure(PDO $pdo) {
