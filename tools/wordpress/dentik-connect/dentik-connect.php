@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DENTIK Connect
  * Description: اتصال سایت به DENTIK: گفتگوی آنلاین (پاسخ از داخل DENTIK)، فرم مشاوره [dentik_consult] و شمارش بازدید صفحه‌ها. لیدها مستقیم در فرصت‌های DENTIK ثبت می‌شوند.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Author: DENTIK
  * Text Domain: dentik-connect
  */
@@ -16,6 +16,9 @@ add_action('admin_init', function () {
     register_setting('dentik_connect', 'dentik_connect_url', ['sanitize_callback' => 'esc_url_raw', 'default' => 'https://dentik.ir/']);
     register_setting('dentik_connect', 'dentik_connect_key', ['sanitize_callback' => 'sanitize_text_field', 'default' => '']);
     register_setting('dentik_connect', 'dentik_connect_chat', ['sanitize_callback' => 'absint', 'default' => 1]);
+    register_setting('dentik_connect', 'dentik_connect_token', ['sanitize_callback' => 'sanitize_text_field', 'default' => '']);
+    register_setting('dentik_connect', 'dentik_connect_cf7', ['sanitize_callback' => 'absint', 'default' => 0]);
+    register_setting('dentik_connect', 'dentik_connect_css', ['sanitize_callback' => 'wp_strip_all_tags', 'default' => '']);
 });
 function dentik_connect_settings_page() { ?>
     <div class="wrap" dir="rtl">
@@ -26,11 +29,14 @@ function dentik_connect_settings_page() { ?>
             <table class="form-table">
                 <tr><th>آدرس DENTIK</th><td><input type="url" name="dentik_connect_url" value="<?php echo esc_attr(get_option('dentik_connect_url', 'https://dentik.ir/')); ?>" class="regular-text" dir="ltr"/></td></tr>
                 <tr><th>کلید سایت</th><td><input type="text" name="dentik_connect_key" value="<?php echo esc_attr(get_option('dentik_connect_key', '')); ?>" class="regular-text" dir="ltr"/></td></tr>
+                <tr><th>توکن وبهوک</th><td><input type="text" name="dentik_connect_token" value="<?php echo esc_attr(get_option('dentik_connect_token', '')); ?>" class="regular-text" dir="ltr"/><p class="description">برای فرم مشاوره و Contact Form 7؛ از DENTIK › ارتباطات › نصب روی سایت › وبهوک (مقدار بعد از <code>t=</code>).</p></td></tr>
                 <tr><th>گفتگوی آنلاین</th><td><label><input type="checkbox" name="dentik_connect_chat" value="1" <?php checked(get_option('dentik_connect_chat', 1), 1); ?>/> نمایش ویجت گفتگو در همهٔ صفحه‌ها</label></td></tr>
+                <tr><th>Contact Form 7</th><td><label><input type="checkbox" name="dentik_connect_cf7" value="1" <?php checked(get_option('dentik_connect_cf7', 0), 1); ?>/> هر فرم CF7 که ارسال شود (نام و تلفن همراه آن) در DENTIK فرصت تازه شود</label></td></tr>
+                <tr><th>CSS فرم مشاوره</th><td><textarea name="dentik_connect_css" rows="5" class="large-text code" dir="ltr" placeholder=".dk-form button{background:#0a7;color:#fff}"><?php echo esc_textarea(get_option('dentik_connect_css', '')); ?></textarea><p class="description">اختیاری. فرم به‌صورت پیش‌فرض رنگ و فونت قالب سایت را می‌گیرد.</p></td></tr>
             </table>
             <?php submit_button(); ?>
         </form>
-        <p>فرم مشاوره: کد کوتاه <code>[dentik_consult]</code> را در هر برگه یا نوشته بگذارید.</p>
+        <p>فرم مشاوره: کد کوتاه <code>[dentik_consult]</code> را در هر برگه یا نوشته بگذارید. گزینه‌ها: <code>[dentik_consult title="مشاوره رایگان" button="ثبت درخواست" product="دوچرخه برقی" done="درخواست شما ثبت شد"]</code></p>
     </div>
 <?php }
 
@@ -38,7 +44,7 @@ function dentik_connect_settings_page() { ?>
 add_action('wp_enqueue_scripts', function () {
     $key = get_option('dentik_connect_key', ''); if ($key === '') return;
     $url = trailingslashit(get_option('dentik_connect_url', 'https://dentik.ir/'));
-    wp_enqueue_script('dentik-site', $url . 'site.js', [], '1.0.0', ['in_footer' => true, 'strategy' => 'defer']);
+    wp_enqueue_script('dentik-site', $url . 'site.js', [], '1.1.0', ['in_footer' => true, 'strategy' => 'defer']);
 });
 add_filter('script_loader_tag', function ($tag, $handle) {
     if ($handle !== 'dentik-site') return $tag;
@@ -46,5 +52,78 @@ add_filter('script_loader_tag', function ($tag, $handle) {
     return str_replace(' src=', $attrs . ' src=', $tag);
 }, 10, 2);
 
-// [dentik_consult] — فرم مشاوره (نام و نام خانوادگی، تلفن همراه، کالای مورد نظر)
-add_shortcode('dentik_consult', function () { return '<div class="dentik-consult"></div>'; });
+// ---- ارسال فرصت به DENTIK (سرور به سرور؛ توکن هرگز به مرورگر نمی‌رسد) ----
+function dentik_send_lead($name, $mobile, $page = '', $product = '', $source = '', $note = '') {
+    $token = get_option('dentik_connect_token', ''); if ($token === '') return new WP_Error('dk_token', 'توکن وبهوک تنظیم نشده است');
+    $url = trailingslashit(get_option('dentik_connect_url', 'https://dentik.ir/')) . 'site.php?action=webhook';
+    $res = wp_remote_post($url, ['timeout' => 15, 'headers' => ['Content-Type' => 'application/json', 'X-Dentik-Token' => $token],
+        'body' => wp_json_encode(['name' => $name, 'mobile' => $mobile, 'page' => $page, 'product' => $product, 'source' => $source, 'note' => $note])]);
+    if (is_wp_error($res)) return $res;
+    $code = wp_remote_retrieve_response_code($res); $j = json_decode(wp_remote_retrieve_body($res), true);
+    if ($code >= 300) return new WP_Error('dk_http', is_array($j) && !empty($j['error']) ? $j['error'] : 'خطا در ارتباط با DENTIK');
+    return true;
+}
+
+// [dentik_consult] — فرم مشاوره (نام و شماره). رنگ و فونت را از قالب سایت می‌گیرد؛ عنوان صفحه همراه فرم به DENTIK می‌رود.
+add_shortcode('dentik_consult', function ($a) {
+    $a = shortcode_atts(['title' => '', 'button' => 'ثبت درخواست مشاوره', 'product' => '', 'done' => 'درخواست شما ثبت شد؛ به‌زودی تماس می‌گیریم.', 'name' => 'نام و نام خانوادگی', 'mobile' => 'شمارهٔ موبایل'], $a);
+    static $n = 0; $n++; $id = 'dkf' . $n;
+    $css = get_option('dentik_connect_css', '');
+    ob_start(); ?>
+    <?php if ($n === 1): ?><style>
+    .dk-form{display:flex;flex-direction:column;gap:10px;max-width:420px;font:inherit;color:inherit;direction:rtl}
+    .dk-form h3{margin:0 0 4px;font:inherit;font-weight:700}
+    .dk-form input[type=text],.dk-form input[type=tel]{width:100%;box-sizing:border-box;padding:11px 12px;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-color:rgba(128,128,128,.45);border-radius:8px}
+    .dk-form input:focus{outline:none;border-color:currentColor}
+    .dk-form button{padding:11px 14px;font:inherit;font-weight:700;cursor:pointer}
+    .dk-form button:disabled{opacity:.6;cursor:default}
+    .dk-form .dk-hp{position:absolute;left:-9999px;opacity:0;height:0;width:0}
+    .dk-form .dk-msg{min-height:1.2em;font-size:.92em}
+    <?php echo $css; ?>
+    </style><?php endif; ?>
+    <form class="dk-form" id="<?php echo esc_attr($id); ?>" novalidate>
+        <?php if ($a['title'] !== ''): ?><h3><?php echo esc_html($a['title']); ?></h3><?php endif; ?>
+        <input type="text" name="name" placeholder="<?php echo esc_attr($a['name']); ?>" autocomplete="name" required/>
+        <input type="tel" name="mobile" placeholder="<?php echo esc_attr($a['mobile']); ?>" autocomplete="tel" inputmode="numeric" dir="rtl" required/>
+        <input type="text" name="website" class="dk-hp" tabindex="-1" autocomplete="off" aria-hidden="true"/>
+        <button type="submit" class="button wp-element-button"><?php echo esc_html($a['button']); ?></button>
+        <div class="dk-msg" role="status"></div>
+    </form>
+    <script>
+    (function(){ var f = document.getElementById(<?php echo wp_json_encode($id); ?>); if(!f) return; var t0 = Date.now(), msg = f.querySelector('.dk-msg'), btn = f.querySelector('button');
+      f.addEventListener('submit', function(e){ e.preventDefault();
+        var fd = new FormData(f); fd.append('action', 'dentik_consult'); fd.append('page', document.title); fd.append('url', location.href); fd.append('product', <?php echo wp_json_encode($a['product']); ?>); fd.append('done', <?php echo wp_json_encode($a['done']); ?>); fd.append('elapsed', Date.now() - t0);
+        btn.disabled = true; msg.textContent = '';
+        fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>, { method:'POST', body:fd, credentials:'same-origin' }).then(function(r){ return r.json(); }).then(function(j){
+          if(j && j.success){ msg.textContent = j.data; f.querySelector('[name=name]').value = ''; f.querySelector('[name=mobile]').value = ''; } else { msg.textContent = (j && j.data) || 'ثبت نشد؛ دوباره تلاش کنید.'; btn.disabled = false; }
+        }).catch(function(){ msg.textContent = 'ارتباط برقرار نشد؛ دوباره تلاش کنید.'; btn.disabled = false; });
+      }); })();
+    </script>
+    <?php return ob_get_clean();
+});
+add_action('wp_ajax_dentik_consult', 'dentik_consult_ajax');
+add_action('wp_ajax_nopriv_dentik_consult', 'dentik_consult_ajax');
+function dentik_consult_ajax() {
+    if (!empty($_POST['website']) || (int)($_POST['elapsed'] ?? 0) < 1500) wp_send_json_success('ثبت شد.');   // ربات
+    $ip = md5($_SERVER['REMOTE_ADDR'] ?? ''); $k = 'dk_rate_' . $ip; $c = (int)get_transient($k);
+    if ($c >= 5) wp_send_json_error('تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.');
+    set_transient($k, $c + 1, HOUR_IN_SECONDS);
+    $name = sanitize_text_field(wp_unslash($_POST['name'] ?? '')); $mobile = sanitize_text_field(wp_unslash($_POST['mobile'] ?? ''));
+    if (mb_strlen($name) < 2) wp_send_json_error('نام را وارد کنید.');
+    if (!preg_match('/^(\+98|0098|98|0)?9[0-9۰-۹٠-٩]{9}$/u', strtr($mobile, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9']))) wp_send_json_error('شمارهٔ موبایل را درست وارد کنید.');
+    $page = sanitize_text_field(wp_unslash($_POST['page'] ?? '')); $url = esc_url_raw(wp_unslash($_POST['url'] ?? ''));
+    $r = dentik_send_lead($name, $mobile, $page, sanitize_text_field(wp_unslash($_POST['product'] ?? '')), '', $url);
+    if (is_wp_error($r)) wp_send_json_error('ثبت نشد؛ دوباره تلاش کنید.');
+    wp_send_json_success(sanitize_text_field(wp_unslash($_POST['done'] ?? '')) ?: 'درخواست شما ثبت شد.');
+}
+
+// Contact Form 7 (اختیاری): فیلد نام و تلفن همراه را پیدا می‌کند و فرصت می‌سازد
+add_action('wpcf7_mail_sent', function ($form) {
+    if (!get_option('dentik_connect_cf7', 0) || !class_exists('WPCF7_Submission')) return;
+    $sub = WPCF7_Submission::get_instance(); if (!$sub) return; $d = $sub->get_posted_data(); $name = $mobile = '';
+    foreach ($d as $k => $v) { $v = is_array($v) ? implode(' ', $v) : (string)$v;
+        if (!$mobile && preg_match('/phone|mobile|tel|mob|شماره|موبایل|تلفن/i', $k)) $mobile = $v;
+        elseif (!$name && preg_match('/name|نام/i', $k)) $name = $v; }
+    if ($mobile === '') return;
+    dentik_send_lead(sanitize_text_field($name), sanitize_text_field($mobile), get_the_title(url_to_postid($sub->get_meta('url'))) ?: $form->title(), '', '', esc_url_raw((string)$sub->get_meta('url')));
+});

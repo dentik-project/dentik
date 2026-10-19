@@ -152,9 +152,12 @@ function pageSiteInstall(){
     <label class="ts-row"><input type="checkbox" id="st-chat" ${c.chat?'checked':''} ${dis}/> ویجت گفتگوی آنلاین روی سایت نمایش داده شود</label>
     <div class="field"><label>دامنه‌های سایت (هر کدام در یک خط)</label><textarea id="st-origins" ${dis} style="direction:ltr;text-align:left" placeholder="https://www.example.ir&#10;https://example.ir">${siteEsc((c.origins||[]).join('\n'))}</textarea>
       <div class="de-hint">فقط درخواست‌های همین دامنه‌ها پذیرفته می‌شود؛ هر دو شکل با www و بدون www را بنویسید.</div></div>
+    <div class="field"><label>افزونهٔ وردپرس</label>
+      <a class="btn secondary" href="${base}downloads/dentik-connect.zip" download>دانلود افزونه DENTIK Connect</a>
+      <div class="de-hint">وردپرس › افزونه‌ها › افزودن › بارگذاری افزونه › فعال‌سازی؛ بعد از آن تنظیمات › DENTIK: آدرس دنتیک (<span dir="ltr">${siteEsc(base)}</span>)، «کلید سایت» و «توکن وبهوک» را که پایین همین صفحه هست وارد کنید. فرم مشاوره و گفتگو همان‌جا کار می‌کند.</div></div>
     ${c.key ? `<div class="field"><label>کد نصب (در وردپرس: افزونهٔ DENTIK Connect، یا این کد در فوتر سایت)</label><textarea readonly class="st-code" onclick="this.select()">${siteEsc(code)}</textarea>
       <div class="de-hint">کلید سایت: <span class="num" dir="ltr">${siteEsc(c.key)}</span>${ed ? ` — <a class="cust-link" onclick="siteSaveSettings(true)">ساخت کلید تازه</a> (کد نصب قبلی از کار می‌افتد)` : ''}</div>
-      <div class="de-hint">فرم مشاوره: در هر برگه یا نوشته، کد کوتاه <b dir="ltr">[dentik_consult]</b> (با افزونه) یا <b dir="ltr">&lt;div class="dentik-consult"&gt;&lt;/div&gt;</b>.</div></div>` : '<div class="de-hint">بعد از اولین ذخیره، کلید و کد نصب ساخته می‌شود.</div>'}
+      <div class="de-hint">فرم مشاوره: در هر برگه یا نوشته، کد کوتاه <b dir="ltr">[dentik_consult]</b> (با افزونه؛ فرم ساده با رنگ و فونت خود قالب سایت، نام و شماره و عنوان صفحه را به‌صورت فرصت با منبع «سایت» می‌فرستد؛ گزینه‌ها: <span dir="ltr">title، button، product، done</span>) یا <b dir="ltr">&lt;div class="dentik-consult"&gt;&lt;/div&gt;</b>.</div></div>` : '<div class="de-hint">بعد از اولین ذخیره، کلید و کد نصب ساخته می‌شود.</div>'}
     ${c.webhookToken ? `<div class="settings-h" style="margin:16px 0 4px">وبهوک (API برای فرم‌های دیگر)</div>
       <div class="de-hint" style="margin-bottom:6px">برای فرم‌هایی که با ویجت ما نیستند (المنتور، Gravity Forms، n8n، Zapier، لندینگ‌پیج، …): هر ارسال، شخص و فرصت تازه می‌سازد. سرور به سرور است، پس دامنه‌ای لازم نیست؛ توکن را فقط در سرور نگه دارید.</div>
       <textarea readonly class="st-code" onclick="this.select()" style="min-height:110px">curl -X POST '${base}site.php?action=webhook&t=${siteEsc(c.webhookToken)}' \
