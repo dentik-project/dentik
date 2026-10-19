@@ -95,7 +95,7 @@ switch ($action) {
     }
 
     // گفتگو: باز کردن (یا ادامهٔ همان گفتگوی قبلی این مرورگر)، ارسال، و گرفتن پیام‌های تازه
-    // شروع گفتگو: اول نام و شماره گرفته می‌شود؛ همان لحظه شخص و فرصت ساخته می‌شود و کارشناس فرمی برای ثبت اطلاعات لازم ندارد
+    // شروع گفتگو: اول نام و شماره گرفته و روی گفتگو نگه داشته می‌شود (فرصت ساخته نمی‌شود)
     case 'chat_start': {
         if (empty($cfg['chat'])) fail('گفتگو فعلاً فعال نیست');
         if (!empty($in['website'])) reply(['ok' => true]);
@@ -112,12 +112,9 @@ switch ($action) {
             $chat = $chatOf();
         }
         if (!$chat) fail('سرویس موقتاً در دسترس نیست', 500);
-        $pdo->beginTransaction();
-        [$cid, $lid] = site_make_lead($pdo, $name, $mobile, '', 'سایت - چت آنلاین', $page);
-        $pdo->prepare("INSERT INTO site_forms (kind, name, mobile, page, chat_id, customer_id, lead_id, ip_hash, day_key) VALUES ('chat',?,?,?,?,?,?,?,?)")
-            ->execute([$name, $mobile, $page ?: null, (int)$chat['id'], $cid, $lid, $ip, site_day_key()]);
-        $pdo->prepare("UPDATE site_chats SET name=?, mobile=?, customer_id=?, lead_id=?, last_at=NOW() WHERE id=?")->execute([$name, $mobile, $cid, $lid, (int)$chat['id']]);
-        $pdo->commit();
+        // فقط نام و شماره روی گفتگو ذخیره می‌شود؛ فرصت را کارشناس در صورت نیاز با دکمهٔ «ثبت فرصت» می‌سازد
+        $pdo->prepare("UPDATE site_chats SET name=?, mobile=?, last_at=NOW(), unread_agent=unread_agent+1 WHERE id=?")->execute([$name, $mobile, (int)$chat['id']]);
+        $pdo->prepare("INSERT INTO site_chat_messages (chat_id, sender, kind, text) VALUES (?, 'visitor', 'form', ?)")->execute([(int)$chat['id'], "$name — $mobile"]);
         reply(['ok' => true, 'visitor' => $chat['visitor']]);
     }
     // «در حال تایپ…» بازدیدکننده

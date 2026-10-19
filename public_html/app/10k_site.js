@@ -63,7 +63,7 @@ function pageSiteChats(){
     const typingB = SITE.typing[sel.id] ? '<div class="sc-b v sc-typing"><i></i><i></i><i></i></div>' : '';
     const info = [sel.mobile ? `<span class="num">${faDigits(sel.mobile)}</span>` : '', sel.device==='mobile' ? 'موبایل' : sel.device ? 'رایانه' : '', sel.page ? `<a href="${siteEsc(sel.page)}" target="_blank" rel="noopener" class="sc-page">${siteEsc(sel.page.replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : ''].filter(Boolean).join(' · ');
     thread = `<div class="sc-head"><div><b>${siteEsc(siteChatName(sel))}</b><div class="fin-dim" style="font-size:12px">${info}</div></div>
-        <div class="sc-acts">${sel.leadId ? `<button class="btn secondary small" onclick="siteOpenLead(${sel.leadId})">فرصت</button>` : can ? `<button class="btn secondary small" onclick="siteChatLead(${sel.id})">ثبت فرصت</button>` : ''}
+        <div class="sc-acts">${sel.leadId ? `<button class="btn secondary small" onclick="siteOpenLead(${sel.leadId})">فرصت</button>` : can ? `<button class="btn secondary small" onclick="siteChatLead(${sel.id}, this)">ثبت فرصت</button>` : ''}
           ${sel.customerId ? `<button class="btn secondary small" onclick="openCustomerProfile(${sel.customerId})">شخص</button>` : ''}
           ${can ? `<button class="btn secondary small" onclick="siteChatStatus(${sel.id}, '${sel.status==='open' ? 'closed' : 'open'}')">${sel.status==='open' ? 'بستن گفتگو' : 'باز کردن'}</button>` : ''}</div></div>
       <div class="sc-msgs" id="sc-msgs">${bubbles || '<div class="sc-sys">پیامی نیست</div>'}${typingB}</div>
@@ -88,13 +88,16 @@ async function siteOpenLead(id){
 let SITE_TYPING_AT = 0;
 function siteTypingPing(id){ const n = Date.now(); if(n - SITE_TYPING_AT < 2500) return; SITE_TYPING_AT = n; api('site_chat_typing', {method:'POST', body:{ id }}).catch(()=>{}); }
 async function siteChatStatus(id, status){ try{ await api('site_chat_status', {method:'POST', body:{ id, status }}); await siteLoadChats(); render(); }catch(e){ alert(e.message||'خطا'); } }
-async function siteChatLead(id){
+/* ساخت فرصت از گفتگو: با نام و شمارهٔ ذخیره‌شده روی گفتگو؛ دکمه تا پایان کار «در حال ثبت…» می‌چرخد */
+async function siteChatLead(id, btn){
   const c = SITE.chats.find(x=>x.id===id) || {};
-  const mobile = prompt('شمارهٔ موبایل مشتری:', c.mobile||''); if(!mobile) return;
-  const name = prompt('نام و نام خانوادگی:', c.name||'') || '';
-  const product = prompt('کالای مورد نظر (اختیاری):', '') || '';
-  try{ await api('site_chat_lead', {method:'POST', body:{ id, mobile, name, product }}); await Promise.all([siteLoadChats(), loadCustomers(), MK.loaded ? loadMkData() : null]); showToast('فرصت با منشأ «سایت - چت آنلاین» ثبت شد'); render(); }
-  catch(e){ alert(e.message||'خطا'); }
+  let mobile = c.mobile||'', name = c.name||'';
+  if(!mobile){ mobile = prompt('شمارهٔ موبایل مشتری:', '') || ''; if(!mobile) return; name = prompt('نام و نام خانوادگی:', name) || name; }
+  if(btn){ btn.disabled = true; btn.classList.add('is-busy'); btn.dataset.t = btn.textContent; btn.textContent = 'در حال ثبت…'; }
+  try{ const r = await api('site_chat_lead', {method:'POST', body:{ id, mobile, name }});
+    await Promise.all([siteLoadChats(), loadCustomers(), MK.loaded ? loadMkData() : null]);
+    showToast(r.existing ? 'برای این گفتگو قبلاً فرصت ثبت شده است' : '✓ فرصت با منشأ «سایت - چت آنلاین» ثبت شد'); render(); }
+  catch(e){ if(btn){ btn.disabled = false; btn.classList.remove('is-busy'); btn.textContent = btn.dataset.t || 'ثبت فرصت'; } alert(e.message||'خطا'); }
 }
 
 /* ---- فرم‌ها ---- */

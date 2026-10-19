@@ -55,14 +55,17 @@ switch ($action) {
     case 'site_chat_lead': {
         need($pdo, 'siteChat.lead');
         $in = input(); $id = (int)($in['id'] ?? 0);
-        $mobile = site_mobile($in['mobile'] ?? ''); if ($mobile === '') fail('شمارهٔ موبایل درست نیست');
-        $name = site_clean($in['name'] ?? '', 150); $product = site_clean($in['product'] ?? '', 150);
+        $st = $pdo->prepare("SELECT * FROM site_chats WHERE id=?"); $st->execute([$id]); $chat = $st->fetch();
+        if (!$chat) fail('گفتگو پیدا نشد', 404);
+        if (!empty($chat['lead_id'])) reply(['ok' => true, 'leadId' => (int)$chat['lead_id'], 'existing' => true]);
+        $mobile = site_mobile($in['mobile'] ?? ($chat['mobile'] ?? '')); if ($mobile === '') fail('شمارهٔ موبایل درست نیست');
+        $name = site_clean($in['name'] ?? ($chat['name'] ?? ''), 150); $product = site_clean($in['product'] ?? '', 150);
         $pdo->beginTransaction();
-        [$cid, $lid] = site_make_lead($pdo, $name, $mobile, $product, 'سایت - چت آنلاین', '');
+        [$cid, $lid] = site_make_lead($pdo, $name, $mobile, $product, 'سایت - چت آنلاین', (string)($chat['page'] ?? ''));
         $pdo->prepare("UPDATE site_chats SET name=COALESCE(NULLIF(?, ''), name), mobile=?, customer_id=?, lead_id=? WHERE id=?")->execute([$name, $mobile, $cid, $lid, $id]);
-        $pdo->prepare("INSERT INTO site_forms (kind, name, mobile, product, chat_id, customer_id, lead_id, day_key) VALUES ('chat',?,?,?,?,?,?,?)")->execute([$name ?: null, $mobile, $product ?: null, $id, $cid, $lid, site_day_key()]);
+        $pdo->prepare("INSERT INTO site_forms (kind, name, mobile, product, page, chat_id, customer_id, lead_id, day_key) VALUES ('chat',?,?,?,?,?,?,?,?)")->execute([$name ?: null, $mobile, $product ?: null, ($chat['page'] ?? null) ?: null, $id, $cid, $lid, site_day_key()]);
         $pdo->commit();
-        reply(['ok' => true, 'leadId' => $lid]);
+        reply(['ok' => true, 'leadId' => $lid, 'customerId' => $cid]);
     }
     case 'site_forms_list': {
         need($pdo, 'siteForm.view');
