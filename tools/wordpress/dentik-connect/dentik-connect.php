@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DENTIK Connect
  * Description: اتصال سایت به DENTIK: گفتگوی آنلاین (پاسخ از داخل DENTIK)، فرم مشاوره [dentik_consult] و شمارش بازدید صفحه‌ها. لیدها مستقیم در فرصت‌های DENTIK ثبت می‌شوند.
- * Version: 1.3.1
+ * Version: 1.4.0
  * Author: DENTIK
  * Text Domain: dentik-connect
  */
@@ -68,7 +68,7 @@ function dentik_connect_settings_page() { ?>
 add_action('wp_enqueue_scripts', function () {
     $key = dentik_opt('dentik_connect_key', ''); if ($key === '') return;
     $url = trailingslashit(dentik_opt('dentik_connect_url', 'https://dentik.ir/'));
-    wp_enqueue_script('dentik-site', $url . 'site.php?action=js', [], '1.3.1', ['in_footer' => true, 'strategy' => 'defer']);
+    wp_enqueue_script('dentik-site', $url . 'site.php?action=js', [], '1.4.0', ['in_footer' => true, 'strategy' => 'defer']);
 });
 add_filter('script_loader_tag', function ($tag, $handle) {
     if ($handle !== 'dentik-site') return $tag;
@@ -76,10 +76,12 @@ add_filter('script_loader_tag', function ($tag, $handle) {
     return str_replace(' src=', $attrs . ' src=', $tag);
 }, 10, 2);
 
-// [dentik_form id="کد"] — فرمی که در DENTIK › ارتباطات › فرم‌ساز ساخته‌اید؛ رسم آن را اسکریپت DENTIK انجام می‌دهد
+// [dentik_form id="کد"] — فرمی که در DENTIK › ارتباطات › فرم‌ساز ساخته‌اید؛ همان صفحهٔ فرم دنتیک با iframe (ارتفاع خودکار) نمایش داده می‌شود
 add_shortcode('dentik_form', function ($a) {
-    $a = shortcode_atts(['id' => ''], $a); $id = preg_replace('/[^a-zA-Z0-9]/', '', (string)$a['id']);
-    return $id === '' ? '' : '<div class="dentik-form" data-form="' . esc_attr($id) . '"></div>';
+    $a = shortcode_atts(['id' => '', 'height' => '380'], $a); $id = preg_replace('/[^a-zA-Z0-9]/', '', (string)$a['id']); if ($id === '') return '';
+    $src = esc_url(trailingslashit(dentik_opt('dentik_connect_url', 'https://dentik.ir/')) . 'form.php?c=' . $id . '&e=1'); $fid = 'dkf-' . $id . '-' . wp_rand(100, 999);
+    return '<iframe src="' . $src . '" id="' . esc_attr($fid) . '" style="width:100%;border:0;min-height:' . (int)$a['height'] . 'px" loading="lazy" title="form"></iframe>'
+        . '<script>window.addEventListener("message",function(e){var d=e.data;if(d&&d.dentikForm==="height"&&d.code==="' . esc_js($id) . '"){var f=document.getElementById("' . esc_js($fid) . '");if(f)f.style.height=d.h+"px";}});</script>';
 });
 
 // ---- ارسال فرصت به DENTIK (سرور به سرور؛ توکن هرگز به مرورگر نمی‌رسد) ----

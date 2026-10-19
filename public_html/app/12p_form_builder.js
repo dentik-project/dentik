@@ -82,14 +82,16 @@ function fbPreviewHtml(d){
 }
 function fbPreview(){ const el = document.getElementById('fb-preview'); if(el && FB.draft) el.innerHTML = fbPreviewHtml(FB.draft); }
 function fbCodesHtml(d){
-  if(!d.id) return '<div class="tf-note">بعد از اولین ذخیره، کد این فرم ساخته می‌شود.</div>';
-  const c = SITE.cfg || {}, base = location.origin + location.pathname.replace(/[^/]*$/, '');
-  const html = `<div class="dentik-form" data-form="${d.code}"></div>` + (c.key ? `\n<\x73cript src="${base}site.php?action=js" data-key="${c.key}" defer><\/script>` : '');
-  return `<div class="field" id="fb-code"><label>کد HTML (هر جای صفحه)</label><textarea readonly id="fb-c1" class="st-code" rows="${c.key ? 3 : 1}" onclick="this.select()">${fbEsc(html)}</textarea>
-      <div class="de-hint">خط اسکریپت را یک بار در سایت می‌گذارید (در وردپرس با افزونهٔ DENTIK Connect خودکار است)؛ هر فرم فقط یک <span dir="ltr">&lt;div&gt;</span> است. ${c.key ? '' : 'کلید سایت را از «تنظیمات › ارتباطات › سایت» بگیرید.'}</div>
-      <button type="button" class="sc-act" onclick="fbCopy('fb-c1')">کپی کد</button></div>
-    <div class="field"><label>کد کوتاه وردپرس (افزونهٔ DENTIK Connect نسخهٔ ۱٫۳ به بالا)</label><textarea readonly id="fb-c2" class="st-code" rows="1" onclick="this.select()">[dentik_form id="${d.code}"]</textarea>
-      <button type="button" class="sc-act" onclick="fbCopy('fb-c2')">کپی</button></div>`;
+  if(!d.id) return '<div class="tf-note">بعد از اولین ذخیره، لینک و کد این فرم ساخته می‌شود.</div>';
+  const c = SITE.cfg || {}, base = location.origin + location.pathname.replace(/[^/]*$/, ''), link = `${base}form.php?c=${d.code}`;
+  const iframe = `<iframe src="${link}&e=1" id="dkf-${d.code}" style="width:100%;border:0;min-height:380px" loading="lazy" title="${fbEsc(d.name)}"></iframe>\n<\x73cript>window.addEventListener('message',function(e){var d=e.data;if(d&&d.dentikForm==='height'&&d.code==='${d.code}'){var f=document.getElementById('dkf-${d.code}');if(f)f.style.height=d.h+'px';}});<\/script>`;
+  const adv = `<div class="dentik-form" data-form="${d.code}"></div>` + (c.key ? `\n<\x73cript src="${base}site.php?action=js" data-key="${c.key}" defer><\/script>` : '');
+  const box = (id, label, val, rows, hint) => `<div class="field"><label>${label}</label><textarea readonly id="${id}" class="st-code" rows="${rows}" onclick="this.select()">${fbEsc(val)}</textarea>${hint ? `<div class="de-hint">${hint}</div>` : ''}<button type="button" class="sc-act" onclick="fbCopy('${id}')">کپی</button></div>`;
+  return `<div id="fb-code"><div class="tf-note" style="margin:0 0 10px">فرم روی خود دنتیک ساخته و نمایش داده می‌شود؛ روی سایت مقصد فقط یک لینک یا یک iframe می‌گذارید (بدون اسکریپت و بدون تنظیم دامنه).</div>
+    ${box('fb-c0', 'لینک فرم (برای شبکه‌های اجتماعی، پیامک، QR و ...)', link, 1, `<a class="cust-link" href="${link}" target="_blank" rel="noopener">باز کردن صفحهٔ فرم ↗</a>`)}
+    ${box('fb-c1', 'کد جاسازی در صفحه (iframe با ارتفاع خودکار)', iframe, 4, 'در وردپرس: بلوک «HTML سفارشی» یا هر ویرایشگر؛ در المنتور: ویجت HTML.')}
+    ${box('fb-c2', 'کد کوتاه وردپرس (افزونهٔ DENTIK Connect نسخهٔ ۱٫۴ به بالا)', `[dentik_form id="${d.code}"]`, 1, '')}
+    <details style="margin-top:6px"><summary class="fin-dim" style="cursor:pointer;font-size:12px">روش پیشرفته: رسم مستقیم داخل صفحه با اسکریپت (نیاز به «دامنه‌های سایت» و کلید)</summary>${box('fb-c3', 'کد اسکریپتی', adv, c.key ? 3 : 1, c.key ? '' : 'کلید سایت را از «تنظیمات › ارتباطات › سایت» بگیرید.')}</details></div>`;
 }
 function fbFieldHtml(f, i, n){
   const opt = fbHasOpts(f.type), prod = f.optionsFrom==='products';

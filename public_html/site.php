@@ -55,8 +55,12 @@ if ($action === 'webhook') {
         reply(['ok' => true, 'customerId' => $cid, 'leadId' => $lid]);
     } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); dk_error_log($pdo, 'api', 'site webhook: ' . $e->getMessage()); fail('ثبت نشد', 500); }
 }
+$hosted = ($action === 'hosted_submit');   // صفحهٔ فرم روی خود دنتیک (form.php) و جاسازی iframe: درخواست از همان دامنه است، پس کلید و دامنهٔ مجاز لازم نیست
+if ($hosted) $action = 'form_submit';
+if (!$hosted) {
 if (empty($cfg['enabled']) || $cfg['key'] === '' || !hash_equals((string)$cfg['key'], (string)($_GET['k'] ?? ''))) { dk_error_log($pdo, 'site', 'درخواست سایت رد شد: ' . (empty($cfg['enabled']) ? 'اتصال سایت خاموش است' : 'کلید سایت اشتباه است'), 'دامنه: ' . $origin); fail('سایت متصل نیست', 403); }
 if (!$okOrigin) { dk_error_log($pdo, 'site', 'درخواست سایت رد شد: دامنه در «دامنه‌های سایت» نیست', 'دامنهٔ درخواست: ' . ($origin ?: '(خالی)')); fail('دامنه مجاز نیست', 403); }
+}
 
 $in = input();
 $vis = preg_match('/^[a-f0-9]{32}$/', (string)($in['visitor'] ?? '')) ? $in['visitor'] : '';
