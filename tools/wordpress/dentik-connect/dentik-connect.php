@@ -2,11 +2,19 @@
 /**
  * Plugin Name: DENTIK Connect
  * Description: اتصال سایت به DENTIK: گفتگوی آنلاین (پاسخ از داخل DENTIK)، فرم مشاوره [dentik_consult] و شمارش بازدید صفحه‌ها. لیدها مستقیم در فرصت‌های DENTIK ثبت می‌شوند.
- * Version: 1.1.1
+ * Version: 1.1.2
  * Author: DENTIK
  * Text Domain: dentik-connect
  */
 if (!defined('ABSPATH')) exit;
+
+// تنظیمات را می‌شود بدون صفحهٔ تنظیمات هم داد: در wp-config.php
+//   define('DENTIK_URL', 'https://دامنه-دنتیک/'); define('DENTIK_KEY', 'کلید سایت'); define('DENTIK_TOKEN', 'توکن وبهوک');
+function dentik_opt($name, $default = '') {
+    static $map = ['dentik_connect_url' => 'DENTIK_URL', 'dentik_connect_key' => 'DENTIK_KEY', 'dentik_connect_token' => 'DENTIK_TOKEN', 'dentik_connect_chat' => 'DENTIK_CHAT'];
+    if (isset($map[$name]) && defined($map[$name])) return constant($map[$name]);
+    return get_option($name, $default);
+}
 
 // تنظیمات › DENTIK: آدرس DENTIK و کلید سایت (از DENTIK › سایت › تنظیمات)
 add_action('admin_menu', function () {
@@ -20,7 +28,7 @@ add_filter('plugin_action_links_' . plugin_basename(__FILE__), function ($l) {
 });
 // تا وقتی کلید سایت وارد نشده، در پیشخوان یادآوری می‌شود
 add_action('admin_notices', function () {
-    if (!current_user_can('manage_options') || get_option('dentik_connect_key', '') !== '') return;
+    if (!current_user_can('manage_options') || dentik_opt('dentik_connect_key', '') !== '') return;
     echo '<div class="notice notice-warning"><p>DENTIK Connect فعال است ولی هنوز وصل نشده. <a href="' . esc_url(admin_url('admin.php?page=dentik-connect')) . '">آدرس، کلید سایت و توکن را وارد کنید</a>.</p></div>';
 });
 add_action('admin_init', function () {
@@ -38,12 +46,12 @@ function dentik_connect_settings_page() { ?>
         <form method="post" action="options.php">
             <?php settings_fields('dentik_connect'); ?>
             <table class="form-table">
-                <tr><th>آدرس DENTIK</th><td><input type="url" name="dentik_connect_url" value="<?php echo esc_attr(get_option('dentik_connect_url', 'https://dentik.ir/')); ?>" class="regular-text" dir="ltr"/></td></tr>
-                <tr><th>کلید سایت</th><td><input type="text" name="dentik_connect_key" value="<?php echo esc_attr(get_option('dentik_connect_key', '')); ?>" class="regular-text" dir="ltr"/></td></tr>
-                <tr><th>توکن وبهوک</th><td><input type="text" name="dentik_connect_token" value="<?php echo esc_attr(get_option('dentik_connect_token', '')); ?>" class="regular-text" dir="ltr"/><p class="description">برای فرم مشاوره و Contact Form 7؛ از DENTIK › ارتباطات › نصب روی سایت › وبهوک (مقدار بعد از <code>t=</code>).</p></td></tr>
-                <tr><th>گفتگوی آنلاین</th><td><label><input type="checkbox" name="dentik_connect_chat" value="1" <?php checked(get_option('dentik_connect_chat', 1), 1); ?>/> نمایش ویجت گفتگو در همهٔ صفحه‌ها</label></td></tr>
-                <tr><th>Contact Form 7</th><td><label><input type="checkbox" name="dentik_connect_cf7" value="1" <?php checked(get_option('dentik_connect_cf7', 0), 1); ?>/> هر فرم CF7 که ارسال شود (نام و تلفن همراه آن) در DENTIK فرصت تازه شود</label></td></tr>
-                <tr><th>CSS فرم مشاوره</th><td><textarea name="dentik_connect_css" rows="5" class="large-text code" dir="ltr" placeholder=".dk-form button{background:#0a7;color:#fff}"><?php echo esc_textarea(get_option('dentik_connect_css', '')); ?></textarea><p class="description">اختیاری. فرم به‌صورت پیش‌فرض رنگ و فونت قالب سایت را می‌گیرد.</p></td></tr>
+                <tr><th>آدرس DENTIK</th><td><input type="url" name="dentik_connect_url" value="<?php echo esc_attr(dentik_opt('dentik_connect_url', 'https://dentik.ir/')); ?>" class="regular-text" dir="ltr"/></td></tr>
+                <tr><th>کلید سایت</th><td><input type="text" name="dentik_connect_key" value="<?php echo esc_attr(dentik_opt('dentik_connect_key', '')); ?>" class="regular-text" dir="ltr"/></td></tr>
+                <tr><th>توکن وبهوک</th><td><input type="text" name="dentik_connect_token" value="<?php echo esc_attr(dentik_opt('dentik_connect_token', '')); ?>" class="regular-text" dir="ltr"/><p class="description">برای فرم مشاوره و Contact Form 7؛ از DENTIK › ارتباطات › نصب روی سایت › وبهوک (مقدار بعد از <code>t=</code>).</p></td></tr>
+                <tr><th>گفتگوی آنلاین</th><td><label><input type="checkbox" name="dentik_connect_chat" value="1" <?php checked(dentik_opt('dentik_connect_chat', 1), 1); ?>/> نمایش ویجت گفتگو در همهٔ صفحه‌ها</label></td></tr>
+                <tr><th>Contact Form 7</th><td><label><input type="checkbox" name="dentik_connect_cf7" value="1" <?php checked(dentik_opt('dentik_connect_cf7', 0), 1); ?>/> هر فرم CF7 که ارسال شود (نام و تلفن همراه آن) در DENTIK فرصت تازه شود</label></td></tr>
+                <tr><th>CSS فرم مشاوره</th><td><textarea name="dentik_connect_css" rows="5" class="large-text code" dir="ltr" placeholder=".dk-form button{background:#0a7;color:#fff}"><?php echo esc_textarea(dentik_opt('dentik_connect_css', '')); ?></textarea><p class="description">اختیاری. فرم به‌صورت پیش‌فرض رنگ و فونت قالب سایت را می‌گیرد.</p></td></tr>
             </table>
             <?php submit_button(); ?>
         </form>
@@ -53,20 +61,20 @@ function dentik_connect_settings_page() { ?>
 
 // اسکریپت DENTIK در همهٔ صفحه‌های سایت (نه در پیشخوان)
 add_action('wp_enqueue_scripts', function () {
-    $key = get_option('dentik_connect_key', ''); if ($key === '') return;
-    $url = trailingslashit(get_option('dentik_connect_url', 'https://dentik.ir/'));
-    wp_enqueue_script('dentik-site', $url . 'site.js', [], '1.1.1', ['in_footer' => true, 'strategy' => 'defer']);
+    $key = dentik_opt('dentik_connect_key', ''); if ($key === '') return;
+    $url = trailingslashit(dentik_opt('dentik_connect_url', 'https://dentik.ir/'));
+    wp_enqueue_script('dentik-site', $url . 'site.js', [], '1.1.2', ['in_footer' => true, 'strategy' => 'defer']);
 });
 add_filter('script_loader_tag', function ($tag, $handle) {
     if ($handle !== 'dentik-site') return $tag;
-    $attrs = ' data-key="' . esc_attr(get_option('dentik_connect_key', '')) . '"' . (get_option('dentik_connect_chat', 1) ? '' : ' data-chat="off"');
+    $attrs = ' data-key="' . esc_attr(dentik_opt('dentik_connect_key', '')) . '"' . (dentik_opt('dentik_connect_chat', 1) ? '' : ' data-chat="off"');
     return str_replace(' src=', $attrs . ' src=', $tag);
 }, 10, 2);
 
 // ---- ارسال فرصت به DENTIK (سرور به سرور؛ توکن هرگز به مرورگر نمی‌رسد) ----
 function dentik_send_lead($name, $mobile, $page = '', $product = '', $source = '', $note = '') {
-    $token = get_option('dentik_connect_token', ''); if ($token === '') return new WP_Error('dk_token', 'توکن وبهوک تنظیم نشده است');
-    $url = trailingslashit(get_option('dentik_connect_url', 'https://dentik.ir/')) . 'site.php?action=webhook';
+    $token = dentik_opt('dentik_connect_token', ''); if ($token === '') return new WP_Error('dk_token', 'توکن وبهوک تنظیم نشده است');
+    $url = trailingslashit(dentik_opt('dentik_connect_url', 'https://dentik.ir/')) . 'site.php?action=webhook';
     $res = wp_remote_post($url, ['timeout' => 15, 'headers' => ['Content-Type' => 'application/json', 'X-Dentik-Token' => $token],
         'body' => wp_json_encode(['name' => $name, 'mobile' => $mobile, 'page' => $page, 'product' => $product, 'source' => $source, 'note' => $note])]);
     if (is_wp_error($res)) return $res;
@@ -79,7 +87,7 @@ function dentik_send_lead($name, $mobile, $page = '', $product = '', $source = '
 add_shortcode('dentik_consult', function ($a) {
     $a = shortcode_atts(['title' => '', 'button' => 'ثبت درخواست مشاوره', 'product' => '', 'done' => 'درخواست شما ثبت شد؛ به‌زودی تماس می‌گیریم.', 'name' => 'نام و نام خانوادگی', 'mobile' => 'شمارهٔ موبایل'], $a);
     static $n = 0; $n++; $id = 'dkf' . $n;
-    $css = get_option('dentik_connect_css', '');
+    $css = dentik_opt('dentik_connect_css', '');
     ob_start(); ?>
     <?php if ($n === 1): ?><style>
     .dk-form{display:flex;flex-direction:column;gap:10px;max-width:420px;font:inherit;color:inherit;direction:rtl}
@@ -130,7 +138,7 @@ function dentik_consult_ajax() {
 
 // Contact Form 7 (اختیاری): فیلد نام و تلفن همراه را پیدا می‌کند و فرصت می‌سازد
 add_action('wpcf7_mail_sent', function ($form) {
-    if (!get_option('dentik_connect_cf7', 0) || !class_exists('WPCF7_Submission')) return;
+    if (!dentik_opt('dentik_connect_cf7', 0) || !class_exists('WPCF7_Submission')) return;
     $sub = WPCF7_Submission::get_instance(); if (!$sub) return; $d = $sub->get_posted_data(); $name = $mobile = '';
     foreach ($d as $k => $v) { $v = is_array($v) ? implode(' ', $v) : (string)$v;
         if (!$mobile && preg_match('/phone|mobile|tel|mob|شماره|موبایل|تلفن/i', $k)) $mobile = $v;
