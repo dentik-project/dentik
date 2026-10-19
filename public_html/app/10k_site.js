@@ -14,7 +14,7 @@ async function siteLoadMsgs(id){
   try{ const r = await api(`site_chat_get&id=${id}&after=${after}`); const add = (r.messages||[]).map(m=>({ ...m, id:+m.id }));
     const wasTyping = !!SITE.typing[id]; SITE.typing[id] = !!r.typing; SITE.msgs[id] = cur.concat(add); const c = SITE.chats.find(x=>x.id===id); if(c) c.unread = 0; return add.length || (wasTyping !== !!r.typing ? 1 : 0); }catch(e){ return 0; }
 }
-/* نشان پیام‌های خوانده‌نشده روی منو + اعلان، هر ۲۰ ثانیه */
+/* نشان پیام‌های خوانده‌نشده روی منو + اعلان، هر ۸ ثانیه */
 let SITE_TIMER = null;
 function siteBadgeLoop(){
   if(SITE_TIMER || !state.authUser || !perm('siteChat.view')) return;
@@ -28,19 +28,19 @@ function siteBadgeLoop(){
       else if(changed) render();
     }catch(e){}
   };
-  SITE_TIMER = setInterval(tick, 20000); setTimeout(tick, 3000);
+  SITE_TIMER = setInterval(tick, 8000); setTimeout(tick, 3000);
 }
-/* وقتی صفحهٔ گفتگوها باز است: پیام‌ها و «در حال تایپ» گفتگوی انتخاب‌شده هر ۲ ثانیه */
+/* وقتی صفحهٔ گفتگوها باز است: پیام‌ها و «در حال تایپ» گفتگوی انتخاب‌شده هر ثانیه */
 let SITE_FAST = null;
 function siteFastLoop(on){
   if(!on){ if(SITE_FAST){ clearInterval(SITE_FAST); SITE_FAST = null; } return; }
   if(SITE_FAST) return;
   SITE_FAST = setInterval(async ()=>{
-    if(!(state.page==='site' && (state.siteTab||'chats')==='chats')){ siteFastLoop(false); return; }
+    if(!(pageIs('site') && (state.siteTab||'chats')==='chats')){ siteFastLoop(false); return; }
     let ch = 0; if(state.siteChat) ch = await siteLoadMsgs(state.siteChat);
     if(Date.now() - SITE.chatsAt > 10000){ await siteLoadChats(); ch = 1; }
     if(ch){ const ta = document.getElementById('site-reply'), v = ta ? ta.value : null, focus = document.activeElement===ta; render(); const t2 = document.getElementById('site-reply'); if(t2 && v!==null){ t2.value = v; if(focus) t2.focus(); } }
-  }, 2000);
+  }, 1000);
 }
 
 /* ---- گفتگوها ---- */
