@@ -108,6 +108,14 @@ switch ($action) {
             reply($st->fetchAll());
         } catch (PDOException $e) { reply([]); }
     }
+    // عیب‌یابی اتصال: آخرین مشکل‌های ثبت‌شده (دامنه، کلید، توکن) و زمان آخرین فرم/گفتگو
+    case 'site_diag': {
+        need($pdo, ['siteSettings.view', 'siteChat.view']);
+        $out = ['errors' => [], 'lastForm' => null, 'lastChat' => null];
+        try { $out['errors'] = $pdo->query("SELECT message, detail, n, last_at FROM app_errors WHERE kind='site' ORDER BY last_at DESC LIMIT 8")->fetchAll(); } catch (PDOException $e) {}
+        try { $out['lastForm'] = $pdo->query("SELECT MAX(created_at) FROM site_forms")->fetchColumn() ?: null; $out['lastChat'] = $pdo->query("SELECT MAX(last_at) FROM site_chats")->fetchColumn() ?: null; } catch (PDOException $e) {}
+        reply($out);
+    }
     // ---- فرم‌ساز ----
     case 'site_form_defs_list': {
         need($pdo, ['siteSettings.view', 'siteForm.view']);

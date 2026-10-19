@@ -172,6 +172,15 @@ function pageSiteReport(){
 }
 const decodeURIComponentSafe = s => { try{ return decodeURIComponent(s); }catch(e){ return s; } };
 
+/* آخرین مشکل‌های اتصال (دامنه‌ای که مجاز نیست، کلید یا توکن اشتباه) + زمان آخرین فرم و گفتگو؛ برای وقتی «پیام‌ها به دنتیک نمی‌رسد» */
+function siteDiagHtml(){
+  if(SITE.diag===undefined){ SITE.diag = null; api('site_diag').then(r=>{ SITE.diag = r || {}; render(); }).catch(()=>{ SITE.diag = {}; render(); }); }
+  const D = SITE.diag; if(!D) return '<div class="de-hint">در حال خواندن…</div>';
+  const when = t => { if(!t) return '—'; const f = isoToFaDateTime(t); return `${f.date} ${f.time||''}`; };
+  const rows = (D.errors||[]).map(e=>`<div class="de-hint" style="color:#b03a2e">✗ ${siteEsc(e.message)}${e.detail ? ` — ${siteEsc(e.detail)}` : ''} <span class="num">(${fmtNum(+e.n)} بار، آخرین: ${when(e.last_at)})</span></div>`).join('');
+  return `<div class="de-hint">آخرین فرم دریافت‌شده: <b class="num">${when(D.lastForm)}</b> — آخرین فعالیت گفتگو: <b class="num">${when(D.lastChat)}</b> <a class="cust-link" onclick="SITE.diag=undefined;render()">تازه‌سازی</a></div>
+    ${rows || '<div class="de-hint" style="color:#2e7d46">✓ تا الان درخواست ردشده‌ای ثبت نشده. اگر پیام‌ها نمی‌رسند، در وردپرس: تنظیمات › DENTIK › «تست اتصال به DENTIK» را بزنید.</div>'}`;
+}
 /* ---- نصب و تنظیمات ---- */
 function pageSiteInstall(){
   if(!SITE.cfg){ api('site_settings_get').then(c=>{ SITE.cfg = c; render(); }).catch(e=>{ SITE.cfg = { error:e.message }; render(); }); return pageShell({ title:'نصب روی سایت', body:'<div class="tf-note">در حال خواندن…</div>' }); }
@@ -189,6 +198,8 @@ function pageSiteInstall(){
     <div class="field"><label>افزونهٔ وردپرس</label>
       <a class="btn secondary" href="${base}downloads/dentik-connect.zip" download>دانلود افزونه DENTIK Connect</a>
       <div class="de-hint">وردپرس › افزونه‌ها › افزودن › بارگذاری افزونه › فعال‌سازی؛ بعد از آن تنظیمات › DENTIK: آدرس دنتیک (<span dir="ltr">${siteEsc(base)}</span>)، «کلید سایت» و «توکن وبهوک» را که پایین همین صفحه هست وارد کنید. فرم مشاوره و گفتگو همان‌جا کار می‌کند.</div></div>
+    <div class="settings-h" style="margin:4px 0 6px">عیب‌یابی اتصال</div>
+    ${siteDiagHtml()}
     ${c.key ? `<div class="field"><label>کد نصب (در وردپرس: افزونهٔ DENTIK Connect، یا این کد در فوتر سایت)</label><textarea readonly class="st-code" onclick="this.select()">${siteEsc(code)}</textarea>
       <div class="de-hint">کلید سایت: <span class="num" dir="ltr">${siteEsc(c.key)}</span>${ed ? ` — <a class="cust-link" onclick="siteSaveSettings(true)">ساخت کلید تازه</a> (کد نصب قبلی از کار می‌افتد)` : ''}</div>
       <div class="de-hint">فرم مشاوره: در هر برگه یا نوشته، کد کوتاه <b dir="ltr">[dentik_consult]</b> (با افزونه؛ فرم ساده با رنگ و فونت خود قالب سایت، نام و شماره و عنوان صفحه را به‌صورت فرصت با منبع «سایت» می‌فرستد؛ گزینه‌ها: <span dir="ltr">title، button، product، done</span>) یا <b dir="ltr">&lt;div class="dentik-consult"&gt;&lt;/div&gt;</b>.</div></div>` : '<div class="de-hint">بعد از اولین ذخیره، کلید و کد نصب ساخته می‌شود.</div>'}

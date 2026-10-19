@@ -21,15 +21,24 @@ $cfg = site_cfg($pdo);
 
 // CORS: only the site's own domains
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-$okOrigin = $origin !== '' && in_array(strtolower(rtrim($origin, '/')), array_map(fn($o) => strtolower(rtrim(trim($o), '/')), (array)$cfg['origins']), true);
+// دامنه با «www» و بدون آن، و http/https یکی حساب می‌شود (بیشترین دلیل ردشدن درخواست سایت همین ناهمخوانی بود)
+$siteHost = fn($o) => preg_replace('/^www\./', '', (string)parse_url(strtolower(trim((string)$o)), PHP_URL_HOST) ?: '');
+$okOrigin = $origin !== '' && $siteHost($origin) !== '' && in_array($siteHost($origin), array_map($siteHost, (array)$cfg['origins']), true);
 if ($okOrigin) { header('Access-Control-Allow-Origin: ' . $origin); header('Vary: Origin'); header('Access-Control-Allow-Headers: Content-Type'); header('Access-Control-Allow-Methods: GET, POST, OPTIONS'); }
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code($okOrigin ? 204 : 403); exit; }
 // وبهوک (سرور به سرور): فرم‌های ساز سایت (المنتور، گرویتی، …)، n8n، Zapier یا هر سیستم دیگر؛ بدون مرورگر و بدون دامنهٔ مجاز، فقط با «توکن وبهوک» جدا از کلید ویجت.
 // POST site.php?action=webhook&t=<توکن> (یا هدر X-Dentik-Token) با JSON یا فرم: name، mobile (یا phone)، product، page، source (مثلاً instagram)، note
+// عیب‌یابی اتصال (بدون هیچ دادهٔ داخلی): افزونه و صفحهٔ تنظیمات می‌پرسند چرا درخواست‌ها رد می‌شوند
+if ($action === 'ping') {
+    $tok = (string)($_GET['t'] ?? '');
+    reply(['ok' => true, 'enabled' => !empty($cfg['enabled']), 'keyOk' => !empty($cfg['key']) && hash_equals((string)$cfg['key'], (string)($_GET['k'] ?? '')),
+        'originAllowed' => $okOrigin, 'origin' => $origin, 'chat' => !empty($cfg['chat']), 'tokenSet' => ($cfg['webhookToken'] ?? '') !== '',
+        'tokenOk' => $tok !== '' && ($cfg['webhookToken'] ?? '') !== '' && hash_equals((string)$cfg['webhookToken'], $tok), 'origins' => count((array)$cfg['origins'])]);
+}
 if ($action === 'webhook') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
     $tok = (string)($_GET['t'] ?? ($_SERVER['HTTP_X_DENTIK_TOKEN'] ?? ''));
-    if (empty($cfg['enabled']) || ($cfg['webhookToken'] ?? '') === '' || !hash_equals((string)$cfg['webhookToken'], $tok)) fail('توکن نامعتبر است', 403);
+    if (empty($cfg['enabled']) || ($cfg['webhookToken'] ?? '') === '' || !hash_equals((string)$cfg['webhookToken'], $tok)) { dk_error_log($pdo, 'site', 'وبهوک رد شد: ' . (empty($cfg['enabled']) ? 'اتصال سایت خاموش است' : (($cfg['webhookToken'] ?? '') === '' ? 'توکن وبهوک ساخته نشده' : 'توکن اشتباه است')), 'IP-hash ' . site_ip_hash()); fail('توکن نامعتبر است', 403); }
     $w = input(); if (!$w) $w = $_POST;
     $mobile = site_mobile($w['mobile'] ?? ($w['phone'] ?? '')); if ($mobile === '') fail('شمارهٔ موبایل را درست بفرستید (mobile)', 422);
     $name = site_clean($w['name'] ?? '', 150); if (mb_strlen($name) < 2) $name = 'بی‌نام ' . $mobile;
@@ -46,8 +55,8 @@ if ($action === 'webhook') {
         reply(['ok' => true, 'customerId' => $cid, 'leadId' => $lid]);
     } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); dk_error_log($pdo, 'api', 'site webhook: ' . $e->getMessage()); fail('ثبت نشد', 500); }
 }
-if (empty($cfg['enabled']) || $cfg['key'] === '' || !hash_equals((string)$cfg['key'], (string)($_GET['k'] ?? ''))) fail('سایت متصل نیست', 403);
-if (!$okOrigin) fail('دامنه مجاز نیست', 403);
+if (empty($cfg['enabled']) || $cfg['key'] === '' || !hash_equals((string)$cfg['key'], (string)($_GET['k'] ?? ''))) { dk_error_log($pdo, 'site', 'درخواست سایت رد شد: ' . (empty($cfg['enabled']) ? 'اتصال سایت خاموش است' : 'کلید سایت اشتباه است'), 'دامنه: ' . $origin); fail('سایت متصل نیست', 403); }
+if (!$okOrigin) { dk_error_log($pdo, 'site', 'درخواست سایت رد شد: دامنه در «دامنه‌های سایت» نیست', 'دامنهٔ درخواست: ' . ($origin ?: '(خالی)')); fail('دامنه مجاز نیست', 403); }
 
 $in = input();
 $vis = preg_match('/^[a-f0-9]{32}$/', (string)($in['visitor'] ?? '')) ? $in['visitor'] : '';
