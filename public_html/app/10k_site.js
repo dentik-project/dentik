@@ -82,7 +82,9 @@ async function siteReply(id, kind){
 }
 /* فرم فرصت فقط داخل صفحهٔ «ارتباط مشتری › فرصت» رسم می‌شود؛ فرصتی که سایت ساخته هنوز در فهرست بارگذاری‌شده نیست، پس اول دادهٔ بازاریابی تازه خوانده و به آن صفحه رفته می‌شود */
 async function siteOpenLead(id){
-  try{ await loadMkData(); }catch(e){}
+  showToast('در حال باز کردن فرصت…');
+  try{ await loadMkData(); }catch(e){ alert('خواندن فرصت‌ها ممکن نشد: ' + (e.message||'')); return; }
+  if(!MK.leads.find(x=>String(x.id)===String(id))){ alert('این فرصت پیدا نشد؛ ممکن است حذف شده یا خارج از دسترسی شما باشد.'); return; }
   state.crmTab = 'leads'; nav('crm'); state.crmTab = 'leads'; openMkLead(id);
 }
 let SITE_TYPING_AT = 0;
@@ -155,7 +157,7 @@ function pageSiteInstall(){
   const c = SITE.cfg, ed = perm('siteSettings.edit'), dis = ed ? '' : 'disabled';
   if(c.error) return pageShell({ title:'نصب روی سایت', body:`<div class="card card-pad">${siteEsc(c.error)}</div>` });
   const base = location.origin + location.pathname.replace(/[^/]*$/, '');
-  const code = c.key ? `<\x73cript src="${base}site.js" data-key="${c.key}" defer><\/script>` : '';
+  const code = c.key ? `<\x73cript src="${base}site.php?action=js" data-key="${c.key}" defer><\/script>` : '';
   const f = (id, label, v, ph) => `<div class="field"><label>${label}</label><input id="${id}" ${dis} value="${siteEsc(v)}" placeholder="${ph||''}"/></div>`;
   return pageShell({ title:'نصب روی سایت', body:`<div class="card card-pad" style="max-width:820px">
     <div class="settings-h" style="margin-bottom:4px">اتصال</div>

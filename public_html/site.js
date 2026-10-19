@@ -4,9 +4,9 @@
    data-chat="off" روی همان تگ، ویجت گفتگو را در آن صفحه نشان نمی‌دهد. */
 (function(){
   if(window.__dentikSite) return; window.__dentikSite = true;
-  var tag = document.currentScript || document.querySelector('script[src*="site.js"][data-key]');
+  var tag = document.currentScript || document.querySelector('script[data-key][src*="site."]');
   if(!tag) return;
-  var KEY = tag.getAttribute('data-key') || '', BASE = tag.src.replace(/site\.js(\?.*)?$/, '');
+  var KEY = tag.getAttribute('data-key') || '', BASE = tag.src.replace(/site\.(js|php)(\?.*)?$/, '');
   var API = function(action){ return BASE + 'site.php?action=' + action + '&k=' + encodeURIComponent(KEY); };
   var LS = { get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set:function(k, v){ try{ localStorage.setItem(k, v); }catch(e){} } };
   var hex = function(){ var a = new Uint8Array(16); (window.crypto||{}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function(_, i){ a[i] = Math.random()*256; }); return Array.prototype.map.call(a, function(x){ return ('0'+x.toString(16)).slice(-2); }).join(''); };

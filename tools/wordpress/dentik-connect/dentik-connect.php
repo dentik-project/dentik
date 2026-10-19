@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DENTIK Connect
  * Description: اتصال سایت به DENTIK: گفتگوی آنلاین (پاسخ از داخل DENTIK)، فرم مشاوره [dentik_consult] و شمارش بازدید صفحه‌ها. لیدها مستقیم در فرصت‌های DENTIK ثبت می‌شوند.
- * Version: 1.1.2
+ * Version: 1.2.0
  * Author: DENTIK
  * Text Domain: dentik-connect
  */
@@ -63,7 +63,7 @@ function dentik_connect_settings_page() { ?>
 add_action('wp_enqueue_scripts', function () {
     $key = dentik_opt('dentik_connect_key', ''); if ($key === '') return;
     $url = trailingslashit(dentik_opt('dentik_connect_url', 'https://dentik.ir/'));
-    wp_enqueue_script('dentik-site', $url . 'site.js', [], '1.1.2', ['in_footer' => true, 'strategy' => 'defer']);
+    wp_enqueue_script('dentik-site', $url . 'site.php?action=js', [], '1.2.0', ['in_footer' => true, 'strategy' => 'defer']);
 });
 add_filter('script_loader_tag', function ($tag, $handle) {
     if ($handle !== 'dentik-site') return $tag;

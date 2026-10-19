@@ -2,6 +2,14 @@
 // Dentik — public entry point for the website (WordPress): chat widget, consultation form, chat contact form and page-visit counts.
 // No login: every request carries the site key (Settings in DENTIK › سایت › نصب) and comes from an allowed domain (CORS).
 // Nothing here can read DENTIK data back except the visitor's own chat messages.
+// اسکریپت سایت همیشه تازه: سایت‌های وردپرسی و افزونه‌های کش، site.js را مدت‌ها نگه می‌دارند و تغییرات چت به سایت نمی‌رسید.
+// این آدرس همان فایل را با «بررسی دوباره در هر بار» و ETag می‌دهد (اگر عوض نشده باشد ۳۰۴).
+if (($_GET['action'] ?? '') === 'js') {
+    $f = __DIR__ . '/site.js'; $etag = '"' . md5_file($f) . '"';
+    header('Content-Type: application/javascript; charset=utf-8'); header('Cache-Control: no-cache, must-revalidate'); header('ETag: ' . $etag); header('Access-Control-Allow-Origin: *');
+    if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) { http_response_code(304); exit; }
+    readfile($f); exit;
+}
 header('Content-Type: application/json; charset=utf-8');
 require __DIR__ . '/config.php';
 require __DIR__ . '/api/core.php';
