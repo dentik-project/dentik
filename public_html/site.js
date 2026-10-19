@@ -34,14 +34,16 @@
       + '.dkw-msg{font-size:13px;line-height:1.8}.dkw-msg.ok{color:#2E7D46}.dkw-msg.err{color:#B03A2E}.dkw-hp{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}'
       + '.dkw-fab{position:fixed;bottom:20px;right:20px;width:58px;height:58px;border-radius:50%;background:'+col+';color:#fff;border:0;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer;z-index:2147483000;display:flex;align-items:center;justify-content:center}'
       + '.dkw-fab svg{width:26px;height:26px}.dkw-badge{position:absolute;top:-2px;left:-2px;background:#E53935;color:#fff;border-radius:999px;font-size:11px;min-width:20px;height:20px;padding:0 5px;display:flex;align-items:center;justify-content:center}'
-      + '.dkw-panel{position:fixed;bottom:90px;right:20px;width:360px;max-width:calc(100vw - 24px);height:520px;max-height:calc(100vh - 110px);background:#fff;border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.25);z-index:2147483000;display:flex;flex-direction:column;overflow:hidden}'
-      + '.dkw-head{background:'+col+';color:#fff;padding:14px 16px}.dkw-head b{display:block;font-size:15px}.dkw-head span{font-size:12px;opacity:.85}.dkw-x{float:left;background:none;border:0;color:#fff;font-size:22px;cursor:pointer;line-height:1}'
-      + '.dkw-body{flex:1;overflow-y:auto;padding:14px;background:#F6F6F4;display:flex;flex-direction:column;gap:8px}'
-      + '.dkw-b{max-width:82%;padding:9px 12px;border-radius:14px;font-size:13.5px;line-height:1.9;white-space:pre-wrap;word-wrap:break-word}.dkw-b.v{align-self:flex-start;background:'+col+';color:#fff;border-bottom-right-radius:4px}.dkw-b.a{align-self:flex-end;background:#fff;color:#111;border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.06)}.dkw-b.s{align-self:center;background:transparent;color:#888;font-size:12px;text-align:center}'
-      + '.dkw-typing{display:flex;gap:4px;padding:12px 14px;width:58px}.dkw-typing i{width:7px;height:7px;border-radius:50%;background:#999;animation:dkwt 1.1s infinite ease-in-out}.dkw-typing i:nth-child(2){animation-delay:.18s}.dkw-typing i:nth-child(3){animation-delay:.36s}@keyframes dkwt{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-5px);opacity:1}}'
-      + '.dkw-b .t{display:block;font-size:10.5px;opacity:.6;margin-top:2px}.dkw-in{display:flex;gap:6px;padding:10px;border-top:1px solid #eee;background:#fff}.dkw-in textarea{flex:1;resize:none;height:42px;border:1px solid #ddd;border-radius:12px;padding:10px;font-size:13.5px}'
-      + '.dkw-in .dkw-btn{padding:0 14px}.dkw-lead{align-self:stretch;background:#fff;border-radius:14px;padding:12px}.dkw-lead .dkw-form{max-width:none}.dkw-link{background:none;border:0;color:'+col+';font-size:12.5px;cursor:pointer;padding:4px 10px;text-decoration:underline}'
-      + '@media(max-width:480px){.dkw-panel{right:12px;bottom:84px;height:calc(100vh - 100px)}}';
+      + '.dkw-panel{position:fixed;bottom:84px;right:20px;width:340px;max-width:calc(100vw - 24px);height:480px;max-height:calc(100vh - 104px);background:#fff;border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.22);z-index:2147483000;display:flex;flex-direction:column;overflow:hidden}'
+      + '.dkw-head{background:'+col+';color:#fff;padding:9px 12px;display:flex;align-items:center;gap:8px;flex:none}.dkw-head b{font-size:13px;font-weight:700}.dkw-head span{font-size:11px;opacity:.75;flex:1}.dkw-x{background:none;border:0;color:#fff;font-size:22px;cursor:pointer;line-height:1;padding:0 2px;order:3}'
+      + '.dkw-body{flex:1;overflow-y:auto;padding:10px;background:#F6F6F4;display:flex;flex-direction:column;gap:4px;-webkit-overflow-scrolling:touch}'
+      + '.dkw-b{max-width:84%;padding:5px 10px;border-radius:12px;font-size:13px;line-height:1.7;white-space:pre-wrap;word-wrap:break-word}.dkw-b.v{align-self:flex-start;background:'+col+';color:#fff;border-bottom-right-radius:4px}.dkw-b.a{align-self:flex-end;background:#fff;color:#111;border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.08)}.dkw-b.s{align-self:center;font-size:11.5px;color:#777;background:none;padding:2px}'
+      + '.dkw-typing{display:flex;gap:4px;padding:10px 12px;width:50px}.dkw-typing i{width:6px;height:6px;border-radius:50%;background:#999;animation:dkwt 1.1s infinite ease-in-out}.dkw-typing i:nth-child(2){animation-delay:.18s}.dkw-typing i:nth-child(3){animation-delay:.36s}@keyframes dkwt{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}'
+      + '.dkw-b .t{display:inline-block;font-size:9.5px;opacity:.55;margin-right:8px;vertical-align:bottom}'
+      + '.dkw-in{padding:8px 10px;background:#fff;border-top:1px solid #eee;flex:none}.dkw-field{position:relative}.dkw-field textarea{display:block;width:100%;resize:none;height:36px;max-height:100px;border:1px solid #e0e0e0;border-radius:18px;padding:8px 12px 8px 42px;font-size:13px;line-height:1.6;outline:none;background:#fafafa;color:#111;font-family:inherit}.dkw-field textarea:focus{border-color:#bbb;background:#fff}'
+      + '.dkw-send{position:absolute;left:5px;bottom:5px;width:26px;height:26px;border-radius:50%;border:0;background:'+col+';color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}.dkw-send svg{width:15px;height:15px}'
+      + '.dkw-lead{align-self:stretch;background:#fff;border-radius:12px;padding:10px}.dkw-lead .dkw-form{max-width:none;gap:8px}.dkw-lead .dkw-form input{padding:9px 11px;font-size:13px}.dkw-lead .dkw-btn{padding:10px 14px;font-size:13px}'
+      + '@media(max-width:600px){.dkw-panel{top:0;left:0;right:0;bottom:auto;width:100%;max-width:none;height:100%;max-height:none;border-radius:0;box-shadow:none}.dkw-field textarea,.dkw-lead input{font-size:16px}.dkw-head{padding:10px 12px}}';
     document.head.appendChild(s);
   }
   /* ---- فرم (مشاوره یا اطلاعات تماس چت) ---- */
@@ -75,9 +77,9 @@
     var fab = document.createElement('button'); fab.className = 'dkw dkw-fab'; fab.setAttribute('aria-label', 'گفتگوی آنلاین');
     fab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span class="dkw-badge" style="display:none"></span>';
     var panel = document.createElement('div'); panel.className = 'dkw dkw-panel'; panel.style.display = 'none';
-    panel.innerHTML = '<div class="dkw-head"><button class="dkw-x" aria-label="بستن">×</button><b>'+esc(CFG.title)+'</b><span>'+esc(CFG.agentName)+'</span></div>'
+    panel.innerHTML = '<div class="dkw-head"><b>'+esc(CFG.title)+'</b><span>'+esc(CFG.agentName)+'</span><button class="dkw-x" aria-label="بستن">×</button></div>'
       + '<div class="dkw-body"></div>'
-      + '<div class="dkw-in"><textarea placeholder="پیامتان را بنویسید…"></textarea><button class="dkw-btn" type="button">ارسال</button></div>';
+      + '<div class="dkw-in"><div class="dkw-field"><textarea rows="1" placeholder="پیام…"></textarea><button class="dkw-send" type="button" aria-label="ارسال"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div>';
     document.body.appendChild(fab); document.body.appendChild(panel);
     var body = panel.querySelector('.dkw-body'), ta = panel.querySelector('textarea'), badge = fab.querySelector('.dkw-badge'), inbar = panel.querySelector('.dkw-in');
     var bubble = function(cls, html){ var d = document.createElement('div'); d.className = 'dkw-b ' + cls; d.innerHTML = html; if(typingEl && typingEl.parentNode) body.insertBefore(d, typingEl); else body.appendChild(d); body.scrollTop = body.scrollHeight; return d; };
@@ -122,6 +124,11 @@
       }).catch(function(){});
     }
     /* باز و فعال: هر ۱٫۵ ثانیه؛ تب پنهان یا گفتگوی بسته: کم‌تر */
+    function lock(){
+      var mob = window.matchMedia && matchMedia('(max-width:600px)').matches;
+      if(open && mob){ prevOv = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; fab.style.display = 'none'; fit(); }
+      else { document.documentElement.style.overflow = prevOv; fab.style.display = ''; panel.style.height = ''; panel.style.top = ''; }
+    }
     function schedule(){ clearInterval(timer); timer = setInterval(function(){ if(document.hidden && open) return; poll(); }, open ? 1500 : 25000); }
     function first(){
       body.innerHTML = ''; since = 0;
@@ -134,16 +141,23 @@
       }).catch(function(){ bubble('a', esc(CFG.greeting)); });
     }
     function send(){
-      var t = ta.value.trim(); if(!t) return; ta.value = '';
+      var t = ta.value.trim(); if(!t) return; ta.value = ''; ta.style.height = ''; ta.focus();
       var tmp = bubble('v', esc(t)); tmp.style.opacity = '.6';
       post('chat_send', { visitor:LS.get('dentik_chat') || '', text:t, since:since, page:location.href, ref:document.referrer }).then(function(r){
         tmp.remove(); if(r.visitor) LS.set('dentik_chat', r.visitor);
         (r.messages||[]).forEach(add); poll();
       }).catch(function(err){ tmp.remove(); bubble('s', esc(err.message)); });
     }
-    fab.addEventListener('click', function(){ open = !open; panel.style.display = open ? 'flex' : 'none'; if(open){ badge.style.display = 'none'; if(!loaded){ loaded = true; first(); } else poll(); ta.focus(); } schedule(); });
-    panel.querySelector('.dkw-x').addEventListener('click', function(){ open = false; panel.style.display = 'none'; schedule(); });
-    panel.querySelector('.dkw-in .dkw-btn').addEventListener('click', send);
+    fab.addEventListener('click', function(){ open = !open; panel.style.display = open ? 'flex' : 'none'; lock(); if(open){ badge.style.display = 'none'; if(!loaded){ loaded = true; first(); } else poll(); ta.focus(); } schedule(); });
+    panel.querySelector('.dkw-x').addEventListener('click', function(){ open = false; panel.style.display = 'none'; lock(); schedule(); });
+    panel.querySelector('.dkw-send').addEventListener('click', send);
+    ta.addEventListener('input', function(){ ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 100) + 'px'; });
+    /* موبایل: تمام صفحه؛ با باز شدن کیبورد ارتفاع پنل به بخش دیدنی می‌رسد تا عنوان و کادر گم نشوند */
+    var mq = window.matchMedia ? matchMedia('(max-width:600px)') : { matches:false }, vv = window.visualViewport, prevOv = '';
+    function fit(){ if(!open || !mq.matches){ panel.style.height = ''; panel.style.top = ''; return; }
+      var h = vv ? vv.height : window.innerHeight, t = vv ? vv.offsetTop : 0; panel.style.height = h + 'px'; panel.style.top = t + 'px'; body.scrollTop = body.scrollHeight; }
+    if(vv){ vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+    window.addEventListener('orientationchange', fit);
     ta.addEventListener('keydown', function(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
     /* به کارشناس خبر می‌دهیم مشتری در حال تایپ است (حداکثر هر ۲٫۵ ثانیه) */
     ta.addEventListener('input', function(){ var n = Date.now(); if(LS.get('dentik_chat') && n - lastTyping > 2500){ lastTyping = n; post('chat_typing', { visitor:LS.get('dentik_chat') }).catch(function(){}); } });

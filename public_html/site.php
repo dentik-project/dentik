@@ -127,7 +127,7 @@ switch ($action) {
     }
     // «در حال تایپ…» بازدیدکننده
     case 'chat_typing': {
-        $chat = $chatOf(); if ($chat) { try { $pdo->prepare("UPDATE site_chats SET visitor_typing_at=NOW() WHERE id=?")->execute([(int)$chat['id']]); } catch (PDOException $e) {} }
+        $chat = $chatOf(); if ($chat) site_typing_set($pdo, 'visitor_typing_at', $chat['id']);
         reply(['ok' => true]);
     }
     case 'chat_open': {
@@ -161,7 +161,7 @@ switch ($action) {
         $chat = $chatOf(); if (!$chat) reply(['messages' => []]);
         $m = $msgs((int)$chat['id'], (int)($in['since'] ?? 0));
         if ($m && !empty($in['open'])) $pdo->prepare("UPDATE site_chats SET unread_visitor=0 WHERE id=?")->execute([(int)$chat['id']]);
-        $typing = false; try { $ty = $pdo->prepare("SELECT agent_typing_at > NOW() - INTERVAL 5 SECOND FROM site_chats WHERE id=?"); $ty->execute([(int)$chat['id']]); $typing = (bool)$ty->fetchColumn(); } catch (PDOException $e) {}
+        $typing = site_typing_get($pdo, 'agent_typing_at', $chat['id']);
         reply(['messages' => $m, 'typing' => $typing, 'unread' => !empty($in['open']) ? 0 : (int)$chat['unread_visitor']]);
     }
 }

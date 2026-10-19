@@ -25,7 +25,7 @@ switch ($action) {
         $st = $pdo->prepare("SELECT id, sender, user_id, kind, text, created_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id"); $st->execute([$id, $after]);
         if (has_cap($pdo, 'siteChat.reply')) $pdo->prepare("UPDATE site_chats SET unread_agent=0 WHERE id=?")->execute([$id]);
         $msgsOut = $st->fetchAll();
-        $typing = false; try { $ty = $pdo->prepare("SELECT visitor_typing_at > NOW() - INTERVAL 5 SECOND FROM site_chats WHERE id=?"); $ty->execute([$id]); $typing = (bool)$ty->fetchColumn(); } catch (PDOException $e) {}
+        $typing = site_typing_get($pdo, 'visitor_typing_at', $id);
         reply(['messages' => $msgsOut, 'typing' => $typing]);
     }
     case 'site_chat_reply': {
@@ -42,7 +42,7 @@ switch ($action) {
     // «در حال تایپ…» کارشناس
     case 'site_chat_typing': {
         need($pdo, 'siteChat.reply');
-        $in = input(); try { $pdo->prepare("UPDATE site_chats SET agent_typing_at=NOW() WHERE id=?")->execute([(int)($in['id'] ?? 0)]); } catch (PDOException $e) {}
+        $in = input(); site_typing_set($pdo, 'agent_typing_at', (int)($in['id'] ?? 0));
         reply(['ok' => true]);
     }
     case 'site_chat_status': {

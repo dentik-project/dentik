@@ -57,3 +57,19 @@ function site_make_lead(PDO $pdo, $name, $mobile, $product, $detail, $page) {
         ->execute([$lid, "تماس با درخواست $detail", $y, $m, $d, $owner]);
     return [$cid, $lid, true];
 }
+
+// «در حال تایپ»: اگر ستون‌ها هنوز نیستند (مایگریشن 0055 اجرا نشده)، همان‌ها یک بار افزوده می‌شود (فقط افزودن ستون، بدون تغییر داده)
+function site_typing_set(PDO $pdo, $col, $chatId) {
+    if (!in_array($col, ['visitor_typing_at', 'agent_typing_at'], true)) return;
+    try { $pdo->prepare("UPDATE site_chats SET $col=NOW() WHERE id=?")->execute([(int)$chatId]); return; } catch (PDOException $e) {}
+    try {
+        $pdo->exec("ALTER TABLE site_chats ADD COLUMN IF NOT EXISTS visitor_typing_at DATETIME NULL");
+        $pdo->exec("ALTER TABLE site_chats ADD COLUMN IF NOT EXISTS agent_typing_at DATETIME NULL");
+        $pdo->prepare("UPDATE site_chats SET $col=NOW() WHERE id=?")->execute([(int)$chatId]);
+    } catch (PDOException $e) {}
+}
+function site_typing_get(PDO $pdo, $col, $chatId) {
+    if (!in_array($col, ['visitor_typing_at', 'agent_typing_at'], true)) return false;
+    try { $st = $pdo->prepare("SELECT $col > NOW() - INTERVAL 5 SECOND FROM site_chats WHERE id=?"); $st->execute([(int)$chatId]); return (bool)$st->fetchColumn(); }
+    catch (PDOException $e) { return false; }
+}
