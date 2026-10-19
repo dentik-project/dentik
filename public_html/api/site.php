@@ -120,7 +120,8 @@ switch ($action) {
     case 'site_form_defs_list': {
         need($pdo, ['siteSettings.view', 'siteForm.view']);
         try {
-            $rows = $pdo->query("SELECT id, code, name, fields, settings, active, created_at, updated_at FROM site_form_defs ORDER BY (code='consult') DESC, id")->fetchAll();
+            try { $rows = $pdo->query("SELECT id, code, name, fields, settings, active, created_at, updated_at FROM site_form_defs ORDER BY (code='consult') DESC, id")->fetchAll(); }
+            catch (PDOException $e0) { site_forms_ensure($pdo); $rows = $pdo->query("SELECT id, code, name, fields, settings, active, created_at, updated_at FROM site_form_defs ORDER BY (code='consult') DESC, id")->fetchAll(); }
             $cnt = []; foreach ($pdo->query("SELECT form_id, COUNT(*) n FROM site_forms WHERE form_id IS NOT NULL GROUP BY form_id")->fetchAll() as $c) $cnt[(int)$c['form_id']] = (int)$c['n'];
             foreach ($rows as &$r) { $r['fields'] = json_decode((string)$r['fields'], true) ?: []; $r['settings'] = json_decode((string)$r['settings'], true) ?: []; $r['submissions'] = $cnt[(int)$r['id']] ?? 0; } unset($r);
             reply($rows);

@@ -98,8 +98,21 @@ function site_form_clean_settings($s, $builtin = false) {
         'radius' => max(0, min(28, (int)($s['radius'] ?? 12))), 'theme' => in_array($s['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $s['theme'] : 'light',
         'createLead' => !empty($s['createLead']), 'redirect' => preg_match('#^https?://#i', (string)($s['redirect'] ?? '')) ? mb_substr((string)$s['redirect'], 0, 300) : ''];
 }
+/* اگر مایگریشن 0056 هنوز اجرا نشده باشد، همان تغییرات (فقط افزودن جدول/ستون/فرم پیش‌فرض) یک بار خودکار انجام می‌شود تا فرم‌ها کار کنند */
+function site_forms_ensure(PDO $pdo) {
+    static $done = false; if ($done) return; $done = true;
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS site_form_defs (id INT AUTO_INCREMENT PRIMARY KEY, code CHAR(12) NOT NULL, name VARCHAR(150) NOT NULL, fields MEDIUMTEXT NULL, settings TEXT NULL, active TINYINT(1) NOT NULL DEFAULT 1,
+            created_by INT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NULL, UNIQUE KEY uq_site_form_code (code)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+        $pdo->exec("ALTER TABLE site_forms ADD COLUMN IF NOT EXISTS form_id INT NULL");
+        $pdo->exec("ALTER TABLE site_forms ADD COLUMN IF NOT EXISTS data MEDIUMTEXT NULL");
+        $pdo->prepare("INSERT IGNORE INTO site_form_defs (code, name, fields, settings, active) VALUES ('consult', ?, ?, ?, 1)")->execute(['فرم مشاوره',
+            '[{"id":"name","type":"text","label":"نام و نام خانوادگی","required":true,"role":"name","width":"full"},{"id":"mobile","type":"mobile","label":"تلفن همراه","required":true,"role":"mobile","width":"full"},{"id":"product","type":"select","label":"کالای مورد نظر شما","required":false,"role":"product","optionsFrom":"products","options":[],"width":"full"}]',
+            '{"builtin":true,"title":"","desc":"","button":"دریافت مشاوره","success":"درخواست شما ثبت شد؛ کارشناسان ما به‌زودی با شما تماس می‌گیرند.","accent":"#111111","radius":12,"theme":"light","createLead":true,"redirect":""}']);
+    } catch (PDOException $e) { dk_error_log($pdo, 'site', 'ساخت جدول فرم‌ساز ناموفق بود: ' . $e->getMessage()); }
+}
 function site_form_def(PDO $pdo, $code) {
-    $st = $pdo->prepare("SELECT * FROM site_form_defs WHERE code=?"); $st->execute([(string)$code]); $r = $st->fetch(); if (!$r) return null;
+    try { $st = $pdo->prepare("SELECT * FROM site_form_defs WHERE code=?"); $st->execute([(string)$code]); } catch (PDOException $e) { site_forms_ensure($pdo); $st = $pdo->prepare("SELECT * FROM site_form_defs WHERE code=?"); $st->execute([(string)$code]); } $r = $st->fetch(); if (!$r) return null;
     $r['fields_a'] = json_decode((string)$r['fields'], true) ?: []; $r['settings_a'] = json_decode((string)$r['settings'], true) ?: [];
     return $r;
 }

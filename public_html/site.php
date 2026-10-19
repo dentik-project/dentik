@@ -21,9 +21,10 @@ $cfg = site_cfg($pdo);
 
 // CORS: only the site's own domains
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-// دامنه با «www» و بدون آن، و http/https یکی حساب می‌شود (بیشترین دلیل ردشدن درخواست سایت همین ناهمخوانی بود)
+// دامنه با «www» و بدون آن، http/https، و زیردامنه‌ها (new.denro.ir برای denro.ir) یکی حساب می‌شوند (بیشترین دلیل ردشدن درخواست سایت همین ناهمخوانی بود)
 $siteHost = fn($o) => preg_replace('/^www\./', '', (string)parse_url(strtolower(trim((string)$o)), PHP_URL_HOST) ?: '');
-$okOrigin = $origin !== '' && $siteHost($origin) !== '' && in_array($siteHost($origin), array_map($siteHost, (array)$cfg['origins']), true);
+$okOrigin = false; $oh = $siteHost($origin);
+if ($oh !== '') foreach ((array)$cfg['origins'] as $o) { $ah = $siteHost($o); if ($ah !== '' && ($oh === $ah || substr($oh, -strlen($ah) - 1) === '.' . $ah)) { $okOrigin = true; break; } }   // زیردامنه‌ها (مثل new.denro.ir برای denro.ir) هم مجازند
 if ($okOrigin) { header('Access-Control-Allow-Origin: ' . $origin); header('Vary: Origin'); header('Access-Control-Allow-Headers: Content-Type'); header('Access-Control-Allow-Methods: GET, POST, OPTIONS'); }
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code($okOrigin ? 204 : 403); exit; }
 // وبهوک (سرور به سرور): فرم‌های ساز سایت (المنتور، گرویتی، …)، n8n، Zapier یا هر سیستم دیگر؛ بدون مرورگر و بدون دامنهٔ مجاز، فقط با «توکن وبهوک» جدا از کلید ویجت.
@@ -222,4 +223,4 @@ switch ($action) {
     }
 }
 fail('درخواست نامعتبر', 404);
-} catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('سرویس موقتاً در دسترس نیست', 500); }
+} catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); dk_error_log($pdo, 'site', 'خطای پایگاه‌داده در ' . $action . ': ' . $e->getMessage()); fail('سرویس موقتاً در دسترس نیست', 500); }

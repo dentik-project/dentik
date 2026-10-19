@@ -11,7 +11,8 @@ header('Content-Security-Policy: frame-ancestors *');   // جاسازی در ه�
 header('X-Robots-Tag: noindex');
 $pdo = get_db(); $cfg = site_cfg($pdo);
 $code = preg_replace('/[^a-zA-Z0-9]/', '', (string)($_GET['c'] ?? ''));
-$d = $code !== '' ? site_form_def($pdo, $code) : null;
+try { $d = $code !== '' ? site_form_def($pdo, $code) : null; }
+catch (Throwable $e) { dk_error_log($pdo, 'site', 'صفحهٔ فرم باز نشد: ' . $e->getMessage(), 'کد فرم: ' . $code); http_response_code(500); echo '<!doctype html><meta charset="utf-8"><body style="font-family:Tahoma,sans-serif;direction:rtl;padding:24px;color:#555">فرم موقتاً در دسترس نیست. (مدیر: جزئیات در تنظیمات › گزارش خطاها)</body>'; exit; }
 $h = fn($x) => htmlspecialchars((string)$x, ENT_QUOTES, 'UTF-8');
 if (!$d || !(int)$d['active']) { http_response_code(404); echo '<!doctype html><meta charset="utf-8"><body style="font-family:Tahoma,sans-serif;direction:rtl;padding:24px;color:#555">این فرم پیدا نشد یا غیرفعال است.</body>'; exit; }
 
