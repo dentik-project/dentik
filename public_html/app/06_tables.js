@@ -285,13 +285,17 @@ function dtBulkInner(key){
   /* قفل گروهی فقط در «تأیید اسناد › قفل اسناد» (همان‌جا از bulkActions) */
   const lock = false ? `<button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',true)">قفل</button><button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',false)">باز کردن قفل</button>` : '';
   return `<span class="dt-bulk-n"><b class="num">${fmtNum(rows.length)}</b> انتخاب‌شده</span>${sums}<span class="dt-bulk-acts">${acts}${lock}
+    ${o.del && (!o.del.can || o.del.can()) ? `<button type="button" class="dt-bulk-btn dt-bulk-del" onclick="dtBulkDelete('${key}')">${ICO.trash}<span>حذف</span></button>` : ''}
     <button type="button" class="dt-bulk-btn" onclick="dtExportSelected('${key}')">${ICO.excelMin}<span>اکسل</span></button>
     <button type="button" class="dt-bulk-btn dt-bulk-x" title="لغو انتخاب" onclick="dtSelAll('${key}', false)">${ICO.close}</button></span>`;
 }
+/* همهٔ ردیف‌های فهرست فعلی انتخاب‌اند؟ (نه با شمارش؛ شناسهٔ تکراری یا ردیف بی‌شناسه شمارش را به‌هم می‌ریخت و «لغو انتخاب» کار نمی‌کرد) */
+function dtAllSelected(key){ const f = DT_SELKEY[key], L = DT_FILTERED_LISTS[key] || [], s = dtSelSet(key); return !!f && L.length>0 && s.size>0 && L.every(r=>s.has(String(f(r)))); }
+function dtSelToggle(key){ dtSelAll(key, !dtAllSelected(key)); }
 function dtBulkRefresh(key){
   const el = document.getElementById('dt-bulk-'+key); if(el) el.innerHTML = dtBulkInner(key);
-  const all = document.getElementById('dt-selall-'+key), n = dtSelSet(key).size, tot = (DT_FILTERED_LISTS[key]||[]).length;
-  if(all){ all.checked = n>0 && n>=tot; all.indeterminate = n>0 && n<tot; }
+  const all = document.getElementById('dt-selall-'+key), n = dtSelSet(key).size, full = dtAllSelected(key);
+  if(all){ all.checked = full; all.indeterminate = n>0 && !full; }
 }
 function dtSelOne(key, el){ const s = dtSelSet(key), id = el.dataset.id; if(el.checked) s.add(id); else s.delete(id); const tr = el.closest('tr'); if(tr) tr.classList.toggle('dt-selrow', el.checked); dtBulkRefresh(key); }
 function dtSelAll(key, on){
@@ -301,6 +305,24 @@ function dtSelAll(key, on){
   dtBulkRefresh(key);
 }
 function dtExportSelected(key){ const save = DT_FILTERED_LISTS[key]; DT_FILTERED_LISTS[key] = dtSelRows(key); try{ dtExportExcel(key); } finally { DT_FILTERED_LISTS[key] = save; } }
+/* حذف گروهی ردیف‌های انتخاب‌شده: o.bulkDelete = { action (رشته یا تابعِ ردیف)، body(ردیف)، after()، can() }؛ سرور برای هر ردیف دسترسی و قفل را جدا می‌سنجد */
+async function dtBulkDelete(key){
+  const d = (DT_BULK[key] || {}).del; if(!d) return;
+  const rows = dtSelRows(key); if(!rows.length) return;
+  if(!await dkConfirm(`${fmtNum(rows.length)} مورد انتخاب‌شده حذف شود؟ این کار قابل بازگشت نیست.`)) return;
+  let ok = 0; const bad = [];
+  for(const r of rows){
+    const act = typeof d.action==='function' ? d.action(r) : d.action;
+    if(!act){ bad.push('این نوع سند از اینجا حذف نمی‌شود'); continue; }
+    try{ await api(act, {method:'POST', body:d.body(r)}); ok++; }catch(e){ bad.push(e.message || 'خطا'); }
+  }
+  dtSelSet(key).clear();
+  try{ if(d.after) await d.after(); }catch(e){}
+  if(typeof RPT_MEMO!=='undefined') RPT_MEMO = null;
+  if(ok) showToast(`${fmtNum(ok)} مورد حذف شد`);
+  if(bad.length) alert(`${fmtNum(bad.length)} مورد حذف نشد:\n` + [...new Set(bad)].slice(0, 5).join('\n'));
+  render();
+}
 function dtBulkRun(key, i){ const o = DT_BULK[key] || {}, a = (o.actions||[])[i]; if(a) a[1](dtSelRows(key)); }
 function dtBulkLock(key, lock){ const o = DT_BULK[key] || {}; const ids = dtSelRows(key).map(o.lockId || (r=>r.id)).filter(Boolean); if(typeof docLock==='function') docLock(o.lockType, ids, lock).then(()=>{ dtSelSet(key).clear(); render(); }); }
 
@@ -442,10 +464,10 @@ function dentikTable(key, o){
   const selUseful = o.select===true || (o.bulkActions && o.bulkActions.length) || (o.cols||[]).some(c=>c.total);
   const selF = o.select===false || o.nested || !selUseful ? null : (o.rowKey || (r=>r && (r.id!==undefined && r.id!==null ? r.id : r.key)));
   const selOn = !!selF && list.length>0 && list.slice(0, 50).every(r=>{ const v = selF(r); return v!==undefined && v!==null && v!==''; });
-  DT_SELKEY[key] = selOn ? selF : null; DT_BULK[key] = { actions:o.bulkActions, lockType:o.lockType, lockId:o.lockId };
+  DT_SELKEY[key] = selOn ? selF : null; DT_BULK[key] = { actions:o.bulkActions, lockType:o.lockType, lockId:o.lockId, del:o.bulkDelete };
   const sel = dtSelSet(key);
   if(selOn && sel.size){ const ids = new Set(list.map(r=>String(selF(r)))); [...sel].forEach(id=>{ if(!ids.has(id)) sel.delete(id); }); } else if(!selOn) sel.clear();
-  const selTh = selOn ? `<th class="dt-sel"><input type="checkbox" id="dt-selall-${key}" title="انتخاب همه (${fmtNum(list.length)})" ${sel.size && sel.size>=list.length ? 'checked' : ''} onclick="event.stopPropagation()" onchange="dtSelAll('${key}', this.checked)"/></th>` : '';
+  const selTh = selOn ? `<th class="dt-sel"><input type="checkbox" id="dt-selall-${key}" title="انتخاب همه (${fmtNum(list.length)}) / لغو انتخاب" ${sel.size && list.every(r=>sel.has(String(selF(r)))) ? 'checked' : ''} onclick="event.stopPropagation();dtSelToggle('${key}')"/></th>` : '';
   const selTd = r => selOn ? `<td class="dt-sel" onclick="event.stopPropagation()"><input type="checkbox" data-id="${String(selF(r)).replace(/"/g,'&quot;')}" ${sel.has(String(selF(r))) ? 'checked' : ''} onchange="dtSelOne('${key}', this)"/></td>` : '';
   const ncols = vis.length + 1 + (o.compact?1:0) + (selOn?1:0);
   /* o.groups = [{label, test}]: یک جدول، چند بخش پشت سر هم با سرتیتر مینیمال (مثل تک‌مرحله‌ای / چندمرحله‌ای) */

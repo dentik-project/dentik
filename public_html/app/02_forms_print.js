@@ -564,6 +564,7 @@ function pageSales(docType){
       <button class="btn" onclick="${docType==='proforma' ? `openSaleModal(null,null,false,{docType:'proforma'})` : docType==='service' ? `openSaleModal(null,null,false,{service:true})` : 'openSaleModal()'}">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
+    bulkDelete:{ action:'sales_delete', body:s=>({id:s.id}), can:()=>perm((docType==='proforma' ? 'proforma' : docType==='service' ? 'serviceInvoice' : 'saleInvoice')+'.delete'), after:()=>loadSales() },
     cols, list, cacheSig, totals:true, emptyText: docType==='proforma' ? 'پیش‌فاکتوری ثبت نشده' : docType==='service' ? 'هنوز فاکتور خدماتی ثبت نشده' : 'هنوز فروشی ثبت نشده',
     rowClick: s=>`openSaleDetailModal(${s.id})`, lockType: docType==='proforma' ? null : 'sale',
   })}

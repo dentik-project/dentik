@@ -517,6 +517,7 @@ function pageProducts(){
       <button class="btn" onclick="state.productNewKind='${svc ? 'service' : 'stock'}';openProductModal()">+افزودن</button>
     `, body:`
   ${dentikTable(key, {
+    bulkDelete:{ action:'products_delete', body:p=>({id:p.id}), can:()=>perm('product.delete'), after:()=>loadProducts() },
     cols, list, select:true, emptyText: svc ? 'هنوز خدمتی تعریف نشده' : 'هنوز کالایی تعریف نشده',
     rowClick: p=>`editProduct(${p.id})`,
   })}

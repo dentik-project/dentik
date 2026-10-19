@@ -217,9 +217,9 @@ function finLockDocsHtml(tabs){
   return pageShell({ title:'تأیید اسناد', tableKey:'finLockDocs', tabs, tools:`${dateFilterDropdownHtml('fin')}
       <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finLockShow='open';render()">قفل‌نشده</button><button type="button" class="${show==='locked'?'on':''}" onclick="state.finLockShow='locked';render()">قفل‌شده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finLockShow='all';render()">همه</button></div>
       ${dtToolsHtml('finLockDocs', cols)}`,
-    body:`${dentikTable('finLockDocs', { cols, list, cacheSig, totals:true, paging:true, emptyText:'سندی نیست', rowClick:r=>r.open,
+    body:`${dentikTable('finLockDocs', { bulkDelete:{ action:r=>({ sale:'sales_delete', purchase:'inv_purchase_delete', txn:'fin_txn_delete', journal:'fin_journal_delete' })[r.type] || '', body:r=>({id:r.ids[0]}), after:()=>Promise.all([loadSales(), loadInvData(), loadFinData()]) }, cols, list, cacheSig, totals:true, paging:true, emptyText:'سندی نیست', rowClick:r=>r.open,
       bulkActions: [...(canRec ? [['تأیید', rows=>finRecBulk(rows, true)], ['لغو تأیید', rows=>finRecBulk(rows, false)]] : []), ...(can ? [['قفل', rows=>finLockBulk(rows, true)], ['باز کردن قفل', rows=>finLockBulk(rows, false)]] : [])],
-      rowActions: (can || canRec) ? r=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">${canRec && r.rec ? `<button type="button" class="btn secondary small" onclick="finRecBulk([FIN_LOCK_ROWS['${r.id}']], ${r.rec!=='yes'})">${r.rec==='yes' ? 'لغو تأیید' : 'تأیید'}</button> ` : ''}${can ? `<button type="button" class="btn secondary small" onclick="finLockBulk([FIN_LOCK_ROWS['${r.id}']], ${!r.lockedAt})">${r.lockedAt ? 'باز کردن قفل' : 'قفل'}</button>` : ''}</td>` : null, actionsWidth:(can && canRec) ? 170 : 100 })}
+      rowActions: (can || canRec) ? r=>`<td class="dt-actions" onclick="event.stopPropagation()"><span class="apv-acts">${canRec ? `<span class="apv-slot">${r.rec ? `<button type="button" class="btn secondary small" onclick="finRecBulk([FIN_LOCK_ROWS['${r.id}']], ${r.rec!=='yes'})">${r.rec==='yes' ? 'لغو تأیید' : 'تأیید'}</button>` : ''}</span>` : ''}${can ? `<span class="apv-slot"><button type="button" class="btn secondary small" onclick="finLockBulk([FIN_LOCK_ROWS['${r.id}']], ${!r.lockedAt})">${r.lockedAt ? 'باز کردن قفل' : 'قفل'}</button></span>` : ''}</span></td>` : null, actionsWidth:(can && canRec) ? 190 : 104 })}
     <div class="tf-note">سند قفل‌شده (تأییدشدهٔ مدیر مالی) قابل ویرایش یا حذف نیست؛ قفل و باز کردن قفل فقط همین‌جا و با دسترسی «تأیید و قفل اسناد». چند سند را تیک بزنید و از نوار بالای جدول «قفل» یا «باز کردن قفل» را بزنید.</div>`,
   });
 }
@@ -228,7 +228,7 @@ let FIN_LOCK_ROWS = {}, FIN_LOCK_MEMO = null;
 async function finRecBulk(rows, approved){
   const ids = rows.filter(Boolean).filter(r=>r.type==='txn' && r.rec && (approved ? r.rec==='no' : r.rec==='yes')).map(r=>r.ids[0]);
   if(!ids.length){ showToast(approved ? 'دریافت یا پرداخت تأییدنشده‌ای انتخاب نشده' : 'سند تأییدشده‌ای انتخاب نشده'); return; }
-  try{ await api('fin_txn_approve', {method:'POST', body:{ ids, approved }}); await loadFinData(); dtSelSet('finLockDocs').clear(); showToast(approved ? 'تأیید شد' : 'تأیید لغو شد'); render(); }
+  try{ await api('fin_txn_approve', {method:'POST', body:{ ids, approved }}); const idset = new Set(ids); (FIN.txns||[]).forEach(t=>{ if(idset.has(t.id)) t.reconciled = approved; }); dtSelSet('finLockDocs').clear(); showToast(approved ? 'تأیید شد' : 'تأیید لغو شد'); render(); }
   catch(e){ alert(e.message||'خطا'); }
 }
 async function finLockBulk(rows, lock){
@@ -238,7 +238,14 @@ async function finLockBulk(rows, lock){
   const by = {}; rows.forEach(r=>{ (by[r.type] = by[r.type] || []).push(...r.ids); });
   try{
     for(const [type, ids] of Object.entries(by)) await api('doc_lock', {method:'POST', body:{ type, ids, lock }});
-    await Promise.all([by.sale ? loadSales() : null, by.purchase || by.stock ? loadInvData() : null, by.txn || by.journal ? loadFinData() : null]);
+    /* به‌جای خواندن دوبارهٔ همهٔ فاکتورها و اسناد، فقط وضعیت قفلِ همین ردیف‌ها در حافظه عوض می‌شود (بارگذاری کامل چند ثانیه طول می‌کشید) */
+    const at = lock ? new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0, 19).replace('T', ' ') : '', me = state.authUser ? String(state.authUser.id) : '';
+    const setLock = (arr, ids) => { const S = new Set(ids); (arr||[]).forEach(o=>{ if(S.has(o.id)){ o.lockedAt = at; o.lockedBy = lock ? me : ''; } }); };
+    if(by.sale){ setLock(SALES, by.sale); setLock(PROFORMAS, by.sale); }
+    if(by.purchase) setLock(INV.purchases, by.purchase);
+    if(by.stock) setLock(INV.adjust, by.stock);
+    if(by.txn) setLock(FIN.txns, by.txn);
+    if(by.journal) setLock(FIN.journals, by.journal);
     if(typeof RPT_MEMO!=='undefined') RPT_MEMO = null; dtSelSet('finLockDocs').clear();
     showToast(lock ? 'قفل شد' : 'قفل باز شد'); render();
   }catch(e){ alert(e.message || 'خطا'); }

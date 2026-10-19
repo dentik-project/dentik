@@ -338,6 +338,7 @@ function pagePersons(type){
       <button class="btn" onclick="openCustomerModal(false, '${ptype}')">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
+    bulkDelete:{ action:'customers_delete', body:c=>({id:c.id}), can:()=>perm(personEntity(ptype)+'.delete'), after:()=>loadCustomers() },
     cols, list:shown, cacheSig, totals: ptype==='customer' || ptype==='supplier', emptyText:'در این دسته کسی ثبت نشده',
     rowClick: c=>`editCustomer(${c.id})`,
     rowActions: c=>`<td class="dt-actions" onclick="event.stopPropagation()"><button class="icon-only-btn" style="width:28px;height:24px" title="سوابق" onclick="openPersonHistory(${c.id})">${ICO.clock}</button></td>`,

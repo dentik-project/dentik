@@ -311,7 +311,7 @@ function finTxnsHtml(kind){
   ];
   const tk = 'finTxns_'+kind;
   return pageShell({ title:kindLabel, tableKey:tk, tools:`${finUnitPicker()}${dateFilterDropdownHtml('fin')}${dtToolsHtml(tk, cols)}${finCanCreate(kind)? `<button class="btn" onclick="openFinTxn('new','${kind}')">+ ثبت ${kindLabel}</button>` : ''}`,
-    body:`${finNotes()}${dentikTable(tk, { cols, list, totals:true, lockType:'txn', emptyText:`در این دوره سند ${kindLabel} ثبت نشده`, rowClick:t=>`openFinTxn(${t.id})` })}` });
+    body:`${finNotes()}${dentikTable(tk, { bulkDelete:{ action:'fin_txn_delete', body:t=>({id:t.id}), can:()=>perm(kind+'.delete'), after:()=>Promise.all([loadFinData(), INV.loaded ? loadInvData() : null]) }, cols, list, totals:true, lockType:'txn', emptyText:`در این دوره سند ${kindLabel} ثبت نشده`, rowClick:t=>`openFinTxn(${t.id})` })}` });
 }
 
 /* ---- فرم دریافت / پرداخت / انتقال ---- */
@@ -838,7 +838,7 @@ function finChequesHtml(){
   return pageShell({ title:'چک‌ها', tableKey:'finCheques', tools:`${finUnitPicker()}
       ${dtToolsHtml('finCheques', cols)}${permAny(['receipt.create','payment.create'])? `<button class="btn" onclick="finNewCheque()">+ ثبت چک</button>` : ''}`,
     body:`${finNotes()}<div class="tf-note" style="margin-bottom:10px">چک همان دریافت یا پرداختی است که روشش «چک» است. تا وصول یا پاس نشده «در حال انجام» است و روی موجودی حساب اثر ندارد؛ با «وصول شد / پاس شد» انجام‌شده می‌شود. چک برگشتی را «انجام‌نشده» کنید و در شرح بنویسید.</div>
-    ${dentikTable('finCheques', { cols, list, select:true, lockType:'txn', emptyText:'چکی ثبت نشده', rowClick:t=>`openFinTxn(${t.id})`,
+    ${dentikTable('finCheques', { bulkDelete:{ action:'fin_txn_delete', body:t=>({id:t.id}), can:()=>perm('receipt.delete') || perm('payment.delete'), after:()=>Promise.all([loadFinData(), INV.loaded ? loadInvData() : null]) }, cols, list, select:true, lockType:'txn', emptyText:'چکی ثبت نشده', rowClick:t=>`openFinTxn(${t.id})`,
       rowActions:t=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()">${canAct(t) ? `<select class="chq-st" title="تغییر وضعیت چک" onchange="finSetStatus(${t.id}, this.value==='pending' ? 'in_progress' : this.value)">${CHQ_STATUS.map(([k,l])=>`<option value="${k}" ${chqStatusOf(t)===k?'selected':''}>${l}</option>`).join('')}</select>` : ''}
         <button type="button" class="icon-only-btn" title="دفتر حساب طرف چک" style="width:28px;height:28px" ${t.personId ? `onclick="openPartyLedger(${t.personId})"` : 'disabled'}>${ICO.user}</button></td>`, actionsWidth:150 })}` });
 }
