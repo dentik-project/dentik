@@ -73,3 +73,33 @@ function site_typing_get(PDO $pdo, $col, $chatId) {
     try { $st = $pdo->prepare("SELECT $col > NOW() - INTERVAL 5 SECOND FROM site_chats WHERE id=?"); $st->execute([(int)$chatId]); return (bool)$st->fetchColumn(); }
     catch (PDOException $e) { return false; }
 }
+
+// ---- فرم‌ساز (0056): تعریف فرم‌ها و اعتبارسنجی پاسخ‌ها ----
+const SITE_FIELD_TYPES = ['text', 'textarea', 'mobile', 'email', 'number', 'select', 'radio', 'checkbox', 'consent', 'date'];
+function site_form_clean_fields($fields) {
+    $out = []; $seen = [];
+    foreach ((array)$fields as $f) {
+        if (!is_array($f)) continue;
+        $type = in_array($f['type'] ?? '', SITE_FIELD_TYPES, true) ? $f['type'] : 'text';
+        $id = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($f['id'] ?? '')); if ($id === '' || isset($seen[$id])) $id = 'f' . bin2hex(random_bytes(3));
+        $seen[$id] = 1;
+        $role = in_array($f['role'] ?? '', ['name', 'mobile', 'product'], true) ? $f['role'] : '';
+        $opts = array_values(array_filter(array_map(fn($o) => site_clean($o, 120), (array)($f['options'] ?? []))));
+        $out[] = ['id' => $id, 'type' => $type, 'label' => site_clean($f['label'] ?? '', 150), 'placeholder' => site_clean($f['placeholder'] ?? '', 150), 'help' => site_clean($f['help'] ?? '', 200),
+            'required' => !empty($f['required']), 'role' => $role, 'options' => $opts, 'optionsFrom' => ($f['optionsFrom'] ?? '') === 'products' ? 'products' : '', 'width' => ($f['width'] ?? '') === 'half' ? 'half' : 'full'];
+        if (count($out) >= 40) break;
+    }
+    return $out;
+}
+function site_form_clean_settings($s, $builtin = false) {
+    $s = (array)$s;
+    return ['builtin' => $builtin, 'title' => site_clean($s['title'] ?? '', 120), 'desc' => site_clean($s['desc'] ?? '', 300), 'button' => site_clean($s['button'] ?? '', 40) ?: 'ارسال',
+        'success' => site_clean($s['success'] ?? '', 300) ?: 'ثبت شد؛ سپاسگزاریم.', 'accent' => preg_match('/^#[0-9a-fA-F]{6}$/', (string)($s['accent'] ?? '')) ? $s['accent'] : '#111111',
+        'radius' => max(0, min(28, (int)($s['radius'] ?? 12))), 'theme' => in_array($s['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $s['theme'] : 'light',
+        'createLead' => !empty($s['createLead']), 'redirect' => preg_match('#^https?://#i', (string)($s['redirect'] ?? '')) ? mb_substr((string)$s['redirect'], 0, 300) : ''];
+}
+function site_form_def(PDO $pdo, $code) {
+    $st = $pdo->prepare("SELECT * FROM site_form_defs WHERE code=?"); $st->execute([(string)$code]); $r = $st->fetch(); if (!$r) return null;
+    $r['fields_a'] = json_decode((string)$r['fields'], true) ?: []; $r['settings_a'] = json_decode((string)$r['settings'], true) ?: [];
+    return $r;
+}

@@ -79,6 +79,49 @@ switch ($action) {
         reply(['ok' => true]);
     }
 
+    // فرم‌ساز: تعریف فرم (برای رسم در سایت) و ثبت پاسخ
+    case 'form_def': {
+        $d = site_form_def($pdo, $in['code'] ?? ''); if (!$d || !(int)$d['active']) fail('فرم پیدا نشد', 404);
+        $fields = $d['fields_a'];
+        foreach ($fields as &$f) if (($f['optionsFrom'] ?? '') === 'products') $f['options'] = array_values((array)$cfg['products']); unset($f);
+        $st = $d['settings_a']; unset($st['builtin']);
+        reply(['name' => $d['name'], 'fields' => $fields, 'settings' => $st]);
+    }
+    case 'form_submit': {
+        if (!empty($in['website'])) reply(['ok' => true, 'message' => 'ثبت شد']);   // ربات
+        $d = site_form_def($pdo, $in['code'] ?? ''); if (!$d || !(int)$d['active']) fail('فرم پیدا نشد', 404);
+        $set = $d['settings_a']; $vals = (array)($in['values'] ?? []); $clean = []; $name = ''; $mobile = ''; $product = ''; $rows = [];
+        foreach ($d['fields_a'] as $f) {
+            $raw = $vals[$f['id']] ?? ''; $label = $f['label'] ?: $f['id'];
+            if ($f['type'] === 'checkbox') { $v = array_values(array_filter(array_map(fn($x) => site_clean($x, 120), (array)$raw))); $txt = implode('، ', $v); $empty = !$v; }
+            elseif ($f['type'] === 'consent') { $v = !empty($raw); $txt = $v ? 'بله' : 'خیر'; $empty = !$v; }
+            else { $v = site_clean(is_array($raw) ? '' : $raw, $f['type'] === 'textarea' ? 2000 : 300); $txt = $v; $empty = $v === ''; }
+            if ($f['required'] && $empty) fail('«' . $label . '» را پر کنید');
+            if (!$empty) {
+                if ($f['type'] === 'mobile') { $m = site_mobile($v); if ($m === '') fail('شمارهٔ موبایل را درست وارد کنید (مثلاً ۰۹۱۲۳۴۵۶۷۸۹)'); $v = $txt = $m; }
+                elseif ($f['type'] === 'email' && !filter_var($v, FILTER_VALIDATE_EMAIL)) fail('ایمیل را درست وارد کنید');
+                elseif ($f['type'] === 'number' && !is_numeric(strtr($v, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9']))) fail('«' . $label . '» باید عدد باشد');
+                elseif (in_array($f['type'], ['select', 'radio'], true) && $f['options'] && !in_array($v, $f['options'], true) && ($f['optionsFrom'] ?? '') !== 'products') fail('گزینهٔ «' . $label . '» معتبر نیست');
+            }
+            if ($f['role'] === 'name' && !$empty) $name = $txt; elseif ($f['role'] === 'mobile' && !$empty) $mobile = $txt; elseif ($f['role'] === 'product' && !$empty) $product = $txt;
+            $rows[] = ['id' => $f['id'], 'label' => $label, 'value' => $txt];
+        }
+        $ip = site_ip_hash();
+        $st = $pdo->prepare("SELECT COUNT(*) FROM site_forms WHERE ip_hash=? AND created_at > NOW() - INTERVAL 1 HOUR"); $st->execute([$ip]);
+        $lim = (int)$cfg['formLimit']; if ($lim > 0 && (int)$st->fetchColumn() >= $lim) fail('درخواست‌های شما ثبت شده است؛ لطفاً کمی بعد دوباره امتحان کنید', 429);
+        $page = site_clean($in['page'] ?? '', 250); $kind = !empty($set['builtin']) ? 'consult' : 'custom';
+        $cid = null; $lid = null;
+        $pdo->beginTransaction();
+        if (!empty($set['createLead']) && $mobile !== '') {
+            $note = implode("\n", array_map(fn($r) => $r['label'] . ': ' . $r['value'], array_filter($rows, fn($r) => $r['value'] !== '' && $r['id'] !== '')));
+            [$cid, $lid] = site_make_lead($pdo, $name, $mobile, $product, !empty($set['builtin']) ? 'سایت - فرم مشاوره' : 'سایت - فرم: ' . $d['name'], trim($page . ($note !== '' ? "\n$note" : '')));
+        }
+        $pdo->prepare("INSERT INTO site_forms (kind, name, mobile, product, page, customer_id, lead_id, ip_hash, day_key, form_id, data) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+            ->execute([$kind, $name ?: null, $mobile, $product ?: null, $page ?: null, $cid, $lid, $ip, site_day_key(), (int)$d['id'], json_encode($rows, JSON_UNESCAPED_UNICODE)]);
+        $pdo->commit();
+        reply(['ok' => true, 'message' => $set['success'] ?? 'ثبت شد', 'redirect' => $set['redirect'] ?? '']);
+    }
+
     // فرم مشاوره و فرم اطلاعات تماس چت ← لید و فرصت
     case 'form': {
         $kind = ($in['kind'] ?? '') === 'chat' ? 'chat' : 'consult';

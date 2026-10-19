@@ -767,26 +767,16 @@ function getTodayWeekdayFa(){
   try{ return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {weekday:'long'}).format(new Date()); }
   catch(e){ return ''; }
 }
+const WEEKDAY_MEMO = new Map();
 function persianDateWeekdayIndex(year, month, day){
+  const key = year + '|' + month + '|' + day, hit = WEEKDAY_MEMO.get(key); if(hit!==undefined) return hit;
+  let r = 0;
   try{
-    const fmt = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {year:'numeric', month:'long', day:'numeric'});
-    const targetY = parseFa(year), targetM = MONTHS.indexOf(month), targetD = parseFa(day);
-    const today = new Date();
-    for(let offset=-800; offset<=800; offset++){
-      const d = new Date(today);
-      d.setDate(d.getDate()+offset);
-      const parts = fmt.formatToParts(d);
-      const y = parseFa((parts.find(p=>p.type==='year')||{}).value||'');
-      const monthRaw = (parts.find(p=>p.type==='month')||{}).value||'';
-      const m = MONTHS.findIndex(mo=>monthRaw.indexOf(mo)!==-1);
-      const dd = parseFa((parts.find(p=>p.type==='day')||{}).value||'');
-      if(y===targetY && m===targetM && dd===targetD){
-        const jsDay = d.getDay(); // 0=Sun...6=Sat
-        return (jsDay+1)%7; // Sat->0, Sun->1, Mon->2 ... Fri->6
-      }
-    }
+    /* مستقیم از تبدیل شمسی به میلادی (قبلاً ۱٬۶۰۰ بار Intl.formatToParts برای پیدا کردن روز) */
+    const [gy, gm, gd] = j2g(parseFa(year), MONTHS.indexOf(month) + 1, parseFa(day));
+    r = (new Date(gy, gm - 1, gd, 12).getDay() + 1) % 7;   // شنبه=۰ … جمعه=۶
   }catch(e){}
-  return 0;
+  WEEKDAY_MEMO.set(key, r); return r;
 }
 function addDaysToPersianDate(d, n){
   let yIdx = YEARS.indexOf(d.year), mIdx = MONTHS.indexOf(d.month), day = parseFa(d.day);

@@ -68,7 +68,52 @@
         .then(function(){ b.disabled = false; });
     });
   }
+  /* ---- فرم‌ساز: <div class="dentik-form" data-form="کد"></div> ---- */
+  function dkForm(el){
+    var code = el.getAttribute('data-form'); if(!code || el.__dkf) return; el.__dkf = 1;
+    post('form_def', { code:code }).then(function(d){
+      var S = d.settings || {}, acc = S.accent || '#111111', rad = (S.radius==null ? 12 : +S.radius), dark = S.theme==='dark';
+      var root = el.attachShadow ? el.attachShadow({ mode:'open' }) : el;
+      var css = ':host{all:initial;display:block}*{box-sizing:border-box}.f{direction:rtl;font-family:inherit;line-height:1.7;color:'+(dark?'#f2f2f2':'#1b1b1b')+';background:'+(dark?'#1c1c1e':'transparent')+';'+(dark?'padding:18px;':'')+'border-radius:'+(rad+4)+'px;max-width:560px}'
+        + '.f h3{margin:0 0 4px;font-size:17px}.f .d{margin:0 0 14px;font-size:13px;opacity:.75}.g{display:flex;flex-wrap:wrap;gap:10px}.w{flex:1 1 100%;min-width:0}.w.h{flex:1 1 calc(50% - 5px)}'
+        + 'label.l{display:block;font-size:12.5px;font-weight:600;margin-bottom:4px}.r{color:#d33;margin-right:3px}.hp{font-size:11.5px;opacity:.65;margin-top:3px}'
+        + 'input[type=text],input[type=tel],input[type=email],input[type=number],input[type=date],select,textarea{width:100%;font:inherit;font-size:14px;color:inherit;background:'+(dark?'#2a2a2d':'#fff')+';border:1px solid '+(dark?'#444':'#d9d9d9')+';border-radius:'+rad+'px;padding:10px 12px;outline:none;-webkit-appearance:none;appearance:none}'
+        + 'textarea{min-height:90px;resize:vertical}input:focus,select:focus,textarea:focus{border-color:'+acc+';box-shadow:0 0 0 3px '+acc+'22}.o{display:flex;align-items:center;gap:8px;font-size:13.5px;margin:4px 0;cursor:pointer}.o input{width:auto;accent-color:'+acc+'}'
+        + '.b{margin-top:14px;width:100%;font:inherit;font-weight:700;font-size:14px;color:#fff;background:'+acc+';border:0;border-radius:'+rad+'px;padding:12px;cursor:pointer;transition:opacity .15s,transform .15s}.b:hover{opacity:.9}.b:active{transform:scale(.985)}.b[disabled]{opacity:.55;cursor:default}'
+        + '.m{margin-top:10px;font-size:13px;min-height:1.2em}.m.ok{color:#2E7D46}.m.err{color:#c0392b}.hpx{position:absolute;opacity:0;height:0;width:0;padding:0;border:0;overflow:hidden;pointer-events:none}@media(max-width:480px){.w.h{flex-basis:100%}}'
+        + (S.theme==='auto' ? '@media(prefers-color-scheme:dark){.f{color:#f2f2f2;background:#1c1c1e;padding:18px}input,select,textarea{background:#2a2a2d;border-color:#444}}' : '');
+      var fh = function(f){
+        var id = 'k_'+f.id, req = f.required ? '<span class="r">*</span>' : '', lab = f.label ? '<label class="l" for="'+id+'">'+esc(f.label)+req+'</label>' : '', opts = f.options||[], ph = esc(f.placeholder||''), c = '';
+        if(f.type==='textarea') c = '<textarea id="'+id+'" name="'+f.id+'" placeholder="'+ph+'"></textarea>';
+        else if(f.type==='select') c = '<select id="'+id+'" name="'+f.id+'"><option value="">'+(ph||'انتخاب کنید')+'</option>'+opts.map(function(o){ return '<option>'+esc(o)+'</option>'; }).join('')+'</select>';
+        else if(f.type==='radio') c = opts.map(function(o){ return '<label class="o"><input type="radio" name="'+f.id+'" value="'+esc(o)+'"/>'+esc(o)+'</label>'; }).join('');
+        else if(f.type==='checkbox') c = opts.map(function(o){ return '<label class="o"><input type="checkbox" name="'+f.id+'" value="'+esc(o)+'"/>'+esc(o)+'</label>'; }).join('');
+        else if(f.type==='consent') return '<div class="w'+(f.width==='half'?' h':'')+'"><label class="o"><input type="checkbox" name="'+f.id+'" value="1"/>'+esc(f.label)+req+'</label></div>';
+        else c = '<input id="'+id+'" name="'+f.id+'" type="'+(f.type==='mobile'?'tel':f.type==='email'?'email':f.type==='number'?'text':f.type==='date'?'date':'text')+'" placeholder="'+ph+'"'+(f.type==='mobile'||f.type==='number'?' inputmode="'+(f.type==='mobile'?'tel':'decimal')+'" dir="ltr" style="text-align:right"':'')+(f.type==='email'?' dir="ltr" style="text-align:right"':'')+'/>';
+        return '<div class="w'+(f.width==='half'?' h':'')+'">'+(f.type==='radio'||f.type==='checkbox' ? lab.replace(' for="'+id+'"','') : lab)+c+(f.help?'<div class="hp">'+esc(f.help)+'</div>':'')+'</div>';
+      };
+      root.innerHTML = '<style>'+css+'</style><form class="f" novalidate>'+(S.title?'<h3>'+esc(S.title)+'</h3>':'')+(S.desc?'<p class="d">'+esc(S.desc)+'</p>':'')
+        + '<div class="g">'+(d.fields||[]).map(fh).join('')+'</div><input class="hpx" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/>'
+        + '<button class="b" type="submit">'+esc(S.button||'ارسال')+'</button><div class="m" role="status"></div></form>';
+      var f = root.querySelector('form'), msg = f.querySelector('.m'), btn = f.querySelector('.b');
+      f.addEventListener('submit', function(e){
+        e.preventDefault(); var vals = {};
+        (d.fields||[]).forEach(function(fl){ var els = f.querySelectorAll('[name="'+fl.id+'"]');
+          if(fl.type==='checkbox') vals[fl.id] = Array.prototype.filter.call(els, function(x){ return x.checked; }).map(function(x){ return x.value; });
+          else if(fl.type==='radio') { var r = Array.prototype.filter.call(els, function(x){ return x.checked; })[0]; vals[fl.id] = r ? r.value : ''; }
+          else if(fl.type==='consent') vals[fl.id] = els[0] && els[0].checked ? 1 : 0;
+          else vals[fl.id] = els[0] ? els[0].value : ''; });
+        btn.disabled = true; msg.className = 'm'; msg.textContent = '';
+        post('form_submit', { code:code, values:vals, page:location.href, website:(f.querySelector('[name=website]')||{}).value||'' })
+          .then(function(r){ msg.className = 'm ok'; msg.textContent = r.message || 'ثبت شد'; f.reset(); if(r.redirect) setTimeout(function(){ location.href = r.redirect; }, 1200); })
+          .catch(function(err){ msg.className = 'm err'; msg.textContent = err.message; })
+          .then(function(){ btn.disabled = false; });
+      });
+    }).catch(function(){});
+  }
+  window.dentikForms = function(){ Array.prototype.forEach.call(document.querySelectorAll('.dentik-form[data-form]'), dkForm); };
   function forms(){
+    window.dentikForms();
     var els = document.querySelectorAll('.dentik-consult, [data-dentik-form="consult"]');
     Array.prototype.forEach.call(els, function(el){ if(el.__dk) return; el.__dk = 1; el.innerHTML = formHtml('consult'); bindForm(el.querySelector('form')); });
   }

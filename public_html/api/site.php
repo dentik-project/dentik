@@ -69,8 +69,12 @@ switch ($action) {
     }
     case 'site_forms_list': {
         need($pdo, 'siteForm.view');
-        try { reply($pdo->query("SELECT id, kind, name, mobile, product, page, chat_id, customer_id, lead_id, day_key, created_at FROM site_forms ORDER BY id DESC LIMIT 2000")->fetchAll()); }
-        catch (PDOException $e) { reply([]); }
+        try { reply($pdo->query("SELECT f.id, f.kind, f.name, f.mobile, f.product, f.page, f.chat_id, f.customer_id, f.lead_id, f.day_key, f.created_at, f.form_id, f.data, d.name AS form_name
+                FROM site_forms f LEFT JOIN site_form_defs d ON d.id=f.form_id ORDER BY f.id DESC LIMIT 2000")->fetchAll()); }
+        catch (PDOException $e) {
+            try { reply($pdo->query("SELECT id, kind, name, mobile, product, page, chat_id, customer_id, lead_id, day_key, created_at FROM site_forms ORDER BY id DESC LIMIT 2000")->fetchAll()); }
+            catch (PDOException $e2) { reply([]); }
+        }
     }
     // گزارش سایت در بازهٔ [a, b] (کلید تاریخ شمسی)
     case 'site_report': {
@@ -103,6 +107,40 @@ switch ($action) {
             $st->execute([$from . ' 00:00:00', $to . ' 23:59:59']);
             reply($st->fetchAll());
         } catch (PDOException $e) { reply([]); }
+    }
+    // ---- فرم‌ساز ----
+    case 'site_form_defs_list': {
+        need($pdo, ['siteSettings.view', 'siteForm.view']);
+        try {
+            $rows = $pdo->query("SELECT id, code, name, fields, settings, active, created_at, updated_at FROM site_form_defs ORDER BY (code='consult') DESC, id")->fetchAll();
+            $cnt = []; foreach ($pdo->query("SELECT form_id, COUNT(*) n FROM site_forms WHERE form_id IS NOT NULL GROUP BY form_id")->fetchAll() as $c) $cnt[(int)$c['form_id']] = (int)$c['n'];
+            foreach ($rows as &$r) { $r['fields'] = json_decode((string)$r['fields'], true) ?: []; $r['settings'] = json_decode((string)$r['settings'], true) ?: []; $r['submissions'] = $cnt[(int)$r['id']] ?? 0; } unset($r);
+            reply($rows);
+        } catch (PDOException $e) { reply(['ready' => false]); }
+    }
+    case 'site_form_def_save': {
+        need($pdo, 'siteSettings.edit');
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $name = site_clean($in['name'] ?? '', 150); if ($name === '') fail('نام فرم را بنویسید');
+        $fields = site_form_clean_fields($in['fields'] ?? []);
+        if (!$fields) fail('دست‌کم یک فیلد لازم است');
+        $builtin = false;
+        if ($id) { $st = $pdo->prepare("SELECT code, settings FROM site_form_defs WHERE id=?"); $st->execute([$id]); $cur = $st->fetch(); if (!$cur) fail('فرم پیدا نشد', 404); $builtin = !empty((json_decode((string)$cur['settings'], true) ?: [])['builtin']); }
+        $set = site_form_clean_settings($in['settings'] ?? [], $builtin);
+        if (!empty($set['createLead']) && !array_filter($fields, fn($f) => $f['role'] === 'mobile')) fail('برای ساخت فرصت، یک فیلد با نقش «موبایل» لازم است');
+        $fj = json_encode($fields, JSON_UNESCAPED_UNICODE); $sj = json_encode($set, JSON_UNESCAPED_UNICODE); $act = array_key_exists('active', $in) ? (!empty($in['active']) ? 1 : 0) : 1;
+        if ($id) { $pdo->prepare("UPDATE site_form_defs SET name=?, fields=?, settings=?, active=?, updated_at=NOW() WHERE id=?")->execute([$name, $fj, $sj, $act, $id]); reply(['ok' => true, 'id' => $id]); }
+        $code = bin2hex(random_bytes(6));
+        $pdo->prepare("INSERT INTO site_form_defs (code, name, fields, settings, active, created_by) VALUES (?,?,?,?,?,?)")->execute([$code, $name, $fj, $sj, $act, $_SESSION['user_id'] ?? null]);
+        reply(['ok' => true, 'id' => (int)$pdo->lastInsertId(), 'code' => $code]);
+    }
+    case 'site_form_def_delete': {
+        need($pdo, 'siteSettings.edit');
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $st = $pdo->prepare("SELECT settings FROM site_form_defs WHERE id=?"); $st->execute([$id]); $cur = $st->fetch(); if (!$cur) fail('فرم پیدا نشد', 404);
+        if (!empty((json_decode((string)$cur['settings'], true) ?: [])['builtin'])) fail('فرم پیش‌فرض حذف نمی‌شود؛ می‌توانید آن را غیرفعال کنید');
+        $pdo->prepare("DELETE FROM site_form_defs WHERE id=?")->execute([$id]);
+        reply(['ok' => true]);
     }
     case 'site_settings_save': {
         need($pdo, 'siteSettings.edit');

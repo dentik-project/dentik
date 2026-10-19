@@ -12,9 +12,16 @@ function getCurrentPersianYM(){
     return {year: YEARS[YEARS.length-1], month: MONTHS[0]};
   }
 }
+/* تاریخ امروز: ساختن Intl.DateTimeFormat گران است و در هر رندر ده‌ها بار صدا زده می‌شد؛ نتیجه تا ۳۰ ثانیه نگه داشته می‌شود (و یک شیء تازه برمی‌گردد تا تغییرِ دست‌ِ بیرون روی آن اثر نگذارد) */
+let CUR_YMD_CACHE = null, CUR_YMD_AT = 0, CUR_YMD_FMT = null;
 function getCurrentPersianYMD(){
+  const now = Date.now();
+  if(!CUR_YMD_CACHE || now - CUR_YMD_AT > 30000){ CUR_YMD_CACHE = getCurrentPersianYMDRaw(); CUR_YMD_AT = now; }
+  return { ...CUR_YMD_CACHE };
+}
+function getCurrentPersianYMDRaw(){
   try{
-    const fmt = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {year:'numeric', month:'long', day:'numeric'});
+    const fmt = CUR_YMD_FMT || (CUR_YMD_FMT = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {year:'numeric', month:'long', day:'numeric'}));
     const parts = fmt.formatToParts(new Date());
     let year = (parts.find(p=>p.type==='year')||{}).value || YEARS[YEARS.length-1];
     let monthRaw = (parts.find(p=>p.type==='month')||{}).value || MONTHS[0];

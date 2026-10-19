@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DENTIK Connect
  * Description: اتصال سایت به DENTIK: گفتگوی آنلاین (پاسخ از داخل DENTIK)، فرم مشاوره [dentik_consult] و شمارش بازدید صفحه‌ها. لیدها مستقیم در فرصت‌های DENTIK ثبت می‌شوند.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Author: DENTIK
  * Text Domain: dentik-connect
  */
@@ -63,13 +63,19 @@ function dentik_connect_settings_page() { ?>
 add_action('wp_enqueue_scripts', function () {
     $key = dentik_opt('dentik_connect_key', ''); if ($key === '') return;
     $url = trailingslashit(dentik_opt('dentik_connect_url', 'https://dentik.ir/'));
-    wp_enqueue_script('dentik-site', $url . 'site.php?action=js', [], '1.2.0', ['in_footer' => true, 'strategy' => 'defer']);
+    wp_enqueue_script('dentik-site', $url . 'site.php?action=js', [], '1.3.0', ['in_footer' => true, 'strategy' => 'defer']);
 });
 add_filter('script_loader_tag', function ($tag, $handle) {
     if ($handle !== 'dentik-site') return $tag;
     $attrs = ' data-key="' . esc_attr(dentik_opt('dentik_connect_key', '')) . '"' . (dentik_opt('dentik_connect_chat', 1) ? '' : ' data-chat="off"');
     return str_replace(' src=', $attrs . ' src=', $tag);
 }, 10, 2);
+
+// [dentik_form id="کد"] — فرمی که در DENTIK › ارتباطات › فرم‌ساز ساخته‌اید؛ رسم آن را اسکریپت DENTIK انجام می‌دهد
+add_shortcode('dentik_form', function ($a) {
+    $a = shortcode_atts(['id' => ''], $a); $id = preg_replace('/[^a-zA-Z0-9]/', '', (string)$a['id']);
+    return $id === '' ? '' : '<div class="dentik-form" data-form="' . esc_attr($id) . '"></div>';
+});
 
 // ---- ارسال فرصت به DENTIK (سرور به سرور؛ توکن هرگز به مرورگر نمی‌رسد) ----
 function dentik_send_lead($name, $mobile, $page = '', $product = '', $source = '', $note = '') {
@@ -96,7 +102,7 @@ add_shortcode('dentik_consult', function ($a) {
     .dk-form input:focus{outline:none;border-color:currentColor}
     .dk-form button{padding:11px 14px;font:inherit;font-weight:700;cursor:pointer}
     .dk-form button:disabled{opacity:.6;cursor:default}
-    .dk-form .dk-hp{position:absolute;left:-9999px;opacity:0;height:0;width:0}
+    .dk-form .dk-hp{position:absolute;opacity:0;height:0;width:0;padding:0;border:0;overflow:hidden;pointer-events:none}
     .dk-form .dk-msg{min-height:1.2em;font-size:.92em}
     <?php echo $css; ?>
     </style><?php endif; ?>

@@ -6,6 +6,7 @@ let SITE = { typing:{}, chats:[], chatsAt:0, forms:null, msgs:{}, cfg:null, repo
 const siteEsc = x => String(x===null||x===undefined ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 function siteTime(t){ if(!t) return ''; const f = isoToFaDateTime(t); return f.time || ''; }
 function siteWhen(t){ if(!t) return ''; const f = isoToFaDateTime(t), today = isoToFaDateTime(new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0, 19).replace('T', ' ')).date; return f.date===today ? f.time : f.date; }
+const siteAnswers = f => { try{ const a = JSON.parse(f.data||'[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } };
 const siteChatName = c => c.name || (c.mobile ? faDigits(c.mobile) : `بازدیدکنندهٔ ${faDigits(c.id)}`);
 
 async function siteLoadChats(){ try{ SITE.chats = (await api('site_chats_list')||[]).map(c=>({ ...c, id:+c.id, unread:+c.unread_agent||0, n:+c.n||0, leadId:+c.lead_id||0, customerId:+c.customer_id||0 })); SITE.chatsAt = Date.now(); }catch(e){} }
@@ -39,7 +40,7 @@ function siteListHtml(list, sel){
 function siteBubblesHtml(id){
   const ms = SITE.msgs[id] || [], who = uid => (userById(String(uid))||{}).fullName || 'کارشناس';
   const b = ms.map(m=> m.kind==='form' ? `<div class="sc-sys">✓ اطلاعات تماس: ${siteEsc(m.text)}</div>`
-    : `<div class="sc-b ${m.sender==='visitor' ? 'v' : 'a'}">${siteEsc(m.text)}<span class="sc-t">${m.sender==='agent' ? who(m.user_id)+' · ' : ''}<span class="num">${siteTime(m.created_at)}</span></span></div>`).join('');
+    : `<div class="sc-b ${m.sender==='visitor' ? 'v' : 'a'}">${siteEsc(m.text)}<span class="sc-t">${m.sender==='agent' && String(m.user_id)!==String((state.authUser||{}).id) ? who(m.user_id)+' · ' : ''}<span class="num">${siteTime(m.created_at)}</span></span></div>`).join('');
   return (b || '<div class="sc-sys">پیامی نیست</div>') + (SITE.typing[id] ? '<div class="sc-b v sc-typing"><i></i><i></i><i></i></div>' : '');
 }
 /* به‌روزرسانی بی‌دست‌زدن به کادر پاسخ */
@@ -124,13 +125,15 @@ async function siteChatLead(id, btn){
 function pageSiteForms(){
   if(!SITE.forms){ api('site_forms_list').then(r=>{ SITE.forms = (r||[]).map(f=>({ ...f, id:+f.id, leadId:+f.lead_id||0, customerId:+f.customer_id||0, key:+f.day_key||0 })); render(); }).catch(()=>{ SITE.forms = []; render(); });
     return pageShell({ title:'فرم‌های سایت', body:'<div class="tf-note">در حال دریافت…</div>' }); }
-  const kindL = k => k==='chat' ? 'سایت - چت آنلاین' : k==='webhook' ? 'سایت - وبهوک' : 'سایت - فرم مشاوره';
+  const kindL = k => k==='chat' ? 'سایت - چت آنلاین' : k==='webhook' ? 'سایت - وبهوک' : k==='custom' ? 'سایت - فرم‌ساز' : 'سایت - فرم مشاوره';
   const cols = [
     { id:'date', label:'زمان', sort:f=>f.id, text:f=>f.created_at, cell:f=>{ const t = isoToFaDateTime(f.created_at); return `<span class="num">${t.date} ${t.time||''}</span>`; } },
-    { id:'kind', label:'منشأ', filter:'select', options:[['all','همه'],['consult','سایت - فرم مشاوره'],['chat','سایت - چت آنلاین'],['webhook','سایت - وبهوک']], match:(f,v)=>f.kind===v, text:f=>kindL(f.kind), cell:f=>f.kind==='chat' ? stPill(kindL(f.kind),'b') : stPill(kindL(f.kind),'g') },
+    { id:'kind', label:'منشأ', filter:'select', options:[['all','همه'],['consult','سایت - فرم مشاوره'],['custom','سایت - فرم‌ساز'],['chat','سایت - چت آنلاین'],['webhook','سایت - وبهوک']], match:(f,v)=>f.kind===v, text:f=>kindL(f.kind), cell:f=>f.kind==='chat' ? stPill(kindL(f.kind),'b') : stPill(kindL(f.kind),'g') },
     { id:'name', label:'نام', align:'right', strong:true, keepDigits:true, filter:true, sort:f=>f.name, text:f=>f.name||'', cell:f=>f.customerId ? customerLinkHtml(f.customerId, f.name||'—') : siteEsc(f.name||'—') },
     { id:'mobile', label:'موبایل', text:f=>f.mobile, cell:f=>`<span class="num">${faDigits(f.mobile)}</span>` },
     { id:'product', label:'کالای مورد نظر', filter:true, text:f=>f.product||'', cell:f=>siteEsc(f.product||'—') },
+    { id:'form', label:'فرم', filter:true, text:f=>f.form_name||'', cell:f=>siteEsc(f.form_name||'—') },
+    { id:'answers', label:'پاسخ‌ها', text:f=>siteAnswers(f).map(r=>r.label+': '+r.value).join(' | '), cell:f=>{ const a = siteAnswers(f); return a.length ? `<span class="fin-dim" title="${siteEsc(a.map(r=>r.label+': '+r.value).join('\n'))}">${siteEsc(a.slice(0, 3).map(r=>r.value).filter(Boolean).join(' · ').slice(0, 70))}${a.length>3 ? ' …' : ''}</span>` : '—'; } },
     { id:'page', label:'صفحه', text:f=>f.page||'', cell:f=>f.page ? `<a href="${siteEsc(f.page)}" target="_blank" rel="noopener" class="sc-page" onclick="event.stopPropagation()">${siteEsc(f.page.replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : '—' },
     { id:'opp', label:'فرصت', text:f=>f.leadId||'', cell:f=>f.leadId ? `<a class="cust-link" onclick="event.stopPropagation();siteOpenLead(${f.leadId})">باز کردن</a>` : '—' },
   ];
