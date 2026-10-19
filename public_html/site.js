@@ -22,7 +22,7 @@
   var utm = (location.search.match(/[?&]utm_source=([^&]+)/)||[])[1];
   post('hit', { path: location.pathname, ref: document.referrer, utm: utm ? decodeURIComponent(utm) : '', visitor: vid }).catch(function(){});
 
-  var CFG = null;
+  var CFG = null, CSSTXT = '';
   post('config').then(function(c){ CFG = c; css(); forms(); if(c.chat && tag.getAttribute('data-chat')!=='off') chat(); }).catch(function(e){ if(window.console) console.error('DENTIK', e); });
 
   function css(){
@@ -36,14 +36,15 @@
       + '.dkw-fab svg{width:26px;height:26px}.dkw-badge{position:absolute;top:-2px;left:-2px;background:#E53935;color:#fff;border-radius:999px;font-size:11px;min-width:20px;height:20px;padding:0 5px;display:flex;align-items:center;justify-content:center}'
       + '.dkw-panel{position:fixed;bottom:84px;right:20px;width:340px;max-width:calc(100vw - 24px);height:480px;max-height:calc(100vh - 104px);background:#fff;border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.22);z-index:2147483000;display:flex;flex-direction:column;overflow:hidden}'
       + '.dkw-head{background:'+col+';color:#fff;padding:9px 12px;display:flex;align-items:center;gap:8px;flex:none}.dkw-head b{font-size:13px;font-weight:700}.dkw-head span{font-size:11px;opacity:.75;flex:1}.dkw-x{background:none;border:0;color:#fff;font-size:22px;cursor:pointer;line-height:1;padding:0 2px;order:3}'
-      + '.dkw-body{flex:1;overflow-y:auto;padding:10px;background:#F6F6F4;display:flex;flex-direction:column;gap:4px;-webkit-overflow-scrolling:touch}'
-      + '.dkw-b{max-width:84%;padding:5px 10px;border-radius:12px;font-size:13px;line-height:1.7;white-space:pre-wrap;word-wrap:break-word}.dkw-b.v{align-self:flex-start;background:'+col+';color:#fff;border-bottom-right-radius:4px}.dkw-b.a{align-self:flex-end;background:#fff;color:#111;border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.08)}.dkw-b.s{align-self:center;font-size:11.5px;color:#777;background:none;padding:2px}'
+      + '.dkw-body{flex:1;overflow-y:auto;padding:10px;background:linear-gradient(160deg,#eef1f6 0%,#f7f3ee 55%,#eaf2ee 100%);display:flex;flex-direction:column;gap:4px;-webkit-overflow-scrolling:touch}'
+      + '.dkw-b{max-width:84%;padding:5px 10px;border-radius:12px;font-size:13px;line-height:1.7;white-space:pre-wrap;word-wrap:break-word}.dkw-b{-webkit-backdrop-filter:blur(12px) saturate(160%);backdrop-filter:blur(12px) saturate(160%);box-shadow:0 2px 10px rgba(20,20,40,.08)}.dkw-b.v{align-self:flex-start;background:'+col+'d6;color:#fff;border:1px solid rgba(255,255,255,.18);border-bottom-right-radius:4px}.dkw-b.a{align-self:flex-end;background:rgba(255,255,255,.66);color:#111;border:1px solid rgba(255,255,255,.8);border-bottom-left-radius:4px}.dkw-b.s{align-self:center;font-size:11.5px;color:#777;background:none;padding:2px}'
       + '.dkw-typing{display:flex;gap:4px;padding:10px 12px;width:50px}.dkw-typing i{width:6px;height:6px;border-radius:50%;background:#999;animation:dkwt 1.1s infinite ease-in-out}.dkw-typing i:nth-child(2){animation-delay:.18s}.dkw-typing i:nth-child(3){animation-delay:.36s}@keyframes dkwt{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}'
       + '.dkw-b .t{display:inline-block;font-size:9.5px;opacity:.55;margin-right:8px;vertical-align:bottom}'
-      + '.dkw-in{padding:8px 10px;background:#fff;border-top:1px solid #eee;flex:none}.dkw-field{position:relative}.dkw-field textarea{display:block;width:100%;resize:none;height:36px;max-height:100px;border:1px solid #e0e0e0;border-radius:18px;padding:8px 12px 8px 42px;font-size:13px;line-height:1.6;outline:none;background:#fafafa;color:#111;font-family:inherit}.dkw-field textarea:focus{border-color:#bbb;background:#fff}'
-      + '.dkw-send{position:absolute;left:5px;bottom:5px;width:26px;height:26px;border-radius:50%;border:0;background:'+col+';color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}.dkw-send svg{width:15px;height:15px}'
+      + '.dkw-in{padding:8px 10px;background:#fff;border-top:1px solid #eee;flex:none}.dkw-field{display:flex;align-items:flex-end;gap:4px;border:1px solid #e0e0e0;border-radius:20px;background:#fafafa;padding:3px 4px 3px 4px}.dkw-field:focus-within{border-color:#bbb;background:#fff}.dkw-field textarea{flex:1 1 auto;min-width:0;display:block;resize:none;height:30px;max-height:100px;border:0;outline:none;background:transparent;padding:5px 8px;font-size:13px;line-height:1.6;color:#111;direction:rtl}'
+      + '.dkw-send{flex:none;width:28px;height:28px;border-radius:50%;border:0;background:'+col+';color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}.dkw-send svg{width:15px;height:15px}'
       + '.dkw-lead{align-self:stretch;background:#fff;border-radius:12px;padding:10px}.dkw-lead .dkw-form{max-width:none;gap:8px}.dkw-lead .dkw-form input{padding:9px 11px;font-size:13px}.dkw-lead .dkw-btn{padding:10px 14px;font-size:13px}'
       + '@media(max-width:600px){.dkw-panel{top:0;left:0;right:0;bottom:auto;width:100%;max-width:none;height:100%;max-height:none;border-radius:0;box-shadow:none}.dkw-field textarea,.dkw-lead input{font-size:16px}.dkw-head{padding:10px 12px}}';
+    CSSTXT = s.textContent;
     document.head.appendChild(s);
   }
   /* ---- فرم (مشاوره یا اطلاعات تماس چت) ---- */
@@ -80,7 +81,12 @@
     panel.innerHTML = '<div class="dkw-head"><b>'+esc(CFG.title)+'</b><span>'+esc(CFG.agentName)+'</span><button class="dkw-x" aria-label="بستن">×</button></div>'
       + '<div class="dkw-body"></div>'
       + '<div class="dkw-in"><div class="dkw-field"><textarea rows="1" placeholder="پیام…"></textarea><button class="dkw-send" type="button" aria-label="ارسال"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div>';
-    document.body.appendChild(fab); document.body.appendChild(panel);
+    /* ویجت داخل Shadow DOM: استایل قالب سایت (دکمه، فیلد، ...) به آن نفوذ نمی‌کند */
+    var host = document.createElement('div'); host.className = 'dkw-host'; host.style.cssText = 'all:initial';
+    var root = host.attachShadow ? host.attachShadow({ mode:'open' }) : host;
+    var st = document.createElement('style');
+    st.textContent = ':host{all:initial}*{box-sizing:border-box}button,textarea,input{font:inherit;margin:0;letter-spacing:normal;text-transform:none;-webkit-appearance:none;appearance:none}button{background:none;border:0;padding:0;cursor:pointer;color:inherit}.dkw-panel,.dkw-panel *{font-family:inherit;line-height:1.6}' + CSSTXT;
+    root.appendChild(st); root.appendChild(fab); root.appendChild(panel); document.body.appendChild(host);
     var body = panel.querySelector('.dkw-body'), ta = panel.querySelector('textarea'), badge = fab.querySelector('.dkw-badge'), inbar = panel.querySelector('.dkw-in');
     var bubble = function(cls, html){ var d = document.createElement('div'); d.className = 'dkw-b ' + cls; d.innerHTML = html; if(typingEl && typingEl.parentNode) body.insertBefore(d, typingEl); else body.appendChild(d); body.scrollTop = body.scrollHeight; return d; };
     var time = function(t){ var m = String(t||'').match(/(\d{2}):(\d{2})/); return m ? fa(m[1]+':'+m[2]) : ''; };
