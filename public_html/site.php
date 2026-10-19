@@ -26,6 +26,8 @@ $siteHost = fn($o) => preg_replace('/^www\./', '', (string)parse_url(strtolower(
 $okOrigin = false; $oh = $siteHost($origin);
 if ($oh !== '') foreach ((array)$cfg['origins'] as $o) { $ah = $siteHost($o); if ($ah !== '' && ($oh === $ah || substr($oh, -strlen($ah) - 1) === '.' . $ah)) { $okOrigin = true; break; } }   // زیردامنه‌ها (مثل new.denro.ir برای denro.ir) هم مجازند
 if ($okOrigin) { header('Access-Control-Allow-Origin: ' . $origin); header('Vary: Origin'); header('Access-Control-Allow-Headers: Content-Type'); header('Access-Control-Allow-Methods: GET, POST, OPTIONS'); }
+// ارسال مستقیم از مرورگر هر سایتی به یک فرم دنتیک (hosted_submit): عمومی و دارای سقف ارسال؛ پاسخ برای همهٔ دامنه‌ها خوانا است
+if (($_GET['action'] ?? '') === 'hosted_submit') { header('Access-Control-Allow-Origin: *'); header('Access-Control-Allow-Headers: Content-Type'); header('Access-Control-Allow-Methods: POST, OPTIONS'); if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; } }
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code($okOrigin ? 204 : 403); exit; }
 // وبهوک (سرور به سرور): فرم‌های ساز سایت (المنتور، گرویتی، …)، n8n، Zapier یا هر سیستم دیگر؛ بدون مرورگر و بدون دامنهٔ مجاز، فقط با «توکن وبهوک» جدا از کلید ویجت.
 // POST site.php?action=webhook&t=<توکن> (یا هدر X-Dentik-Token) با JSON یا فرم: name، mobile (یا phone)، product، page، source (مثلاً instagram)، note
