@@ -371,7 +371,7 @@ function mkLeadsHtml(){
   const statusTabs = view==='list' ? viewToggleHtml(status, `setMkOppStatus('%V%')`, [['open','باز'],['won','موفق'],['lost','ازدست‌رفته'],['all','همه']]).replace('dt-views','') : '';
   /* کانبان هم همان جست‌وجو و فیلترهای جدول را دارد (بالای کانبان) */
   const board = view==='board' ? dtBoardBar('mkLeads', cols, list.filter(o=>o.status!=='lost'), 'فرصت') : null;
-  const body = board ? board.bar + mkLeadBoardHtml(board.list) : dentikTable('mkLeads', { cols, list, emptyText:'فرصتی در این دوره نیست', rowClick: o=>`openMkLead(${o.id})` });
+  const body = board ? board.bar + mkLeadBoardHtml(board.list) : dentikTable('mkLeads', { cols, list, emptyText:'فرصتی در این دوره نیست', rowClick: o=>`openMkLead(${o.id})`, bulkActions:bulkDelActions('opportunity','mkLeads') });
   return pageShell({ title:'فرصت‌ها', tools:`${mkPeriodTool()}${viewToggleHtml(view, `setMkLeadView('%V%')`)}${statusTabs}${dtSearchBoxHtml('mkLeads', cols)}
       ${perm('mktSettings.edit')? `<button class="icon-only-btn" title="دلایل ازدست‌رفتن" onclick="openMkLostReasons()">${ICO.settings}</button>` : ''}
       ${perm('opportunity.create')? `<button class="btn" onclick="openMkLead()">+ فرصت جدید</button>` : ''}`,

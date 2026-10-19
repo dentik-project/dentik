@@ -37,7 +37,7 @@ function crmActionsHtml(mode){
   const toggle = viewToggleHtml(view, `setViewPref('crmIntView','%V%');render()`, [['open','باز'],['late','عقب‌افتاده'],['done','انجام‌شده'],['all','همه']]);
   const tk = happy ? 'crmHappy' : 'crmActions';
   return pageShell({ title: happy ? 'هپی کال' : 'اقدام', tableKey:tk, tools:`${dateFilterDropdownHtml('crm')}${toggle}${dtSearchBoxHtml(tk, cols)}`, body:`
-    ${dentikTable(tk, { cols: happy ? cols.filter(c=>c.id!=='kind') : cols, list, emptyText: CRMX.intsBusy && !CRMX.ints ? 'در حال دریافت…' : happy ? 'هپی کالی نیست' : 'اقدامی نیست', rowClick:x=>`openMkInteraction(${x.id})` })}
+    ${dentikTable(tk, { cols: happy ? cols.filter(c=>c.id!=='kind') : cols, list, emptyText: CRMX.intsBusy && !CRMX.ints ? 'در حال دریافت…' : happy ? 'هپی کالی نیست' : 'اقدامی نیست', rowClick:x=>`openMkInteraction(${x.id})`, bulkActions:bulkDelActions('crmAction', tk) })}
     <div class="tf-note">${happy ? 'هپی کال‌های مشتریان بعد از خرید؛ بازها همیشه دیده می‌شوند و انجام‌شده‌ها بر اساس تاریخ سررسید در بازهٔ انتخابی. هپی کال تازه از داخل فرم فرصت (اقدام از نوع «هپی کال») ثبت می‌شود.' : 'اقدام‌های باز همیشه دیده می‌شوند؛ انجام‌شده‌ها بر اساس تاریخ سررسید در بازهٔ انتخابی. اقدام تازه از داخل فرم هر فرصت ثبت می‌شود.'}</div>` });
 }
 
@@ -58,7 +58,7 @@ function crmNotesHtml(){
     { id:'user', label:'نویسنده', filter:true, text:n=>crmUser(n.userId, n.legacyUser), cell:n=>crmUser(n.userId, n.legacyUser) },
   ];
   return pageShell({ title:'یادداشت', tableKey:'crmNotes', tools:`${dateFilterDropdownHtml('crm')}${dtSearchBoxHtml('crmNotes', cols)}`, body:`
-    ${dentikTable('crmNotes', { cols, list:CRMX.notes||[], emptyText: CRMX.notesBusy && !CRMX.notes ? 'در حال دریافت…' : 'در این بازه یادداشتی ثبت نشده', rowClick:n=>n.entityType==='opportunity' ? `openMkLead(${n.entityId})` : null })}
+    ${dentikTable('crmNotes', { cols, list:CRMX.notes||[], emptyText: CRMX.notesBusy && !CRMX.notes ? 'در حال دریافت…' : 'در این بازه یادداشتی ثبت نشده', rowClick:n=>n.entityType==='opportunity' ? `openMkLead(${n.entityId})` : null, bulkActions:bulkDelActions('note','crmNotes') })}
     <div class="tf-note">یادداشت‌های فرصت‌ها و پروندهٔ اشخاص، تازه‌ترین اول. یادداشت تازه از داخل فرم فرصت یا پروندهٔ شخص نوشته می‌شود.</div>` });
 }
 

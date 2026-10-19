@@ -137,7 +137,7 @@ function meetingActionModalHtml(){
       <input type="hidden" id="ma2-origintarget" value="${originId||''}"/>
       <div class="field"><label>عنوان تسک</label><input id="ma2-title" value="${a?a.title||'':''}" placeholder="مثلاً: طراحی بنر کمپین"/></div>
       <div class="field"><label>شرح تسک</label><textarea id="ma2-desc" placeholder="نحوهٔ انجام، نتیجهٔ نهایی قابل‌قبول، فرمت، اندازه، سایز، ساختار خروجی و ...">${a?a.description:''}</textarea></div>
-      <div class="field"><label>مسئول</label><select id="ma2-owner">${APP_USERS.map(u=>`<option value="${u.id}" ${(a? a.ownerId===u.id : String(state.authUser.id)===String(u.id))?'selected':''}>${u.fullName}</option>`).join('')}</select></div>
+      ${a && canReferTask(a) ? `<input type="hidden" id="ma2-owner" value="${a.ownerId}"/><div class="field"><label>مسئول</label><div class="tf-static">${(userById(a.ownerId)||{}).fullName||'—'} <span class="fin-dim" style="font-size:11.5px">(تغییر مسئول: آیکون ارجاع بالای فرم)</span></div></div>` : `<div class="field"><label>مسئول</label><select id="ma2-owner">${APP_USERS.map(u=>`<option value="${u.id}" ${(a? a.ownerId===u.id : String(state.authUser.id)===String(u.id))?'selected':''}>${u.fullName}</option>`).join('')}</select></div>`}
       <div class="field"><label>زمان انجام</label>${scheduleFieldHtml('ma2-sched', a, { types:TASK_SCHEDULE_TYPES })}</div>
       <div class="field"><label>ایجادکننده</label><div class="tf-static">${a ? (taskCreatorLabel(a) || '—') : ((state.authUser||{}).fullName || '')}</div></div>` });
 }
@@ -235,6 +235,11 @@ function taskTickHtml(a){
   return `<button type="button" class="tk-tick tk-${st}" title="${TASK_ST[i][1]} — کلیک: ${next[1]}" onclick="event.stopPropagation();setTaskStatus(${a.id}, '${next[0]}')">${st==='done' ? ICO.checkmark : ''}</button>`;
 }
 /* انتخاب وضعیت در همان ردیف (بدون منوی بازشو) */
+/* دکمهٔ وضعیت در جدول: با هر کلیک یک حالت جلو می‌رود (انجام‌نشده ← در حال انجام ← انجام‌شده ← انجام‌نشده) */
+function taskStatusBtnHtml(a){
+  const st = taskSt(a), i = TASK_ST.findIndex(x=>x[0]===st), next = TASK_ST[(i+1) % 3];
+  return `<button type="button" class="tk-stbtn tk-b-${st}" title="کلیک: ${next[1]}" onclick="event.stopPropagation();setTaskStatus(${a.id}, '${next[0]}')">${TASK_ST[i][1]}</button>`;
+}
 function taskStatusSegHtml(a){
   const st = taskSt(a);
   return `<div class="tk-seg" onclick="event.stopPropagation()">${TASK_ST.map(([k, l])=>`<button type="button" class="tk-s-${k} ${st===k?'on':''}" ${st===k ? '' : `onclick="setTaskStatus(${a.id}, '${k}')"`}>${l}</button>`).join('')}</div>`;
@@ -1139,7 +1144,7 @@ function pageMeetingActionsAdmin(){
     { id:'due', label:'موعد', text:a=>scheduleLabel(a), cell:a=>`<span class="num">${scheduleLabel(a)}</span>` },
     { id:'status', label:'وضعیت',
       sort:a=>a.status==='done' ? 2 : a.status==='in_progress' ? 1 : 0, text:a=>ACTION_STATUS_LABEL[a.status]||'',
-      cell:a=>`<div class="tk-stcell">${a.ownerId==='0' && a.queuePositionId ? stPill('در صف','n') : taskStatusSegHtml(a)}${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}</div>` },
+      cell:a=>`<div class="tk-stcell">${a.ownerId==='0' && a.queuePositionId ? stPill('در صف','n') : taskStatusBtnHtml(a)}${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}</div>` },
   ];
   /* باز‌ها در جدول اصلی؛ انجام‌شده‌ها در بخش بازشوی «انجام‌شده» زیر آن (آخرین انجام‌شده بالا) */
   const rows = list.filter(a=>a.status!=='done'), done = list.filter(a=>a.status==='done').sort((x, y)=>y.id - x.id), dOpen = doneTasksOpen();

@@ -25,7 +25,7 @@ function siteBadgeLoop(){
       if(n > SITE.unread && n) showToast(`${fmtNum(n)} پیام تازه از گفتگوی سایت`);
       const changed = n!==SITE.unread; SITE.unread = n;
       const it = NAV_MAIN.find(x=>x[0]==='comm'); if(it) it[1] = n ? `ارتباطات · ${fmtNum(n)}` : 'ارتباطات';
-      if(pageIs('site')){ await siteLoadChats(); if(state.siteChat) await siteLoadMsgs(state.siteChat); if(!sitePatch()) render(); }
+      if(pageIs('site')){ if((state.siteTab||'chats')==='chats'){ await siteLoadChats(); if(state.siteChat) await siteLoadMsgs(state.siteChat); if(!sitePatch()) render(); } }   /* روی فرم‌ساز و تب‌های دیگر صفحه دوباره ساخته نمی‌شود */
       else if(changed) render();
     }catch(e){}
   };
@@ -82,7 +82,8 @@ function pageSiteChats(){
     thread = `<div class="sc-head"><div><b>${siteEsc(siteChatName(sel))}</b><div class="fin-dim" style="font-size:12px">${info}</div></div>
         <div class="sc-acts">${sel.leadId ? `<button class="sc-act" onclick="siteOpenLead(${sel.leadId})">فرصت</button>` : can ? `<button class="sc-act" onclick="siteChatLead(${sel.id}, this)">ثبت فرصت</button>` : ''}
           ${sel.customerId ? `<button class="sc-act" onclick="openCustomerProfile(${sel.customerId})">شخص</button>` : ''}
-          ${can ? `<button class="sc-act" onclick="siteChatStatus(${sel.id}, '${sel.status==='open' ? 'closed' : 'open'}')">${sel.status==='open' ? 'بستن گفتگو' : 'باز کردن'}</button>` : ''}</div></div>
+          ${can ? `<button class="sc-act" onclick="siteChatStatus(${sel.id}, '${sel.status==='open' ? 'closed' : 'open'}')">${sel.status==='open' ? 'بستن گفتگو' : 'باز کردن'}</button>` : ''}
+          ${perm('siteChat.delete') ? `<button class="sc-act sc-del" title="حذف گفتگو" onclick="siteChatDelete(${sel.id})">حذف</button>` : ''}</div></div>
       <div class="sc-msgs" id="sc-msgs">${bubbles || '<div class="sc-sys">پیامی نیست</div>'}${typingB}</div>
       ${can ? `<div class="sc-comp"><div class="sc-field"><textarea id="site-reply" rows="1" placeholder="پیام…  (Enter ارسال · Shift+Enter خط جدید)" oninput="siteTypingPing(${sel.id});this.style.height='auto';this.style.height=Math.min(this.scrollHeight,110)+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();siteReply(${sel.id})}"></textarea>
         <button type="button" class="sc-send" title="ارسال (Enter)" aria-label="ارسال" onclick="siteReply(${sel.id})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div>` : ''}`;

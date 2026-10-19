@@ -51,6 +51,21 @@ switch ($action) {
         $pdo->prepare("UPDATE site_chats SET status=? WHERE id=?")->execute([($in['status'] ?? '') === 'closed' ? 'closed' : 'open', (int)($in['id'] ?? 0)]);
         reply(['ok' => true]);
     }
+    // حذف گفتگو (تکی یا گروهی) با همهٔ پیام‌هایش؛ فرصت یا شخصی که از آن ساخته شده می‌ماند
+    case 'site_chat_delete': {
+        need($pdo, 'siteChat.delete');
+        $in = input();
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', (array)($in['ids'] ?? [$in['id'] ?? 0]))))), 0, 500);
+        $n = 0;
+        foreach ($ids as $id) {
+            try {
+                $pdo->prepare("DELETE FROM site_chat_messages WHERE chat_id=?")->execute([$id]);
+                $pdo->prepare("DELETE FROM site_chats WHERE id=?")->execute([$id]);
+                $n++;
+            } catch (PDOException $e) {}
+        }
+        reply(['ok' => true, 'deleted' => $n]);
+    }
     // ثبت دستی لید از یک گفتگو (وقتی مشتری شماره را در متن گفتگو داده)
     case 'site_chat_lead': {
         need($pdo, 'siteChat.lead');

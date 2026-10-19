@@ -194,7 +194,7 @@ function closeFormGuide(){ state.formGuideKey = null; render(); }
 /* ===== نمایش فارسیِ رقم‌ها همه‌جا (ذخیره در دیتابیس همیشه انگلیسی است) =====
    ۱) هنگام تایپ در فیلدهای متنی، رقم انگلیسی همان لحظه فارسی می‌شود (جز رمز، کلید، نشانی و جست‌وجو و فیلد با data-latin).
    ۲) متن‌های صفحه (به‌جز فیلد، کد و عنصر ltr) که رقم انگلیسی دارند فارسی نشان داده می‌شوند. فقط ظاهر عوض می‌شود. */
-const FA_SKIP_INPUT = '[type=password],[type=email],[type=url],[type=file],[type=date],[type=time],[type=number],[type=color],[type=search],[data-latin],.pg-search input,#login-username,[id*=key],[id*=url],[id*=email],[id*=token],[id*=pass]';
+const FA_SKIP_INPUT = '[type=range],[type=checkbox],[type=radio],[type=password],[type=email],[type=url],[type=file],[type=date],[type=time],[type=number],[type=color],[type=search],[data-latin],.pg-search input,#login-username,[id*=key],[id*=url],[id*=email],[id*=token],[id*=pass]';
 function faLiveDigits(e){
   const el = e.target; if(!el || !el.tagName || !(el.tagName==='INPUT' || el.tagName==='TEXTAREA') || (e.isComposing)) return;
   if(el.matches(FA_SKIP_INPUT)) return;

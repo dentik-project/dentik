@@ -2923,3 +2923,17 @@ input.num, .inv-in.num, .ip-table .inv-in.num, input[inputmode="numeric"], input
 .fb-prevbox{ border:1px dashed var(--border); border-radius:14px; padding:14px; background:#fff; }
 .fb-prevbox.dark{ background:#e9e9ec; }
 .fb-right #fb-code{ margin-top:4px; }
+
+/* تیک سه‌حالتهٔ تسک: مربع مینیمال؛ یک بار = طوسی (در حال انجام)، دو بار = تیک مشکی (انجام‌شده) */
+.tk-tick{ width:19px; height:19px; border-radius:6px; border:1.5px solid #C7C5BE; background:#fff; transition:background .12s, border-color .12s, transform .1s; }
+.tk-tick:hover{ border-color:#8E8C85; }
+.tk-tick.tk-in_progress{ background:#C9C8C3; border-color:#B4B3AD; }
+.tk-tick.tk-done{ background:#171614; border-color:#171614; color:#fff; }
+.tk-tick.tk-done svg{ width:11px; height:11px; }
+/* دکمهٔ وضعیت در جدول تسک‌ها */
+.tk-stbtn{ font:inherit; font-size:11.5px; font-weight:600; padding:3px 12px; border-radius:8px; border:1px solid rgba(0,0,0,.14); background:rgba(255,255,255,.6); color:var(--ink-soft); cursor:pointer; white-space:nowrap; transition:background .12s, border-color .12s, color .12s, transform .1s; }
+.tk-stbtn:hover{ border-color:rgba(0,0,0,.3); background:#fff; transform:translateY(-1px); }
+.tk-stbtn:active{ transform:scale(.96); }
+.tk-stbtn.tk-b-in_progress{ background:#E4E3DF; border-color:#C9C8C3; color:#3a3935; }
+.tk-stbtn.tk-b-done{ background:#171614; border-color:#171614; color:#fff; }
+.sc-act.sc-del:hover{ color:#b42318; border-color:rgba(180,35,24,.35); }

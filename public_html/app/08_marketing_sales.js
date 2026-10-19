@@ -333,7 +333,7 @@ function pagePersons(type){
       <button class="btn" onclick="openCustomerModal(false, '${ptype}')">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list:shown, totals: ptype==='customer' || ptype==='supplier', emptyText:'در این دسته کسی ثبت نشده',
+    cols, list:shown, totals: ptype==='customer' || ptype==='supplier', emptyText:'در این دسته کسی ثبت نشده', bulkActions: ptype==='lead' ? bulkDelActions('lead', key) : [],
     rowClick: c=>`editCustomer(${c.id})`,
     rowActions: c=>`<td class="dt-actions" onclick="event.stopPropagation()"><button class="icon-only-btn" style="width:28px;height:24px" title="سوابق" onclick="openPersonHistory(${c.id})">${ICO.clock}</button></td>`,
   })}

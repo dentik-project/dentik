@@ -129,6 +129,21 @@ switch ($action) {
         reply(['ok' => true]);
     }
 
+    case 'customers_bulk_delete': {   // حذف گروهی لیدها
+        require_login();
+        need($pdo, 'lead.delete'); need($pdo, 'lead.bulkDelete');
+        $in = input();
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', (array)($in['ids'] ?? []))))), 0, 500);
+        $n = 0; $skipped = 0;
+        foreach ($ids as $id) {
+            $st = $pdo->prepare("SELECT person_type, owner_user_id FROM customers WHERE id=?"); $st->execute([$id]); $old = $st->fetch();
+            if (!$old) continue;
+            if ($old['person_type'] !== 'lead' || !in_scope(scope_ids($pdo, 'lead'), $old['owner_user_id'])) { $skipped++; continue; }
+            try { $pdo->prepare("DELETE FROM customers WHERE id=?")->execute([$id]); $n++; } catch (PDOException $e) { $skipped++; }
+        }
+        reply(['ok' => true, 'deleted' => $n, 'skipped' => $skipped]);
+    }
+
     case 'purchases_list': {   // سوابق خرید قدیمی اشخاص (پیش از فاکتور)
         need($pdo, ['customer.view', 'lead.view', 'saleInvoice.view']);
         reply($pdo->query("SELECT * FROM customer_purchases ORDER BY id DESC")->fetchAll());

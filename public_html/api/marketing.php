@@ -629,6 +629,39 @@ switch ($action) {
             reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
         } catch (PDOException $e) { fail('جدول یادداشت‌ها ساخته نشده — add_opportunities.sql را اجرا کنید', 500); }
     }
+    // حذف گروهی فرصت / اقدام / یادداشت: هم «حذف» و هم «حذف گروهی» همان بخش لازم است و دامنهٔ هر ردیف جدا بررسی می‌شود
+    case 'crm_bulk_delete': {
+        $in = input();
+        $kind = (string)($in['kind'] ?? '');
+        if (!in_array($kind, ['opportunity', 'crmAction', 'note'], true)) fail('نوع نامعتبر است');
+        need($pdo, "$kind.delete"); need($pdo, "$kind.bulkDelete");
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', (array)($in['ids'] ?? []))))), 0, 500);
+        $n = 0; $skipped = 0;
+        foreach ($ids as $id) {
+            try {
+                if ($kind === 'opportunity') {
+                    $st = $pdo->prepare("SELECT owner_user_id, created_by FROM mk_leads WHERE id=?"); $st->execute([$id]); $o = $st->fetch();
+                    if (!$o) continue;
+                    if (!in_scope(scope_ids($pdo, 'opportunity'), $o['owner_user_id'], $o['created_by'])) { $skipped++; continue; }
+                    $pdo->prepare("DELETE FROM mk_leads WHERE id=?")->execute([$id]);
+                    try { $pdo->prepare("DELETE FROM mk_interactions WHERE lead_id=?")->execute([$id]); } catch (PDOException $e) {}
+                    try { $pdo->prepare("DELETE FROM notes WHERE entity_type='opportunity' AND entity_id=?")->execute([$id]); } catch (PDOException $e) {}
+                } elseif ($kind === 'crmAction') {
+                    $st = $pdo->prepare("SELECT user_id FROM mk_interactions WHERE id=?"); $st->execute([$id]); $o = $st->fetch();
+                    if (!$o) continue;
+                    if (!in_scope(scope_ids($pdo, 'crmAction'), $o['user_id'])) { $skipped++; continue; }
+                    $pdo->prepare("DELETE FROM mk_interactions WHERE id=?")->execute([$id]);
+                } else {
+                    $st = $pdo->prepare("SELECT user_id FROM notes WHERE id=?"); $st->execute([$id]); $o = $st->fetch();
+                    if (!$o) continue;
+                    if (!in_scope(scope_ids($pdo, 'note'), $o['user_id'])) { $skipped++; continue; }
+                    $pdo->prepare("DELETE FROM notes WHERE id=?")->execute([$id]);
+                }
+                $n++;
+            } catch (PDOException $e) { $skipped++; }
+        }
+        reply(['ok' => true, 'deleted' => $n, 'skipped' => $skipped]);
+    }
     case 'notes_delete': {
         need($pdo, 'note.delete');
         $in = input();
