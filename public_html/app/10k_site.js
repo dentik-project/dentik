@@ -83,7 +83,7 @@ function pageSiteChats(){
           ${sel.customerId ? `<button class="sc-act" onclick="openCustomerProfile(${sel.customerId})">شخص</button>` : ''}
           ${can ? `<button class="sc-act" onclick="siteChatStatus(${sel.id}, '${sel.status==='open' ? 'closed' : 'open'}')">${sel.status==='open' ? 'بستن گفتگو' : 'باز کردن'}</button>` : ''}</div></div>
       <div class="sc-msgs" id="sc-msgs">${bubbles || '<div class="sc-sys">پیامی نیست</div>'}${typingB}</div>
-      ${can ? `<div class="sc-comp"><div class="sc-field"><textarea id="site-reply" rows="1" placeholder="پیام…" oninput="siteTypingPing(${sel.id});this.style.height='auto';this.style.height=Math.min(this.scrollHeight,110)+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();siteReply(${sel.id})}"></textarea>
+      ${can ? `<div class="sc-comp"><div class="sc-field"><textarea id="site-reply" rows="1" placeholder="پیام…  (Enter ارسال · Shift+Enter خط جدید)" oninput="siteTypingPing(${sel.id});this.style.height='auto';this.style.height=Math.min(this.scrollHeight,110)+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();siteReply(${sel.id})}"></textarea>
         <button type="button" class="sc-send" title="ارسال (Enter)" aria-label="ارسال" onclick="siteReply(${sel.id})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div>` : ''}`;
     setTimeout(()=>{ const b = document.getElementById('sc-msgs'); if(b) b.scrollTop = b.scrollHeight; }, 0);
   }

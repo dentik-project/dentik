@@ -2865,3 +2865,15 @@ input.num, .inv-in.num, .ip-table .inv-in.num, input[inputmode="numeric"], input
 .sc-b{ -webkit-backdrop-filter:blur(12px) saturate(160%); backdrop-filter:blur(12px) saturate(160%); box-shadow:0 2px 10px rgba(20,20,40,.07); }
 .sc-b.v{ background:rgba(255,255,255,.62); border:1px solid rgba(255,255,255,.75); }
 .sc-b.a{ background:rgba(17,17,17,.78); border:1px solid rgba(255,255,255,.12); color:#fff; }
+
+/* نوار پایین گفتگو: بدون پس‌زمینهٔ سفید؛ خود فیلد شیشه‌ای است و روی گرادیان گفتگو می‌نشیند */
+.sc-thread{ background:linear-gradient(160deg,#e9eef6 0%,#f6f1ea 55%,#e6f1ec 100%); }
+.sc-msgs{ background:transparent; }
+.sc-comp{ background:transparent; border-top:0; padding:6px 10px 10px; }
+.sc-field{ background:rgba(255,255,255,.5); -webkit-backdrop-filter:blur(14px) saturate(170%); backdrop-filter:blur(14px) saturate(170%); border:1px solid rgba(255,255,255,.8); box-shadow:0 4px 16px rgba(20,30,60,.08); }
+.sc-field:focus-within{ background:rgba(255,255,255,.75); border-color:rgba(255,255,255,.95); }
+.sc-send{ background:rgba(30,40,70,.85); }
+/* حباب‌ها: شیشهٔ رنگی روشن با متن تیره (جایگزین حباب مشکی) */
+.sc-b.v{ background:rgba(255,255,255,.62); border:1px solid rgba(255,255,255,.85); color:#1d2433; }
+.sc-b.a{ background:rgba(110,140,255,.2); border:1px solid rgba(110,140,255,.38); color:#1d2433; }
+.sc-b .sc-t{ opacity:.55; }
