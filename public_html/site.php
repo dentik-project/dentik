@@ -95,6 +95,12 @@ switch ($action) {
         reply(['ok' => true]);
     }
 
+    // فهرست فرم‌های فعال فرم‌ساز برای افزونهٔ وردپرس (کد و نام؛ فقط با توکن سایت و دامنهٔ مجاز)
+    case 'forms_list': {
+        site_forms_ensure($pdo);
+        $rows = $pdo->query("SELECT code, name FROM site_form_defs WHERE active=1 ORDER BY id")->fetchAll();
+        reply(['ok' => true, 'forms' => array_map(fn($r) => ['code' => $r['code'], 'name' => $r['name']], $rows)]);
+    }
     // فرم‌ساز: تعریف فرم (برای رسم در سایت) و ثبت پاسخ
     case 'form_def': {
         $d = site_form_def($pdo, $in['code'] ?? ''); if (!$d || !(int)$d['active']) fail('فرم پیدا نشد', 404);

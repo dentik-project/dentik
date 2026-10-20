@@ -3009,3 +3009,7 @@ input.num, .inv-in.num, .ip-table .inv-in.num, input[inputmode="numeric"], input
 .st-cpb{ flex:none; width:42px; border:1px solid var(--border); border-radius:12px; background:#fff; color:var(--ink); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:background .15s, color .15s, transform .1s; }
 .st-cpb:hover{ background:#111; color:#fff; } .st-cpb:active{ transform:scale(.94); } .st-cpb.ok{ background:#171614; color:#fff; }
 .st-save{ position:sticky; bottom:10px; display:flex; margin-top:6px; }
+
+.st-new{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px; font-size:12px; color:var(--ink-soft); }
+.st-way{ margin-top:14px; padding-top:12px; border-top:1px dashed var(--border); }
+.st-way>b{ display:block; margin-bottom:8px; font-size:13px; }
