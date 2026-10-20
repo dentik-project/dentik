@@ -2351,7 +2351,7 @@ html .tf-clean .field :is(.pg-ctl[id^="datebtn-"], .pg-ctl[id^="scbtn-"]){ heigh
 /* پنل فیلتر: فهرست گزینه‌ها داخل پنل و زیر همان فیلد (فیلترهای دیگر را نمی‌پوشاند) */
 .dt-filterpanel .dt-fp-row{ align-items:flex-start; }
 .dt-filterpanel .dt-fp-l{ line-height:34px; }
-.dt-filterpanel .row-menu-panel.pg-inline-menu{ position:static !important; display:block; width:auto !important; min-width:0 !important; max-height:220px !important; overflow-y:auto; margin-top:4px;
+.dt-filterpanel .row-menu-panel.pg-inline-menu{ position:absolute !important; top:calc(100% + 4px) !important; right:0 !important; left:0 !important; bottom:auto !important; width:auto !important; min-width:0 !important; max-height:220px !important; overflow-y:auto; margin:0; z-index:30; background:#fff; border:1px solid rgba(0,0,0,.14); border-radius:12px; box-shadow:0 10px 28px rgba(0,0,0,.18); padding:6px; }
   box-shadow:none !important; border:1px solid rgba(20,18,14,.07) !important; border-radius:10px !important; background:#fff !important; -webkit-backdrop-filter:none; backdrop-filter:none; padding:4px; }
 .dt-filterpanel{ max-width:360px !important; }
 /* گزینهٔ انتخاب‌شده: فقط تیک و کمی طوسی (نه مشکی) */
@@ -2937,3 +2937,27 @@ input.num, .inv-in.num, .ip-table .inv-in.num, input[inputmode="numeric"], input
 .tk-stbtn.tk-b-in_progress{ background:#E4E3DF; border-color:#C9C8C3; color:#3a3935; }
 .tk-stbtn.tk-b-done{ background:#171614; border-color:#171614; color:#fff; }
 .sc-act.sc-del:hover{ color:#b42318; border-color:rgba(180,35,24,.35); }
+
+/* کشوی ورود و خروج (pointer): دستگیره روی مسیر؛ touch-action:none تا کشیدن افقی با اسکرول صفحه قطع نشود */
+.punch-track{ touch-action:none; user-select:none; -webkit-user-select:none; direction:ltr; --th:38px; --f:0; }
+.punch-thumb{ position:absolute; top:50%; width:var(--th); height:var(--th); margin-top:calc(var(--th) / -2); left:calc(3px + (100% - var(--th) - 6px) * var(--f)); border-radius:50%; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.25); cursor:grab; }
+.punch-track[data-busy] .punch-thumb{ opacity:.7; }
+.punch-mob .punch-track{ --th:46px; }
+.punch-label{ direction:rtl; }
+
+/* ویرایشگرهای متن (فرایند و پروتکل): هر متن چسبانده‌شده با همان فونت و اندازهٔ ویرایشگر؛ فهرست نقطه‌ای و شماره‌دار همیشه دیده می‌شود */
+.proto-ed, .pd-proto-ed, .proto-ed *, .pd-proto-ed *{ font-family:inherit !important; }
+.pd-proto-ed p, .pd-proto-ed div, .pd-proto-ed li, .pd-proto-ed span, .pd-proto-ed font, .pd-proto-ed a, .pd-proto-ed td, .pd-proto-ed th, .pd-proto-ed b, .pd-proto-ed i, .pd-proto-ed u{ font-size:inherit !important; line-height:inherit; color:inherit; background:transparent; }
+.proto-ed ul, .pd-proto-ed ul{ list-style:disc outside; margin:4px 0; padding-inline-start:24px; }
+.proto-ed ol, .pd-proto-ed ol{ list-style:decimal outside; margin:4px 0; padding-inline-start:24px; }
+.proto-ed li, .pd-proto-ed li{ display:list-item; }
+
+.dt-bulk-del{ color:#B03A2E; border-color:rgba(176,58,46,.35); }
+.dt-bulk-del:hover{ background:rgba(176,58,46,.08); }
+/* دکمه‌های ردیف تأیید اسناد: هر دکمه جای ثابت دارد تا «تأیید» و «قفل» زیر هم بیایند */
+.apv-acts{ display:inline-flex; align-items:center; gap:6px; }
+.apv-slot{ display:inline-flex; justify-content:center; width:84px; }
+.apv-slot .btn{ width:100%; }
+
+/* منوی گزینه‌های فیلتر روی پنل باز می‌شود (شناور)، نه داخل آن؛ فیلترهای زیرین جابه‌جا نمی‌شوند */
+.dt-filterpanel .dt-fp-row{ position:relative; }

@@ -99,7 +99,7 @@ function pageSerialsTab(){
   const impTools = canImp ? `<button type="button" class="icon-only-btn" title="دانلود اکسل کالاهای موجود (برای واردکردن سریال)" onclick="serialExportStock()">${ICO.download}</button>
     <input type="file" id="ser-imp" accept=".xlsx,.xls" style="display:none" onchange="serialImportFile(this)"/><button type="button" class="icon-only-btn" title="ورود سریال‌ها از اکسل" onclick="document.getElementById('ser-imp').click()">${ICO.upload}</button>` : '';
   return pageShell({ title:'سریال‌ها', tableKey:'serials', tools:dtSearchBoxHtml('serials', cols) + impTools, body:`
-    ${dentikTable('serials', { cols, list:SER.list.slice().sort((a, b)=>b.id-a.id), emptyText: SER.loaded ? 'هنوز سریالی ثبت نشده — در فرم کالا «سریال‌دار» را بزنید؛ بعد هنگام خرید هر عدد سریال می‌گیرد' : 'در حال دریافت…', rowClick:s=>`openSerial(${s.id})` })}
+    ${dentikTable('serials', { select:true, cols, list:SER.list.slice().sort((a, b)=>b.id-a.id), emptyText: SER.loaded ? 'هنوز سریالی ثبت نشده — در فرم کالا «سریال‌دار» را بزنید؛ بعد هنگام خرید هر عدد سریال می‌گیرد' : 'در حال دریافت…', rowClick:s=>`openSerial(${s.id})` })}
     <div class="tf-note">با جست‌وجوی سریال، گردش کاملش (ورود، فروش، برگشت) را ببینید. سریالی که پیش از این سیستم در انبار بوده هنگام فروش ساخته می‌شود.</div>` });
 }
 function openSerial(id){ state.serialView = id; render(); }

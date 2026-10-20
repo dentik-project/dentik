@@ -471,7 +471,7 @@ async function loadSales(){
   try{
     const [salesRows, itemRows] = await Promise.all([api('sales_list'), api('sale_items_list')]);
     const all = salesRows.map(s=>({ _v: s._v===undefined ? 1 : +s._v, docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, approval:s.approval||'approved', warranty:+s.warranty===1, id:+s.id, customerId:+s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
-      legacy: +s.legacy===1, isService: s.is_service===null||s.is_service===undefined ? null : +s.is_service===1, lockedAt: s.locked_at||'', lockedBy: s.locked_by ? String(s.locked_by) : '', createdBy: s.created_by ? String(s.created_by) : '', legacyRef: s.legacy_ref||'', legacyPaid: s.legacy_paid===null||s.legacy_paid===undefined ? null : +s.legacy_paid, printMeta: s.print_meta||'', stockMove: s.stock_move===undefined||s.stock_move===null ? true : +s.stock_move===1 }));
+      legacy: +s.legacy===1, isService: s.is_service===null||s.is_service===undefined ? null : +s.is_service===1, lockedAt: s.locked_at||'', lockedBy: s.locked_by ? String(s.locked_by) : '', createdBy: s.created_by ? String(s.created_by) : '', createdAt: s.created_at || '', legacyRef: s.legacy_ref||'', legacyPaid: s.legacy_paid===null||s.legacy_paid===undefined ? null : +s.legacy_paid, printMeta: s.print_meta||'', stockMove: s.stock_move===undefined||s.stock_move===null ? true : +s.stock_move===1 }));
     /* پیش‌فاکتورها جدا نگه داشته می‌شوند تا هیچ محاسبه‌ای (انبار، حساب‌ها، گزارش‌ها) آن‌ها را نبیند؛ برگشت‌ها تعداد منفی دارند و در SALES می‌مانند */
     SALES = all.filter(s=>s.docType!=='proforma'); PROFORMAS = all.filter(s=>s.docType==='proforma');
     const pf = new Set(PROFORMAS.map(s=>s.id));
@@ -525,6 +525,8 @@ function pageSales(docType){
     if(state.salesDateTo && compareYMD(s.year,s.month,s.day, state.salesDateTo.year,state.salesDateTo.month,state.salesDateTo.day) > 0) return false;
     return true;
   });
+  const cacheSig = dtSig(key, [docType, objSig(SALES), objSig(PROFORMAS), objSig(SALE_ITEMS_ALL), objSig(PRODUCTS), objSig(CUSTOMERS), objSig(APP_USERS), objSig(ACTIVITY_LOGS), objSig(FIN.txns), objSig(FIN.journals), objSig(INV.purchases), objSig(INV.items),
+    canFin() && FIN.loaded, state.authUser && state.authUser.id, JSON.stringify(state.salesDateFrom || null), JSON.stringify(state.salesDateTo || null)].join('|'));
   const prodStr = s => saleItemsFor(s.id).map(i=>i.productName).join('، ');
   const svBySale = seeAny('survey') ? surveyBySale() : {};
   const cols = [
@@ -533,6 +535,7 @@ function pageSales(docType){
     { id:'kind', label:'نوع فاکتور', width:100, filter:'select', options:[['all','همه'],['goods','فروش کالا'],['service','خدمات'],['warranty','گارانتی']], match:(s,v)=>saleKindOf(s)===v, sort:s=>saleKindOf(s), text:s=>SALE_KIND_LABEL[saleKindOf(s)], cell:s=>saleKindOf(s)==='warranty' ? stPill('گارانتی','b') : SALE_KIND_LABEL[saleKindOf(s)] },
     { id:'customer', label:'مشتری', width:150, sort:s=>s.customerName, filter:true, strong:true, text:s=>s.customerName||'', cell:s=>customerLinkHtml(s.customerId, s.customerName) },
     { id:'owner', label:'کارشناس', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
+    { id:'wh', label:'انبار', filter:true, text:s=>saleKindOf(s)==='goods' ? whName(s.warehouseId) : '', cell:s=>saleKindOf(s)==='goods' ? whName(s.warehouseId) : '—' },
     { id:'products', label:'اقلام', sort:s=>saleItemsFor(s.id).length, text:s=>saleItemsFor(s.id).length, cell:s=>`<span class="num">${fmtNum(saleItemsFor(s.id).length)}</span>` },
     { id:'names', label:'محصولات', align:'right', filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
     ...saleMoneyCols(),
@@ -561,7 +564,8 @@ function pageSales(docType){
       <button class="btn" onclick="${docType==='proforma' ? `openSaleModal(null,null,false,{docType:'proforma'})` : docType==='service' ? `openSaleModal(null,null,false,{service:true})` : 'openSaleModal()'}">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list, totals:true, emptyText: docType==='proforma' ? 'پیش‌فاکتوری ثبت نشده' : docType==='service' ? 'هنوز فاکتور خدماتی ثبت نشده' : 'هنوز فروشی ثبت نشده',
+    bulkDelete:{ action:'sales_delete', body:s=>({id:s.id}), can:()=>perm((docType==='proforma' ? 'proforma' : docType==='service' ? 'serviceInvoice' : 'saleInvoice')+'.delete'), after:()=>loadSales() },
+    cols, list, cacheSig, totals:true, emptyText: docType==='proforma' ? 'پیش‌فاکتوری ثبت نشده' : docType==='service' ? 'هنوز فاکتور خدماتی ثبت نشده' : 'هنوز فروشی ثبت نشده',
     rowClick: s=>`openSaleDetailModal(${s.id})`, lockType: docType==='proforma' ? null : 'sale',
   })}
   ` });
@@ -1152,6 +1156,8 @@ function pageShell(o){
   /* تنظیمات › جدول‌ها: «دکمهٔ افزودن» و «انتخاب حالت نمایش» برای جدول(های) همین صفحه قابل خاموش‌کردن‌اند */
   const keys = [...String(o.body||'').matchAll(/id="dt-src-([\w-]+)"/g)].map(m=>m[1]).concat(o.tableKey ? [o.tableKey] : []);
   let tools = plusify(o.tools||'');
+  /* جدولِ تکِ هر صفحه (گزارش‌ها، حسابداری، انبار، …) همیشه جست‌وجو دارد، حتی اگر خود صفحه کادرش را نگذاشته باشد */
+  { const uk = [...new Set(keys)]; if(uk.length===1 && DT_COLS[uk[0]] && !/pg-search/.test(tools)) tools += dtSearchBoxHtml(uk[0], DT_COLS[uk[0]]); }
   if(keys.some(k=>tableCfg(k,'add',true)===false)) tools = tools.replace(/<button class="btn-add"[^>]*>[\s\S]*?<\/button>/g, '');
   if(keys.some(k=>tableCfg(k,'views',true)===false)){
     tools = tools.replace(/<div class="inv-mode mk-view dt-views">[\s\S]*?<\/div>/g, '');

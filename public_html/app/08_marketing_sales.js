@@ -278,6 +278,11 @@ function pagePersons(type){
   const ptype = PERSON_TYPES.some(t=>t[0]===type) ? type : 'customer';
   state.personsType = ptype;
   const key = 'persons_'+ptype;
+  const leadShow = state.personsLeadShow || 'active';
+  /* امضای داده‌های این جدول (۲۸ هزار شخص): تا چیزی از این‌ها عوض نشده، جست‌وجو/مرتب‌سازی دوباره حساب نمی‌شود */
+  const cacheSig = dtSig(key, [objSig(CUSTOMERS), objSig(SALES), objSig(SALE_ITEMS), objSig(PRODUCTS), objSig(INV.purchases), objSig(INV.items), objSig(FIN.txns), objSig(FIN.journals), objSig(FIN.payroll),
+    objSig(MK.leads), objSig(MK.nextByOpp), objSig(MKT_CHANNELS), objSig(APP_USERS), MK.loaded, canFin() && FIN.loaded, state.authUser && state.authUser.id, ptype, leadShow,
+    JSON.stringify(state.personsDateFrom || null), JSON.stringify(state.personsDateTo || null)].join('|'));
   const list0 = CUSTOMERS.filter(c=>personTypeOf(c)===ptype && inScope(c)).filter(c=>{
     if(ptype!=='lead') return true;   /* بازهٔ تاریخ آشنایی فقط برای لیدها */
     if(state.personsDateFrom && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateFrom.year,state.personsDateFrom.month,state.personsDateFrom.day) < 0) return false;
@@ -288,7 +293,6 @@ function pagePersons(type){
   if(ptype==='lead' && !MK.loaded && !MK.loading){ MK.loading = true; loadMkData().then(()=>{ MK.loading = false; render(); }).catch(()=>{ MK.loading = false; }); }
   const S = personStats(), fin = canFin() && FIN.loaded;
   /* لیدی که همهٔ فرصت‌هایش از دست رفته (دلیل شکست ثبت شده) و فرصت بازی ندارد از فهرست «لید» بیرون می‌رود؛ با فیلتر «از دست رفته / همه» دیده می‌شود */
-  const leadShow = state.personsLeadShow || 'active';
   const lostLead = c => { const L = (mkLeadsOf(c.id)).filter(o=>o.kind!=='repeat'); return L.length>0 && !L.some(o=>o.status!=='lost'); };
   const shown = ptype==='lead' && MK.loaded && leadShow!=='all' ? list.filter(c=>leadShow==='lost' ? lostLead(c) : !lostLead(c)) : list;
   const C = {
@@ -333,7 +337,8 @@ function pagePersons(type){
       <button class="btn" onclick="openCustomerModal(false, '${ptype}')">+ افزودن</button>
     `, body:`
   ${dentikTable(key, {
-    cols, list:shown, totals: ptype==='customer' || ptype==='supplier', emptyText:'در این دسته کسی ثبت نشده', bulkActions: ptype==='lead' ? bulkDelActions('lead', key) : [],
+    bulkDelete:{ action:'customers_delete', body:c=>({id:c.id}), can:()=>ptype!=='lead' && perm(personEntity(ptype)+'.delete'), after:()=>loadCustomers() },
+    cols, list:shown, cacheSig, totals: ptype==='customer' || ptype==='supplier', emptyText:'در این دسته کسی ثبت نشده', bulkActions: ptype==='lead' ? bulkDelActions('lead', key) : [],
     rowClick: c=>`editCustomer(${c.id})`,
     rowActions: c=>`<td class="dt-actions" onclick="event.stopPropagation()"><button class="icon-only-btn" style="width:28px;height:24px" title="سوابق" onclick="openPersonHistory(${c.id})">${ICO.clock}</button></td>`,
   })}
@@ -1086,6 +1091,7 @@ function saleModalHtml(){
         note: state.saleModalNoteOverride!==null && state.saleModalNoteOverride!==undefined ? state.saleModalNoteOverride : (editSaleObj ? editSaleObj.note||'' : ''),
         actions: saleActionsHtml(editSaleObj, dt, items),
       })}
+      ${docMetaFieldsHtml('sale', editSaleObj, '', false)}
       <div data-print="محصولات" style="display:none">${spread.filter(it=>it.productId||it.productName).map((it,n)=>{ const p = PRODUCTS.find(x=>String(x.id)===String(it.productId)); const c = saleLineCalc(it, cfg); return `${faDigits(n+1)}. ${(p&&p.name)||it.productName||'—'}${it.serial? ' — '+it.serial : ''} — ${fmtNum(it.qty||1)} × ${fmtNum(it.price||0)}${c.disc? ' — تخفیف '+fmtNum(c.disc) : ''}${c.tax? ' — مالیات '+fmtNum(c.tax) : ''} = ${fmtNum(c.total)}`; }).join('<br>')}<br>مجموع: ${fmtNum(sum.gross)}${cfg.discOn? '<br>تخفیف: '+fmtNum(sum.disc) : ''}${cfg.taxOn? '<br>مالیات: '+fmtNum(sum.tax) : ''}<br><b>مبلغ نهایی: ${fmtNum(sum.payable)}</b>${(state.saleModalNoteOverride||(editSaleObj&&editSaleObj.note))? '<br>توضیحات: '+String(state.saleModalNoteOverride||editSaleObj.note).replace(/</g,'&lt;') : ''}</div>` });
 }
 function setSaleKind(v){ const w = v==='warranty', svc = w || !!v; if(!!state.saleService===svc && !!state.saleWarranty===w) return; state.saleService = svc; state.saleWarranty = w; if(SF_DIRTY) SF_DIRTY.closeSaleModal = true; render(); }
@@ -1126,7 +1132,8 @@ async function saveSaleModal(asType){
     if(q>have) short.push(`${invProduct(pid).name}: موجودی ${invQtyFmt(have)}، فروش ${invQtyFmt(q)}`);
   });
   /* موجودی منفی: فاکتور صادر نمی‌شود؛ فقط پیش‌فاکتور */
-  if(short.length){ alert(`موجودی کافی نیست${whMany() && wh ? ' در '+whName(wh) : ''}:\n${short.join('\n')}\n\nبرای کالای بدون موجودی فقط پیش‌فاکتور صادر می‌شود؛ اول خرید یا سند انبار را ثبت کنید یا «پیش‌فاکتور» را بزنید.`); return; }
+  const negOk = (FIN.loaded && FIN.settings) ? FIN.settings.allowNegStock==='1' : !!INV.allowNeg;
+  if(short.length && !negOk){ alert(`موجودی کافی نیست${whMany() && wh ? ' در '+whName(wh) : ''}:\n${short.join('\n')}\n\nبرای کالای بدون موجودی فقط پیش‌فاکتور صادر می‌شود؛ اول خرید یا سند انبار را ثبت کنید یا «پیش‌فاکتور» را بزنید.`); return; }
   try{
     const body = {
       customerId,

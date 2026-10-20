@@ -121,14 +121,16 @@ function dtDrop(e, key, targetId){
   p.order.splice(p.order.indexOf(targetId), 0, dtDragId);
   dtDragId = null; dtSavePrefs(key, p); render();
 }
-let DT_SEARCH_TIMER = 0;
-/* جدول بزرگ با هر حرف از نو ساخته نشود: بعد از ۲۰۰ میلی‌ثانیه سکوتِ تایپ */
+/* جدول بزرگ (چند هزار ردیف): رندر مجدد بعد از مکث کوتاه تایپ انجام می‌شود، نه با هر حرف (تایپ سریع صفحه را قفل می‌کرد) */
+let DT_TYPE_T = 0;
+function dtAfterType(key, elId, val, st){
+  clearTimeout(DT_TYPE_T);
+  const go = ()=>{ DT_TYPE_T = 0; render(); const el = document.getElementById(elId); if(el){ el.focus(); try{ el.setSelectionRange(val.length, val.length); }catch(e){} } };
+  if(((DT_LISTS[key]||[]).length) > 1500) DT_TYPE_T = setTimeout(go, 220); else go();
+}
 function dtSetSearch(key, val){
   const st = getTableState(key); st.search = val; st.page = 1;
-  clearTimeout(DT_SEARCH_TIMER);
-  DT_SEARCH_TIMER = setTimeout(()=>{ render();
-    const el = document.getElementById('dts-'+key);
-    if(el){ el.focus(); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} } }, 200);
+  dtAfterType(key, 'dts-'+key, val, st);
 }
 function pgSelectHtml(id, options, current, exprTemplate){
   const found = options.find(o=>o[0]!==null && String(o[0])===String(current));
@@ -179,7 +181,7 @@ function dtFilterSelectsHtml(key, cols){
     if(c.filter==='select'){
       /* فقط گزینه‌هایی که در دادهٔ همین جدول ردیفی دارند (و گزینهٔ انتخاب‌شده)؛ فیلتر با کمتر از دو گزینه نمی‌آید */
       const rows = DT_LISTS[key] || [];
-      const opts = c.options.filter(o=>o[0]!=='all' && o[0]!==null).filter(o=>!c.match || !rows.length || cur.includes(String(o[0])) || rows.some(r=>{ try{ return c.match(r, o[0]); }catch(e){ return false; } }));
+      const opts = c.options.filter(o=>o[0]!=='all' && o[0]!==null).filter(o=>!c.match || !rows.length || cur.includes(String(o[0])) || dtMemo(key, 'sel|'+c.id+'|'+o[0], ()=>rows.some(r=>{ try{ return c.match(r, o[0]); }catch(e){ return false; } })));
       return opts.length >= 2 || cur.length ? pgMultiHtml('dtf_'+key+'_'+c.id, opts, cur, key, c.id) : '';
     }
     if(c.filter===true){ const vals = dtTextFilterValues(key, c); if(!vals) return '';
@@ -189,8 +191,20 @@ function dtFilterSelectsHtml(key, cols){
 }
 /* مقدارهای متمایز یک ستون متنی (۲ تا ۳۰ مقدار) برای فیلتر انتخابی */
 const DT_LISTS = {};
+/* امضای داده‌ی جدول (dtSig را صفحه‌ای که cacheSig می‌دهد در ابتدای خودش صدا می‌زند): محاسبه‌های سنگین فیلترها (مقدارهای متمایز هر ستون،
+   وجود ردیف برای هر گزینه) با همان امضا نگه داشته می‌شوند، نه اینکه با هر رندر و هر حرف جست‌وجو روی ده‌ها هزار ردیف تکرار شوند */
+const DT_SIG = {}, DT_MEMO = {};
+function dtSig(key, sig){ DT_SIG[key] = sig; return sig; }
+function dtMemo(key, tag, fn){
+  const sg = DT_SIG[key]; if(!sg) return fn();
+  const full = sg + '|' + LOADER_EPOCH + '|' + (DT_LISTS[key]||[]).length;
+  let m = DT_MEMO[key]; if(!m || m.sig!==full) m = DT_MEMO[key] = { sig:full, v:new Map() };
+  if(m.v.has(tag)) return m.v.get(tag);
+  const r = fn(); m.v.set(tag, r); return r;
+}
 const dtCellText = (c, r) => { try{ return String(c.text ? c.text(r) : '').trim(); }catch(e){ return ''; } };
-function dtTextFilterValues(key, c){
+function dtTextFilterValues(key, c){ return dtMemo(key, 'tv|'+c.id, ()=>dtTextFilterValues0(key, c)); }
+function dtTextFilterValues0(key, c){
   const list = DT_LISTS[key]; if(!list || !c.text) return null;
   const all = list.map(r=>dtCellText(c, r)).filter(x=>x && x!=='—');
   const vals = [...new Set(all)].sort((a,b)=>a.localeCompare(b, 'fa'));
@@ -271,13 +285,17 @@ function dtBulkInner(key){
   /* قفل گروهی فقط در «تأیید اسناد › قفل اسناد» (همان‌جا از bulkActions) */
   const lock = false ? `<button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',true)">قفل</button><button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',false)">باز کردن قفل</button>` : '';
   return `<span class="dt-bulk-n"><b class="num">${fmtNum(rows.length)}</b> انتخاب‌شده</span>${sums}<span class="dt-bulk-acts">${acts}${lock}
+    ${o.del && (!o.del.can || o.del.can()) ? `<button type="button" class="dt-bulk-btn dt-bulk-del" onclick="dtBulkDelete('${key}')">${ICO.trash}<span>حذف</span></button>` : ''}
     <button type="button" class="dt-bulk-btn" onclick="dtExportSelected('${key}')">${ICO.excelMin}<span>اکسل</span></button>
     <button type="button" class="dt-bulk-btn dt-bulk-x" title="لغو انتخاب" onclick="dtSelAll('${key}', false)">${ICO.close}</button></span>`;
 }
+/* همهٔ ردیف‌های فهرست فعلی انتخاب‌اند؟ (نه با شمارش؛ شناسهٔ تکراری یا ردیف بی‌شناسه شمارش را به‌هم می‌ریخت و «لغو انتخاب» کار نمی‌کرد) */
+function dtAllSelected(key){ const f = DT_SELKEY[key], L = DT_FILTERED_LISTS[key] || [], s = dtSelSet(key); return !!f && L.length>0 && s.size>0 && L.every(r=>s.has(String(f(r)))); }
+function dtSelToggle(key){ dtSelAll(key, !dtAllSelected(key)); }
 function dtBulkRefresh(key){
   const el = document.getElementById('dt-bulk-'+key); if(el) el.innerHTML = dtBulkInner(key);
-  const all = document.getElementById('dt-selall-'+key), n = dtSelSet(key).size, tot = (DT_FILTERED_LISTS[key]||[]).length;
-  if(all){ all.checked = n>0 && n>=tot; all.indeterminate = n>0 && n<tot; }
+  const all = document.getElementById('dt-selall-'+key), n = dtSelSet(key).size, full = dtAllSelected(key);
+  if(all){ all.checked = full; all.indeterminate = n>0 && !full; }
 }
 function dtSelOne(key, el){ const s = dtSelSet(key), id = el.dataset.id; if(el.checked) s.add(id); else s.delete(id); const tr = el.closest('tr'); if(tr) tr.classList.toggle('dt-selrow', el.checked); dtBulkRefresh(key); }
 function dtSelAll(key, on){
@@ -287,6 +305,24 @@ function dtSelAll(key, on){
   dtBulkRefresh(key);
 }
 function dtExportSelected(key){ const save = DT_FILTERED_LISTS[key]; DT_FILTERED_LISTS[key] = dtSelRows(key); try{ dtExportExcel(key); } finally { DT_FILTERED_LISTS[key] = save; } }
+/* حذف گروهی ردیف‌های انتخاب‌شده: o.bulkDelete = { action (رشته یا تابعِ ردیف)، body(ردیف)، after()، can() }؛ سرور برای هر ردیف دسترسی و قفل را جدا می‌سنجد */
+async function dtBulkDelete(key){
+  const d = (DT_BULK[key] || {}).del; if(!d) return;
+  const rows = dtSelRows(key); if(!rows.length) return;
+  if(!await dkConfirm(`${fmtNum(rows.length)} مورد انتخاب‌شده حذف شود؟ این کار قابل بازگشت نیست.`)) return;
+  let ok = 0; const bad = [];
+  for(const r of rows){
+    const act = typeof d.action==='function' ? d.action(r) : d.action;
+    if(!act){ bad.push('این نوع سند از اینجا حذف نمی‌شود'); continue; }
+    try{ await api(act, {method:'POST', body:d.body(r)}); ok++; }catch(e){ bad.push(e.message || 'خطا'); }
+  }
+  dtSelSet(key).clear();
+  try{ if(d.after) await d.after(); }catch(e){}
+  if(typeof RPT_MEMO!=='undefined') RPT_MEMO = null;
+  if(ok) showToast(`${fmtNum(ok)} مورد حذف شد`);
+  if(bad.length) alert(`${fmtNum(bad.length)} مورد حذف نشد:\n` + [...new Set(bad)].slice(0, 5).join('\n'));
+  render();
+}
 function dtBulkRun(key, i){ const o = DT_BULK[key] || {}, a = (o.actions||[])[i]; if(a) a[1](dtSelRows(key)); }
 function dtBulkLock(key, lock){ const o = DT_BULK[key] || {}; const ids = dtSelRows(key).map(o.lockId || (r=>r.id)).filter(Boolean); if(typeof docLock==='function') docLock(o.lockType, ids, lock).then(()=>{ dtSelSet(key).clear(); render(); }); }
 
@@ -321,13 +357,11 @@ function pgMultiHtml(id, options, cur, key, col){
   </div>`;
 }
 function dtSetFilter(key, col, val){
-  const st = getTableState(key); st.filters[col] = val; st.page = 1; render();
-  const el = document.getElementById(`dtf-${key}-${col}`);
-  if(el){ el.focus(); try{ el.setSelectionRange(val.length, val.length); }catch(e){} }
+  const st = getTableState(key); st.filters[col] = val; st.page = 1;
+  dtAfterType(key, `dtf-${key}-${col}`, val, st);
 }
 /* جست‌وجو و فیلترهای ستونیِ یک جدول روی یک فهرست (برای خود جدول و برای نمای کانبانِ همان داده) */
-const DT_HAY = {};
-function dtFilterList(key, cols, src){
+function dtFilterList(key, cols, src, hay){
   const st = getTableState(key), canFilter = tableCfg(key, 'filter', true);
   const qs = tableCfg(key, 'search', true) ? srchTokens(st.search||'') : [];
   /* جست‌وجو در همهٔ ستون‌ها: متن ستون (text) یا متن قابل‌مشاهدهٔ سلول؛ ارقام فارسی و انگلیسی یکسان */
@@ -338,18 +372,14 @@ function dtFilterList(key, cols, src){
     if(c.filter==='select') return c.match ? { c, test:r=>sel.some(v=>c.match(r, v)) } : null;
     if(c.filter===true){ const vals = dtTextFilterValues(key, c); if(!vals) return null; const want = new Set(sel.map(v=>vals[+v]).filter(x=>x!==undefined)); return { c, test:r=>want.has(dtCellText(c, r)) }; }
     return null; }).filter(Boolean) : [];
-  /* جدول‌های بزرگ: متن جست‌وجوی هر ردیف یک بار ساخته و تا ۱۰ ثانیه نگه داشته می‌شود؛ قبلاً با هر حرف، همهٔ سلول‌های همهٔ ردیف‌ها دوباره ساخته می‌شد */
-  let hayOf = null;
-  if(qs.length && src.length > 300){
-    const sig = cols.map(c=>c.id).join('|'); let ch = DT_HAY[key];
-    if(!ch || ch.sig!==sig || Date.now() - ch.t > 10000) ch = DT_HAY[key] = { sig, t:Date.now(), m:new WeakMap() };
-    hayOf = r=>{ let e = ch.m.get(r); if(!e){ const h = srchNorm(cols.map(c=>searchText(c, r)).join(' ')); e = { h, hs:h.replace(/ /g, '') }; ch.m.set(r, e); } return e; };
-  }
+  /* متن جست‌وجوی هر ردیف (فقط وقتی صفحه cacheSig داده): یک بار ساخته و نگه داشته می‌شود؛ تایپ بعدی فقط رشته‌ها را مقایسه می‌کند */
+  const hayOf = r => {
+    let h = hay && typeof r==='object' ? hay.get(r) : undefined;
+    if(h===undefined){ const n = srchNorm(cols.map(c=>searchText(c, r)).join(' ')); h = { n, s:n.replace(/ /g, '') }; if(hay && typeof r==='object') hay.set(r, h); }
+    return h;
+  };
   return src.filter(r=>{
-    if(qs.length){
-      if(hayOf){ const e = hayOf(r); for(let i = 0; i < qs.length; i++){ if(!e.h.includes(qs[i]) && !e.hs.includes(qs[i])) return false; } }
-      else if(!srchMatch(cols.map(c=>searchText(c, r)), qs)) return false;   /* کلمه‌ها به هر ترتیب و در هر ستون */
-    }
+    if(qs.length){ if(hay){ const h = hayOf(r); if(!qs.every(t=>h.n.includes(t) || h.s.includes(t))) return false; } else if(!srchMatch(cols.map(c=>searchText(c, r)), qs)) return false; }   /* کلمه‌ها به هر ترتیب و در هر ستون */
     /* چند گزینه در یک فیلتر = هر کدام (یا)؛ چند فیلتر با هم = همه (و) */
     return active.every(f=>f.test(r));
   });
@@ -362,6 +392,7 @@ function dtBoardBar(key, cols, src, unit){
       <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP--></div></div></div></div>`;
   return { bar, list };
 }
+const DT_RESULT = {}, DT_HAY = {};
 function dentikTable(key, o){
   DT_COLS[key] = o.cols;
   DT_LISTS[key] = o.list;
@@ -370,9 +401,26 @@ function dentikTable(key, o){
   const prefs = dtPrefs(key, o.cols);
   const vis = prefs.order.filter(id=>!prefs.hidden.includes(id)).map(id=>o.cols.find(c=>c.id===id));
   const canSort = tableCfg(key, 'sort', true), clipOn = tableCfg(key, 'clip', true);
-  let list = dtFilterList(key, o.cols, o.list);
-  const getters = {}; if(canSort) o.cols.forEach(c=>{ if(c.sort) getters[c.id] = c.sort; });
-  list = sortList(key, list, getters);
+  /* o.cacheSig (رشته): امضای همهٔ داده‌هایی که فهرست و ستون‌ها از آن‌ها ساخته می‌شوند. با همان امضا، نتیجهٔ جست‌وجو/فیلتر/مرتب‌سازی دوباره حساب
+     نمی‌شود (باز کردن فرم، رفتن به صفحهٔ بعد، …) و متن جست‌وجوی ردیف‌ها نگه داشته می‌شود. بدون cacheSig رفتار همان قبل است. */
+  let list;
+  const colSig = o.cacheSig ? o.cacheSig + '|' + LOADER_EPOCH + '|' + o.cols.map(c=>c.id).join(',') + '|' + o.list.length : null;
+  if(colSig){
+    const full = colSig + '|' + (st.search||'') + '|' + JSON.stringify(st.filters||{}) + '|' + (canSort ? st.sortCol + ':' + st.sortDir : '');
+    const c0 = DT_RESULT[key];
+    if(c0 && c0.full===full) { list = c0.list; }
+    else {
+      let hay = DT_HAY[key]; if(!hay || hay.sig!==colSig) hay = DT_HAY[key] = { sig:colSig, m:new WeakMap() };
+      list = dtFilterList(key, o.cols, o.list, hay.m);
+      const g0 = {}; if(canSort) o.cols.forEach(c=>{ if(c.sort) g0[c.id] = c.sort; });
+      list = sortList(key, list, g0);
+      DT_RESULT[key] = { full, list };
+    }
+  } else {
+    list = dtFilterList(key, o.cols, o.list);
+    const getters = {}; if(canSort) o.cols.forEach(c=>{ if(c.sort) getters[c.id] = c.sort; });
+    list = sortList(key, list, getters);
+  }
   DT_FILTERED_LISTS[key] = list;
   const paging = tableCfg(key, 'paging', o.paging!==false);
   let pageItems = list, pageInfo = null;
@@ -416,10 +464,10 @@ function dentikTable(key, o){
   const selUseful = o.select===true || (o.bulkActions && o.bulkActions.length) || (o.cols||[]).some(c=>c.total);
   const selF = o.select===false || o.nested || !selUseful ? null : (o.rowKey || (r=>r && (r.id!==undefined && r.id!==null ? r.id : r.key)));
   const selOn = !!selF && list.length>0 && list.slice(0, 50).every(r=>{ const v = selF(r); return v!==undefined && v!==null && v!==''; });
-  DT_SELKEY[key] = selOn ? selF : null; DT_BULK[key] = { actions:o.bulkActions, lockType:o.lockType, lockId:o.lockId };
+  DT_SELKEY[key] = selOn ? selF : null; DT_BULK[key] = { actions:o.bulkActions, lockType:o.lockType, lockId:o.lockId, del:o.bulkDelete };
   const sel = dtSelSet(key);
   if(selOn && sel.size){ const ids = new Set(list.map(r=>String(selF(r)))); [...sel].forEach(id=>{ if(!ids.has(id)) sel.delete(id); }); } else if(!selOn) sel.clear();
-  const selTh = selOn ? `<th class="dt-sel"><input type="checkbox" id="dt-selall-${key}" title="انتخاب همه (${fmtNum(list.length)})" ${sel.size && sel.size>=list.length ? 'checked' : ''} onclick="event.stopPropagation()" onchange="dtSelAll('${key}', this.checked)"/></th>` : '';
+  const selTh = selOn ? `<th class="dt-sel"><input type="checkbox" id="dt-selall-${key}" title="انتخاب همه (${fmtNum(list.length)}) / لغو انتخاب" ${sel.size && list.every(r=>sel.has(String(selF(r)))) ? 'checked' : ''} onclick="event.stopPropagation();dtSelToggle('${key}')"/></th>` : '';
   const selTd = r => selOn ? `<td class="dt-sel" onclick="event.stopPropagation()"><input type="checkbox" data-id="${String(selF(r)).replace(/"/g,'&quot;')}" ${sel.has(String(selF(r))) ? 'checked' : ''} onchange="dtSelOne('${key}', this)"/></td>` : '';
   const ncols = vis.length + 1 + (o.compact?1:0) + (selOn?1:0);
   /* o.groups = [{label, test}]: یک جدول، چند بخش پشت سر هم با سرتیتر مینیمال (مثل تک‌مرحله‌ای / چندمرحله‌ای) */
@@ -841,7 +889,15 @@ function sanitizePastedHtml(html){
     Array.from(node.childNodes).forEach(ch=>{
       if(ch.nodeType===8){ ch.remove(); return; }
       if(ch.nodeType!==1) return;
-      const tag = ch.tagName.toUpperCase();
+      let tag = ch.tagName.toUpperCase();
+      /* Google Docs کل متن را در <b style="font-weight:normal"> می‌پیچد: پررنگ نیست؛ بازشده می‌شود */
+      if((tag==='B' || tag==='STRONG') && /font-weight:\s*(normal|[1-4]00)\b/i.test(ch.getAttribute('style')||'')){ clean(ch); while(ch.firstChild) ch.parentNode.insertBefore(ch.firstChild, ch); ch.remove(); return; }
+      /* پررنگ و کجِ ثبت‌شده با استایل (Word و Docs) به B و I تبدیل می‌شود؛ فونت و اندازهٔ منبع کنار گذاشته می‌شود */
+      if(tag==='SPAN'){ const sty = ch.getAttribute('style')||'';
+        const bold = /font-weight:\s*(bold|[6-9]00)\b/i.test(sty), ital = /font-style:\s*italic/i.test(sty);
+        if(bold || ital){ let w = null; const mk = t=>{ const n = doc.createElement(t); if(w) w.appendChild(n); else w = n; return n; };
+          let inner = null; if(bold) inner = mk('b'); if(ital) inner = mk('i');
+          while(ch.firstChild) inner.appendChild(ch.firstChild); ch.parentNode.replaceChild(w, ch); clean(w); return; } }
       if(DROP[tag] || tag.indexOf(':')>=0 && !ch.textContent.trim()){ ch.remove(); return; }
       clean(ch);
       if(!KEEP[tag]){ while(ch.firstChild) ch.parentNode.insertBefore(ch.firstChild, ch); ch.remove(); return; }
@@ -852,7 +908,7 @@ function sanitizePastedHtml(html){
   return doc.body.innerHTML;
 }
 document.addEventListener('paste', e=>{
-  const ed = e.target && e.target.closest ? e.target.closest('.proto-ed') : null;
+  const ed = e.target && e.target.closest ? e.target.closest('.proto-ed, .pd-proto-ed') : null;
   if(!ed || !e.clipboardData) return;
   const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
   e.preventDefault();
@@ -867,12 +923,21 @@ document.addEventListener('selectionchange', ()=>{
   const ed = host && host.closest && host.closest('.proto-ed');
   if(ed){ RT_RANGE = r.cloneRange(); window._lastProtoEd = ed; }
 });
+/* فهرست داخل تیتر ساخته نمی‌شود (بعد از تیتر، موردهای بعدی فهرست اضافه نمی‌شدند): اول بلوک جاری «متن ساده» می‌شود */
+function rtListPrep(cmd){
+  if(cmd!=='insertUnorderedList' && cmd!=='insertOrderedList') return;
+  try{ document.execCommand('defaultParagraphSeparator', false, 'p'); }catch(e){}
+  const sel = document.getSelection(); if(!sel || !sel.anchorNode) return;
+  const el = sel.anchorNode.nodeType===1 ? sel.anchorNode : sel.anchorNode.parentElement;
+  if(el && el.closest && el.closest('h1,h2,h3,h4,h5,h6')) document.execCommand('formatBlock', false, '<P>');
+}
 function richTextExec(cmd, value){
   const ed = window._lastProtoEd;
   if(!ed || !document.body.contains(ed)) return;
   if(document.activeElement!==ed) ed.focus();
   if(RT_RANGE && ed.contains(RT_RANGE.commonAncestorContainer)){ const sel = document.getSelection(); sel.removeAllRanges(); sel.addRange(RT_RANGE); }
   document.execCommand('styleWithCSS', false, false);
+  rtListPrep(cmd);
   document.execCommand(cmd, false, value||null);
 }
 function protocolDocHtml(a){

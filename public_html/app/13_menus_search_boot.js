@@ -260,6 +260,7 @@ function sidebar(){
     ${state.globalSearchOpen && gsInline() ? sbSearchHtml() : `<div class="sb-tools">
       <button type="button" class="sb-ico" title="جست‌وجو (Ctrl+K)" onclick="openGlobalSearch()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
       ${notifBellHtml('sb-ico')}
+      <button type="button" class="sb-ico" title="ثبت تیکت پشتیبانی" onclick="openFeedbackModal()">${ICO.support}</button>
       <label class="sb-fy" title="سال مالی — پیش‌فرض گزارش‌ها و بازه‌های تاریخ"><span>سال مالی</span><select onchange="setFiscalYear(this.value)">${fiscalYears().reverse().map(y=>`<option ${y===fiscalYear()?'selected':''}>${y}</option>`).join('')}</select></label>
     </div>`}
     ${mainItems.filter(x=>!NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}

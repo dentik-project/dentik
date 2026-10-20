@@ -96,6 +96,8 @@ switch ($action) {
         } else need($pdo, "$kind.create");
         $amount = (int)($in['amount'] ?? 0);
         if ($amount <= 0) fail('مبلغ را وارد کنید');
+        // دریافت و پرداخت همیشه طرف حساب دارد (فقط تغییر وضعیت چک مستثناست)
+        if ($kind !== 'transfer' && empty($chequeOnly) && (int)($in['personId'] ?? 0) <= 0) fail('طرف حساب (شخص) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود');
         if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ را انتخاب کنید');
         $dk = fin_date_key($in['year'], $in['month'], $in['day']);
         $lock = fin_lock_key($pdo);
@@ -369,7 +371,7 @@ switch ($action) {
     case 'fin_settings_save': {
         need($pdo, 'finSettings.edit');
         $in = input();
-        $allowed = ['vatRate', 'lockYear', 'lockMonth', 'lockDay', 'incomeTaxRate', 'costMethod'];
+        $allowed = ['vatRate', 'lockYear', 'lockMonth', 'lockDay', 'incomeTaxRate', 'costMethod', 'allowNegStock'];
         try {
             $st = $pdo->prepare("INSERT INTO fin_settings (k, v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)");
             foreach ((array)($in['values'] ?? []) as $k => $v) if (in_array($k, $allowed, true)) $st->execute([$k, fa2en((string)$v)]);

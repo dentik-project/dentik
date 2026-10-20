@@ -665,7 +665,12 @@ function custIdx(){
 const custByIdS = id => custIdx().ms.get(String(id));
 let PURCHASES = [];
 let MKT_ADS = [];
-function mktChannelName(id){ const c = MKT_CHANNELS.find(x=>x.id===Number(id)); return c? c.name : '—'; }
+let MKT_CH_MAP = null, MKT_CH_SIG = '';
+function mktChannelName(id){
+  const sg = objSig(MKT_CHANNELS) + '|' + (typeof LOADER_EPOCH!=='undefined' ? LOADER_EPOCH : 0);
+  if(MKT_CH_SIG!==sg){ MKT_CH_MAP = new Map(); MKT_CHANNELS.forEach(c=>{ if(!MKT_CH_MAP.has(c.id)) MKT_CH_MAP.set(c.id, c); }); MKT_CH_SIG = sg; }
+  const c = MKT_CH_MAP.get(Number(id)); return c? c.name : '—';
+}
 function channelStatFor(channelId, year, month){
   return CHANNEL_STATS.find(s=> s.channelId===String(channelId) && s.year===year && s.month===month) || {visitors:0, leads:0};
 }
@@ -697,6 +702,9 @@ function srchNorm(s){
   return toLatinDigits(String(s===undefined||s===null?'':s)).toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[ةۀ]/g,'ه').replace(/[أإآ]/g,'ا')
     .replace(/[\u064B-\u0652\u0640]/g,'').replace(/[\u200c\u200f\u200e\-_،,.\/()]+/g,' ').replace(/\s+/g,' ').trim();
 }
+/* شناسهٔ کوتاه آرایه/شیء برای ساختن «امضای داده»: با آرایهٔ تازه یا طول تازه عوض می‌شود (کش جدول‌ها و نمایه‌ها با آن کهنه می‌شوند) */
+const OBJ_IDS = new WeakMap(); let OBJ_SEQ = 0;
+function objSig(a){ if(!a || typeof a!=='object') return String(a); let i = OBJ_IDS.get(a); if(!i) OBJ_IDS.set(a, i = ++OBJ_SEQ); return i + (a.length===undefined ? '' : ':' + a.length); }
 function srchTokens(q){ const n = srchNorm(q); return n ? n.split(' ') : []; }
 /* hay: متن (یا آرایهٔ متن‌ها)؛ q: عبارت یا آرایهٔ توکن‌های آماده — همهٔ کلمه‌های جست‌وجو باید جایی در متن باشند */
 function srchMatch(hay, q){

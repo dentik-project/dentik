@@ -18,6 +18,7 @@ function coaNextCode(kol){
   const m = Math.max(...used), n = m + 10 <= +(kol + '99') ? m + 10 : m + 1;
   return n <= +(kol + '99') ? String(n) : '';
 }
+function coaSetQ(v){ state.coaQ = v; render(); const el = document.getElementById('coa-q'); if(el){ el.focus(); try{ el.setSelectionRange(v.length, v.length); }catch(e){} } }
 function finCoaHtml(){
   const coa = FIN.coa || [], leaves = coaLeaves(), ed = coaCan();
   const groups = coa.filter(x=>x.level===1), kols = coa.filter(x=>x.level===2);
@@ -26,16 +27,23 @@ function finCoaHtml(){
       <span class="coa-code num">${faDigits(l.code)}</span><span class="coa-name">${l.name}</span>
       <span class="coa-flag">${l.sys ? stPill('سیستمی', 'n') : l.cat && l.cat.sys ? stPill('سیستمی', 'n') : ''}${l.cat && l.cat.ctrl ? stPill('کنترلی', 'a') : ''}${l.cat && !l.cat.active ? stPill('غیرفعال', 'n') : ''}</span></div>`;
   const placed = new Set();
+  /* جست‌وجو در درخت: کد یا نام حساب؛ با جست‌وجو شاخه‌های هم‌خوان باز می‌شوند */
+  const qt = srchTokens(state.coaQ || ''), hit = x => srchMatch([x.code, x.name], qt);
+  const open = c => qt.length ? true : coaIsOpen(c);
+  kols.forEach(k=>leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)).forEach(l=>placed.add(l.code+'|'+l.name)));
+  const orphanHit = l => !qt.length || hit(l);
   const body = groups.map(g=>{
-    const ks = kols.filter(k=>k.code[0]===g.code);
+    let ks = kols.filter(k=>k.code[0]===g.code);
+    if(qt.length && !hit(g)) ks = ks.filter(k=>hit(k) || leaves.some(l=>l.code.length>2 && l.code.startsWith(k.code) && hit(l)));
+    if(qt.length && !hit(g) && !ks.length) return '';
     return `<div class="coa-group">
       <div class="mn-row coa-row coa-l1" ${ed ? `onclick="openCoa(${g.id})"` : ''}>${coaTogBtn(g.code)}<span class="coa-code num">${faDigits(g.code)}</span><span class="coa-name">${g.name}</span><span class="coa-flag">${btn('افزودن کل', `openCoa('new','${g.code}')`)}</span></div>
-      ${coaIsOpen(g.code) ? ks.map(k=>{ const L = leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)); L.forEach(l=>placed.add(l.code+'|'+l.name));
+      ${open(g.code) ? ks.map(k=>{ const L0 = leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)), L = qt.length && !hit(g) && !hit(k) ? L0.filter(hit) : L0; L0.forEach(l=>placed.add(l.code+'|'+l.name));
         return `<div class="mn-row coa-row coa-l2" ${ed ? `onclick="openCoa(${k.id})"` : ''}>${coaTogBtn(k.code)}<span class="coa-code num">${faDigits(k.code)}</span><span class="coa-name">${k.name}</span><span class="coa-flag">${fmtNum(L.length)} معین ${btn('افزودن معین', `openCoaLeaf('${k.code}')`)}</span></div>
-        ${coaIsOpen(k.code) ? L.map(leafRow).join('') : ''}`; }).join('') : (ks.forEach(k=>leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)).forEach(l=>placed.add(l.code+'|'+l.name))), '')}
+        ${open(k.code) ? L.map(leafRow).join('') : ''}`; }).join('') : (ks.forEach(k=>leaves.filter(l=>l.code.length>2 && l.code.startsWith(k.code)).forEach(l=>placed.add(l.code+'|'+l.name))), '')}
     </div>`; }).join('');
-  const orphan = leaves.filter(l=>!placed.has(l.code+'|'+l.name));
-  const tools = `<button type="button" class="dt-colbtn" title="باز کردن همه" onclick="coaToggleAll(true)">+</button><button type="button" class="dt-colbtn" title="بستن همه" onclick="coaToggleAll(false)">−</button>
+  const orphan = leaves.filter(l=>!placed.has(l.code+'|'+l.name) && orphanHit(l));
+  const tools = `<label class="pg-search ${state.coaQ ? 'has-val' : ''}" title="جست‌وجو"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="coa-q" type="text" placeholder="جستجو" value="${String(state.coaQ || '').replace(/"/g, '&quot;')}" oninput="coaSetQ(this.value)"/></label><button type="button" class="dt-colbtn" title="باز کردن همه" onclick="coaToggleAll(true)">+</button><button type="button" class="dt-colbtn" title="بستن همه" onclick="coaToggleAll(false)">−</button>
     <button type="button" class="dt-colbtn" title="دانلود اکسل" onclick="coaExcelDownload()">${ICO.excel}</button>
     ${ed ? `<input type="file" id="coa-upload" accept=".xlsx,.xls" style="display:none" onchange="coaExcelUpload(this)"/><button type="button" class="dt-colbtn" title="بارگذاری از اکسل (افزودن یا تغییر نام؛ چیزی حذف نمی‌شود)" onclick="document.getElementById('coa-upload').click()">${ICO.upload}</button><button class="btn" onclick="openCoa('new','')">+ گروه</button>` : ''}`;
   return pageShell({ title:'درخت حساب‌ها', tools:`<div class="dt-right coa-tools">${tools}</div>`, body:`${finNotes()}
@@ -165,12 +173,13 @@ function finJournalFormHtml(){
     <td><input id="fj-${i}-note" class="inv-in" data-no-value-restore value="${String(l.note||'').replace(/"/g,'&quot;')}" placeholder="—"/></td>
     <td>${money(i, 'debit', l.debit)}</td><td>${money(i, 'credit', l.credit)}</td>
     <td><button type="button" class="ip-del" title="حذف ردیف" onclick="fjDel(${i})">×</button></td></tr>`;
-  const fro = !!(j && (j.legacy || j.lockedAt));
+  const fro = !!(j && j.lockedAt);
   return stdFormHtml({ entity: j ? `سند دستی ${faDigits(j.docNo)}` : 'سند دستی', isEdit, name:'', width:960, stayOpen:true, noPrint:true, formKey:'journal', recordId: j ? j.id : null, readOnly:fro,
     onSave: fro ? null : 'saveFinJournal()', onClose:'closeFinJournal', onDelete: j && !fro ? `deleteFinJournal(${j.id})` : null, links: j ? docLinksHtml('journal', j) : '', tools: j ? docToolsHtml('journal', j) : '', body:`
     ${fro ? `<div class="tf-note tf-keep">${docRoNote(j)}</div>` : ''}
     <div class="ip-head ip-3"><div class="field"><label>شرح سند</label><input id="fj-desc" value="${String(j ? j.description : state.fjCopyDesc||'').replace(/"/g,'&quot;')}" placeholder="مثلاً: استهلاک ماهانه، سند اصلاحی"/></div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('finj', d.year, d.month, d.day)}</div><div></div></div>
+    ${docMetaFieldsHtml('fj', j, fro ? 'disabled' : '')}
     <datalist id="fj-acc-list">${accs.map(a=>`<option value="${fjAccLabel(a).replace(/"/g,'&quot;')}"></option>`).join('')}</datalist>
     <datalist id="fj-person-list"></datalist>
     <div class="field"><div class="ip-wrap"><table class="ip-table ip-fj"><thead><tr><th>#</th><th>حساب</th><th>شخص (تفصیلی)</th><th>شرح ردیف</th><th>بدهکار</th><th>بستانکار</th><th></th></tr></thead>
@@ -191,7 +200,7 @@ async function saveFinJournal(){
   if(lines.length<2){ alert('سند حداقل دو ردیف با مبلغ دارد.'); return; }
   const d = lines.reduce((s,l)=>s+l.debit, 0), c = lines.reduce((s,l)=>s+l.credit, 0);
   if(d!==c){ alert(`جمع بدهکار (${fmtNum(d)}) و بستانکار (${fmtNum(c)}) برابر نیست.`); return; }
-  const body = { year:v('cal-date-year-finj'), month:v('cal-date-month-finj'), day, description:v('fj-desc'), lines };
+  const body = { year:v('cal-date-year-finj'), month:v('cal-date-month-finj'), day, description:v('fj-desc'), ownerId:v('fj-owner'), lines };
   if(state.fjForm!=='new') body.id = state.fjForm;
   try{ const r = await api('fin_journal_save', {method:'POST', body}); await loadFinData(); RPT_MEMO = null; state.fjForm = r.id; sfForgetInputs('closeFinJournal'); showToast('سند ذخیره شد'); render(); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
@@ -205,33 +214,8 @@ async function deleteFinJournal(id){
 /* ======================= تطبیق اسناد (تأیید اسناد با صورت‌حساب بانک) ======================= */
 /* دریافت، پرداخت و انتقال‌های انجام‌شده‌ای که مدیر مالی هنوز (با صورت‌حساب بانک) تأیید نکرده؛ تأیید = همان «تطبیق بانکی» قبلی */
 function setFinApvSub(t){ state.finApvSub = t; render(); }
-function finApproveHtml(){
-  /* تأیید اسناد: تطبیق بانکی (تأیید دریافت و پرداخت با صورت‌حساب بانک) و قفل اسناد (مدیر مالی) */
-  const subs = [perm('approval.reconcile') ? ['bank','تطبیق بانکی'] : null, perm('approval.lock') ? ['lock','قفل اسناد'] : null].filter(Boolean);
-  const sub = subs.some(x=>x[0]===state.finApvSub) ? state.finApvSub : subs[0][0];
-  const tabs = subs.length > 1 ? stdTabsHtml(subs, sub, 'setFinApvSub') : '';
-  if(sub==='lock') return finLockDocsHtml(tabs);
-  const show = state.finApvShow || 'open';
-  const list = finTxnsInScope().filter(t=>finDone(t) && (show==='all' || !t.reconciled)).sort((a,b)=>a.key-b.key || a.id-b.id);
-  const party = t => t.personId ? ((custById(t.personId)||{}).name||'') : '';
-  const cols = [
-    { id:'date', label:'تاریخ', width:96, sort:t=>t.key, text:t=>fmtDateShort(t.day, t.month, t.year), cell:t=>fmtDateShort(t.day, t.month, t.year) },
-    { id:'no', label:'شماره', width:64, sort:t=>t.docNo, text:t=>t.docNo, cell:t=>`<span class="num">${faDigits(t.docNo)}</span>` },
-    { id:'kind', label:'نوع', filter:'select', options:[['all','همه'], ...FIN_KINDS], match:(t,v)=>t.kind===v, sort:t=>t.kind, text:t=>finKindLabel(t.kind), cell:t=>finKindBadge(t.kind) },
-    { id:'subject', label:'بابت', align:'right', keepDigits:true, filter:true, text:finSubject, cell:finSubject },
-    { id:'party', label:'طرف حساب', align:'right', keepDigits:true, filter:true, text:party, cell:t=>party(t)||'—' },
-    { id:'account', label:'حساب', keepDigits:true, filter:true, text:t=>(finAcc(t.accountId)||{}).name||'', cell:t=>(finAcc(t.accountId)||{}).name||'—' },
-    { id:'amount', label:'مبلغ (تومان)', sort:t=>t.amount, text:t=>t.amount, cell:finAmountHtml },
-    { id:'state', label:'وضعیت', text:t=>t.reconciled ? 'تأییدشده' : 'تأییدنشده', cell:t=>t.reconciled ? stPill('تأییدشده','g') : stPill('تأییدنشده','a') },
-  ];
-  const ids = list.filter(t=>!t.reconciled).map(t=>t.id);
-  return pageShell({ title:'تطبیق بانکی', tableKey:'finApprove', tabs, tools:`${finUnitPicker()}
-      <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finApvShow='open';render()">تأییدنشده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finApvShow='all';render()">همه</button></div>
-      ${dtToolsHtml('finApprove', cols)}${ids.length ? `<button class="btn" onclick="finApprove([${ids.join(',')}], true)">تأیید همه (${fmtNum(ids.length)})</button>` : ''}`,
-    body:`${dentikTable('finApprove', { cols, list, emptyText: show==='open' ? 'سند تأییدنشده‌ای نیست' : 'سندی نیست', rowClick:t=>`openFinTxn(${t.id})`,
-      rowActions:t=>`<td class="dt-actions" style="white-space:nowrap" onclick="event.stopPropagation()"><button type="button" class="btn secondary small" onclick="finApprove([${t.id}], ${!t.reconciled})">${t.reconciled ? 'لغو تأیید' : 'تأیید'}</button></td>`, actionsWidth:90 })}
-    <div class="tf-note">اسناد انجام‌شده را با صورت‌حساب بانک یا مدارک مقایسه و تأیید کنید. ویرایش و ثبت سند در «تراکنش» است؛ تأیید فقط اینجا و فقط با دسترسی «تنظیمات مالی».</div>` });
-}
+/* تأیید اسناد: تأیید (تطبیق بانکی دریافت و پرداخت) و قفل همهٔ اسناد در یک صفحه و یک جدول (finLockDocsHtml در 10k_doc_links.js) */
+function finApproveHtml(){ return finLockDocsHtml(''); }
 async function finApprove(ids, approved){
   try{ await api('fin_txn_approve', {method:'POST', body:{ ids, approved }}); await loadFinData(); showToast(approved ? 'تأیید شد' : 'تأیید لغو شد'); render(); }
   catch(e){ alert(e.message||'خطا'); }

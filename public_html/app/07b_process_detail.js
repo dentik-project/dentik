@@ -107,7 +107,7 @@ function pdEdToolbar(id){
   const b = (cmd, label, title, arg) => `<button type="button" class="pd-tb" title="${title}" onmousedown="event.preventDefault();pdEdCmd('${id}','${cmd}'${arg ? `,'${arg}'` : ''})">${label}</button>`;
   return `<div class="pd-toolbar">${b('bold','<b>B</b>','پررنگ')}${b('italic','<i>I</i>','کج')}${b('formatBlock','T','تیتر','H3')}${b('insertUnorderedList','•','فهرست نقطه‌ای')}${b('insertOrderedList','۱.','فهرست شماره‌دار')}${b('formatBlock','¶','متن ساده','P')}${b('removeFormat','✕','پاک کردن قالب')}</div>`;
 }
-function pdEdCmd(id, cmd, arg){ const el = document.getElementById(id); if(!el) return; if(document.activeElement!==el) el.focus(); document.execCommand(cmd, false, arg ? `<${arg}>` : null); }
+function pdEdCmd(id, cmd, arg){ const el = document.getElementById(id); if(!el) return; if(document.activeElement!==el) el.focus(); rtListPrep(cmd); document.execCommand(cmd, false, arg ? `<${arg}>` : null); }
 function pdAct(id){ return ACTIVITIES.find(x=>x.id===id); }
 function pdOpenStep(id){ editActivity(id); }
 async function pdLink(kind, a, bankId){

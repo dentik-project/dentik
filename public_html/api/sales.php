@@ -308,6 +308,18 @@ switch ($action) {
             if ($docType === 'proforma') serial_sync($pdo, "s:$saleId", 'out', $dkS, $cust, $whS, []);
             else serial_sync($pdo, ($docType === 'return' ? 'sr:' : 's:') . $saleId, $docType === 'return' ? 'in' : 'out', $dkS, $cust, $whS,
                 serial_rows($pdo, $in['items'], 'productId', 'qty', 'serial', 'فروش'), true);
+            // موجودی منفی: فاکتور فروش کالا بیش از موجودی صادر نمی‌شود (فقط پیش‌فاکتور)، مگر «فروش با موجودی منفی» در تنظیمات روشن باشد
+            if ($docType === 'invoice' && (!array_key_exists('stockMove', $in) || !empty($in['stockMove'])) && !neg_stock_allowed($pdo)) {
+                $whCheck = $whS ?: inv_main_wh($pdo); $seenP = [];
+                foreach ($in['items'] as $item) {
+                    $pid = !empty($item['productId']) ? (int)$item['productId'] : 0;
+                    if (!$pid || isset($seenP[$pid])) continue;
+                    $seenP[$pid] = 1;
+                    $ps = $pdo->prepare("SELECT name, is_stock FROM products WHERE id=?"); $ps->execute([$pid]); $pr = $ps->fetch();
+                    if (!$pr || (isset($pr['is_stock']) && $pr['is_stock'] !== null && (int)$pr['is_stock'] === 0)) continue;
+                    if (inv_wh_qty($pdo, $pid, $whCheck, $dkS) < 0) throw new DentikUserError('موجودی «' . $pr['name'] . '» کافی نیست؛ برای کالای بدون موجودی فقط پیش‌فاکتور صادر می‌شود (یا در حسابداری › تنظیمات، فروش با موجودی منفی را فعال کنید)');
+                }
+            }
             $pdo->commit();
             reply(['ok' => true, 'id' => $saleId]);
         } catch (Exception $e) {

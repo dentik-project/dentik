@@ -151,7 +151,7 @@ function pageAssetsTab(){
   const ready = ASSETS.ready;
   return pageShell({ title:'اموال', tableKey:'assets', tools:`${dtToolsHtml('assets', cols)}${perm('asset.create') && ready ? `<button class="btn" onclick="openAsset('new')">+ دارایی</button>` : ''}`, body:`
     ${!ready ? `<div class="tf-note tf-keep">جدول اموال هنوز ساخته نشده — migration 0041 را اجرا کنید.</div>` : ''}
-    ${dentikTable('assets', { cols, list:ASSETS.list.slice().sort((a, b)=>b.acqKey-a.acqKey || b.id-a.id), emptyText: ASSETS.loaded ? 'هنوز دارایی‌ای ثبت نشده — با «+» اولین دارایی (مثلاً لپ‌تاپ، میز، دستگاه) را ثبت کنید.' : 'در حال دریافت…', rowClick:a=>`openAsset(${a.id})` })}
+    ${dentikTable('assets', { select:true, cols, list:ASSETS.list.slice().sort((a, b)=>b.acqKey-a.acqKey || b.id-a.id), emptyText: ASSETS.loaded ? 'هنوز دارایی‌ای ثبت نشده — با «+» اولین دارایی (مثلاً لپ‌تاپ، میز، دستگاه) را ثبت کنید.' : 'در حال دریافت…', rowClick:a=>`openAsset(${a.id})` })}
     <div class="tf-note">ارزش دفتری = بها − استهلاک انباشته − کاهش ارزش انباشته، تا امروز. استهلاک ماهانه، کاهش ارزش، تجدید ارزیابی و واگذاری خودکار در دفتر کل (حساب‌های ۱۲۵۰، ۱۲۵۸، ۱۲۵۹، ۶۹۵۰) ثبت می‌شود و همین عددها را تغییر می‌دهد.
       اگر دارایی را با این فرم «پرداخت از بانک» یا «نسیه» ثبت کردید، همان خرید را دوباره به‌صورت پرداخت هزینه ثبت نکنید.</div>` });
 }

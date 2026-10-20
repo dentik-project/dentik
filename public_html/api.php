@@ -57,15 +57,10 @@ if ($PREVIEW_USER && !empty($_SESSION['user_id'])) {
 // پشت سر هم اجرا می‌شدند. جز ورود و خروج هیچ عملی نشست را تغییر نمی‌دهد؛ $_SESSION بعد از این هم خواندنی است.
 if (!in_array($action, ['login', 'otp_login', 'logout', 'app_error_log'], true) && session_status() === PHP_SESSION_ACTIVE) session_write_close();
 
-// documents from the old software (0020) are its books: they can be viewed, not edited or deleted
+// اسناد منتقل‌شده از نرم‌افزار قبلی مثل هر سند دیگر قابل ویرایش و حذف‌اند؛ فقط سند قفل‌شده (تأیید مدیر مالی) تغییر نمی‌کند
 $LEGACY_GUARD = ['fin_txn_save' => 'fin_transactions', 'fin_txn_delete' => 'fin_transactions', 'fin_journal_save' => 'fin_journals', 'fin_journal_delete' => 'fin_journals',
     'inv_purchase_save' => 'fin_purchases', 'inv_purchase_delete' => 'fin_purchases', 'inv_adjust_save' => 'fin_stock_adjust', 'inv_adjust_delete' => 'fin_stock_adjust',
     'sales_save' => 'sales', 'sales_delete' => 'sales'];
-if (isset($LEGACY_GUARD[$action]) && $_SERVER['REQUEST_METHOD'] === 'POST' && ($lid = (int)(input()['id'] ?? 0))) {
-    try { $st = $pdo->prepare("SELECT legacy FROM {$LEGACY_GUARD[$action]} WHERE id=?"); $st->execute([$lid]); $isLegacy = (int)$st->fetchColumn() === 1; }
-    catch (PDOException $e) { $isLegacy = false; }
-    if ($isLegacy) fail('این سند از نرم‌افزار قبلی منتقل شده و جزو دفاتر همان دوره است؛ فقط قابل مشاهده است', 403);
-}
 
 // سند تأییدشده (قفل مدیر مالی، 0039) قابل تغییر یا حذف نیست؛ قفل و باز کردن فقط با دسترسی «قفل اسناد»
 $LOCK_GUARD = $LEGACY_GUARD + ['inv_move_save' => 'fin_stock_adjust', 'inv_move_delete' => 'fin_stock_adjust', 'sale_meta_save' => 'sales'];
