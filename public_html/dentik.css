@@ -3048,15 +3048,8 @@ table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--bord
 .dt-filterpanel{ overflow:visible !important; max-height:none !important; }
 .dt-filterpanel .row-menu-panel.pg-inline-menu{ z-index:520; box-shadow:0 12px 30px rgba(0,0,0,.18); }
 /* فرم تسک: مینیمال، شبیه To-Do */
-.modal.tkf{ width:520px; max-width:94vw; padding:0; border-radius:20px; max-height:92vh; overflow:visible; display:flex; flex-direction:column; background:#fff; }
-.tkf-head{ display:flex; align-items:center; gap:2px; position:relative; padding:12px 20px; border-bottom:1px solid var(--border); flex:none; }
-.tkf-head .tk-tick{ flex:none; margin-inline-end:6px; }
 .tkf-title{ flex:1 1 auto; min-width:0; font:inherit; font-size:16px; font-weight:700; border:0 !important; outline:none; background:transparent !important; padding:6px 4px; color:var(--ink); }
 .tkf-title::placeholder{ color:var(--ink-faint); font-weight:600; }
-.tkf-x{ flex:none; width:30px; height:30px; border:0; background:transparent; color:var(--ink-soft); border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
-.tkf-x:hover, .tkf-x.on{ background:rgba(0,0,0,.08); color:var(--ink); }
-.tkf-x.tkf-del:hover{ background:#fdeaea; color:#b03a2e; } .tkf-x svg{ width:16px; height:16px; }
-.tkf-body{ display:flex; flex-direction:column; gap:16px; padding:20px 22px 22px; overflow-y:auto; min-height:0; }
 .tkf-line{ position:relative; display:flex; align-items:center; gap:6px; }
 .tkf-bar{ display:flex; align-items:center; gap:8px; width:100%; min-height:42px; padding:0 14px; border:0; border-radius:12px; background:var(--field-bg,#F4F4F2); font:inherit; font-size:13px; color:var(--ink-faint); cursor:pointer; text-align:right; box-sizing:border-box; }
 .tkf-bar:hover:not(:disabled){ background:#ECECE8; } .tkf-bar:disabled{ cursor:default; }
@@ -3076,21 +3069,11 @@ table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--bord
 .tkf-proto.open{ max-height:260px; overflow:auto; }
 .tkf-blk{ margin:0; }
 .tkf-sh{ font-size:12px; font-weight:600; color:var(--ink-faint); margin-bottom:6px; }
-.tkf-notes{ display:flex; flex-direction:column; gap:12px; }
-.tkf-notes .sc-comp{ padding:0; } .tkf-notes .sc-field{ border-radius:14px; border:1.5px solid rgba(20,18,14,.28); background:#fff; }
-.tkf-notes .sc-field:focus-within{ border-color:rgba(20,18,14,.6); }
-.tkf-nl{ max-height:240px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
 .tkf-n{ display:flex; gap:6px; align-items:flex-start; padding:0 4px; }
 .tkf-nb{ flex:1; min-width:0; font-size:13px; line-height:1.8; overflow-wrap:anywhere; }
 .tkf-nm{ font-size:10.5px; color:var(--ink-faint); white-space:nowrap; margin-inline-start:6px; }
 .tkf-nd{ flex:none; width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:var(--ink-faint); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; opacity:.55; }
 .tkf-nd:hover{ opacity:1; background:#fdeaea; color:#b03a2e; }
-.tkf-foot{ border-top:1px solid var(--border); padding:12px 20px; flex:none; }
-.tkf-meta{ font-size:11px; color:var(--ink-faint); text-align:right; cursor:pointer; }
-.tkf-meta:hover{ text-decoration:underline; }
-.tkf-hist{ margin-top:8px; display:flex; flex-direction:column; gap:5px; font-size:12px; line-height:1.7; }
-.tkf-hist > div{ display:flex; gap:10px; align-items:baseline; } .tkf-hist .tkf-nm{ margin:0; }
-.tkf-hist .del{ color:var(--ink-faint); } .tkf-hist .del > span:last-child{ text-decoration:line-through; } .tkf-hist em{ font-style:normal; text-decoration:none; display:inline-block; }
 
 /* منوی گزینه‌های پنل فیلتر: به اندازهٔ متن گزینه‌ها (نه فقط عرض فیلد) و متن بلند بریده نشود */
 .dt-filterpanel .row-menu-panel.pg-inline-menu{ left:0 !important; right:auto !important; width:max-content !important; min-width:100% !important; max-width:calc(100% + 80px) !important; box-sizing:border-box; }
@@ -3113,5 +3096,43 @@ button.sch-bar:hover{ background:#ECECE8; }
 .sch-clr:hover{ background:#fdeaea; color:#b03a2e; }
 
 .tkf-line .sch-part{ width:100%; }
-.tkf-hist{ border-radius:10px; }
 .tkf-bar:disabled{ opacity:.55; cursor:not-allowed; }
+
+/* فرم تسک: همان قاب فرم‌های ثبت (tf-clean + sf-head/sf-body/sf-foot)؛ فقط محتوای داخلش مخصوص تسک است */
+.modal.tkf{ width:520px; max-width:94vw; padding:0 !important; max-height:92vh; overflow:visible; display:flex; flex-direction:column; }
+.modal.tkf .sf-head{ border-radius:20px 20px 0 0; }
+.tkf-tw{ display:flex; align-items:center; gap:6px; }
+.tkf-tw .tk-tick{ flex:none; }
+.tkf-title{ flex:1 1 auto; min-width:0; font:inherit; font-size:16px; font-weight:700; border:0 !important; outline:none; background:transparent !important; box-shadow:none !important; padding:6px 4px; color:var(--ink); }
+.tkf-title::placeholder{ color:var(--ink-faint); font-weight:600; }
+.tkf-body{ display:flex; flex-direction:column; gap:16px; }
+.tkf-foot{ flex-wrap:wrap; gap:6px 6px; }
+.tkf-hbtn{ flex:none; width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:var(--ink-faint); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
+.tkf-hbtn svg{ width:14px; height:14px; } .tkf-hbtn:hover, .tkf-hbtn.on{ background:rgba(0,0,0,.06); color:var(--ink); }
+.tkf-meta{ flex:1; min-width:0; font-size:11px; color:var(--ink-faint); text-align:right; cursor:pointer; }
+.tkf-meta:hover{ text-decoration:underline; }
+.tkf-hist{ flex-basis:100%; margin-top:6px; display:flex; flex-direction:column; gap:5px; font-size:12px; line-height:1.7; }
+.tkf-hist > div{ display:flex; gap:10px; align-items:baseline; } .tkf-hist .tkf-nm{ margin:0; }
+.tkf-hist .del{ color:var(--ink-faint); } .tkf-hist .del > span:last-child{ text-decoration:line-through; } .tkf-hist em{ font-style:normal; display:inline-block; }
+/* یادداشت: یک کادر هم‌رنگ بقیهٔ فیلدها؛ ردیف اول نوشتن + ارسال، ردیف‌های بعدی یادداشت‌های ثبت‌شده */
+.tkf-nbox{ background:var(--field-bg,#F7F7F7); border-radius:var(--field-radius,12px); padding:6px 10px; }
+.tkf-nin{ display:flex; align-items:center; gap:8px; }
+.tkf-nin textarea{ flex:1; min-width:0; resize:none; border:0 !important; outline:none; box-shadow:none !important; background:transparent !important; font:inherit; font-size:13px; line-height:1.9; padding:6px 2px; color:var(--ink); max-height:110px; }
+.tkf-send{ flex:none; width:28px; height:28px; border:0; border-radius:50%; background:#111; color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
+.tkf-send:disabled{ opacity:.45; cursor:default; }
+.tkf-nbox .tkf-nl{ margin-top:4px; padding-top:6px; border-top:1px solid rgba(20,18,14,.08); max-height:240px; overflow:auto; display:flex; flex-direction:column; gap:7px; }
+.tkf-n.pending{ opacity:.55; }
+.tkf-off{ opacity:.55; cursor:not-allowed; }
+.tkf-off .pd-head{ cursor:not-allowed; }
+/* انتخاب ساعت (تقویم پیش‌فرض) */
+.sc-time{ border-top:1px solid var(--border); margin-top:10px; padding-top:10px; }
+.sc-time-row{ display:flex; align-items:center; gap:6px; }
+.sc-time-v{ flex:1; display:flex; align-items:center; justify-content:space-between; height:38px; padding:0 12px; border:0; border-radius:10px; background:var(--field-bg,#F7F7F7); font:inherit; font-size:13px; color:var(--ink-faint); cursor:pointer; }
+.sc-time-v b{ color:var(--ink); font-weight:700; }
+.sc-time-x{ flex:none; width:26px; height:26px; border:0; border-radius:50%; background:rgba(0,0,0,.06); color:var(--ink-soft); cursor:pointer; font-size:16px; line-height:1; padding:0; }
+.sc-tl{ font-size:11px; color:var(--ink-faint); margin:8px 2px 4px; }
+.sc-tgrid{ display:grid; grid-template-columns:repeat(6, 1fr); gap:4px; direction:ltr; }
+.sc-tc{ height:30px; border:0; border-radius:8px; background:var(--field-bg,#F7F7F7); font:inherit; font-size:12px; color:var(--ink); cursor:pointer; padding:0; }
+.sc-tc:hover:not(:disabled){ background:#ECECE8; } .sc-tc.on{ background:#111; color:#fff; } .sc-tc:disabled{ opacity:.4; cursor:default; }
+/* اعلان‌ها (toast) همیشه روی فرم‌های باز */
+.toast, .dk-toast{ z-index:7000 !important; }

@@ -517,6 +517,16 @@ function scYearlyGridHtml(ctx){
     <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">${cells}</div>
   </div>`;
 }
+/* انتخاب ساعت: بدون select بومی (بازشوی آن در بعضی مرورگرها پشت فرم می‌رفت)؛ شبکهٔ ساعت و دقیقه همین‌جا داخل پنل باز می‌شود */
+function scTimeRowHtml(ctx){
+  const d = scState(ctx), [h, m] = (d.time||'').split(':'), pad = n=>String(n).padStart(2, '0');
+  const hours = Array.from({length:24}, (_, i)=>`<button type="button" class="sc-tc ${h===pad(i) ? 'on' : ''}" onclick="scSetTime('${ctx}','h','${pad(i)}')">${faDigits(pad(i))}</button>`).join('');
+  const mins = Array.from({length:12}, (_, i)=>`<button type="button" class="sc-tc ${m===pad(i*5) ? 'on' : ''}" ${h ? '' : 'disabled'} onclick="scSetTime('${ctx}','m','${pad(i*5)}')">${faDigits(pad(i*5))}</button>`).join('');
+  return `<div class="sc-time"><div class="sc-time-row"><button type="button" class="sc-time-v" onclick="scToggleTime('${ctx}')"><span>ساعت</span><b>${d.time ? faDigits(d.time) : '— : —'}</b></button>${d.time ? `<button type="button" class="sc-time-x" title="حذف ساعت" onclick="scClearTime('${ctx}')">×</button>` : ''}</div>
+    ${d.timeOpen ? `<div class="sc-tl">ساعت</div><div class="sc-tgrid">${hours}</div><div class="sc-tl">دقیقه</div><div class="sc-tgrid">${mins}</div>` : ''}</div>`;
+}
+function scToggleTime(ctx){ const d = scState(ctx); d.timeOpen = !d.timeOpen; render(); }
+function scClearTime(ctx){ const d = scState(ctx); d.time = ''; d.touched = true; render(); }
 function scPanelHtml(ctx){
   const d = scState(ctx);
   let sub = '';
@@ -525,12 +535,7 @@ function scPanelHtml(ctx){
   else if(d.type==='monthly') sub = scMonthDayGridHtml(ctx);
   else if(d.type==='yearly') sub = scYearlyGridHtml(ctx);
   else if(d.type==='daily') sub = `<div class="de-hint" style="margin:0">این تسک هر روز تکرار می‌شود.</div>`;
-  const [h,m] = (d.time||'').split(':');
-  const timeRow = `<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:10px;display:flex;align-items:center;gap:6px;direction:ltr;justify-content:center">
-    <select style="font-family:inherit;font-size:12.5px;padding:6px 8px;border:1px solid var(--border-strong);border-radius:8px;background:#fff" onchange="scSetTime('${ctx}','h',this.value)"><option value="">--</option>${Array.from({length:24},(_,i)=>String(i).padStart(2,'0')).map(x=>`<option value="${x}" ${h===x?'selected':''}>${faDigits(x)}</option>`).join('')}</select>
-    <span style="font-weight:700">:</span>
-    <select style="font-family:inherit;font-size:12.5px;padding:6px 8px;border:1px solid var(--border-strong);border-radius:8px;background:#fff" ${h?'':'disabled'} onchange="scSetTime('${ctx}','m',this.value)">${Array.from({length:12},(_,i)=>String(i*5).padStart(2,'0')).map(x=>`<option value="${x}" ${m===x?'selected':''}>${faDigits(x)}</option>`).join('')}</select>
-  </div>`;
+  const timeRow = scTimeRowHtml(ctx);
   const typeBtn = k => `<button type="button" class="chip-filter ${d.type===k?'active':''}" style="flex:1;padding:6px 4px;font-size:10.5px" onclick="scSetType('${ctx}','${k}')">${SCHEDULE_TYPE_LABEL[k]}</button>`;
   return `<div class="row-menu-panel dt-datepop" data-btn-id="scbtn-${ctx}" style="visibility:hidden;width:280px;max-height:calc(100vh - 24px);overflow-y:auto" onclick="event.stopPropagation()">
     ${(()=>{ const r1 = ['on','until','range'].filter(scTypeAllowed(ctx)), r2 = ['daily','weekly','monthly','yearly'].filter(scTypeAllowed(ctx));
