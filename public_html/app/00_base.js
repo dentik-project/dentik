@@ -418,6 +418,15 @@ function scSetTime(ctx, part, val){
   render();
 }
 function scApply(ctx){ const d = scState(ctx); d.snap = null; state['sc_'+ctx+'Open'] = false; render(); }
+/* برچسب فشردهٔ زمان‌بندی برای فیلدهای کوچک (بدون «در»/«ساعت») */
+function scCompactLabel(ctx){
+  const d = scState(ctx), ts = d.time ? ` ${faDigits(d.time)}` : '', f = fmtDateShort;
+  if(d.type==='on') return `${f(d.day,d.month,d.year)}${ts}`;
+  if(d.type==='until') return `تا ${f(d.day,d.month,d.year)}${ts}`;
+  if(d.type==='from') return `از ${f(d.day,d.month,d.year)}${ts}`;
+  if(d.type==='range') return `${f(d.day,d.month,d.year)} تا ${f(d.endDay,d.endMonth,d.endYear)}${ts}`;
+  return scDraftLabel(ctx);
+}
 function scDraftLabel(ctx){
   const d = scState(ctx);
   const ts = d.time ? ` — ساعت ${faDigits(d.time)}` : '';
@@ -553,7 +562,7 @@ function scPanelHtml(ctx){
   else if(d.type==='daily') sub = `<div class="de-hint" style="margin:0">این تسک هر روز تکرار می‌شود.</div>`;
   const timeRow = scTimeRowHtml(ctx);
   const typeBtn = k => `<button type="button" class="chip-filter ${d.type===k?'active':''}" style="flex:1;padding:6px 4px;font-size:10.5px" onclick="scSetType('${ctx}','${k}')">${SCHEDULE_TYPE_LABEL[k]}</button>`;
-  return `<div class="row-menu-panel dt-datepop" data-btn-id="scbtn-${ctx}" style="visibility:hidden;width:280px;max-height:calc(100vh - 24px);overflow-y:auto" onclick="event.stopPropagation()">
+  return `<div class="row-menu-panel dt-datepop" data-down="1" data-btn-id="scbtn-${ctx}" style="visibility:hidden;width:280px;max-height:calc(100vh - 24px);overflow-y:auto" onclick="event.stopPropagation()">
     ${(()=>{ const r1 = ['on','until','range'].filter(scTypeAllowed(ctx)), r2 = ['daily','weekly','monthly','yearly'].filter(scTypeAllowed(ctx));
       return (r1.length ? `<div style="display:flex;gap:5px;margin-bottom:${r2.length ? 5 : 10}px">${r1.map(typeBtn).join('')}</div>` : '') + (r2.length ? `<div style="display:flex;gap:5px;margin-bottom:10px">${r2.map(typeBtn).join('')}</div>` : ''); })()}
     <div>${sub}</div>

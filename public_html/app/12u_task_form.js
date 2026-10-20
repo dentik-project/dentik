@@ -101,7 +101,7 @@ document.addEventListener('click', e=>{
 function tkfGrow(el){ el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight, 42) + 'px'; }
 /* بعد از هر رندر: عنوان به اندازهٔ متن فعلی، و فیلد دستورالعمل به اندازهٔ محتوایش (بدون اسکرول) */
 function tkfAfterRender(){
-  const t = document.getElementById('ma2-title'); if(t && t.parentNode && t.parentNode.dataset) t.parentNode.dataset.v = t.value || 'عنوان';
+  const t = document.getElementById('ma2-title'); if(t && t.parentNode && t.parentNode.dataset) t.parentNode.dataset.v = t.value || 'عنوان تسک';
   const d = document.getElementById('ma2-desc'); if(d) tkfGrow(d);
 }
 
@@ -164,7 +164,7 @@ function meetingActionModalHtml(){
   const ownerName = owner ? owner.fullName : (a && a.ownerId==='0' && a.queuePositionId ? `صف ${taskQueueName(a)}` : '');
   const desc = a ? (a.description||'') : '';
   const lockedWork = a && (a.status==='done' || !taskCap('report'));
-  const schedOpts = { readOnly:ro };
+  const schedOpts = { readOnly:ro, compact:true };
   const dateHtml = scheduleWhenHtml('ma2-sched', a, schedOpts), repeatHtml = scheduleRepeatHtml('ma2-sched', a, schedOpts);
   if(!state.tkfSchedSnap) state.tkfSchedSnap = JSON.stringify(readScheduleField('ma2-sched'));
   /* دستورالعمل: هنگام ثبت یک فیلد ساده است؛ هنگام اجرا (تسک ثبت‌شده) فقط آیکونِ کنار نام تسک است — بدون دستورالعمل غیرفعال، با دستورالعمل با کلیک نمایش می‌دهد */
@@ -192,7 +192,7 @@ function meetingActionModalHtml(){
       <div class="sf-head"><div class="sf-row1">
         <div class="sf-titlewrap tkf-tw">
           ${a ? taskTickHtml(a) : ''}
-          <span class="tkf-tsz" data-v="${tkfEsc((a && a.title) || 'عنوان')}"><input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" oninput="this.parentNode.dataset.v=this.value||'عنوان'" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/></span>${protoBtn}
+          <span class="tkf-tsz" data-v="${tkfEsc((a && a.title) || 'عنوان تسک')}"><input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان تسک" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" oninput="this.parentNode.dataset.v=this.value||'عنوان تسک'" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/></span>${protoBtn}
         </div>
         <div class="sf-row2">
           ${a ? shareBtn : ''}
@@ -204,7 +204,7 @@ function meetingActionModalHtml(){
         <div class="tkf-line tkf-own">
           <button type="button" id="tkf-owner-btn" class="tkf-bar tkf-bar-f" ${canOwner && !ro ? `onclick="event.stopPropagation();tkfPop('owner')"` : 'disabled'}>${TKF_ICO.user}${ownerName ? `<span class="tkf-val">${tkfEsc(ownerName)}</span>` : '<span class="tkf-hint">مسئول</span>'}</button>
           ${canOwner && !ro && ownerId && String(ownerId)!==ownerDefault ? `<button type="button" class="tkf-clr" title="برگرداندن به مسئول قبلی" onclick="tkfOwnerClear()">${TKF_ICO.x}</button>` : ''}
-          ${state.tkfPop==='owner' ? `<div class="row-menu-panel tkf-pop" data-btn-id="tkf-owner-btn" style="visibility:hidden" onclick="event.stopPropagation()"><input id="tkf-oq" class="tkf-oq" placeholder="جست‌وجوی کاربر…" autocomplete="off" value="${tkfEsc(state.tkfOwnerQ)}" oninput="tkfOwnerSearch(this.value)"/><div id="tkf-olist" class="tkf-ol">${tkfOwnerListHtml()}</div></div>` : ''}
+          ${state.tkfPop==='owner' ? `<div class="row-menu-panel tkf-pop" data-down="1" data-btn-id="tkf-owner-btn" style="visibility:hidden" onclick="event.stopPropagation()"><input id="tkf-oq" class="tkf-oq" placeholder="جست‌وجوی کاربر…" autocomplete="off" value="${tkfEsc(state.tkfOwnerQ)}" oninput="tkfOwnerSearch(this.value)"/><div id="tkf-olist" class="tkf-ol">${tkfOwnerListHtml()}</div></div>` : ''}
         </div>
         <div class="tkf-line tkf-date">${dateHtml}</div>
         <div class="tkf-line tkf-date tkf-rep">${repeatHtml}</div>

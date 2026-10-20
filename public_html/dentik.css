@@ -3204,3 +3204,17 @@ button.sch-bar:hover{ background:#ECECE8; }
 .modal.tkf .tkf-o, .modal.tkf .tkf-oq{ font-size:12px; }
 .modal.tkf .tkf-pic svg, .modal.tkf .tkf-bar svg{ width:15px; height:15px; }
 .modal.tkf{ width:700px; }
+/* فرم تسک: عرض قبلی (۵۲۰)، سه فیلد ردیف اول هم‌اندازه، ضربدر مینیمال، فضای خالی زیر یادداشت */
+.modal.tkf{ width:520px; }
+.modal.tkf .tkf-row3 .tkf-bar, .modal.tkf .tkf-row3 .sch-bar{ height:36px; min-height:36px; font-size:11.5px; padding:0 8px; gap:6px; }
+.modal.tkf .tkf-row3 .tkf-val, .modal.tkf .tkf-row3 .sch-val{ font-size:11.5px; }
+.modal.tkf .tkf-row3 .tkf-bar svg, .modal.tkf .tkf-row3 .sch-ico svg{ width:14px; height:14px; }
+.tkf-clr, .sch-clr{ background:transparent !important; width:18px !important; height:18px !important; border-radius:4px !important; font-size:15px; line-height:1; color:var(--ink-faint); display:flex; align-items:center; justify-content:center; padding:0; }
+.tkf-clr:hover, .sch-clr:hover{ color:#b03a2e; background:transparent !important; }
+.tkf-clr svg{ width:11px; height:11px; }
+.tkf-row3 .sch-clr, .tkf-row3 .tkf-clr{ left:5px; }
+.sch-part:has(.sch-clr) .sch-bar, .tkf-line:has(.tkf-clr) .tkf-bar{ padding-left:26px; }
+.tk-del{ border:0; background:transparent; color:var(--ink-faint); font-size:17px; line-height:1; width:22px; height:22px; border-radius:5px; cursor:pointer; padding:0; }
+.tk-del:hover{ color:#b03a2e; }
+.tkf-nbox{ margin-bottom:26px; }
+.tkf-body{ padding-bottom:26px; }

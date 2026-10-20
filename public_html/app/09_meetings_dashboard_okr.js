@@ -1167,7 +1167,7 @@ function pageMeetingActionsAdmin(){
     { id:'status', label:'وضعیت',
       sort:a=>a.status==='done' ? 2 : a.status==='in_progress' ? 1 : 0, text:a=>ACTION_STATUS_LABEL[a.status]||'',
       cell:a=>`<div class="tk-stcell"><span class="tk-st-slot">${a.ownerId==='0' && a.queuePositionId ? stPill('در صف','n') : taskStatusBtnHtml(a)}</span><span class="tk-late-slot">${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}</span></div>` },
-    { id:'del', label:'', width:40, clip:false, cell:a=>canDeleteTask(a.id) ? `<button type="button" class="icon-only-btn tk-del" title="حذف تسک" onclick="event.stopPropagation();deleteMeetingAction(${a.id})">${ICO.trash}</button>` : '' },
+    { id:'del', label:'', width:40, clip:false, cell:a=>canDeleteTask(a.id) ? `<button type="button" class="tk-del" title="حذف تسک" onclick="event.stopPropagation();deleteMeetingAction(${a.id})">×</button>` : '' },
   ];
   /* باز‌ها در جدول اصلی؛ انجام‌شده‌ها در بخش بازشوی «انجام‌شده» زیر آن (آخرین انجام‌شده بالا) */
   const rows = list.filter(a=>a.status!=='done'), done = list.filter(a=>a.status==='done').sort((x, y)=>y.id - x.id), dOpen = doneTasksOpen();

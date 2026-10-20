@@ -754,7 +754,7 @@ function repositionRowMenuPanels(){
     if(!btn) return;
     const rect = btn.getBoundingClientRect();
     /* منوهای نوار جدول (فیلتر، ستون‌ها، اشتراک‌گذاری) و گزینه‌های داخل پنل فیلتر همیشه رو به پایین باز می‌شوند */
-    const tableAlign = panel.getAttribute('data-align-table'), down = !!tableAlign || !!btn.closest('.dt-filterpanel');
+    const tableAlign = panel.getAttribute('data-align-table'), down = !!tableAlign || !!btn.closest('.dt-filterpanel') || !!panel.getAttribute('data-down');   /* data-down: همیشه زیر فیلد باز می‌شود (نه گاهی بالا و گاهی پایین) */
     let top = rect.bottom + 4;
     if(down){ panel.style.maxHeight = Math.max(160, window.innerHeight - top - 8) + 'px'; panel.style.overflowY = 'auto'; }
     if(down && btn.closest('.dt-filterpanel')){ panel.style.minWidth = '0'; panel.style.width = Math.max(rect.width, 150) + 'px'; panel.style.boxSizing = 'border-box'; }

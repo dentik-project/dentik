@@ -13,11 +13,11 @@ function schedulePartHtml(ctx, current, part, opts){
   state['sc_'+ctx+'T_'+part] = types;
   const d = scState(ctx), has = types.includes(d.type), open = scOpen(ctx) && state['sc_'+ctx+'Part']===part;
   const label = part==='repeat' ? 'تکرار' : 'زمان', ico = part==='repeat' ? SCH_ICO_REPEAT : (ICO.calendar || '');
-  if(opts.readOnly) return `<div class="sch-part"><span class="sch-bar" style="cursor:default"><span class="sch-ico">${ico}</span>${has ? `<span class="sch-val">${scDraftLabel(ctx)}</span>` : `<span class="sch-hint">${label}</span>`}</span></div>`;
+  if(opts.readOnly) return `<div class="sch-part"><span class="sch-bar" style="cursor:default"><span class="sch-ico">${ico}</span>${has ? `<span class="sch-val">${opts.compact ? scCompactLabel(ctx) : scDraftLabel(ctx)}</span>` : `<span class="sch-hint">${label}</span>`}</span></div>`;
   let panel = '';
   if(open){ state['sc_'+ctx+'Types'] = types; panel = scPanelHtml(ctx); }
   return `<div class="sch-part">
-    <button type="button" id="${open ? 'scbtn-'+ctx : `scbtn-${ctx}-${part}`}" class="sch-bar" onclick="event.stopPropagation();scOpenPart('${ctx}','${part}')"><span class="sch-ico">${ico}</span>${has ? `<span class="sch-val">${scDraftLabel(ctx)}</span>` : `<span class="sch-hint">${label}</span>`}</button>
+    <button type="button" id="${open ? 'scbtn-'+ctx : `scbtn-${ctx}-${part}`}" class="sch-bar" onclick="event.stopPropagation();scOpenPart('${ctx}','${part}')"><span class="sch-ico">${ico}</span>${has ? `<span class="sch-val">${opts.compact ? scCompactLabel(ctx) : scDraftLabel(ctx)}</span>` : `<span class="sch-hint">${label}</span>`}</button>
     ${has ? `<button type="button" class="sch-clr" title="پاک‌کردن" onclick="event.stopPropagation();clearSchedulePart('${ctx}','${part}')">×</button>` : ''}
     ${panel}</div>`;
 }
