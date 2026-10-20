@@ -88,10 +88,11 @@ function rptBudgetHtml(){
     { id:'type', label:'نوع', filter:true, sort:r=>r.c.type, text:r=>typeL[r.c.type]||'', cell:r=>typeL[r.c.type]||'—' },
     rptMoneyCol('budget', 'بودجه', r=>r.budget), rptMoneyCol('done', 'عملکرد', r=>r.done), rptMoneyCol('open', 'در جریان', r=>r.open),
     rptMoneyCol('left', 'مانده بودجه', r=>r.budget - r.done - r.open),
+    rptMoneyCol('dev', 'انحراف', r=>r.c.type==='income' ? r.done - r.budget : r.budget - r.done, { cell:r=>{ const v = r.c.type==='income' ? r.done - r.budget : r.budget - r.done; return `<span class="${v>=0 ? 'fin-a-receipt' : 'fin-a-payment'}">${rptMoney(v)}</span>`; } }),
     { id:'pct', label:'درصد تحقق', sort:r=>pctOf(r)||0, text:r=>pctOf(r)===null ? '' : Math.round(pctOf(r)*100), cell:r=>pctOf(r)===null ? '<span class="fin-dim">بدون بودجه</span>' : stPill(rptPct(r.done + r.open, r.budget), tone(r)) },
   ];
   const tools = `${finUnitPicker()}${rptYearPick('rptBudYear')}${pgSelectHtml('rptBudUpto', MONTHS.map((m, i)=>[String(i+1), `تا پایان ${m}`]), String(upto), "state.rptBudUpto='%V%';render()")}`;
-  return pageShell({ title:'بودجه در برابر عملکرد', tools, body:`${dentikTable('rptBudget', { cols, list, totals:true, emptyText:'برای این سال بودجه یا عملکردی ثبت نشده' })}
+  return pageShell({ title:'گردش بودجه', tools, body:`${dentikTable('rptBudget', { cols, list, totals:true, emptyText:'برای این سال بودجه یا عملکردی ثبت نشده' })}
     ${rptNote(`از ابتدای ${y} تا پایان ${MONTHS[upto-1]}. عملکرد = اسناد انجام‌شده و فاکتورهای خرید؛ «در جریان» = اسناد انجام‌نشده. درآمد فروش فقط در «همهٔ واحدها». برای هزینه‌ها، بالای ۱۰۰٪ قرمز است؛ برای درآمد، زیر ۹۰٪.`)}` });
 }
 /* سررسید چک‌ها: چک‌های در جریان به تفکیک ماه سررسید */

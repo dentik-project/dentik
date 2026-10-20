@@ -2,6 +2,13 @@
 // Dentik API — بازاریابی: کانال‌ها، تبلیغات، کمپین‌ها، بخش‌بندی، برندینگ، بازاریابی آزمایشی
 // Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
 
+function cx_ensure($pdo) {
+    static $done = false; if ($done) return; $done = true;
+    try {
+        if (!$pdo->query("SHOW TABLES LIKE 'cx_canvas'")->fetch()) $pdo->exec("CREATE TABLE IF NOT EXISTS cx_canvas (phase VARCHAR(10) NOT NULL PRIMARY KEY, touchpoint TEXT NULL, pain TEXT NULL, proposal TEXT NULL, updated_by INT NULL, updated_at DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+        $pdo->exec("INSERT IGNORE INTO cx_canvas (phase) VALUES ('before'), ('during'), ('after')");
+    } catch (PDOException $e) {}
+}
 switch ($action) {
     // ---------- CHANNEL DATA (funnel entry + reports) ----------
     case 'channel_data_get': {
@@ -396,6 +403,23 @@ switch ($action) {
             $in['extra'] ?? null, $in['updatedYear'] ?? '', $in['updatedMonth'] ?? '', $in['updatedDay'] ?? '',
         ]);
         reply(['ok'=>true]);
+    }
+    // بوم تجربه مشتری (CX): سه ردیف قبل / حین / بعد؛ ستون‌ها نقطهٔ تماس، درد و تجربهٔ پیشنهادی (0066؛ اگر مهاجرت هنوز اجرا نشده، همین‌جا ساخته می‌شود)
+    case 'cx_canvas_get': {
+        need($pdo, 'brand.view');
+        cx_ensure($pdo);
+        reply($pdo->query("SELECT phase, touchpoint, pain, proposal, updated_by, updated_at FROM cx_canvas")->fetchAll());
+    }
+    case 'cx_canvas_save': {
+        need($pdo, 'brand.edit');
+        cx_ensure($pdo);
+        $in = input();
+        foreach (['before', 'during', 'after'] as $ph) {
+            $r = (array)(($in['rows'] ?? [])[$ph] ?? []);
+            $pdo->prepare("UPDATE cx_canvas SET touchpoint=?, pain=?, proposal=?, updated_by=?, updated_at=NOW() WHERE phase=?")
+                ->execute([mb_substr((string)($r['touchpoint'] ?? ''), 0, 4000), mb_substr((string)($r['pain'] ?? ''), 0, 4000), mb_substr((string)($r['proposal'] ?? ''), 0, 4000), $_SESSION['user_id'] ?? null, $ph]);
+        }
+        reply(['ok' => true]);
     }
     case 'branding_fields_list': {
         require_login();

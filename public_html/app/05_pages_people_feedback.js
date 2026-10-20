@@ -306,8 +306,8 @@ function pagePermsEditor(roleId){
 function setBrandSegTab(t){ state.brandSegTab = t; render(); }
 function pageBrandingSegmentation(){
   const tab = state.brandSegTab || 'segments';
-  const tabs = stdTabsHtml([['segments','مشتریان'], ['branding','شرکت']], tab, 'setBrandSegTab');
-  return tab==='segments' ? pageSegments(tabs) : pageBranding(tabs);
+  const tabs = stdTabsHtml([['segments','مشتریان'], ['branding','شرکت'], ['cx','تجربه مشتری']], tab, 'setBrandSegTab');
+  return tab==='segments' ? pageSegments(tabs) : tab==='cx' ? pageCxCanvas(tabs) : pageBranding(tabs);
 }
 function pageBranding(tabs){
   const updated = BRANDING.updatedYear ? fmtDateShort(BRANDING.updatedDay, BRANDING.updatedMonth, BRANDING.updatedYear) : null;
