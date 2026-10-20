@@ -195,7 +195,6 @@ function meetingActionModalHtml(){
           <span class="tkf-tsz" data-v="${tkfEsc((a && a.title) || 'عنوان')}"><input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" oninput="this.parentNode.dataset.v=this.value||'عنوان'" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/></span>${protoBtn}
         </div>
         <div class="sf-row2">
-          ${a && canDeleteTask(a.id) ? ib('sf-del', 'حذف', `deleteMeetingAction(${a.id})`, ICO.trash) : ''}
           ${a ? shareBtn : ''}
           ${ib('', 'بستن (ذخیره می‌شود)', 'tkfClose()', TKF_ICO.x)}
         </div>

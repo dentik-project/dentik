@@ -921,10 +921,10 @@ function pageOkr(){
       cell:(r, ch)=> ch ? `<span class="okr-kr">• ${r.title}</span>` : `<button type="button" class="coa-tog" title="${openIds.includes(r.id) ? 'بستن' : 'نمایش نتایج کلیدی'}" onclick="event.stopPropagation();toggleOkrObj(${r.id})">${openIds.includes(r.id) ? '−' : '+'}</button> ${r.title}` },
     { id:'progress', label:'پیشرفت', sort:r=>isKr(r) ? r.progress||0 : objP(r)||0, text:r=>isKr(r) ? r.progress||0 : objP(r)||0, cell:r=>bar(isKr(r) ? (r.progress||0) : objP(r)) },
     { id:'values', label:'پایه / فعلی / هدف', text:r=>'', cell:r=> isKr(r) || (r.baseline!==null && r.target!==null) ? `<span class="num">${fmtOkrNum(r.baseline, '')} / ${fmtOkrNum(r.current!==null && r.current!==undefined ? r.current : r.baseline, '')} / ${fmtOkrNum(r.target, r.unit)}</span>` : '—' },
-    { id:'owner', label:'مسئول', filter:true, text:r=>isKr(r) ? ((userById(r.ownerId)||{}).fullName||'') : '', cell:r=>isKr(r) ? ((userById(r.ownerId)||{}).fullName||'—') : '' },
+    { id:'owner', label:'مسئول', width:120, filter:true, text:r=>isKr(r) ? ((userById(r.ownerId)||{}).fullName||'') : '', cell:r=>isKr(r) ? ((userById(r.ownerId)||{}).fullName||'—') : '' },
     { id:'tasks', label:'تسک', text:r=>'', cell:r=>{ if(!isKr(r)) return ''; const all = MEETING_ACTIONS.filter(a=>a.krId===r.id), done = all.filter(a=>a.status==='done').length;
       return `<button type="button" class="okr-tasks" onclick="event.stopPropagation();toggleOkrKrTasksModal(${r.id})" title="تسک‌ها"><span class="num">${fmtNum(done)}/${fmtNum(all.length)}</span></button>`; } },
-    { id:'status', label:'وضعیت', filter:true, text:r=>isKr(r) ? '' : status3(r.status), cell:r=>isKr(r) ? '' : statusBadge3(r.status) },
+    { id:'status', label:'وضعیت', width:160, filter:true, text:r=>isKr(r) ? '' : status3(r.status), cell:r=>isKr(r) ? '' : statusBadge3(r.status) },
     { id:'dept', label:'واحد', filter:true, sort:r=>r.department||'', text:r=>r.department||'', cell:r=>isKr(r) ? '' : (r.department||'—') },
   ];
   return pageShell({ title:'اهداف', tableKey:'okr', tools:`${dtToolsHtml('okr', cols)}<button class="btn" onclick="openObjectiveModal()">+ افزودن</button>`, body:`
@@ -1161,12 +1161,13 @@ function pageMeetingActionsAdmin(){
     { id:'tick', label:'', width:44, clip:false, cell:a=>taskTickHtml(a) },
     { id:'title', label:'تسک', strong:true, sort:a=>a.title||a.description||'', text:a=>a.title||a.description||'', cell:a=>`<span class="tk-tcell"><span class="${a.status==='done'?'tk-done-t':''}">${a.title||a.description||''}</span>${taskIsRepeating(a) ? `<span class="tk-rep" title="تکرار شونده">${typeof SCH_ICO_REPEAT!=='undefined' ? SCH_ICO_REPEAT : ''}</span>` : ''}</span>` },
     { id:'origin', label:'منشأ', filter:'select', options:[['all','همهٔ منشأها'], ...TASK_ORIGINS.map(o=>[o[0], o[1]])], match:(a,v)=>origin(a).k===v, text:a=>origin(a).l, cell:a=>stPill(origin(a).l, origin(a).t) },
-    { id:'ref', label:'مرجع', text:a=>origin(a).ref, cell:a=>origin(a).ref ? `<span class="fin-dim">${origin(a).ref}</span>` : '<span class="fin-dim">—</span>' },
+    { id:'ref', label:'مرجع', width:150, text:a=>origin(a).ref, cell:a=>origin(a).ref ? `<span class="fin-dim tk-ref" title="${String(origin(a).ref).replace(/"/g, '&quot;')}">${origin(a).ref}</span>` : '<span class="fin-dim">—</span>' },
     { id:'owner', label:'مسئول', filter:true, sort:ownerNm, text:ownerNm, cell:a=>ownerNm(a)||'—' },
-    { id:'due', label:'موعد', text:a=>scheduleLabel(a), cell:a=>`<span class="num">${scheduleLabel(a)}</span>` },
+    { id:'due', label:'موعد', width:190, text:a=>scheduleLabel(a), cell:a=>`<span class="num">${scheduleLabel(a)}</span>` },
     { id:'status', label:'وضعیت',
       sort:a=>a.status==='done' ? 2 : a.status==='in_progress' ? 1 : 0, text:a=>ACTION_STATUS_LABEL[a.status]||'',
-      cell:a=>`<div class="tk-stcell"><span class="tk-late-slot">${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}</span>${a.ownerId==='0' && a.queuePositionId ? stPill('در صف','n') : taskStatusBtnHtml(a)}</div>` },
+      cell:a=>`<div class="tk-stcell"><span class="tk-st-slot">${a.ownerId==='0' && a.queuePositionId ? stPill('در صف','n') : taskStatusBtnHtml(a)}</span><span class="tk-late-slot">${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}</span></div>` },
+    { id:'del', label:'', width:40, clip:false, cell:a=>canDeleteTask(a.id) ? `<button type="button" class="icon-only-btn tk-del" title="حذف تسک" onclick="event.stopPropagation();deleteMeetingAction(${a.id})">${ICO.trash}</button>` : '' },
   ];
   /* باز‌ها در جدول اصلی؛ انجام‌شده‌ها در بخش بازشوی «انجام‌شده» زیر آن (آخرین انجام‌شده بالا) */
   const rows = list.filter(a=>a.status!=='done'), done = list.filter(a=>a.status==='done').sort((x, y)=>y.id - x.id), dOpen = doneTasksOpen();

@@ -3167,3 +3167,10 @@ button.sch-bar:hover{ background:#ECECE8; }
 /* آیکون «تکرار شونده» دقیقاً جلوی نام تسک در جدول */
 .tk-tcell{ display:inline-flex; align-items:center; gap:6px; max-width:100%; }
 .tk-rep{ flex:none; display:inline-flex; color:var(--ink-faint); cursor:help; } .tk-rep svg{ width:14px; height:14px; }
+
+/* ستون وضعیت: دکمهٔ وضعیت با عرض ثابت و برچسب «تأخیر» جلویش در ستونی منظم */
+.tk-st-slot{ flex:none; width:92px; display:flex; }
+.tk-st-slot > *{ width:100%; justify-content:center; }
+.tk-late-slot{ width:46px; }
+.tk-del{ color:var(--ink-faint); } .tk-del:hover{ color:#b03a2e; background:#fdeaea; }
+.tk-ref{ display:block; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
