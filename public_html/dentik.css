@@ -3218,3 +3218,5 @@ button.sch-bar:hover{ background:#ECECE8; }
 .tk-del:hover{ color:#b03a2e; }
 .tkf-nbox{ margin-bottom:26px; }
 .tkf-body{ padding-bottom:26px; }
+table.dt.tk-tbl th.dt-actions{ min-width:34px; width:34px; padding:0 4px; }
+table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
