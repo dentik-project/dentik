@@ -3063,7 +3063,7 @@ table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--bord
 .tkf-o{ text-align:right; border:0; background:transparent; font:inherit; font-size:13px; padding:7px 10px; border-radius:8px; cursor:pointer; color:var(--ink); }
 .tkf-o:hover{ background:rgba(0,0,0,.05); } .tkf-o.on{ background:rgba(20,18,14,.08); font-weight:700; }
 .tkf-fld, .tkf-proto{ border:0; background:var(--field-bg,#F4F4F2); border-radius:12px; }
-.tkf-desc-t{ display:block; width:100%; box-sizing:border-box; resize:none; height:42px; min-height:42px; overflow:auto; font:inherit; font-size:13px; line-height:1.9; padding:9px 14px; outline:none; color:var(--ink); }
+.tkf-desc-t{ display:block; width:100%; box-sizing:border-box; resize:none; height:42px; min-height:42px; overflow:hidden; font:inherit; font-size:13px; line-height:1.9; padding:9px 14px; outline:none; color:var(--ink); }
 .tkf-desc-t::placeholder{ color:var(--ink-faint); }
 .tkf-proto{ font-size:13px; line-height:1.9; padding:9px 14px; max-height:42px; overflow:hidden; cursor:pointer; }
 .tkf-proto.open{ max-height:260px; overflow:auto; }
@@ -3130,10 +3130,6 @@ button.sch-bar:hover{ background:#ECECE8; }
 .sc-time-v{ flex:1; display:flex; align-items:center; justify-content:space-between; height:38px; padding:0 12px; border:0; border-radius:10px; background:var(--field-bg,#F7F7F7); font:inherit; font-size:13px; color:var(--ink-faint); cursor:pointer; }
 .sc-time-v b{ color:var(--ink); font-weight:700; }
 .sc-time-x{ flex:none; width:26px; height:26px; border:0; border-radius:50%; background:rgba(0,0,0,.06); color:var(--ink-soft); cursor:pointer; font-size:16px; line-height:1; padding:0; }
-.sc-tl{ font-size:11px; color:var(--ink-faint); margin:8px 2px 4px; }
-.sc-tgrid{ display:grid; grid-template-columns:repeat(6, 1fr); gap:4px; direction:ltr; }
-.sc-tc{ height:30px; border:0; border-radius:8px; background:var(--field-bg,#F7F7F7); font:inherit; font-size:12px; color:var(--ink); cursor:pointer; padding:0; }
-.sc-tc:hover:not(:disabled){ background:#ECECE8; } .sc-tc.on{ background:#111; color:#fff; } .sc-tc:disabled{ opacity:.4; cursor:default; }
 /* اعلان‌ها (toast) همیشه روی فرم‌های باز */
 .toast, .dk-toast{ z-index:7000 !important; }
 
@@ -3151,3 +3147,15 @@ button.sch-bar:hover{ background:#ECECE8; }
 .tkf-pic:disabled{ opacity:.35; cursor:not-allowed; }
 .tkf-protoview{ font-size:13px; line-height:2; }
 .tkf-hdesc{ margin-top:8px; }
+
+/* چرخ ساعت و دقیقه (مثل آیفون) */
+.sc-wheel{ position:relative; display:flex; align-items:center; justify-content:center; gap:4px; direction:ltr; height:152px; margin-top:8px; }
+.sc-wheel::before{ content:''; position:absolute; left:8px; right:8px; top:50%; height:38px; transform:translateY(-50%); border-radius:10px; background:var(--field-bg,#F7F7F7); z-index:0; }
+.sc-col{ position:relative; z-index:1; flex:1; max-width:90px; height:152px; overflow-y:auto; scroll-snap-type:y mandatory; padding:57px 0; box-sizing:border-box; scrollbar-width:none; -webkit-mask-image:linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image:linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.sc-col::-webkit-scrollbar{ display:none; }
+.sc-it{ height:38px; line-height:38px; text-align:center; scroll-snap-align:center; font-size:15px; color:var(--ink-faint); cursor:pointer; user-select:none; }
+.sc-it.on{ color:var(--ink); font-weight:700; font-size:17px; }
+.sc-colon{ position:relative; z-index:1; font-weight:700; color:var(--ink); }
+.tkf-pic.on{ background:rgba(0,0,0,.08); }
+.tkf-protoview{ max-height:200px; overflow:auto; background:var(--field-bg,#F7F7F7); border-radius:12px; padding:10px 14px; }
+.row-menu-panel.tkf-pop{ position:fixed; width:250px; z-index:6000; }

@@ -396,6 +396,8 @@ function renderCore(){
   calFieldCleanup();
   try{ ['myTasksFilter'].forEach(k=>{ if(state[k]) localStorage.setItem('dentik.tab.'+k, state[k]); }); }catch(e){}
   positionRowMenuPanels();
+  if(typeof tkfAfterRender==='function') tkfAfterRender();
+  if(typeof scWheelInit==='function') scWheelInit();
 }
 installCapGuards();
 /* کش بارگذاری فهرست‌ها: هر منو قبلاً همهٔ فهرست‌های سنگین (اشخاص، فاکتورها، ردیف‌ها، کالاها، …) را دوباره و گاهی چند بار هم‌زمان

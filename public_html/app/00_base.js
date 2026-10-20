@@ -517,16 +517,32 @@ function scYearlyGridHtml(ctx){
     <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">${cells}</div>
   </div>`;
 }
-/* انتخاب ساعت: بدون select بومی (بازشوی آن در بعضی مرورگرها پشت فرم می‌رفت)؛ شبکهٔ ساعت و دقیقه همین‌جا داخل پنل باز می‌شود */
+/* انتخاب ساعت مثل آیفون: دو چرخ (ساعت و دقیقه) که بالا و پایین می‌روند و عددِ وسط انتخاب است؛ بدون select بومی و بدون شبکهٔ شلوغ */
+const SC_IT = 38;
 function scTimeRowHtml(ctx){
   const d = scState(ctx), [h, m] = (d.time||'').split(':'), pad = n=>String(n).padStart(2, '0');
-  const hours = Array.from({length:24}, (_, i)=>`<button type="button" class="sc-tc ${h===pad(i) ? 'on' : ''}" onclick="scSetTime('${ctx}','h','${pad(i)}')">${faDigits(pad(i))}</button>`).join('');
-  const mins = Array.from({length:12}, (_, i)=>`<button type="button" class="sc-tc ${m===pad(i*5) ? 'on' : ''}" ${h ? '' : 'disabled'} onclick="scSetTime('${ctx}','m','${pad(i*5)}')">${faDigits(pad(i*5))}</button>`).join('');
+  const col = (part, n, cur) => `<div class="sc-col" data-ctx="${ctx}" data-part="${part}" data-i="${cur}" onscroll="scWheelScroll(this)">${Array.from({length:n}, (_, i)=>`<div class="sc-it ${i===cur ? 'on' : ''}" onclick="scWheelPick(this)">${faDigits(pad(i))}</div>`).join('')}</div>`;
+  const ch = Math.max(0, Math.min(23, parseInt(h||'9', 10))), cm = Math.max(0, Math.min(59, parseInt(m||'0', 10)));
   return `<div class="sc-time"><div class="sc-time-row"><button type="button" class="sc-time-v" onclick="scToggleTime('${ctx}')"><span>ساعت</span><b>${d.time ? faDigits(d.time) : '— : —'}</b></button>${d.time ? `<button type="button" class="sc-time-x" title="حذف ساعت" onclick="scClearTime('${ctx}')">×</button>` : ''}</div>
-    ${d.timeOpen ? `<div class="sc-tl">ساعت</div><div class="sc-tgrid">${hours}</div><div class="sc-tl">دقیقه</div><div class="sc-tgrid">${mins}</div>` : ''}</div>`;
+    ${d.timeOpen ? `<div class="sc-wheel">${col('h', 24, ch)}<span class="sc-colon">:</span>${col('m', 60, cm)}</div>` : ''}</div>`;
 }
-function scToggleTime(ctx){ const d = scState(ctx); d.timeOpen = !d.timeOpen; render(); }
-function scClearTime(ctx){ const d = scState(ctx); d.time = ''; d.touched = true; render(); }
+function scToggleTime(ctx){ const d = scState(ctx); d.timeOpen = !d.timeOpen; if(d.timeOpen && !d.time){ d.time = '09:00'; d.touched = true; } render(); }
+function scClearTime(ctx){ const d = scState(ctx); d.time = ''; d.touched = true; d.timeOpen = false; render(); }
+/* چرخ‌ها بعد از هر رندر روی مقدار فعلی می‌نشینند */
+function scWheelInit(){ document.querySelectorAll('.sc-col').forEach(c=>{ c.scrollTop = (+c.dataset.i||0) * SC_IT; }); }
+let SC_WHEEL_T = 0;
+function scWheelScroll(col){
+  clearTimeout(col.__t);
+  col.__t = setTimeout(()=>{
+    const max = col.children.length - 1, i = Math.max(0, Math.min(max, Math.round(col.scrollTop / SC_IT)));
+    if(col.scrollTop !== i * SC_IT) col.scrollTo({ top:i * SC_IT, behavior:'smooth' });
+    col.dataset.i = i; [...col.children].forEach((e, k)=>e.classList.toggle('on', k===i));
+    const ctx = col.dataset.ctx, d = scState(ctx), [h, m] = (d.time||'09:00').split(':'), pad = n=>String(n).padStart(2, '0');
+    d.time = col.dataset.part==='h' ? `${pad(i)}:${m||'00'}` : `${h||'09'}:${pad(i)}`; d.touched = true;
+    const b = col.closest('.sc-time').querySelector('.sc-time-v b'); if(b) b.textContent = faDigits(d.time);
+  }, 90);
+}
+function scWheelPick(it){ const col = it.parentNode, i = [...col.children].indexOf(it); col.scrollTo({ top:i * SC_IT, behavior:'smooth' }); }
 function scPanelHtml(ctx){
   const d = scState(ctx);
   let sub = '';
