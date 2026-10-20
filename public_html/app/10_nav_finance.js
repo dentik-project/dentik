@@ -31,13 +31,15 @@ let FIN = { loaded:false, loading:false, ready:true, myUnit:0, allUnits:false, a
 let FIN_VAT = null;
 const FIN_KINDS = [['receipt','دریافت'],['payment','پرداخت'],['transfer','انتقال']];
 const FIN_METHODS = [['transfer','انتقال / کارت به کارت'],['card','کارتخوان'],['cash','نقد'],['cheque','چک']];
-const FIN_ACC_KINDS = [['bank','بانک'],['cash','صندوق'],['petty','تنخواه']];
+const FIN_ACC_KINDS = [['bank','بانک'],['cash','صندوق']];
+const FIN_ACC_KINDS_ALL = [...FIN_ACC_KINDS, ['petty','تنخواه']];
 const FIN_CAT_TYPES = [['expense','هزینه'],['income','درآمد'],['balance','ترازنامه‌ای (آورده، وام، پیش‌پرداخت)']];
 /* ثبت سند مالی از نوع داده‌شده (دریافت/پرداخت/انتقال) */
 const finCanCreate = kind => perm(`${kind}.create`);
 function finMapCats(rows){ return (rows||[]).map(c=>({ unitIds:String(c.unit_ids||'').split(',').map(Number).filter(Boolean), id:+c.id, parentId: c.parent_id? +c.parent_id : 0, name:c.name||'', type:c.type||'expense', code:c.code||'', ctrl:+c.ctrl===1, sys:c.sys||'', active:+c.active!==0, sortOrder:+c.sort_order||0 })); }
 /* سرفصل‌های واحد: کاربرِ بدون «همهٔ واحدها» فقط سرفصل‌هایی را می‌بیند که برای واحدش تعیین شده (اگر برای واحدش چیزی تعیین نشده، همه را) */
 function finCatAllowed(c){
+  return true;   /* واحد از پرداخت حذف شد: همهٔ سرفصل‌ها برای همه */
   if(!c || FIN.allUnits) return true;
   const u = finMyUnitId(), mine = FIN.cats.filter(x=>x.unitIds.includes(u));
   if(!mine.length) return true;
@@ -48,12 +50,13 @@ async function loadFinData(){
     if(!canFin()) throw new Error('no access');
     const d = await api('fin_data');
     FIN.ready = d.ready!==false; FIN.myUnit = +d.myUnit||0; FIN.allUnits = !!d.allUnits;
-    FIN.accounts = (d.accounts||[]).map(a=>({ id:+a.id, name:a.name||'', kind:a.kind||'bank', unitId: a.unit_id? +a.unit_id : 0, accountNo:a.account_no||'', opening:+a.opening_balance||0, active:+a.active!==0, sortOrder:+a.sort_order||0 }));
+    FIN.accounts = (d.accounts||[]).map(a=>({ id:+a.id, name:a.name||'', kind:a.kind||'bank', unitId: a.unit_id? +a.unit_id : 0, accountNo:a.account_no||'', opening:+a.opening_balance||0, active:+a.active!==0, sortOrder:+a.sort_order||0, personId:+a.person_id||0, coaCode:a.coa_code||'', limit:+a.petty_limit||0 }));
+    FIN.myPersons = (d.myPersons||[]).map(Number); FIN.pettySettlements = (d.pettySettlements||[]).map(s=>({ id:+s.id, accountId:+s.account_id, sourceId:+s.source_account_id||0, transferId:+s.transfer_id||0, year:s.year, month:s.month, day:s.day, key:+s.date_key||0, amount:+s.amount||0, n:+s.expense_count||0, note:s.note||'', createdBy:s.created_by||'' }));
     FIN.cats = finMapCats(d.categories);
     FIN.txns = digitsIn(d.transactions||[]).map(t=>({ _v: t._v===undefined ? 1 : +t._v, _vc: +t._vc===1, approval:t.approval||'approved', id:+t.id, docNo:+t.doc_no||0, kind:t.kind, year:t.year, month:t.month, day:t.day, key:+t.date_key||0, amount:+t.amount||0,
       accountId: t.account_id? +t.account_id : 0, toAccountId: t.to_account_id? +t.to_account_id : 0, personId: t.person_id? +t.person_id : 0, catId: t.category_id? +t.category_id : 0,
       unitId: t.unit_id? +t.unit_id : 0, saleId: t.sale_id? +t.sale_id : 0, purchaseId: t.purchase_id? +t.purchase_id : 0, method:t.method||'transfer', refNo:t.ref_no||'', chequeNo:t.cheque_no||'',
-      dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), rawStatus:t.status||'', note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'',
+      dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), rawStatus:t.status||'', note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'', settlementId:+t.settlement_id||0,
       reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', ownerId: t.owner_user_id ? String(t.owner_user_id) : '', lockedAt:t.locked_at||'', legacy: +t.legacy===1 }));
     FIN.budgets = digitsIn(d.budgets||[]).map(b=>({ year:b.year, month:+b.month, catId:+b.category_id, unitId:+b.unit_id||0, amount:+b.amount||0 }));
     FIN.settings = d.settings || {};
@@ -170,7 +173,7 @@ function finCatCode(c){ return c ? (c.code || (c.type==='income' ? '4900' : c.ty
 function finPersonBalance(pid){ return finIdx().bal.get(+pid) || 0; }
 const finIsEmployee = pid => { const c = pid && custById(+pid); return !!(c && c.personType==='employee'); };
 function finJournal(t){
-  const acc = id => ({ code:'1110', name:`موجودی نقد و بانک — ${(finAcc(id)||{}).name||'؟'}` });
+  const acc = id => { const a = finAcc(id)||{}; if(a.kind==='petty'){ const k = (FIN.coa||[]).find(c=>c.code===a.coaCode); return { code:a.coaCode||'1110', name:`${k ? k.name : 'تنخواه'} — ${a.name||'؟'}`, personId:a.personId||0 }; } return { code:'1110', name:`موجودی نقد و بانک — ${a.name||'؟'}` }; };
   const pname = personLabel(custById(t.personId));
   const cat = () => { const c = finCat(t.catId); return { code:finCatCode(c), name: c ? c.name : '؟' }; };
   const L = [], dr = x => L.push({ ...x, debit:t.amount, credit:0 }), cr = x => L.push({ ...x, debit:0, credit:t.amount });
@@ -301,7 +304,6 @@ function finTxnsHtml(kind){
     { id:'date', label:'تاریخ', width:96, range:'date', sort:t=>t.key, cell:t=>fmtDateShort(t.day, t.month, t.year) },
     ...(kind==='transfer' ? [] : [{ id:'party', label:'طرف حساب', align:'right', keepDigits:true, sort:party, filter:true, text:party, cell:t=>t.personId ? customerLinkHtml(t.personId) : '—' }]),
     { id:'subject', label:'بابت', align:'right', keepDigits:true, filter:true, text:finSubject, cell:t=>`${finSubject(t)}${t.note? `<span class="fin-sub">${String(t.note).replace(/</g,'&lt;')}</span>` : ''}` },
-    ...(FIN.allUnits ? [{ id:'unit', label:'واحد', filter:true, text:t=>finUnitName(t.unitId), cell:t=>finUnitName(t.unitId)||'—' }] : []),
     { id:'account', label:'حساب', keepDigits:true, filter:true, text:accTxt, cell:accTxt },
     { id:'method', label:'روش', filter:true, text:t=>mkLabel(FIN_METHODS, t.method), cell:t=>`${mkLabel(FIN_METHODS, t.method)}${t.method==='cheque' && t.dueYear ? `<span class="fin-sub">سررسید ${fmtDateShort(t.dueDay, t.dueMonth, t.dueYear)}</span>` : ''}` },
     { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtNum(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
@@ -310,7 +312,7 @@ function finTxnsHtml(kind){
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:t=>docUserName(t.createdBy), cell:t=>docUserName(t.createdBy)||'—' },
   ];
   const tk = 'finTxns_'+kind;
-  return pageShell({ title:kindLabel, tableKey:tk, tools:`${finUnitPicker()}${dateFilterDropdownHtml('fin')}${dtToolsHtml(tk, cols)}${finCanCreate(kind)? `<button class="btn" onclick="openFinTxn('new','${kind}')">+ ثبت ${kindLabel}</button>` : ''}`,
+  return pageShell({ title:kindLabel, tableKey:tk, tools:`${dateFilterDropdownHtml('fin')}${dtToolsHtml(tk, cols)}${finCanCreate(kind)? `<button class="btn" onclick="openFinTxn('new','${kind}')">+ ثبت ${kindLabel}</button>` : ''}`,
     body:`${finNotes()}${dentikTable(tk, { bulkDelete:{ action:'fin_txn_delete', body:t=>({id:t.id}), can:()=>perm(kind+'.delete'), after:()=>Promise.all([loadFinData(), INV.loaded ? loadInvData() : null]) }, cols, list, totals:true, lockType:'txn', emptyText:`در این دوره سند ${kindLabel} ثبت نشده`, rowClick:t=>`openFinTxn(${t.id})` })}` });
 }
 
@@ -402,9 +404,10 @@ function finTxnFormHtml(){
   const curAccount = v('ft-account')!==undefined ? +v('ft-account') : (t ? t.accountId : (pre.accountId || (finAccountsInScope().filter(a=>a.active)[0]||{}).id || 0));
   const curCat = v('ft-cat')!==undefined ? +v('ft-cat') : (t ? t.catId : (pre.catId||0));
   const defUnit = t ? t.unitId : (pre.unitId || (FIN.allUnits ? (+state.finUnit || (finAcc(curAccount)||{}).unitId || finMyUnitId()) : finMyUnitId()));
-  const curUnit = FIN.allUnits ? (v('ft-unit')!==undefined ? +v('ft-unit') : defUnit) : finMyUnitId();
+  const curUnit = (finAcc(curAccount)||{}).unitId || (FIN.allUnits ? defUnit : finMyUnitId());   /* واحد در فرم نیست: از حساب می‌آید */
   const curYear = v('cal-date-year-fintx') || d.year, curMonth = v('cal-date-month-fintx') || d.month;
-  const accounts = FIN.accounts.filter(a=>a.active || (t && [t.accountId, t.toAccountId].includes(a.id)));
+  /* حساب تنخواه فقط از «تنخواه» هزینه می‌گیرد؛ در دریافت/پرداخت عادی نیست (انتقال به تنخواه = شارژ) */
+  const accounts = FIN.accounts.filter(a=>(a.active || (t && [t.accountId, t.toAccountId].includes(a.id))) && (kind==='transfer' || a.kind!=='petty' || (t && t.accountId===a.id)));
   const accOpts = list => list.map(a=>[a.id, finAccLabel(a)]);
   const catTypes = kind==='payment' ? ['expense','balance'] : ['income','balance'];
   const catOpts = finCatTree(catTypes, true).filter(x=>x.c.sys!=='sales' && (finCatAllowed(x.c) || x.c.id===curCat)).map(x=>`<option value="${x.c.id}" ${curCat===x.c.id?'selected':''}>${x.depth? '— ' : ''}${x.c.name}</option>`).join('');
@@ -426,9 +429,7 @@ function finTxnFormHtml(){
     </div>
     <div class="sf-row">
       <div class="field"><label>${kind==='receipt' ? 'واریز به حساب' : kind==='payment' ? 'پرداخت از حساب' : 'از حساب'}</label>${mkSelectHtml('ft-account', accOpts(accounts), curAccount, 'انتخاب حساب', `${dis} onchange="finTxnRefresh()"`)}</div>
-      ${kind==='transfer' ? `<div class="field"><label>به حساب</label>${mkSelectHtml('ft-to', accOpts(accounts.filter(a=>a.id!==curAccount)), t ? t.toAccountId : '', 'انتخاب حساب', dis)}</div>`
-        : (FIN.allUnits ? `<div class="field"><label>واحد</label>${mkSelectHtml('ft-unit', BUSINESS_UNITS.map(u=>[u.id, u.name]), curUnit, 'انتخاب واحد', `${dis} onchange="finTxnRefresh()"`)}</div>`
-          : `<div class="field"><label>واحد</label><div class="tf-static">${finUnitName(finMyUnitId())||'—'}</div></div>`)}
+      ${kind==='transfer' ? `<div class="field"><label>به حساب</label>${mkSelectHtml('ft-to', accOpts(accounts.filter(a=>a.id!==curAccount)), t ? t.toAccountId : (pre.toAccountId||''), 'انتخاب حساب', dis)}</div>` : ''}
     </div>
     ${kind!=='transfer' ? `
     <div class="sf-row">
@@ -470,8 +471,7 @@ async function saveFinTxn(){
   if(kind!=='transfer' && !(+state.finTxnPerson)){ alert('طرف حساب (شخص) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود.'); return; }
   const catId = kind==='transfer' || (kind==='receipt' && state.finTxnSale) || (kind==='payment' && state.finTxnPurchase) ? '' : v('ft-cat');
   const personId = kind==='transfer' ? '' : (state.finTxnPerson||'');
-  const unitId = kind==='transfer' ? '' : (FIN.allUnits ? v('ft-unit') : finMyUnitId());
-  if(kind!=='transfer' && !unitId){ alert('واحد را انتخاب کنید.'); return; }
+  const unitId = kind==='transfer' ? '' : ((finAcc(v('ft-account'))||{}).unitId || (FIN.allUnits ? '' : finMyUnitId()));   /* واحدِ سند از حساب می‌آید */
   const year = v('cal-date-year-fintx'), month = v('cal-date-month-fintx');
   if(kind==='payment' && catId){
     const st = finBudgetStatus(+catId, +unitId, year, MONTHS.indexOf(month)+1, isEdit ? state.finTxnForm : 0, 0);
@@ -499,7 +499,7 @@ async function deleteFinTxn(id){
 
 /* ---- حساب‌ها ---- */
 function finAccountsHtml(){
-  const list = finAccountsInScope();
+  const list = finAccountsInScope().filter(a=>a.kind!=='petty');   /* تنخواه‌ها در تب «تنخواه» */
   const cols = [
     { id:'name', label:'حساب', align:'right', strong:true, keepDigits:true, sort:a=>a.name, filter:true, text:a=>a.name, cell:a=>`${a.name}${a.active? '' : ' <span class="fin-sub">غیرفعال</span>'}` },
     { id:'kind', label:'نوع', filter:true, text:a=>mkLabel(FIN_ACC_KINDS, a.kind), cell:a=>mkLabel(FIN_ACC_KINDS, a.kind) },

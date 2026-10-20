@@ -9,6 +9,7 @@ function fin_cat_units_save($pdo, $id, $in) {
     try { $pdo->prepare("UPDATE fin_categories SET unit_ids=? WHERE id=?")->execute([$ids !== '' ? $ids : null, $id]); } catch (PDOException $e) {}
 }
 function fin_cat_allowed($pdo, $catId) {
+    return true;   // واحد از پرداخت حذف شد: همهٔ سرفصل‌ها برای همه
     if (fin_all_units($pdo)) return true;
     $u = fin_my_unit($pdo);
     try { $rows = $pdo->query("SELECT id, parent_id, unit_ids FROM fin_categories WHERE unit_ids IS NOT NULL AND unit_ids<>''")->fetchAll(); } catch (PDOException $e) { return true; }
@@ -17,15 +18,30 @@ function fin_cat_allowed($pdo, $catId) {
     foreach ($mine as $r) if ((int)$r['id'] === $catId || (int)$r['parent_id'] === $catId) return true;
     return false;
 }
+// تنخواه (0062): شخص‌های متصل به کاربر جاری (کارمند ← شخص)
+function petty_my_persons($pdo) {
+    try { $st = $pdo->prepare("SELECT person_id FROM hr_employees WHERE user_id=? AND person_id IS NOT NULL"); $st->execute([$_SESSION['user_id'] ?? 0]); return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); }
+    catch (PDOException $e) { return []; }
+}
+function petty_fund($pdo, $id) {
+    $st = $pdo->prepare("SELECT * FROM fin_accounts WHERE id=? AND kind='petty'"); $st->execute([(int)$id]); $f = $st->fetch();
+    if (!$f) fail('تنخواه پیدا نشد', 404);
+    return $f;
+}
+function petty_can_use($pdo, $fund) {
+    if (has_cap($pdo, 'petty.manage') || has_cap($pdo, 'petty.settle')) return;
+    if (!$fund['person_id'] || !in_array((int)$fund['person_id'], petty_my_persons($pdo), true)) fail('این تنخواه به شما سپرده نشده است', 403);
+}
 switch ($action) {
     // ---------- مالی: دریافت و پرداخت، حساب‌ها، سرفصل‌ها، بودجه (add_finance.sql) ----------
     // کاربری که «همهٔ واحدها» ندارد فقط حساب‌ها، تراکنش‌ها و بودجهٔ واحد خودش را می‌بیند و ثبت می‌کند.
     case 'fin_data': {
         need($pdo, ['receipt.view', 'payment.view', 'transfer.view', 'cheque.view', 'finAccount.view', 'finCategory.view', 'budget.view', 'journal.view', 'coa.view',
-            'approval.view', 'payroll.view', 'finSettings.view', 'asset.view', 'report.treasury', 'report.statements', 'report.sales', 'report.purchase', 'report.stock', 'report.product', 'report.hr']);
+            'approval.view', 'petty.view', 'payroll.view', 'finSettings.view', 'asset.view', 'report.treasury', 'report.statements', 'report.sales', 'report.purchase', 'report.stock', 'report.product', 'report.hr']);
         $all = fin_all_units($pdo);
         $my = fin_my_unit($pdo);
-        $out = ['ready' => true, 'myUnit' => $my, 'allUnits' => $all];
+        $out = ['ready' => true, 'myUnit' => $my, 'allUnits' => $all, 'myPersons' => petty_my_persons($pdo), 'pettySettlements' => []];
+        try { $out['pettySettlements'] = $pdo->query("SELECT * FROM fin_petty_settlements ORDER BY id DESC LIMIT 1000")->fetchAll(); } catch (PDOException $e) {}
         try {
             $out['categories'] = $pdo->query("SELECT * FROM fin_categories ORDER BY sort_order, id")->fetchAll();
             $out['settings'] = $pdo->query("SELECT k, v FROM fin_settings")->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -109,8 +125,10 @@ switch ($action) {
             $to = (int)($in['toAccountId'] ?? 0);
             if (!$to || $to === $acc || !fin_account_ok($pdo, $to)) fail('حساب مقصد انتقال را انتخاب کنید');
         }
-        $unit = !empty($in['unitId']) ? (int)$in['unitId'] : null;
-        if (!fin_all_units($pdo)) $unit = fin_my_unit($pdo) ?: fail('واحد شما در پروفایل کاربر مشخص نیست');
+        // «واحد» دیگر در فرم نیست: واحدِ سند از حسابِ انتخاب‌شده می‌آید (و برای کاربر محدود به واحد، واحد خودش)
+        $st = $pdo->prepare("SELECT unit_id FROM fin_accounts WHERE id=?"); $st->execute([$acc]);
+        $unit = (int)$st->fetchColumn() ?: null;
+        if (!$unit && !fin_all_units($pdo)) $unit = fin_my_unit($pdo) ?: null;
         if ($kind === 'transfer') $unit = null;
         $cat = ($kind !== 'transfer' && !empty($in['categoryId'])) ? (int)$in['categoryId'] : null;
         $person = ($kind !== 'transfer' && !empty($in['personId'])) ? (int)$in['personId'] : null;
@@ -174,6 +192,109 @@ switch ($action) {
         if ($lock && (int)$old['date_key'] <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند و قابل حذف نیستند');
         $pdo->prepare("DELETE FROM fin_transactions WHERE id=?")->execute([(int)$old['id']]);
         reply(['ok' => true]);
+    }
+    // ---------- تنخواه (0062) ----------
+    case 'petty_fund_save': {
+        need($pdo, 'petty.manage');
+        $in = input();
+        $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 120);
+        $pid = (int)($in['personId'] ?? 0);
+        if ($name === '' || $pid <= 0) fail('نام تنخواه و تنخواه‌دار (شخص) را وارد کنید');
+        $code = mb_substr(fa2en(trim((string)($in['coaCode'] ?? ''))), 0, 20) ?: null;
+        if ($code !== null) { $st = $pdo->prepare("SELECT COUNT(*) FROM fin_coa WHERE code=?"); $st->execute([$code]); if (!(int)$st->fetchColumn()) fail('حساب معین انتخاب‌شده در درخت حساب نیست'); }
+        // واحدِ تنخواه از واحد تنخواه‌دار می‌آید (برای کاربر محدود به واحد)؛ در فرم واحدی نیست
+        $st = $pdo->prepare("SELECT b.id FROM hr_employees e JOIN users u ON u.id=e.user_id JOIN business_units b ON b.name=u.department WHERE e.person_id=? LIMIT 1");
+        try { $st->execute([$pid]); $unit = (int)$st->fetchColumn() ?: null; } catch (PDOException $e) { $unit = null; }
+        $vals = [$name, $unit, $pid, $code, max(0, (int)($in['limit'] ?? 0)), isset($in['active']) && !$in['active'] ? 0 : 1];
+        if (!empty($in['id'])) {
+            petty_fund($pdo, $in['id']);
+            $vals[] = (int)$in['id'];
+            $pdo->prepare("UPDATE fin_accounts SET name=?, unit_id=?, person_id=?, coa_code=?, petty_limit=?, active=? WHERE id=? AND kind='petty'")->execute($vals);
+            reply(['ok' => true, 'id' => (int)$in['id']]);
+        }
+        $vals[] = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM fin_accounts")->fetchColumn();
+        $pdo->prepare("INSERT INTO fin_accounts (name, kind, unit_id, person_id, coa_code, petty_limit, active, sort_order) VALUES (?, 'petty', ?, ?, ?, ?, ?, ?)")
+            ->execute([$vals[0], $vals[1], $vals[2], $vals[3], $vals[4], $vals[5], $vals[6]]);
+        reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+    }
+    // هزینهٔ تنخواه: پرداخت «انجام‌نشده» از حساب تنخواه؛ با تسویه به سند حسابداری تبدیل می‌شود
+    case 'petty_expense_save': {
+        need($pdo, 'petty.create');
+        $in = input();
+        $fund = petty_fund($pdo, $in['accountId'] ?? 0); petty_can_use($pdo, $fund);
+        $amount = (int)($in['amount'] ?? 0);
+        if ($amount <= 0) fail('مبلغ را وارد کنید');
+        if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ را انتخاب کنید');
+        $cat = (int)($in['categoryId'] ?? 0);
+        $st = $pdo->prepare("SELECT type FROM fin_categories WHERE id=?"); $st->execute([$cat]);
+        if (!in_array($st->fetchColumn(), ['expense', 'balance'], true)) fail('سرفصل هزینه را انتخاب کنید');
+        $dk = fin_date_key($in['year'], $in['month'], $in['day']);
+        $lock = fin_lock_key($pdo);
+        if ($lock && $dk <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند و قابل ثبت یا تغییر نیستند');
+        $person = !empty($in['personId']) ? (int)$in['personId'] : null;
+        $ref = mb_substr((string)($in['refNo'] ?? ''), 0, 60) ?: null; $note = mb_substr((string)($in['note'] ?? ''), 0, 500);
+        $year = fa2en($in['year']); $day = fa2en($in['day']);
+        $file = mb_substr((string)($in['filePath'] ?? ''), 0, 255) ?: null; $fname = mb_substr((string)($in['fileName'] ?? ''), 0, 255) ?: null;
+        if (!empty($in['id'])) {
+            $st = $pdo->prepare("SELECT * FROM fin_transactions WHERE id=? AND account_id=? AND kind='payment'"); $st->execute([(int)$in['id'], (int)$fund['id']]); $old = $st->fetch();
+            if (!$old || $old['status'] !== 'pending') fail('فقط هزینهٔ تسویه‌نشده قابل ویرایش است');
+            $pdo->prepare("UPDATE fin_transactions SET year=?, month=?, day=?, date_key=?, amount=?, person_id=?, category_id=?, ref_no=?, note=?, file_path=?, file_name=?, updated_by=? WHERE id=?")
+                ->execute([$year, $in['month'], $day, $dk, $amount, $person, $cat, $ref, $note, $file, $fname, $_SESSION['user_id'] ?? null, (int)$old['id']]);
+            reply(['ok' => true, 'id' => (int)$old['id']]);
+        }
+        $st = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_transactions WHERE year=?"); $st->execute([$year]);
+        $pdo->prepare("INSERT INTO fin_transactions (kind, year, month, day, date_key, amount, account_id, person_id, category_id, unit_id, method, ref_no, status, note, file_path, file_name, doc_no, created_by) VALUES ('payment',?,?,?,?,?,?,?,?,?,'cash',?, 'pending',?,?,?,?,?)")
+            ->execute([$year, $in['month'], $day, $dk, $amount, (int)$fund['id'], $person, $cat, $fund['unit_id'] ?: null, $ref, $note, $file, $fname, (int)$st->fetchColumn(), $_SESSION['user_id'] ?? null]);
+        $nid = (int)$pdo->lastInsertId();
+        doc_approval_touch($pdo, 'fin_transactions', $nid, 'payment', true);
+        reply(['ok' => true, 'id' => $nid]);
+    }
+    case 'petty_expense_delete': {
+        need($pdo, 'petty.create');
+        $in = input();
+        $st = $pdo->prepare("SELECT t.*, a.kind AS akind FROM fin_transactions t JOIN fin_accounts a ON a.id=t.account_id WHERE t.id=?"); $st->execute([(int)($in['id'] ?? 0)]); $t = $st->fetch();
+        if (!$t || $t['akind'] !== 'petty' || $t['kind'] !== 'payment') fail('هزینهٔ تنخواه پیدا نشد', 404);
+        petty_can_use($pdo, petty_fund($pdo, $t['account_id']));
+        if ($t['status'] !== 'pending') fail('هزینهٔ تسویه‌شده قابل حذف نیست');
+        $pdo->prepare("DELETE FROM fin_transactions WHERE id=?")->execute([(int)$t['id']]);
+        reply(['ok' => true]);
+    }
+    // تسویه و شارژ مجدد: هزینه‌های انتخاب‌شده سند می‌خورند (بدهکار سرفصل هزینه / بستانکار تنخواه) و همان مبلغ از حساب مبدأ به تنخواه منتقل می‌شود
+    case 'petty_settle': {
+        need($pdo, 'petty.settle');
+        $in = input();
+        $fund = petty_fund($pdo, $in['accountId'] ?? 0);
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)($in['ids'] ?? [])))));
+        if (!$ids) fail('هزینه‌ای انتخاب نشده است');
+        $src = (int)($in['sourceAccountId'] ?? 0);
+        $replenish = !isset($in['replenish']) || !empty($in['replenish']);
+        if ($replenish) { $st = $pdo->prepare("SELECT kind FROM fin_accounts WHERE id=?"); $st->execute([$src]); $sk = $st->fetchColumn(); if (!$sk || $sk === 'petty' || $src === (int)$fund['id']) fail('حساب بانک یا صندوق مبدأ شارژ را انتخاب کنید'); }
+        if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ تسویه را انتخاب کنید');
+        $dk = fin_date_key($in['year'], $in['month'], $in['day']);
+        $lock = fin_lock_key($pdo);
+        if ($lock && $dk <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند');
+        $in2 = implode(',', $ids);
+        $rows = $pdo->query("SELECT * FROM fin_transactions WHERE id IN ($in2) AND account_id=" . (int)$fund['id'] . " AND kind='payment' AND status='pending'")->fetchAll();
+        if (count($rows) !== count($ids)) fail('بعضی از هزینه‌ها پیدا نشد یا قبلاً تسویه شده است');
+        $total = 0;
+        foreach ($rows as $r) { if ($lock && (int)$r['date_key'] <= $lock) fail('بعضی هزینه‌ها در دورهٔ قفل‌شده‌اند'); fin_budget_guard($pdo, (int)$r['category_id'], $r['unit_id'] ? (int)$r['unit_id'] : 0, $r['year'], (int)$r['date_key'], (int)$r['amount'], (int)$r['id']); $total += (int)$r['amount']; }
+        $year = fa2en($in['year']);
+        $pdo->beginTransaction();
+        try {
+            $tid = null;
+            if ($replenish) {
+                $st = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_transactions WHERE year=?"); $st->execute([$year]);
+                $pdo->prepare("INSERT INTO fin_transactions (kind, year, month, day, date_key, amount, account_id, to_account_id, method, status, note, doc_no, created_by) VALUES ('transfer',?,?,?,?,?,?,?,'transfer','done',?,?,?)")
+                    ->execute([$year, $in['month'], fa2en($in['day']), $dk, $total, $src, (int)$fund['id'], 'شارژ مجدد تنخواه — ' . $fund['name'], (int)$st->fetchColumn(), $_SESSION['user_id'] ?? null]);
+                $tid = (int)$pdo->lastInsertId();
+            }
+            $pdo->prepare("INSERT INTO fin_petty_settlements (account_id, source_account_id, transfer_id, year, month, day, date_key, amount, expense_count, note, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+                ->execute([(int)$fund['id'], $replenish ? $src : null, $tid, $year, $in['month'], fa2en($in['day']), $dk, $total, count($rows), mb_substr((string)($in['note'] ?? ''), 0, 255) ?: null, $_SESSION['user_id'] ?? null]);
+            $sid = (int)$pdo->lastInsertId();
+            $pdo->exec("UPDATE fin_transactions SET status='done', settlement_id=$sid WHERE id IN ($in2)");
+            $pdo->commit();
+        } catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('تسویه ذخیره نشد: ' . $e->getMessage(), 500); }
+        reply(['ok' => true, 'id' => $sid, 'amount' => $total]);
     }
     case 'fin_account_save': {
         need($pdo, !empty(input()['id']) ? 'finAccount.edit' : 'finAccount.create');

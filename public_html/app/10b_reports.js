@@ -327,7 +327,7 @@ function rptCashFlowHtml(){
   }
   const cols = [
     { id:'name', label:'حساب', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.acc.name, text:r=>r.acc.name, cell:r=>r.acc.name },
-    { id:'kind', label:'نوع', sort:r=>r.acc.kind, text:r=>mkLabel(FIN_ACC_KINDS, r.acc.kind), cell:r=>mkLabel(FIN_ACC_KINDS, r.acc.kind) },
+    { id:'kind', label:'نوع', sort:r=>r.acc.kind, text:r=>mkLabel(FIN_ACC_KINDS_ALL, r.acc.kind), cell:r=>mkLabel(FIN_ACC_KINDS_ALL, r.acc.kind) },
     rptMoneyCol('open', 'مانده ابتدای بازه', r=>r.open), rptMoneyCol('in', 'ورود', r=>r.inn), rptMoneyCol('out', 'خروج', r=>r.out), rptMoneyCol('close', 'مانده پایان بازه', r=>r.close),
   ];
   return rptShell('گردش حساب‌ها', `${rptNote('حساب‌های بانک، صندوق و تنخواه. فقط اسناد انجام‌شده؛ روی هر حساب بزنید تا ریز گردش باز شود.')}

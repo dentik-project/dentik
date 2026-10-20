@@ -993,7 +993,7 @@ const inScope = r => !r || r._v===undefined || +r._v===1;
 const permRow = (entity, act, r) => perm(`${entity}.${act}`) && inScope(r);
 function can(pid, k){ return hasPerm(`${pid}.${k}`); }
 /* دسترسی به دادهٔ هر حوزه (همان فهرست سرور در fin_data / inv_data / mk_data) — برای بارگذاری داده و بخش‌های وابسته */
-const FIN_VIEW = ['receipt.view','payment.view','transfer.view','cheque.view','finAccount.view','finCategory.view','budget.view','journal.view','coa.view','approval.view','payroll.view','finSettings.view','asset.view','report.treasury','report.statements','report.sales','report.purchase','report.stock','report.product','report.hr'];
+const FIN_VIEW = ['petty.view','receipt.view','payment.view','transfer.view','cheque.view','finAccount.view','finCategory.view','budget.view','journal.view','coa.view','approval.view','payroll.view','finSettings.view','asset.view','report.treasury','report.statements','report.sales','report.purchase','report.stock','report.product','report.hr'];
 const INV_VIEW = ['purchaseInvoice.view','purchaseReturn.view','stock.view','stockIn.view','stockOut.view','stockOpening.view','stockCount.view','stockTransfer.view','asset.view','receipt.view','payment.view','report.stock','report.product','report.purchase','report.statements'];
 const MK_VIEW = ['opportunity.view','crmAction.view','note.view','campaign.view','ad.view','channel.view','report.crm','report.person','report.mkt'];
 const SALE_VIEW = ['proforma.view','saleInvoice.view','saleReturn.view','serviceInvoice.view'];

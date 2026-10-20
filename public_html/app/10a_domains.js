@@ -80,6 +80,7 @@ const DOMAINS = {
     ['payments','پرداخت', ()=>seeAny('payment'), 'finance', ()=>finReady(()=>finTxnsHtml('payment'))],
     ['transfers','انتقال', ()=>seeAny('transfer'), 'finance', ()=>finReady(()=>finTxnsHtml('transfer'))],
     ['cheques','چک', ()=>seeAny('cheque'), 'finance', ()=>finReady(finChequesHtml)],
+    ['petty','تنخواه', ()=>perm('petty.view'), 'finance', ()=>finReady(pettyHtml)],
     ['accounts','حساب', ()=>perm('finAccount.view') || perm('finCategory.view'), 'finance', ()=>finReady(finAccountsHtml)],
     ['budget','بودجه', ()=>perm('budget.view'), 'finance', ()=>finReady(finBudgetHtml)],
   ]},
