@@ -3174,3 +3174,6 @@ button.sch-bar:hover{ background:#ECECE8; }
 .tk-late-slot{ width:46px; }
 .tk-del{ color:var(--ink-faint); } .tk-del:hover{ color:#b03a2e; background:#fdeaea; }
 .tk-ref{ display:block; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.icon-only-btn.tk-del{ width:26px; height:26px; border:0 !important; background:transparent !important; box-shadow:none !important; padding:0; color:var(--ink-faint); }
+.icon-only-btn.tk-del svg{ width:15px; height:15px; }
+.icon-only-btn.tk-del:hover{ color:#b03a2e; background:#fdeaea !important; }
