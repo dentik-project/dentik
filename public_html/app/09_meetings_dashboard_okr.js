@@ -1099,11 +1099,16 @@ function doneTasksOpen(){ try{ return localStorage.getItem('dentik.doneTasksOpen
 function toggleDoneTasksOpen(){ try{ localStorage.setItem('dentik.doneTasksOpen', doneTasksOpen()? '0' : '1'); }catch(e){} render(); }
 function setTasksSearchQ(v){ state.tasksSearchQ = v; render(); }
 /* منشأ هر تسک: جلسه، هدف، تکراری (از تقویم کار)، آزاد */
-const TASK_ORIGINS = [['meeting','جلسه','n'],['objective','هدف','g'],['recurring','تکراری','a'],['free','آزاد','n']];
+const TASK_ORIGINS = [['meeting','جلسه','n'],['objective','هدف','g'],['process','فرایند','a'],['free','آزاد','n']];
+/* تکرار منشأ نیست: تسکِ تکرارشونده منشأ خودش (آزاد، جلسه، فرایند …) را دارد و فقط در جدول آیکون تکرار جلوی نامش می‌آید */
+const taskIsRepeating = a => ['daily','weekly','monthly','yearly'].includes(a.scheduleType);
 function taskOriginOf(a){
   if(a.originType==='meeting' || a.meetingId){ const m = MEETINGS.find(x=>+x.id===+a.meetingId); return { k:'meeting', l:'جلسه', t:'n', ref: m ? m.title : '' }; }
   if(a.originType==='objective' || a.krId){ const k = OKR_KRS.find(x=>+x.id===+a.krId); return { k:'objective', l:'هدف', t:'g', ref: k ? k.title : '' }; }
-  if(['daily','weekly','monthly','yearly'].includes(a.scheduleType)) return { k:'recurring', l:'تکراری', t:'a', ref:'' };
+  if(a.originType==='process' || a.originType==='activity_process' || a.processId || a.sourceActivityId){
+    const pr = a.processId && typeof PROCESSES!=='undefined' ? PROCESSES.find(x=>+x.id===+a.processId) : null, ac = !pr && a.sourceActivityId && typeof ACTIVITIES!=='undefined' ? ACTIVITIES.find(x=>+x.id===+a.sourceActivityId) : null;
+    return { k:'process', l:'فرایند', t:'a', ref: pr ? pr.title : (ac ? ac.title : '') };
+  }
   return { k:'free', l:'آزاد', t:'n', ref:'' };
 }
 function adminTaskRowHtml(a, doneMode){
@@ -1154,7 +1159,7 @@ function pageMeetingActionsAdmin(){
   const ownerNm = a => a.ownerId==='0' && a.queuePositionId ? `صف ${taskQueueName(a)}` : (userById(a.ownerId)||{}).fullName || '';
   const cols = [
     { id:'tick', label:'', width:44, clip:false, cell:a=>taskTickHtml(a) },
-    { id:'title', label:'تسک', strong:true, sort:a=>a.title||a.description||'', text:a=>a.title||a.description||'', cell:a=>`<span class="${a.status==='done'?'tk-done-t':''}">${a.title||a.description||''}</span>` },
+    { id:'title', label:'تسک', strong:true, sort:a=>a.title||a.description||'', text:a=>a.title||a.description||'', cell:a=>`<span class="tk-tcell"><span class="${a.status==='done'?'tk-done-t':''}">${a.title||a.description||''}</span>${taskIsRepeating(a) ? `<span class="tk-rep" title="تکرار شونده">${typeof SCH_ICO_REPEAT!=='undefined' ? SCH_ICO_REPEAT : ''}</span>` : ''}</span>` },
     { id:'origin', label:'منشأ', filter:'select', options:[['all','همهٔ منشأها'], ...TASK_ORIGINS.map(o=>[o[0], o[1]])], match:(a,v)=>origin(a).k===v, text:a=>origin(a).l, cell:a=>stPill(origin(a).l, origin(a).t) },
     { id:'ref', label:'مرجع', text:a=>origin(a).ref, cell:a=>origin(a).ref ? `<span class="fin-dim">${origin(a).ref}</span>` : '<span class="fin-dim">—</span>' },
     { id:'owner', label:'مسئول', filter:true, sort:ownerNm, text:ownerNm, cell:a=>ownerNm(a)||'—' },

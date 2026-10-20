@@ -3163,3 +3163,7 @@ button.sch-bar:hover{ background:#ECECE8; }
 /* برچسب «تأخیر» همیشه در یک ستونِ ثابت (کنار لبهٔ سلول) تا زیر هم بیایند، نه جلو و عقب بر اساس عرض دکمهٔ وضعیت */
 .tk-stcell{ display:flex; align-items:center; gap:8px; }
 .tk-late-slot{ flex:none; width:52px; display:flex; justify-content:center; }
+
+/* آیکون «تکرار شونده» دقیقاً جلوی نام تسک در جدول */
+.tk-tcell{ display:inline-flex; align-items:center; gap:6px; max-width:100%; }
+.tk-rep{ flex:none; display:inline-flex; color:var(--ink-faint); cursor:help; } .tk-rep svg{ width:14px; height:14px; }
