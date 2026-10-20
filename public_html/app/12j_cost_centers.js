@@ -6,10 +6,16 @@ const ccById = id => ccAll().find(c=>c.id===+id);
 const ccName = id => { const c = ccById(id); if(!c) return ''; const p = c.parentId ? ccById(c.parentId) : null; return p ? `${p.name} › ${c.name}` : c.name; };
 const ccGroups = () => ccAll().filter(c=>!c.parentId);
 /* انتخاب مرکز هزینه در فرم‌ها: گروه‌ها با مرکزهایشان (optgroup)؛ گروهِ بی‌مرکز خودش انتخاب می‌شود */
-function ccSelectHtml(id, cur, dis){
-  const act = c=>c.active || +cur===c.id;
+/* تنخواهِ مؤثر یک مرکز: اتصال خودش، وگرنه اتصال گروه */
+const ccFundId = c => c.pettyAccountId || (c.parentId && (ccById(c.parentId)||{}).pettyAccountId) || 0;
+/* fund: فقط مراکز وصل‌شده به آن تنخواه (اگر تنخواه مرکزی نداشته باشد، مراکزِ بدون تنخواه) */
+function ccSelectHtml(id, cur, dis, fund){
+  /* تنخواه مرکز دارد ← فقط همان‌ها؛ ندارد ← مراکزی که به هیچ تنخواهی وصل نیستند */
+  const mine = fund ? ccAll().filter(c=>String(ccFundId(c))===String(fund)).map(c=>c.id) : null;
+  const ok = c => !fund || (mine.length ? mine.includes(c.id) : !ccFundId(c));
+  const act = c=>(c.active || +cur===c.id) && (ok(c) || +cur===c.id);
   const opt = c=>`<option value="${c.id}" ${+cur===c.id ? 'selected' : ''}>${c.name}</option>`;
-  const body = ccGroups().filter(act).map(g=>{ const kids = ccAll().filter(k=>k.parentId===g.id && act(k)); return kids.length ? `<optgroup label="${g.name}">${kids.map(opt).join('')}</optgroup>` : opt(g); }).join('');
+  const body = ccGroups().map(g=>{ const kids = ccAll().filter(k=>k.parentId===g.id && act(k)); return kids.length ? `<optgroup label="${g.name}">${kids.map(opt).join('')}</optgroup>` : (act(g) ? opt(g) : ''); }).join('');
   return `<select id="${id}" ${dis||''}><option value="">بدون مرکز هزینه</option>${body}</select>`;
 }
 /* ---- گزارش: گردش مرکز هزینه (پرداخت‌های انجام‌شده، به تفکیک گروه و مرکز، با ریز اسناد) ---- */
@@ -45,6 +51,7 @@ function settingsCostCentersHtml(){
     { id:'name', label:'مرکز هزینه', align:'right', strong:true, keepDigits:true, sort:c=>c.name, text:c=>c.name, cell:c=>`${c.parentId ? '<span class="fin-dim">— </span>' : ''}${c.name}${c.active ? '' : ' <span class="fin-sub">غیرفعال</span>'}` },
     { id:'code', label:'کد', text:c=>c.code, cell:c=>c.code ? `<span class="num">${faDigits(c.code)}</span>` : '—' },
     { id:'kind', label:'نوع', text:c=>c.parentId ? 'مرکز' : 'گروه', cell:c=>c.parentId ? stPill('مرکز', 'n') : stPill('گروه', 'b') },
+    { id:'fund', label:'تنخواه', text:c=>{ const f = finAcc(ccFundId(c)); return f ? f.name : ''; }, cell:c=>{ const f = finAcc(ccFundId(c)); return f ? `${f.name}${c.pettyAccountId ? '' : ' <span class="fin-dim">(از گروه)</span>'}` : '—'; } },
     { id:'n', label:'سند', sort:c=>FIN.txns.filter(t=>t.costCenterId===c.id).length, cell:c=>fmtNum(FIN.txns.filter(t=>t.costCenterId===c.id).length) },
   ];
   return pageShell({ title:'مرکز هزینه', tableKey:'costCenters', tools:`${dtToolsHtml('costCenters', cols)}${perm('finCategory.create') ? `<button class="btn" onclick="openCostCenter('new')">+ مرکز هزینه</button>` : ''}`,
@@ -60,12 +67,13 @@ function costCenterFormHtml(){
     <div class="sf-row"><div class="field"><label>نام</label><input id="cc-name" value="${c ? c.name.replace(/"/g, '&quot;') : ''}"/></div>
       <div class="field"><label>کد (اختیاری)</label><input id="cc-code" class="num" dir="ltr" value="${c ? (c.code||'') : ''}"/></div></div>
     <div class="field"><label>زیر گروه</label>${mkSelectHtml('cc-parent', ccGroups().filter(g=>!c || g.id!==c.id).map(g=>[g.id, g.name]), c ? c.parentId : '', 'بدون گروه (خودش گروه است)', hasKids ? 'disabled' : '')}${hasKids ? '<div class="de-hint">این گروه مرکز دارد؛ زیر گروه دیگر نمی‌رود.</div>' : ''}</div>
+    <div class="field"><label>تنخواه <span class="fin-dim">(اختیاری؛ پرداخت این مرکز از همین تنخواه ثبت می‌شود. برای گروه، شامل مراکز زیرش هم می‌شود)</span></label>${mkSelectHtml('cc-fund', FIN.accounts.filter(a=>a.kind==='petty' && (a.active || (c && a.id===c.pettyAccountId))).map(a=>[a.id, a.name]), c ? c.pettyAccountId : '', 'بدون تنخواه')}</div>
     ${isEdit ? `<div class="field"><label class="fin-check"><input type="checkbox" id="cc-active" ${c.active ? 'checked' : ''}/> فعال (در فرم پرداخت قابل انتخاب)</label></div>` : ''}` });
 }
 async function saveCostCenter(){
   const v = id => (document.getElementById(id)||{}).value || '';
   if(!v('cc-name').trim()){ alert('نام را وارد کنید.'); return; }
-  const body = { name:v('cc-name').trim(), code:v('cc-code').trim(), parentId:v('cc-parent') };
+  const body = { name:v('cc-name').trim(), code:v('cc-code').trim(), parentId:v('cc-parent'), pettyAccountId:v('cc-fund') };
   if(state.ccForm!=='new'){ body.id = state.ccForm; body.active = !!(document.getElementById('cc-active')||{}).checked; }
   try{ await api('cost_center_save', {method:'POST', body}); await loadFinData(); closeCostCenter(); showToast('ذخیره شد'); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
@@ -75,3 +83,12 @@ async function deleteCostCenter(id){
   try{ await api('cost_center_delete', {method:'POST', body:{id}}); await loadFinData(); SF_DIRTY.closeCostCenter = false; closeCostCenter(); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
+
+/* انتخاب مراکز هزینهٔ یک تنخواه در فرم حساب (چک‌باکس؛ هر مرکز فقط به یک تنخواه وصل است) */
+function ccPickerHtml(fundId, dis){
+  const row = (c, d) => { const f = ccFundId(c), other = f && String(f)!==String(fundId) ? finAcc(f) : null, mine = fundId && String(c.pettyAccountId)===String(fundId);
+    return `<label class="fin-check" style="margin-inline-start:${d*18}px"><input type="checkbox" class="cc-pick" value="${c.id}" ${mine ? 'checked' : ''} ${dis||''}/> ${c.name}${other ? ` <span class="fin-dim">(فعلاً: ${other.name})</span>` : ''}</label>`; };
+  const L = ccGroups().map(g=>row(g, 0) + ccAll().filter(k=>k.parentId===g.id).map(k=>row(k, 1)).join('')).join('');
+  return L ? `<div class="cc-pick-box">${L}</div>` : '<div class="de-hint">هنوز مرکز هزینه‌ای تعریف نشده</div>';
+}
+const ccPickValue = () => [...document.querySelectorAll('.cc-pick:checked')].map(i=>+i.value);

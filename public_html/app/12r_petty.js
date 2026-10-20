@@ -63,7 +63,7 @@ function pettyTxnFormHtml(){
       <div class="field"><label>تنخواه</label>${mkSelectHtml('pt-acc', funds.map(a=>[a.id, a.name]), curAcc, 'انتخاب تنخواه', 'onchange="pettyFilterCats()"')}</div>
       <div class="field"><label>بابت (سرفصل)</label><select id="pt-cat"><option value="">انتخاب سرفصل</option>${cats}</select></div>
     </div>
-    ${kind==='payment' && ccAll().length ? `<div class="field"><label>مرکز هزینه</label>${ccSelectHtml('pt-cc', t ? t.costCenterId : '')}</div>` : ''}
+    ${kind==='payment' && ccAll().length ? `<div class="field" id="pt-cc-w"><label>مرکز هزینه</label>${ccSelectHtml('pt-cc', t ? t.costCenterId : '', '', curAcc)}</div>` : ''}
     <div class="sf-row">
       <div class="field"><label>شمارهٔ رسید / فاکتور</label>${latinNumInputHtml('pt-ref', t ? t.refNo : '', 'text')}</div>
       <div class="field"><label>شرح</label><input id="pt-note" value="${t ? String(t.note).replace(/"/g,'&quot;') : ''}"/></div>
@@ -118,7 +118,14 @@ function pettyPickValue(){
   document.querySelectorAll('.pt-pick>.pt-n').forEach(walk); return out;
 }
 const pettyCatOk = (acc, c) => { if(!acc || !acc.catCodes || !acc.catCodes.length) return true; const code = String(finCatCode(c)), par = c.parentId ? String(finCatCode(finCat(c.parentId))) : ''; return acc.catCodes.some(p=>code.startsWith(p) || (par && par.startsWith(p))); };
+function pettyFilterCc(){
+  const w = document.getElementById('pt-cc-w'); if(!w) return;
+  const cur = (document.getElementById('pt-cc')||{}).value, f = (document.getElementById('pt-acc')||{}).value;
+  w.innerHTML = `<label>مرکز هزینه</label>${ccSelectHtml('pt-cc', '', '', f)}`;
+  const s = document.getElementById('pt-cc'); if(s && cur && [...s.options].some(o=>o.value===cur)) s.value = cur;
+}
 function pettyFilterCats(){
+  pettyFilterCc();
   const sel = document.getElementById('pt-cat'), acc = finAcc((document.getElementById('pt-acc')||{}).value); if(!sel) return;
   [...sel.options].forEach(o=>{ if(!o.value) return; const c = finCat(+o.value), ok = pettyCatOk(acc, c); o.hidden = !ok; o.disabled = !ok; if(!ok && o.selected) sel.value = ''; });
 }

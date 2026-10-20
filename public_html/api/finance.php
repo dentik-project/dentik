@@ -21,10 +21,32 @@ function fin_cat_allowed($pdo, $catId) {
 // مرکز هزینه (0068): جدول و ستون اگر مهاجرت هنوز اجرا نشده باشد همین‌جا ساخته می‌شود
 function cc_ensure($pdo) {
     static $done = false; if ($done) return; $done = true;
-    try { if ($pdo->query("SHOW COLUMNS FROM fin_transactions LIKE 'cost_center_id'")->fetch() && $pdo->query("SHOW TABLES LIKE 'cost_centers'")->fetch()) return;
+    try { if ($pdo->query("SHOW COLUMNS FROM fin_transactions LIKE 'cost_center_id'")->fetch() && $pdo->query("SHOW TABLES LIKE 'cost_centers'")->fetch()) { $pdo->exec("ALTER TABLE cost_centers ADD COLUMN IF NOT EXISTS petty_account_id INT NULL"); return; }
         $pdo->exec("CREATE TABLE IF NOT EXISTS cost_centers (id INT AUTO_INCREMENT PRIMARY KEY, parent_id INT NULL, code VARCHAR(20) NULL, name VARCHAR(150) NOT NULL, sort_order INT NOT NULL DEFAULT 0, active TINYINT(1) NOT NULL DEFAULT 1, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_cost_center_code (code)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
         $pdo->exec("ALTER TABLE fin_transactions ADD COLUMN IF NOT EXISTS cost_center_id INT NULL");
+        $pdo->exec("ALTER TABLE cost_centers ADD COLUMN IF NOT EXISTS petty_account_id INT NULL");
     } catch (PDOException $e) {}
+}
+// مراکز هزینهٔ وصل‌شده به یک تنخواه (مستقیم یا از گروهِ والا؛ اتصال خودِ مرکز بر گروه مقدم است). خالی = این تنخواه محدودیتی ندارد
+function petty_cc_ids($pdo, $fundId) {
+    cc_ensure($pdo); $ids = [];
+    try { foreach ($pdo->query("SELECT c.id, COALESCE(c.petty_account_id, p.petty_account_id) AS f FROM cost_centers c LEFT JOIN cost_centers p ON p.id=c.parent_id")->fetchAll() as $r) if ((int)$r['f'] === (int)$fundId) $ids[] = (int)$r['id']; } catch (PDOException $e) {}
+    return $ids;
+}
+// اتصال مراکز هزینه به یک تنخواه از فرم حساب: فقط مراکزی که الان مال همین تنخواه‌اند آزاد و مراکز انتخاب‌شده وصل می‌شوند
+function petty_link_cc($pdo, $fundId, $ids) {
+    cc_ensure($pdo);
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+    $pdo->prepare("UPDATE cost_centers SET petty_account_id=NULL WHERE petty_account_id=?")->execute([$fundId]);
+    foreach ($ids as $cid) $pdo->prepare("UPDATE cost_centers SET petty_account_id=? WHERE id=?")->execute([$fundId, $cid]);
+}
+function petty_cc_check($pdo, $fund, $in, $kind) {
+    if ($kind !== 'payment' || empty($in['costCenterId'])) return;
+    $ids = petty_cc_ids($pdo, $fund['id']); $cc = (int)$in['costCenterId'];
+    if ($ids && !in_array($cc, $ids, true)) fail('این مرکز هزینه به این تنخواه وصل نیست', 403);
+    // مرکزی که به تنخواهِ دیگری وصل است برای این تنخواه مجاز نیست
+    $st = $pdo->prepare("SELECT COALESCE(c.petty_account_id, p.petty_account_id) FROM cost_centers c LEFT JOIN cost_centers p ON p.id=c.parent_id WHERE c.id=?"); $st->execute([$cc]);
+    $f = (int)$st->fetchColumn(); if ($f && $f !== (int)$fund['id']) fail('این مرکز هزینه به تنخواه دیگری وصل است', 403);
 }
 // مرکز هزینهٔ یک سند پرداخت (اختیاری)
 function fin_txn_cc($pdo, $id, $in, $kind) {
@@ -249,6 +271,7 @@ switch ($action) {
         // هر تنخواه فقط به گروه‌ها/معین‌های تعیین‌شدهٔ خودش دسترسی دارد (خالی = همه)
         $allowed = array_filter(explode(',', (string)($fund['cat_codes'] ?? '')));
         if ($allowed) { $ok = false; foreach ($allowed as $pre) foreach ([(string)$cr['code'], (string)$cr['pcode']] as $cc) if ($cc !== '' && strpos($cc, $pre) === 0) $ok = true; if (!$ok) fail('این سرفصل برای این تنخواه مجاز نیست', 403); }
+        petty_cc_check($pdo, $fund, $in, $kind);
         $dk = fin_date_key($in['year'], $in['month'], $in['day']);
         $lock = fin_lock_key($pdo);
         if ($lock && $dk <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند و قابل ثبت یا تغییر نیستند');
@@ -297,14 +320,16 @@ switch ($action) {
         $code = mb_substr(trim((string)($in['code'] ?? '')), 0, 20) ?: null;
         $parent = !empty($in['parentId']) ? (int)$in['parentId'] : null;
         if ($parent) { $st = $pdo->prepare("SELECT parent_id FROM cost_centers WHERE id=?"); $st->execute([$parent]); $pr = $st->fetch(); if (!$pr) fail('گروه پیدا نشد'); if ($pr['parent_id']) fail('زیر یک مرکز نمی‌شود مرکز ساخت؛ فقط زیر گروه'); }
+        $fund = !empty($in['pettyAccountId']) ? (int)$in['pettyAccountId'] : null;
+        if ($fund) { $st = $pdo->prepare("SELECT COUNT(*) FROM fin_accounts WHERE id=? AND kind='petty'"); $st->execute([$fund]); if (!(int)$st->fetchColumn()) fail('تنخواه پیدا نشد'); }
         try {
             if (!empty($in['id'])) {
                 $id = (int)$in['id']; if ($parent === $id) $parent = null;
-                $pdo->prepare("UPDATE cost_centers SET parent_id=?, code=?, name=?, active=? WHERE id=?")->execute([$parent, $code, $name, isset($in['active']) && !$in['active'] ? 0 : 1, $id]);
+                $pdo->prepare("UPDATE cost_centers SET parent_id=?, code=?, name=?, active=?, petty_account_id=? WHERE id=?")->execute([$parent, $code, $name, isset($in['active']) && !$in['active'] ? 0 : 1, $fund, $id]);
                 reply(['ok' => true, 'id' => $id]);
             }
             $so = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM cost_centers")->fetchColumn();
-            $pdo->prepare("INSERT INTO cost_centers (parent_id, code, name, sort_order) VALUES (?,?,?,?)")->execute([$parent, $code, $name, $so]);
+            $pdo->prepare("INSERT INTO cost_centers (parent_id, code, name, sort_order, petty_account_id) VALUES (?,?,?,?,?)")->execute([$parent, $code, $name, $so, $fund]);
             reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
         } catch (PDOException $e) { fail('کد تکراری است یا ذخیره نشد', 422); }
     }
@@ -341,12 +366,14 @@ switch ($action) {
                 $vals[] = (int)$in['id'];
                 $pdo->prepare("UPDATE fin_accounts SET name=?, kind=?, unit_id=?, account_no=?, opening_balance=?, active=? WHERE id=?")->execute($vals);
                 $pdo->prepare("UPDATE fin_accounts SET person_id=?, coa_code=?, petty_limit=?, cat_codes=? WHERE id=?")->execute([$pp[0], $pp[1], $pp[2], $pp[3], (int)$in['id']]);
+                if ($petty && array_key_exists('ccIds', $in)) petty_link_cc($pdo, (int)$in['id'], (array)$in['ccIds']);
                 reply(['ok' => true, 'id' => (int)$in['id']]);
             }
             $vals[] = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM fin_accounts")->fetchColumn();
             $pdo->prepare("INSERT INTO fin_accounts (name, kind, unit_id, account_no, opening_balance, active, sort_order) VALUES (?,?,?,?,?,?,?)")->execute($vals);
             $nid = (int)$pdo->lastInsertId();
             $pdo->prepare("UPDATE fin_accounts SET person_id=?, coa_code=?, petty_limit=?, cat_codes=? WHERE id=?")->execute([$pp[0], $pp[1], $pp[2], $pp[3], $nid]);
+            if ($petty && array_key_exists('ccIds', $in)) petty_link_cc($pdo, $nid, (array)$in['ccIds']);
             reply(['ok' => true, 'id' => $nid]);
         } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
     }

@@ -3092,3 +3092,5 @@ table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--bord
 /* منوی گزینه‌های پنل فیلتر: به اندازهٔ متن گزینه‌ها (نه فقط عرض فیلد) و متن بلند بریده نشود */
 .dt-filterpanel .row-menu-panel.pg-inline-menu{ left:0 !important; right:auto !important; width:max-content !important; min-width:100% !important; max-width:calc(100% + 80px) !important; box-sizing:border-box; }
 .dt-filterpanel .row-menu-panel.pg-inline-menu .pg-select-item{ white-space:normal; line-height:1.7; }
+.cc-pick-box{ display:flex; flex-direction:column; gap:6px; max-height:180px; overflow:auto; padding:8px 10px; border:1px solid var(--border); border-radius:12px; background:#fafaf9; }
+.cc-pick-box .fin-check{ padding:0 !important; min-height:0 !important; margin-top:0 !important; margin-bottom:0 !important; height:auto !important; }

@@ -51,7 +51,7 @@ async function loadFinData(){
     const d = await api('fin_data');
     FIN.ready = d.ready!==false; FIN.myUnit = +d.myUnit||0; FIN.allUnits = !!d.allUnits;
     FIN.accounts = (d.accounts||[]).map(a=>({ id:+a.id, name:a.name||'', kind:a.kind||'bank', unitId: a.unit_id? +a.unit_id : 0, accountNo:a.account_no||'', opening:+a.opening_balance||0, active:+a.active!==0, sortOrder:+a.sort_order||0, personId:+a.person_id||0, coaCode:a.coa_code||'', limit:+a.petty_limit||0, catCodes:String(a.cat_codes||'').split(',').filter(Boolean) }));
-    FIN.costCenters = (d.costCenters||[]).map(c=>({ id:+c.id, parentId:+c.parent_id||0, code:c.code||'', name:c.name||'', sortOrder:+c.sort_order||0, active:+c.active!==0 }));
+    FIN.costCenters = (d.costCenters||[]).map(c=>({ id:+c.id, parentId:+c.parent_id||0, code:c.code||'', name:c.name||'', sortOrder:+c.sort_order||0, active:+c.active!==0, pettyAccountId:+c.petty_account_id||0 }));
     FIN.myPersons = (d.myPersons||[]).map(Number); FIN.pettySettlements = (d.pettySettlements||[]).map(s=>({ id:+s.id, accountId:+s.account_id, sourceId:+s.source_account_id||0, transferId:+s.transfer_id||0, year:s.year, month:s.month, day:s.day, key:+s.date_key||0, amount:+s.amount||0, n:+s.expense_count||0, note:s.note||'', createdBy:s.created_by||'' }));
     FIN.cats = finMapCats(d.categories);
     FIN.txns = digitsIn(d.transactions||[]).map(t=>({ _v: t._v===undefined ? 1 : +t._v, _vc: +t._vc===1, approval:t.approval||'approved', approvedBy:t.approved_by ? String(t.approved_by) : '', approvedAt:t.approved_at||'', id:+t.id, docNo:+t.doc_no||0, kind:t.kind, year:t.year, month:t.month, day:t.day, key:+t.date_key||0, amount:+t.amount||0,
@@ -553,6 +553,7 @@ function finAccountFormHtml(){
         <div class="field"><label>سقف تنخواه (تومان)</label><input id="fa-limit" class="num" inputmode="numeric" ${dis} value="${a && a.limit ? fmtNum(a.limit) : ''}" placeholder="۰" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
       </div>
       <div class="field"><label>حساب معین دفتر کل</label>${mkSelectHtml('fa-coa', coaLeaves().filter(x=>/^11/.test(x.code)).map(x=>[x.code, `${faDigits(x.code)} — ${x.name}`]), a ? a.coaCode : '', 'پیش‌فرض: موجودی نقد و بانک (۱۱۱۰)', dis)}</div>
+      <div class="field"><label>مراکز هزینهٔ این تنخواه <span class="fin-dim">(در ثبت پرداخت تنخواه فقط همین‌ها پیشنهاد می‌شود؛ خالی = همه. اتصال یک گروه، مراکز زیرش را هم شامل می‌شود)</span></label>${typeof ccPickerHtml==='function' ? ccPickerHtml(a ? a.id : 0, dis) : ''}</div>
       <div class="field"><label>گروه‌ها و معین‌های مجاز برای ثبت <span class="fin-dim">(خالی = همهٔ سرفصل‌ها؛ با انتخاب یک گروه، زیرمجموعه‌هایش هم مجازند)</span></label>${pettyCatPickerHtml(a ? a.catCodes : [], dis)}</div>
     </div>
     ${a ? `<div class="fin-accbal">موجودی فعلی: <b class="num">${fmtNum(finAccBalance(a.id))}</b> تومان</div>` : ''}
@@ -562,7 +563,7 @@ async function saveFinAccount(){
   const v = id => (document.getElementById(id)||{}).value || '';
   const name = v('fa-name').trim(); if(!name){ alert('نام حساب را وارد کنید.'); return; }
   const body = { name, kind:v('fa-kind'), accountNo:readLatinNum('fa-no'), opening:parseFa(v('fa-open')) };
-  if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:parseFa(v('fa-limit')), catCodes:pettyPickValue() }); }
+  if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:parseFa(v('fa-limit')), catCodes:pettyPickValue(), ccIds:ccPickValue() }); }
   if(state.finAccForm!=='new'){ body.id = state.finAccForm; body.active = !!(document.getElementById('fa-active')||{}).checked; }
   try{ await api('fin_account_save', {method:'POST', body}); await loadFinData(); closeFinAccount(); showToast('ذخیره شد'); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
