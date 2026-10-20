@@ -50,7 +50,10 @@ function rptShell(title, body, extraTools){
   if(state.rptDrill){ extraTools = String(extraTools||'').replace(/<button type="button" class="back-btn"[\s\S]*?<\/button>/g, ''); backBar = `<div class="back-bar">${rptBack()}</div>`; }
   const segs = []; extraTools = String(extraTools||'').replace(/<div class="inv-mode[^"]*">[\s\S]*?<\/div>/g, m=>{ segs.push(m.replace(/ dt-right| fin-budmode/g, '')); return ''; });
   const bar = segs.length ? `<div class="rpt-seg">${segs.join('')}</div>` : '';
-  return pageShell({ title, tools:rptTools(extraTools), body:backBar + bar + body });
+  /* نوار حالت/سطح: زیر کارت‌های خود گزارش و بالای جدول */
+  let inner = backBar + bar + body;
+  if(bar && body.indexOf('db-kpis')>=0){ const t = document.createElement('template'); t.innerHTML = body; const k = t.content.querySelector('.db-kpis'); if(k){ k.insertAdjacentHTML('afterend', bar); inner = backBar + t.innerHTML; } }
+  return pageShell({ title, tools:rptTools(extraTools), body:inner });
 }
 function rptDrill(rep, id){ state.rptDrill = { rep, id }; render(); }
 function rptGoPerson(id){ openPartyLedger(id); }
@@ -206,7 +209,7 @@ function rptJournalHtml(inAcct){
     rptMoneyCol('debit', 'بدهکار', l=>l.debit), rptMoneyCol('credit', 'بستانکار', l=>l.credit),
   ];
   const man = inAcct && perm('journal.create');
-  return rptShell(inAcct ? 'سند حسابداری' : 'دفتر روزنامه', `${dentikTable('rptJournal', { cols, list, totals:true, emptyText:'در این بازه سندی نیست', rowClick: l=>rptEntryOpen(l.entry) })}
+  return rptShell(inAcct ? 'سند حسابداری' : 'دفتر روزنامه', `<span data-nokpi hidden></span>${dentikTable('rptJournal', { cols, list, totals:true, emptyText:'در این بازه سندی نیست', rowClick: l=>rptEntryOpen(l.entry) })}
     ${rptNote('همهٔ اسناد این بازه، دوطرفه: فروش، بهای تمام‌شده، خرید، دریافت و پرداخت انجام‌شده، موجودی و اصلاح انبار، و سندهای دستی. جمع بدهکار و بستانکار همیشه برابر است.' + (man ? ' سندهای خودکار از روی فاکتورها و تراکنش‌ها ساخته می‌شوند؛ برای اصلاح یا ثبت‌های دیگر (استهلاک، اصلاحی، افتتاحیه) «سند دستی» بزنید.' : ''))}`,
     man ? `<button class="btn" onclick="openFinJournal('new')">+ سند دستی</button>` : '');
 }

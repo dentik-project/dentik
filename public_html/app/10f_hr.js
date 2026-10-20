@@ -786,8 +786,8 @@ RPT_GROUPS.hr = { key:'repHrTab', items:[
 ]};
 /* ======================= ثبت در منو ======================= */
 DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', pre:hrPre, tabs:[
-  /* داشبورد اول؛ کار روزانه (حضور، شیفت، مرخصی، مساعده، پاداش) ← ساختار (کارمند، سمت، چارت) ← پروندهٔ من ← تنظیمات. حقوق در منوی حسابداری است */
-  ['dash','داشبورد', ()=>canHrAny(), 'hr', ()=>hrReady(hrRptDash)],
+  /* پروندهٔ من اول؛ داشبورد در «گزارش › منابع انسانی» و تنظیمات در «تنظیمات › منابع انسانی»؛ کار روزانه (حضور، شیفت، مرخصی، مساعده، پاداش) ← ساختار (کارمند، سمت، چارت) ← پروندهٔ من ← تنظیمات. حقوق در منوی حسابداری است */
+  ['me','پروندهٔ من', ()=>true, 'hr', ()=>hrReady(hrMeHtml)],
   ['attendance','حضور و غیاب', ()=>seeAny('attendance') || (perm('attendance.team') && HR.loaded && hrMySubordinates().length>0), 'hr', ()=>hrReady(hrAttendanceHtml)],
   ['shifts','شیفت', ()=>perm('shift.view'), 'hr', ()=>hrReady(hrShiftsHtml)],
   ['leaves','مرخصی', ()=>seeAny('leave'), 'hr', ()=>hrReady(hrLeavesHtml)],
@@ -796,8 +796,6 @@ DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', 
   ['employees','کارمند', ()=>seeAny('employee'), 'hr', ()=>hrReady(hrEmployeesHtml)],
   ['positions','سمت', ()=>perm('position.view'), 'hr', ()=>hrReady(hrPositionsHtml)],
   ['chart','چارت سازمانی', ()=>perm('position.view'), 'hr', ()=>hrReady(hrChartHtml)],
-  ['me','پروندهٔ من', ()=>true, 'hr', ()=>hrReady(hrMeHtml)],
-  ['settings','تنظیمات', ()=>perm('hrSettings.view'), 'hr', ()=>hrReady(hrSettingsHtml)],
 ]};
 DOMAINS.reports.tabs.push(['hr','منابع انسانی', ()=>perm('report.hr'), 'hr', ()=>{ hrPre(); return pageRptGroup('hr'); }]);
 HUB_TAB_KEY.hr = 'hrTab';

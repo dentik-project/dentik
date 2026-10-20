@@ -1,7 +1,7 @@
 /* ======================= گزارش‌های مالی › مرور حساب‌ها (گروه · کل · معین · تفصیلی) =======================
    چهار تب، هر کدام یک جدول تخت فقط از همان سطح. با زدن روی یک ردیف، آن سطح «انتخاب» می‌شود و سطح‌های دیگر فقط ردیف‌های مرتبط با آن را نشان می‌دهند
    (کل ← فقط معین‌ها و تفصیلی‌های زیرش؛ تفصیلی ← فقط معین، کل و گروه‌هایی که او در آن‌ها گردش دارد). انتخاب‌ها بالای جدول چیپ‌اند و با × برداشته می‌شوند. */
-const RV_LEVELS = [['group','گروه'], ['kol','حساب کل'], ['moin','معین'], ['taf','تفصیلی']];
+const RV_LEVELS = [['group','گروه'], ['kol','کل'], ['moin','معین'], ['taf','تفصیلی']];
 function rvSel(){ return state.rvSel = state.rvSel || {}; }
 /* هر سطح می‌تواند چند انتخاب داشته باشد (تیک)؛ جدول هر سطح فقط با انتخاب‌های «سطح‌های دیگر» فیلتر می‌شود و ردیف‌های انتخاب‌شده‌اش خودش می‌ماند */
 function rvTog(level, id){ const a = rvSel()[level] = rvSel()[level] || [], i = a.indexOf(String(id)); if(i>=0) a.splice(i, 1); else a.push(String(id)); render(); }
@@ -40,16 +40,16 @@ function rptAccLevelsHtml(){
     rptMoneyCol('open', 'مانده اول دوره', r=>r.open), rptMoneyCol('debit', 'گردش بدهکار', r=>r.debit), rptMoneyCol('credit', 'گردش بستانکار', r=>r.credit),
     rptMoneyCol('cd', 'مانده بدهکار', r=>Math.max(0, r.close)), rptMoneyCol('cc', 'مانده بستانکار', r=>Math.max(0, -r.close)),
   ];
-  const label = { group:g=>`${faDigits(g)} ${rtCoaName(g) || rptClassOf(g)}`, kol:k=>`${faDigits(k)} ${rtCoaName(k) || 'حساب کل'}`, moin:m=>{ const [c, ...n] = String(m).split('|'); return `${faDigits(c)} ${n.join('|')}`; }, taf:p=>rptPersonName(p) };
+  const label = { group:g=>`${faDigits(g)} ${rtCoaName(g) || rptClassOf(g)}`, kol:k=>`${faDigits(k)} ${rtCoaName(k) || 'کل'}`, moin:m=>{ const [c, ...n] = String(m).split('|'); return `${faDigits(c)} ${n.join('|')}`; }, taf:p=>rptPersonName(p) };
   const chips = RV_LEVELS.flatMap(([k, l])=>(s[k]||[]).map(v=>`<span class="rv-chip">${l}: <b>${label[k](v)}</b><button type="button" onclick="rvClear('${k}','${q(v)}')" title="برداشتن">×</button></span>`)).join('');
   /* چهار دکمهٔ سطح: نوار شیشه‌ای تمام‌عرض بالای جدول (همان استایل فیلترهای حالت در گزارش‌ها) */
   const bar = `<div class="rpt-seg"><div class="inv-mode">${RV_LEVELS.map(([k, l])=>`<button type="button" class="${k===level ? 'on' : ''}" onclick="rvGo('${k}')">${l}${(s[k]||[]).length ? ` <i class="rv-n">${fmtNum(s[k].length)}</i>` : ''}</button>`).join('')}</div></div>`;
-  return rptShell('مرور حساب‌ها', `<span data-nokpi hidden></span>${bar}${chips ? `<div class="rv-bar">${chips}<button type="button" class="rv-clr" onclick="rvClearAll()">همه را بردار</button></div>` : ''}
+  return rptShell('مرور حساب', `<span data-nokpi hidden></span>${bar}${chips ? `<div class="rv-bar">${chips}<button type="button" class="rv-clr" onclick="rvClearAll()">همه را بردار</button></div>` : ''}
     ${dentikTable('rptRv_'+level, { cols, list, totals:true, select:false, emptyText:'در این بازه و با این انتخاب‌ها حسابی گردش ندارد', rowClick:r=>`rvTog('${level}','${q(r.id)}')` })}
     ${rptNote('ردیف‌ها را تیک بزنید (از هر سطح چندتا هم می‌شود)؛ سطح‌های دیگر خودکار فقط ردیف‌های مرتبط با انتخاب‌ها را نشان می‌دهند. هر تب فقط ردیف‌های همان سطح را دارد. مانده‌ها از ابتدا تا پایان بازه و گردش‌ها مربوط به همین بازه‌اند.')}`);
 }
 /* گزارش تنخواه در گزارش‌های مالی */
 Object.assign(RPT_ITEM, {
-  accReview:['accReview', 'مرور حساب‌ها', ()=>true, rptAccLevelsHtml],
+  accReview:['accReview', 'مرور حساب', ()=>true, rptAccLevelsHtml],
   pettyRep:['pettyRep', 'گزارش تنخواه', ()=>perm('petty.view'), ()=>pettyReportHtml()],
 });
