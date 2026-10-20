@@ -3177,3 +3177,30 @@ button.sch-bar:hover{ background:#ECECE8; }
 .icon-only-btn.tk-del{ width:26px; height:26px; border:0 !important; background:transparent !important; box-shadow:none !important; padding:0; color:var(--ink-faint); }
 .icon-only-btn.tk-del svg{ width:15px; height:15px; }
 .icon-only-btn.tk-del:hover{ color:#b03a2e; background:#fdeaea !important; }
+
+/* مسئول، زمان و تکرار: دسکتاپ سه فیلد کنار هم در یک ردیف؛ موبایل زیر هم */
+.modal.tkf{ width:640px; }
+.tkf-row3{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; align-items:start; }
+.tkf-row3 .tkf-line{ min-width:0; }
+.tkf-row3 .tkf-bar, .tkf-row3 .sch-bar{ padding:0 10px; gap:6px; }
+.tkf-val, .sch-val{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tkf-row3 .sch-clr, .tkf-row3 .tkf-clr{ left:6px; }
+@media (max-width:700px){ .tkf-row3{ grid-template-columns:1fr; gap:16px; } }
+.sch-part:has(.sch-clr) .sch-bar{ padding-left:36px; }
+.tkf-line:has(.tkf-clr) .tkf-bar{ padding-left:36px; }
+/* فرم تسک: فونت ریز و مینیمال */
+.modal.tkf{ font-size:12px; }
+.modal.tkf .tkf-title{ font-size:14.5px; }
+.modal.tkf .tkf-bar, .modal.tkf .sch-bar{ font-size:12px; min-height:38px; }
+.modal.tkf .tkf-val, .modal.tkf .sch-val{ font-size:12px; font-weight:600; }
+.modal.tkf .tkf-desc-t, .modal.tkf .tkf-nin textarea{ font-size:12px; }
+.modal.tkf .tkf-desc-t{ min-height:38px; line-height:1.8; }
+.modal.tkf .tkf-nb, .modal.tkf .tkf-nt{ font-size:12px; line-height:1.8; }
+.modal.tkf .tkf-nm{ font-size:10px; }
+.modal.tkf .tkf-meta, .modal.tkf .tkf-hist{ font-size:10.5px; }
+.modal.tkf .tkf-protoview{ font-size:12px; line-height:1.9; }
+.modal.tkf .tkf-sh, .modal.tkf .field label{ font-size:11.5px; }
+.modal.tkf .field input, .modal.tkf .field select, .modal.tkf .field textarea{ font-size:12px; }
+.modal.tkf .tkf-o, .modal.tkf .tkf-oq{ font-size:12px; }
+.modal.tkf .tkf-pic svg, .modal.tkf .tkf-bar svg{ width:15px; height:15px; }
+.modal.tkf{ width:700px; }

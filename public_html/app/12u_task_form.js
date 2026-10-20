@@ -200,6 +200,7 @@ function meetingActionModalHtml(){
         </div>
       </div>${protoBox || protoView ? `<div class="tkf-hdesc">${protoBox || protoView}</div>` : ''}</div>
       <div class="sf-body tkf-body">
+        <div class="tkf-row3">
         <div class="tkf-line tkf-own">
           <button type="button" id="tkf-owner-btn" class="tkf-bar tkf-bar-f" ${canOwner && !ro ? `onclick="event.stopPropagation();tkfPop('owner')"` : 'disabled'}>${TKF_ICO.user}${ownerName ? `<span class="tkf-val">${tkfEsc(ownerName)}</span>` : '<span class="tkf-hint">مسئول</span>'}</button>
           ${canOwner && !ro && ownerId && String(ownerId)!==ownerDefault ? `<button type="button" class="tkf-clr" title="برگرداندن به مسئول قبلی" onclick="tkfOwnerClear()">${TKF_ICO.x}</button>` : ''}
@@ -207,6 +208,7 @@ function meetingActionModalHtml(){
         </div>
         <div class="tkf-line tkf-date">${dateHtml}</div>
         <div class="tkf-line tkf-date tkf-rep">${repeatHtml}</div>
+        </div>
         ${a && ((a.ownerId==='0' && a.queuePositionId) || a.rejectReason) ? taskWorkBarHtml(a) : ''}
         ${fields}${checks}${notes}
       </div>
