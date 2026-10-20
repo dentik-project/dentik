@@ -18,6 +18,16 @@ function fin_cat_allowed($pdo, $catId) {
     foreach ($mine as $r) if ((int)$r['id'] === $catId || (int)$r['parent_id'] === $catId) return true;
     return false;
 }
+// تنخواه (0062): اگر مهاجرت هنوز اجرا نشده باشد، ستون‌ها و جدول همین‌جا ساخته می‌شوند (همان دستورهای مهاجرت؛ بی‌خطر و تکرارپذیر)
+function petty_ensure($pdo) {
+    static $done = false; if ($done) return; $done = true;
+    try { if ($pdo->query("SHOW COLUMNS FROM fin_accounts LIKE 'petty_limit'")->fetch() && $pdo->query("SHOW TABLES LIKE 'fin_petty_settlements'")->fetch()) return; } catch (PDOException $e) { return; }
+    foreach (["ALTER TABLE fin_accounts ADD COLUMN IF NOT EXISTS person_id INT NULL", "ALTER TABLE fin_accounts ADD COLUMN IF NOT EXISTS coa_code VARCHAR(20) NULL",
+        "ALTER TABLE fin_accounts ADD COLUMN IF NOT EXISTS petty_limit BIGINT NOT NULL DEFAULT 0", "ALTER TABLE fin_transactions ADD COLUMN IF NOT EXISTS settlement_id INT NULL",
+        "CREATE TABLE IF NOT EXISTS fin_petty_settlements (id INT AUTO_INCREMENT PRIMARY KEY, account_id INT NOT NULL, source_account_id INT NULL, transfer_id INT NULL, year VARCHAR(8) NULL, month VARCHAR(16) NULL, day VARCHAR(8) NULL, date_key INT NOT NULL DEFAULT 0, amount BIGINT NOT NULL DEFAULT 0, expense_count INT NOT NULL DEFAULT 0, note VARCHAR(255) NULL, created_by INT NULL, created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP, KEY (account_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci"] as $q) {
+        try { $pdo->exec($q); } catch (PDOException $e) {}
+    }
+}
 // تنخواه (0062): شخص‌های متصل به کاربر جاری (کارمند ← شخص)
 function petty_my_persons($pdo) {
     try { $st = $pdo->prepare("SELECT person_id FROM hr_employees WHERE user_id=? AND person_id IS NOT NULL"); $st->execute([$_SESSION['user_id'] ?? 0]); return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); }
@@ -40,6 +50,7 @@ switch ($action) {
             'approval.view', 'petty.view', 'payroll.view', 'finSettings.view', 'asset.view', 'report.treasury', 'report.statements', 'report.sales', 'report.purchase', 'report.stock', 'report.product', 'report.hr']);
         $all = fin_all_units($pdo);
         $my = fin_my_unit($pdo);
+        petty_ensure($pdo);
         $out = ['ready' => true, 'myUnit' => $my, 'allUnits' => $all, 'myPersons' => petty_my_persons($pdo), 'pettySettlements' => []];
         try { $out['pettySettlements'] = $pdo->query("SELECT * FROM fin_petty_settlements ORDER BY id DESC LIMIT 1000")->fetchAll(); } catch (PDOException $e) {}
         try {
@@ -195,6 +206,7 @@ switch ($action) {
     }
     // ---------- تنخواه (0062) ----------
     case 'petty_fund_save': {
+        petty_ensure($pdo);
         need($pdo, 'petty.manage');
         $in = input();
         $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 120);
@@ -219,6 +231,7 @@ switch ($action) {
     }
     // هزینهٔ تنخواه: پرداخت «انجام‌نشده» از حساب تنخواه؛ با تسویه به سند حسابداری تبدیل می‌شود
     case 'petty_expense_save': {
+        petty_ensure($pdo);
         need($pdo, 'petty.create');
         $in = input();
         $fund = petty_fund($pdo, $in['accountId'] ?? 0); petty_can_use($pdo, $fund);
@@ -250,6 +263,7 @@ switch ($action) {
         reply(['ok' => true, 'id' => $nid]);
     }
     case 'petty_expense_delete': {
+        petty_ensure($pdo);
         need($pdo, 'petty.create');
         $in = input();
         $st = $pdo->prepare("SELECT t.*, a.kind AS akind FROM fin_transactions t JOIN fin_accounts a ON a.id=t.account_id WHERE t.id=?"); $st->execute([(int)($in['id'] ?? 0)]); $t = $st->fetch();
@@ -261,6 +275,7 @@ switch ($action) {
     }
     // تسویه و شارژ مجدد: هزینه‌های انتخاب‌شده سند می‌خورند (بدهکار سرفصل هزینه / بستانکار تنخواه) و همان مبلغ از حساب مبدأ به تنخواه منتقل می‌شود
     case 'petty_settle': {
+        petty_ensure($pdo);
         need($pdo, 'petty.settle');
         $in = input();
         $fund = petty_fund($pdo, $in['accountId'] ?? 0);
@@ -303,15 +318,27 @@ switch ($action) {
         if ($name === '') fail('نام حساب را وارد کنید');
         $vals = [$name, in_array($in['kind'] ?? '', ['cash', 'bank', 'petty'], true) ? $in['kind'] : 'bank', !empty($in['unitId']) ? (int)$in['unitId'] : null,
             mb_substr(fa2en((string)($in['accountNo'] ?? '')), 0, 60) ?: null, (int)($in['opening'] ?? 0), isset($in['active']) && !$in['active'] ? 0 : 1];
+        // تنخواه (0062): تنخواه‌دار، حساب معین و سقف
+        $petty = $vals[1] === 'petty';
+        petty_ensure($pdo);
+        $pp = [null, null, 0];
+        if ($petty) {
+            $pp = [(int)($in['personId'] ?? 0) ?: null, mb_substr(fa2en(trim((string)($in['coaCode'] ?? ''))), 0, 20) ?: null, max(0, (int)($in['limit'] ?? 0))];
+            if (!$pp[0]) fail('تنخواه‌دار (شخص) را انتخاب کنید');
+            if ($pp[1] !== null) { $st = $pdo->prepare("SELECT COUNT(*) FROM fin_coa WHERE code=?"); $st->execute([$pp[1]]); if (!(int)$st->fetchColumn()) fail('حساب معین انتخاب‌شده در درخت حساب نیست'); }
+        }
         try {
             if (!empty($in['id'])) {
                 $vals[] = (int)$in['id'];
                 $pdo->prepare("UPDATE fin_accounts SET name=?, kind=?, unit_id=?, account_no=?, opening_balance=?, active=? WHERE id=?")->execute($vals);
+                $pdo->prepare("UPDATE fin_accounts SET person_id=?, coa_code=?, petty_limit=? WHERE id=?")->execute([$pp[0], $pp[1], $pp[2], (int)$in['id']]);
                 reply(['ok' => true, 'id' => (int)$in['id']]);
             }
             $vals[] = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM fin_accounts")->fetchColumn();
             $pdo->prepare("INSERT INTO fin_accounts (name, kind, unit_id, account_no, opening_balance, active, sort_order) VALUES (?,?,?,?,?,?,?)")->execute($vals);
-            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+            $nid = (int)$pdo->lastInsertId();
+            $pdo->prepare("UPDATE fin_accounts SET person_id=?, coa_code=?, petty_limit=? WHERE id=?")->execute([$pp[0], $pp[1], $pp[2], $nid]);
+            reply(['ok' => true, 'id' => $nid]);
         } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
     }
     case 'fin_account_delete': {

@@ -31,8 +31,8 @@ let FIN = { loaded:false, loading:false, ready:true, myUnit:0, allUnits:false, a
 let FIN_VAT = null;
 const FIN_KINDS = [['receipt','دریافت'],['payment','پرداخت'],['transfer','انتقال']];
 const FIN_METHODS = [['transfer','انتقال / کارت به کارت'],['card','کارتخوان'],['cash','نقد'],['cheque','چک']];
-const FIN_ACC_KINDS = [['bank','بانک'],['cash','صندوق']];
-const FIN_ACC_KINDS_ALL = [...FIN_ACC_KINDS, ['petty','تنخواه']];
+const FIN_ACC_KINDS = [['bank','بانک'],['cash','صندوق'],['petty','تنخواه']];
+const FIN_ACC_KINDS_ALL = FIN_ACC_KINDS;
 const FIN_CAT_TYPES = [['expense','هزینه'],['income','درآمد'],['balance','ترازنامه‌ای (آورده، وام، پیش‌پرداخت)']];
 /* ثبت سند مالی از نوع داده‌شده (دریافت/پرداخت/انتقال) */
 const finCanCreate = kind => perm(`${kind}.create`);
@@ -499,11 +499,12 @@ async function deleteFinTxn(id){
 
 /* ---- حساب‌ها ---- */
 function finAccountsHtml(){
-  const list = finAccountsInScope().filter(a=>a.kind!=='petty');   /* تنخواه‌ها در تب «تنخواه» */
+  const list = finAccountsInScope();   /* همهٔ حساب‌ها (بانک، صندوق، تنخواه) با هم؛ فقط نوعشان فرق دارد */
   const cols = [
     { id:'name', label:'حساب', align:'right', strong:true, keepDigits:true, sort:a=>a.name, filter:true, text:a=>a.name, cell:a=>`${a.name}${a.active? '' : ' <span class="fin-sub">غیرفعال</span>'}` },
     { id:'kind', label:'نوع', filter:true, text:a=>mkLabel(FIN_ACC_KINDS, a.kind), cell:a=>mkLabel(FIN_ACC_KINDS, a.kind) },
     ...(FIN.allUnits ? [{ id:'unit', label:'واحد', filter:true, text:a=>finUnitName(a.unitId)||'مرکزی', cell:a=>finUnitName(a.unitId)||'مرکزی' }] : []),
+    ...(list.some(a=>a.kind==='petty') ? [{ id:'who', label:'تنخواه‌دار', align:'right', keepDigits:true, filter:true, text:a=>a.kind==='petty' ? ((custById(a.personId)||{}).name||'') : '', cell:a=>a.kind==='petty' && a.personId ? customerLinkHtml(a.personId) : '—' }] : []),
     { id:'no', label:'شمارهٔ حساب / کارت', cell:a=>a.accountNo ? `<span class="num">${faDigits(a.accountNo)}</span>` : '—' },
     { id:'opening', label:'مانده اول دوره', sort:a=>a.opening, cell:a=>fmtNum(a.opening) },
     { id:'balance', label:'موجودی (تومان)', sort:a=>finAccBalance(a.id), cell:a=>{ const b = finAccBalance(a.id); return `<span class="num fin-amt ${b<0?'fin-a-payment':''}">${b<0?'−':''}${fmtNum(Math.abs(b))}</span>`; },
@@ -535,7 +536,7 @@ function finAccountFormHtml(){
   return stdFormHtml({ entity:'حساب', isEdit, name: a ? a.name : '', width:620, readOnly:ro, onSave: ro ? null : 'saveFinAccount()', onClose:'closeFinAccount', onDelete: isEdit && !ro ? `deleteFinAccount(${a.id})` : null, body:`
     <div class="sf-row">
       <div class="field"><label>نام حساب</label><input id="fa-name" ${dis} value="${a ? a.name.replace(/"/g,'&quot;') : ''}" placeholder="مثلاً بانک ملت — بازاریابی"/></div>
-      <div class="field"><label>نوع</label><select id="fa-kind" ${dis}>${FIN_ACC_KINDS.map(([k,l])=>`<option value="${k}" ${(a ? a.kind : 'bank')===k?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label>نوع</label><select id="fa-kind" ${dis} onchange="document.getElementById('fa-petty').style.display=this.value==='petty'?'':'none'">${FIN_ACC_KINDS.map(([k,l])=>`<option value="${k}" ${(a ? a.kind : 'bank')===k?'selected':''}>${l}</option>`).join('')}</select></div>
     </div>
     <div class="sf-row">
       <div class="field"><label>واحد صاحب حساب</label>${mkSelectHtml('fa-unit', BUSINESS_UNITS.map(u=>[u.id, u.name]), a ? a.unitId : (+state.finUnit||''), 'مرکزی (کل شرکت)', dis)}</div>
@@ -545,6 +546,13 @@ function finAccountFormHtml(){
       <div class="field"><label>مانده اول دوره (تومان)</label><input id="fa-open" class="num" inputmode="numeric" ${dis} value="${a && a.opening ? fmtNum(a.opening) : ''}" placeholder="۰" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
       ${isEdit ? `<div class="field"><label>وضعیت</label><label class="fin-check"><input type="checkbox" id="fa-active" ${dis} ${a.active?'checked':''}/> فعال (در فرم‌ها قابل انتخاب)</label></div>` : '<div class="field"></div>'}
     </div>
+    <div id="fa-petty" style="${a && a.kind==='petty' ? '' : 'display:none'}">
+      <div class="sf-row">
+        <div class="field"><label>تنخواه‌دار (شخص)</label>${mkSelectHtml('fa-person', CUSTOMERS.filter(c=>!c.mergedInto && (c.personType==='employee' || (a && c.id===a.personId))).map(c=>[c.id, personLabel(c)]), a ? a.personId : '', 'انتخاب شخص', dis)}</div>
+        <div class="field"><label>سقف تنخواه (تومان)</label><input id="fa-limit" class="num" inputmode="numeric" ${dis} value="${a && a.limit ? fmtNum(a.limit) : ''}" placeholder="۰" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
+      </div>
+      <div class="field"><label>حساب معین دفتر کل</label>${mkSelectHtml('fa-coa', coaLeaves().filter(x=>/^11/.test(x.code)).map(x=>[x.code, `${faDigits(x.code)} — ${x.name}`]), a ? a.coaCode : '', 'پیش‌فرض: موجودی نقد و بانک (۱۱۱۰)', dis)}</div>
+    </div>
     ${a ? `<div class="fin-accbal">موجودی فعلی: <b class="num">${fmtNum(finAccBalance(a.id))}</b> تومان</div>` : ''}
     ${ledger}` });
 }
@@ -552,6 +560,7 @@ async function saveFinAccount(){
   const v = id => (document.getElementById(id)||{}).value || '';
   const name = v('fa-name').trim(); if(!name){ alert('نام حساب را وارد کنید.'); return; }
   const body = { name, kind:v('fa-kind'), unitId:v('fa-unit'), accountNo:readLatinNum('fa-no'), opening:parseFa(v('fa-open')) };
+  if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:parseFa(v('fa-limit')) }); }
   if(state.finAccForm!=='new'){ body.id = state.finAccForm; body.active = !!(document.getElementById('fa-active')||{}).checked; }
   try{ await api('fin_account_save', {method:'POST', body}); await loadFinData(); closeFinAccount(); showToast('ذخیره شد'); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }
