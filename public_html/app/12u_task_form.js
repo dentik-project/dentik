@@ -1,28 +1,31 @@
 /* ======================= فرم تسک: مینیمال، شبیه نرم‌افزارهای To-Do =======================
-   یک فرم برای ثبت و ویرایش (و جزئیات):
-   • ردیف اول: عنوان (برای کسی که ویرایش دارد همان‌جا قابل‌ویرایش؛ بدون برچسب) + آیکون زمان انجام (تقویم) + آیکون مسئول (فهرست قابل‌جست‌وجو)
-   • «شرح» = دستورالعمل: بازشونده، پیش‌فرض بسته؛ خالی بودن یعنی فقط راهنما در خود فیلد
-   • ارجاع جدا ندارد: عوض‌کردن مسئول همان ارجاع است و در تاریخچه (یادداشت‌ها) ثبت می‌شود
-   • بعد از ایجاد: بخش یادداشت مثل گفتگوی آنلاین (فیلد با آیکون ارسال داخلش) و فهرست یادداشت‌ها با تاریخ ریز
-   • ایجادکننده و زمان ایجاد (و آخرین ارجاع) متن خیلی ریز پایین فرم */
+   • ردیف اول: عنوان (راست) و آیکون‌های چاپ، تاریخچه، حذف و بستن (چپ)
+   • ردیف دوم/سوم: مسئول و زمان انجام، هرکدام آیکون + برچسب کمرنگ راهنما
+   • دستورالعمل: فیلدِ بسته با راهنما؛ با کلیک همان فیلد باز می‌شود (بدون برچسب جدا)
+   • یادداشت: فیلد با آیکون ارسال، و زیرش فهرست یادداشت‌ها (نویسنده و تاریخ جلوی متن)
+   • دکمهٔ ذخیره ندارد: «بستن» (و Esc و کلیک بیرون) ذخیره هم می‌کند
+   • متن ریز پایین فرم فقط زنجیرهٔ «نفر تاریخ ← نفر تاریخ»؛ با کلیک روی آن تاریخچهٔ کامل باز می‌شود */
 const TKF_ICO = {
   user:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg>',
   send:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
   x:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  hist:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.8v4.7h4.7M12 7.5V12l3 2"/></svg>',
+  print:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V3.5h10V9M7 17H4.5v-6.5h15V17H17"/><rect x="7" y="14" width="10" height="6.5" rx="1"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
 };
 const tkfEsc = t => String(t===undefined||t===null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const tkfCurModal = () => String(state.meetingActionModal);
 /* مسئولِ انتخاب‌شده در این فرم (تا ذخیره فقط در state می‌ماند) */
 function tkfOwnerId(a){ return state.tkfOwnerFor===tkfCurModal() && state.tkfOwner!==undefined && state.tkfOwner!==null ? String(state.tkfOwner) : (a ? String(a.ownerId) : (state.authUser ? String(state.authUser.id) : '')); }
 const tkfCanEdit = a => !a || perm('task.edit') || (state.authUser && (String(a.ownerId)===String(state.authUser.id) || String(a.createdBy)===String(state.authUser.id)));
-function tkfOpenInit(){ state.tkfOwnerFor = null; state.tkfOwner = null; state.tkfPop = null; state.tkfOwnerQ = ''; state.tkfDescOpen = false; }
+function tkfOpenInit(){ state.tkfOwnerFor = null; state.tkfOwner = null; state.tkfPop = null; state.tkfOwnerQ = ''; state.tkfHist = false; state.tkfSchedSnap = null; }
 function openMeetingActionModal(){ tkfOpenInit(); state.meetingActionModal = 'new'; delete state['ma2-dateCalPick']; resetScheduleField('ma2-sched'); render(); }
 function editMeetingAction(id){ tkfOpenInit(); state.meetingActionModal = id; delete state['ma2-dateCalPick']; resetScheduleField('ma2-sched'); render(); }
 /* جزئیات و ویرایش یک فرم‌اند */
 function openActionDetail(id){ editMeetingAction(id); }
 function closeActionDetail(){ closeMeetingActionModal(); }
 function actionDetailModalHtml(){ return ''; }
-function closeMeetingActionModal(){ state.meetingActionModal = null; state.actionOriginType = null; state.actionOriginId = null; state.tkfPop = null; resetScheduleField('ma2-sched'); render(); }
+function closeMeetingActionModal(){ state.meetingActionModal = null; state.tkfHist = false; state.actionOriginType = null; state.actionOriginId = null; state.tkfPop = null; resetScheduleField('ma2-sched'); render(); }
 
 /* یادداشت‌ها و تاریخچهٔ تسک (meeting_action_logs) */
 async function loadMeetingActionLogs(){
@@ -32,13 +35,37 @@ async function loadMeetingActionLogs(){
   }catch(e){ MEETING_ACTION_LOGS = MEETING_ACTION_LOGS || []; }
 }
 const tkfNotes = a => MEETING_ACTION_LOGS.filter(l=>+l.actionId===+a.id).slice().sort((x, y)=>y.id-x.id);
-const tkfNoteDate = l => l.createdAt ? (()=>{ const f = isoToFaDateTime(l.createdAt); return `${f.date}${f.time ? ' ' + f.time : ''}`; })() : fmtDateShort(l.day, l.month, l.year);
-/* ارجاعِ آخر از متن تاریخچه: «ارجاع از A به B (توسط C)» */
-function tkfLastRefer(a){
-  const l = tkfNotes(a).find(x=>/^ارجاع از .+ به .+/.test(x.note||'')); if(!l) return '';
-  const m = String(l.note).match(/^ارجاع از (.+?) به (.+?)(?: \(توسط (.+?)\))?(?: — |$)/);
-  return m ? `ارجاع به ${m[2]}${m[3] ? ' توسط ' + m[3] : ''} · ${tkfNoteDate(l)}` : '';
+const tkfNoteDate = (l, withTime) => l.createdAt ? (()=>{ const f = isoToFaDateTime(l.createdAt); return `${f.date}${withTime && f.time ? ' ' + f.time : ''}`; })() : fmtDateShort(l.day, l.month, l.year);
+const tkfIsSys = l => /^ارجاع از /.test(l.note||'');
+const tkfRefers = a => tkfNotes(a).filter(tkfIsSys).reverse();
+const tkfReferParse = l => { const m = String(l.note).match(/^ارجاع از (.+?) به (.+?)(?: \(توسط (.+?)\))?(?: — (.*))?$/); return m ? { from:m[1], to:m[2], by:m[3]||'', note:m[4]||'' } : null; };
+/* زنجیرهٔ ریز: «سازنده تاریخ ← نفر بعدی تاریخ ← …» */
+function tkfChain(a){
+  const cu = a.createdBy ? userById(a.createdBy) : null, out = [];
+  const first = cu ? cu.fullName : (a.sourceActivityId ? 'خودکار' : '');
+  if(first || a.createdAt) out.push(`${first} ${a.createdAt ? isoToFaDateTime(a.createdAt).date : ''}`.trim());
+  tkfRefers(a).forEach(l=>{ const r = tkfReferParse(l); if(r) out.push(`${r.to} ${tkfNoteDate(l)}`); });
+  return out.join('  ←  ');
 }
+function tkfHistoryRows(a){
+  const rows = [], cu = a.createdBy ? userById(a.createdBy) : null;
+  rows.push({ d:a.createdAt ? (()=>{ const f = isoToFaDateTime(a.createdAt); return f.date + (f.time ? ' ' + f.time : ''); })() : '', t:`ایجاد توسط ${cu ? cu.fullName : (a.sourceActivityId ? 'خودکار (تقویم کار)' : '—')}` });
+  tkfRefers(a).forEach(l=>{ const r = tkfReferParse(l); rows.push({ d:tkfNoteDate(l, true), t: r ? `ارجاع از ${r.from} به ${r.to}${r.by ? ' (توسط ' + r.by + ')' : ''}${r.note ? ' — ' + r.note : ''}` : l.note }); });
+  return rows;
+}
+const tkfHistHtml = a => `<div class="tkf-hist">${tkfHistoryRows(a).map(r=>`<div><span class="tkf-nm">${tkfEsc(r.d)}</span><span>${tkfEsc(r.t)}</span></div>`).join('')}</div>`;
+function tkfToggleHist(){ state.tkfHist = !state.tkfHist; render(); }
+function tkfPrint(id){
+  const a = MEETING_ACTIONS.find(x=>x.id===id); if(!a) return;
+  const owner = userById(a.ownerId), def = taskDefinition(a);
+  const notes = tkfNotes(a).filter(l=>!tkfIsSys(l)).map(l=>`<li>${tkfEsc(l.note).replace(/\n/g, '<br>')} <small>(${tkfEsc(((l.userId && userById(l.userId))||{}).fullName||'')} ${tkfNoteDate(l, true)})</small></li>`).join('');
+  const hist = tkfHistoryRows(a).map(r=>`<li>${tkfEsc(r.d)} — ${tkfEsc(r.t)}</li>`).join('');
+  printHtmlInPage(`<div dir="rtl" style="font-family:inherit"><h2 style="margin:0 0 8px">${tkfEsc(a.title)}</h2>
+    <p>مسئول: ${tkfEsc(owner ? owner.fullName : '—')} · وضعیت: ${(TASK_ST.find(x=>x[0]===taskSt(a))||[])[1]||''}${a.scheduleType ? ' · زمان: ' + tkfEsc(scheduleLabel(a)) : ''}</p>
+    ${def.protocol ? `<h4>دستورالعمل</h4><div>${tkfEsc(def.protocol).replace(/\n/g, '<br>')}</div>` : ''}
+    ${notes ? `<h4>یادداشت‌ها</h4><ul>${notes}</ul>` : ''}<h4>تاریخچه</h4><ul>${hist}</ul></div>`);
+}
+function tkfGrow(el){ el.style.height = 'auto'; el.style.height = Math.min(Math.max(el.scrollHeight, 38), 240) + 'px'; }
 
 function tkfPop(k){ state.tkfPop = state.tkfPop===k ? null : k; if(k==='owner') state.tkfOwnerQ = ''; render(); if(k==='owner') setTimeout(()=>{ const i = document.getElementById('tkf-oq'); if(i) i.focus(); }, 0); }
 function tkfOwnerPick(id){ state.tkfOwnerFor = tkfCurModal(); state.tkfOwner = String(id); state.tkfPop = null; render(); }
@@ -49,16 +76,17 @@ function tkfOwnerListHtml(){
   return L.map(u=>`<button type="button" class="tkf-o ${String(u.id)===cur ? 'on' : ''}" onclick="tkfOwnerPick('${u.id}')">${tkfEsc(u.fullName)}</button>`).join('') || '<div class="fin-dim" style="padding:8px 10px;font-size:12px">کاربری پیدا نشد</div>';
 }
 async function tkfSendNote(id){
+  if(id==='new') return;        /* برای تسک جدید، یادداشت همراه ذخیره (بستن) ثبت می‌شود */
   const el = document.getElementById('tkf-note'); const text = el ? el.value.trim() : ''; if(!text) return;
   try{ await api('task_note_add', {method:'POST', body:{ id, text }}); el.value = ''; await loadMeetingActionLogs(); render(); }
   catch(e){ alert(e.message||'یادداشت ثبت نشد'); }
 }
-function tkfNoteKey(ev, id){ if(ev.key==='Enter' && !ev.shiftKey){ ev.preventDefault(); tkfSendNote(id); } }
-function tkfTitleKey(ev){ if(ev.key==='Enter'){ ev.preventDefault(); saveMeetingActionModal(); } }
+function tkfNoteKey(ev, id){ if(ev.key==='Enter' && !ev.shiftKey){ ev.preventDefault(); if(id!=='new') tkfSendNote(id); } }
+function tkfTitleKey(ev){ if(ev.key==='Enter'){ ev.preventDefault(); tkfClose(); } }
 
 function meetingActionModalHtml(){
   if(!state.meetingActionModal) return '';
-  const isEdit = state.meetingActionModal!=='new';
+  const isEdit = state.meetingActionModal!=='new', mid = isEdit ? state.meetingActionModal : "'new'";
   const a = isEdit ? MEETING_ACTIONS.find(x=>x.id===state.meetingActionModal) : null;
   if(isEdit && !a){ state.meetingActionModal = null; return ''; }
   const meeting = (state.actionOriginType==='meeting' && state.actionOriginId) ? MEETINGS.find(m=>m.id===state.actionOriginId) : null;
@@ -69,45 +97,63 @@ function meetingActionModalHtml(){
   const canEdit = tkfCanEdit(a), ro = !canEdit;
   const def = a ? taskDefinition(a) : null, step = a ? taskSourceStep(a) : null, fd = a ? taskFormData(a) : null;
   const ownerId = tkfOwnerId(a), owner = userById(ownerId);
-  const canOwner = !a || canReferTask(a) || (!a.ownerId || a.ownerId==='0') ;
+  const canOwner = !a || canReferTask(a) || (!a.ownerId || a.ownerId==='0');
   const ownerName = owner ? owner.fullName : (a && a.ownerId==='0' && a.queuePositionId ? `صف ${taskQueueName(a)}` : '');
   const desc = a ? (a.description||'') : '';
-  const descOpen = !!state.tkfDescOpen;
-  const guide = 'دستورالعمل: نحوهٔ انجام، نتیجهٔ نهایی قابل‌قبول، فرمت، اندازه، ساختار خروجی و …';
-  const meta = a ? [`ایجاد: ${taskCreatorLabel(a) || '—'}`, tkfLastRefer(a)].filter(Boolean).join('  ←  ') : '';
-  const checks = a && def && def.checklist.length ? `<div class="tkf-sec"><div class="tkf-sh">چک‌لیست <span class="num">${fmtNum(def.checklist.filter((_, i)=>fd.checklistDone[i]).length)}/${fmtNum(def.checklist.length)}</span></div>${checklistBlockHtml('task', a.id, def.checklist, fd.checklistDone, a.status==='done' || !taskCap('report'))}</div>` : '';
-  const fields = a && def && def.fields.length ? `<div class="tkf-sec tk-formfull">${formGridHtml('task', a.id, def.fields, fd.fieldValues, a.status==='done' || !taskCap('report'))}</div>` : '';
-  const notes = a ? `<div class="tkf-sec tkf-notes">
-      <div class="sc-comp"><div class="sc-field"><textarea id="tkf-note" rows="1" placeholder="یادداشت…" onkeydown="tkfNoteKey(event, ${a.id})" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,110)+'px'"></textarea>
-        <button type="button" class="sc-send" title="ارسال" aria-label="ارسال" onclick="tkfSendNote(${a.id})">${TKF_ICO.send}</button></div></div>
-      <div class="tkf-nl">${tkfNotes(a).map(l=>{ const sys = /^ارجاع از /.test(l.note||''), who = l.userId ? ((userById(l.userId)||{}).fullName||'') : '';
-        return `<div class="tkf-n ${sys ? 'sys' : ''}"><div class="tkf-nt">${tkfEsc(l.note).replace(/\n/g, '<br>')}</div><div class="tkf-nm">${who ? tkfEsc(who) + ' · ' : ''}${tkfNoteDate(l)}</div></div>`; }).join('') || ''}</div>
-    </div>` : '';
+  const lockedWork = a && (a.status==='done' || !taskCap('report'));
+  const dateHtml = ro ? `<span class="tkf-val">${a && a.scheduleType ? tkfEsc(scheduleLabel(a)) : '—'}</span>` : scheduleFieldHtml('ma2-sched', a, { types:TASK_SCHEDULE_TYPES });
+  if(!state.tkfSchedSnap) state.tkfSchedSnap = JSON.stringify(readScheduleField('ma2-sched'));
   const protoBox = step && def.protocol
-    ? `<div class="tk-proto tkf-proto">${protocolHtml(def.protocol)}</div>`
-    : `<textarea id="ma2-desc" class="tkf-desc-t" rows="4" ${ro ? 'readonly' : ''} placeholder="${guide}">${tkfEsc(desc)}</textarea>`;
-  return `<div class="modal-bg" onclick="if(event.target===this)closeMeetingActionModal()">
+    ? `<div class="tk-proto tkf-proto" onclick="this.classList.toggle('open')" title="کلیک برای باز/بسته شدن">${protocolHtml(def.protocol)}</div>`
+    : `<textarea id="ma2-desc" class="tkf-fld tkf-desc-t" rows="1" ${ro ? 'readonly' : ''} placeholder="دستورالعمل" onfocus="tkfGrow(this)" oninput="tkfGrow(this)">${tkfEsc(desc)}</textarea>`;
+  /* برای تسک فرایندی: زیر دستورالعمل، فیلدها و بعد چک‌لیست (همان سبک مینیمال) */
+  const fields = a && def && def.fields.length ? `<div class="tkf-sec tk-formfull">${formGridHtml('task', a.id, def.fields, fd.fieldValues, lockedWork)}</div>` : '';
+  const checks = a && def && def.checklist.length ? `<div class="tkf-sec tkf-chk"><div class="tkf-sh">چک‌لیست <span class="num">${fmtNum(def.checklist.filter((_, i)=>fd.checklistDone[i]).length)}/${fmtNum(def.checklist.length)}</span></div>${checklistBlockHtml('task', a.id, def.checklist, fd.checklistDone, lockedWork)}</div>` : '';
+  const noteList = a ? tkfNotes(a).filter(l=>!tkfIsSys(l)) : [];
+  const notes = `<div class="tkf-sec tkf-notes">
+      <div class="sc-comp"><div class="sc-field"><textarea id="tkf-note" rows="1" placeholder="یادداشت، نتیجه، اقدامات، چالش‌ها و …" onkeydown="tkfNoteKey(event, ${mid})" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,110)+'px'"></textarea>
+        ${a ? `<button type="button" class="sc-send" title="ارسال" aria-label="ارسال" onclick="tkfSendNote(${a.id})">${TKF_ICO.send}</button>` : ''}</div></div>
+      ${noteList.length ? `<div class="tkf-nl">${noteList.map(l=>{ const who = l.userId ? ((userById(l.userId)||{}).fullName||'') : '';
+        return `<div class="tkf-n"><span class="tkf-nm">${who ? tkfEsc(who) + ' · ' : ''}${tkfNoteDate(l)}</span><span class="tkf-nt">${tkfEsc(l.note).replace(/\n/g, '<br>')}</span></div>`; }).join('')}</div>` : ''}
+    </div>`;
+  const chain = a ? tkfChain(a) : '';
+  const ib = (cls, title, onclick, svg) => `<button type="button" class="tkf-x ${cls}" title="${title}" aria-label="${title}" onclick="${onclick}">${svg}</button>`;
+  return `<div class="modal-bg" onclick="if(event.target===this)tkfClose()">
     <div class="modal tkf" data-sf="closeMeetingActionModal" onclick="event.stopPropagation()">
       <input type="hidden" id="ma2-origintype" value="${originType}"/><input type="hidden" id="ma2-origintarget" value="${originId||''}"/>
       <div class="tkf-top">
         ${a ? taskTickHtml(a) : ''}
-        <input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان تسک" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/>
-        <div class="tkf-ctl tkf-date">${ro ? `<span class="tkf-lbl">${a && a.scheduleType ? scheduleLabel(a) : ''}</span>` : scheduleFieldHtml('ma2-sched', a, { types:TASK_SCHEDULE_TYPES })}</div>
-        <div class="tkf-ctl tkf-own">
-          <button type="button" class="tkf-ic" ${canOwner && !ro ? `onclick="event.stopPropagation();tkfPop('owner')"` : 'disabled'} title="مسئول">${TKF_ICO.user}<span>${tkfEsc(ownerName||'مسئول')}</span></button>
+        <input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/>
+        ${a ? ib('', 'چاپ', `tkfPrint(${a.id})`, TKF_ICO.print) + ib(state.tkfHist ? 'on' : '', 'تاریخچه', 'tkfToggleHist()', TKF_ICO.hist) : ''}
+        ${a && canDeleteTask(a.id) ? ib('tkf-del', 'حذف', `deleteMeetingAction(${a.id})`, ICO.trash) : ''}
+        ${ib('', 'بستن (ذخیره می‌شود)', 'tkfClose()', TKF_ICO.x)}
+      </div>
+      <div class="tkf-rows">
+        <div class="tkf-row tkf-own">
+          <button type="button" class="tkf-ic" ${canOwner && !ro ? `onclick="event.stopPropagation();tkfPop('owner')"` : 'disabled'}>${TKF_ICO.user}<span class="tkf-hint">مسئول</span>${ownerName ? `<span class="tkf-val">${tkfEsc(ownerName)}</span>` : ''}</button>
           ${state.tkfPop==='owner' ? `<div class="tkf-pop" onclick="event.stopPropagation()"><input id="tkf-oq" class="tkf-oq" placeholder="جست‌وجوی کاربر…" autocomplete="off" value="${tkfEsc(state.tkfOwnerQ)}" oninput="tkfOwnerSearch(this.value)"/><div id="tkf-olist" class="tkf-ol">${tkfOwnerListHtml()}</div></div>` : ''}
         </div>
-        <button type="button" class="tkf-x" title="بستن" onclick="closeMeetingActionModal()">${TKF_ICO.x}</button>
+        <div class="tkf-row tkf-date">${dateHtml}</div>
       </div>
-      <details class="tkf-desc" ${descOpen ? 'open' : ''} ontoggle="state.tkfDescOpen=this.open"><summary>شرح</summary>${protoBox}</details>
-      ${a && a.ownerId==='0' && a.queuePositionId ? taskWorkBarHtml(a) : (a && a.rejectReason ? taskWorkBarHtml(a) : '')}
-      ${checks}${fields}${notes}
-      <div class="tkf-foot">
-        ${a && canDeleteTask(a.id) ? `<button type="button" class="tkf-del" title="حذف" onclick="deleteMeetingAction(${a.id})">${ICO.trash}</button>` : '<span></span>'}
-        ${ro ? '' : `<button type="button" class="btn" onclick="saveMeetingActionModal()">${isEdit ? 'ذخیره' : 'افزودن'}</button>`}
-      </div>
-      ${meta ? `<div class="tkf-meta">${tkfEsc(meta)}</div>` : ''}
+      ${protoBox}
+      ${a && ((a.ownerId==='0' && a.queuePositionId) || a.rejectReason) ? taskWorkBarHtml(a) : ''}
+      ${fields}${checks}${notes}
+      ${chain ? `<div class="tkf-meta" title="تاریخچه" onclick="tkfToggleHist()">${tkfEsc(chain)}</div>` : ''}
+      ${a && state.tkfHist ? tkfHistHtml(a) : ''}
     </div></div>`;
+}
+
+let TKF_BUSY = false;
+/* «بستن» = ذخیره + بستن (فرم دکمهٔ ذخیره ندارد). فرم جدیدِ بدون عنوان فقط بسته می‌شود */
+async function tkfClose(){
+  if(TKF_BUSY || !state.meetingActionModal) return;
+  const isEdit = state.meetingActionModal!=='new';
+  const a = isEdit ? MEETING_ACTIONS.find(x=>x.id===state.meetingActionModal) : null;
+  const tEl = document.getElementById('ma2-title'), title = tEl ? tEl.value.trim() : '';
+  if(!tEl || (a && !tkfCanEdit(a)) || (!a && !title)){ closeMeetingActionModal(); return; }
+  if(!title){ alert('عنوان تسک را وارد کنید.'); tEl.focus(); return; }
+  TKF_BUSY = true;
+  try{ await saveMeetingActionModal(); } finally{ TKF_BUSY = false; }
 }
 
 async function saveMeetingActionModal(){
@@ -124,6 +170,9 @@ async function saveMeetingActionModal(){
   const department = ownerChanged ? ((ownerUser && ownerUser.department) || (existing && existing.department) || DEPARTMENTS[0]) : (existing.department || DEPARTMENTS[0]);
   const sched = readScheduleField('ma2-sched');
   const descEl = document.getElementById('ma2-desc');
+  const noteEl = document.getElementById('tkf-note'), noteText = noteEl ? noteEl.value.trim() : '';
+  const wantRefer = !!existing && String(wantOwner)!==String(existing.ownerId) && +wantOwner;
+  const changed = !existing || title!==(existing.title||'') || (descEl && descEl.value!==(existing.description||'')) || JSON.stringify(sched)!==state.tkfSchedSnap;
   const body = Object.assign({
     originType: originType==='none' ? (existing? existing.originType : null) : originType,
     meetingId: originType==='meeting' ? originTarget : (existing? existing.meetingId : null),
@@ -142,22 +191,23 @@ async function saveMeetingActionModal(){
   }, sched);
   if(isEdit) body.id = state.meetingActionModal;
   try{
-    const res = await saveMeetingActionApi(body);
-    const id = isEdit ? body.id : (res && res.id);
-    if(isEdit && String(wantOwner)!==String(existing.ownerId) && +wantOwner){
+    let id = body.id;
+    if(changed){ const res = await saveMeetingActionApi(body); if(!isEdit) id = res && res.id; }
+    if(wantRefer){
       try{ await api('meeting_action_refer', {method:'POST', body:{ id, toUserId:+wantOwner, note:'' }}); }catch(e){ alert(e.message||'تغییر مسئول انجام نشد'); }
     }
-    showToast(isEdit ? 'ذخیره شد' : 'تسک اضافه شد');
-    const keepOpen = !isEdit && id;      /* بعد از ایجاد همین فرم با بخش یادداشت باز می‌ماند */
+    if(noteText && id){
+      try{ await api('task_note_add', {method:'POST', body:{ id, text:noteText }}); }catch(e){ alert(e.message||'یادداشت ثبت نشد'); }
+    }
+    if(changed || wantRefer || noteText) showToast(isEdit ? 'ذخیره شد' : 'تسک اضافه شد');
     resetScheduleField('ma2-sched');
-    await Promise.all([loadMeetingActions(), loadMeetingActionLogs()]);
-    if(keepOpen){ state.actionOriginType = null; state.actionOriginId = null; editMeetingAction(id); return; }
-    state.meetingActionModal = null; state.actionOriginType = null; state.actionOriginId = null; state.tkfPop = null;
+    state.meetingActionModal = null; state.actionOriginType = null; state.actionOriginId = null; state.tkfPop = null; state.tkfHist = false;
+    if(changed || wantRefer || noteText) await Promise.all([loadMeetingActions(), loadMeetingActionLogs()]);
     render();
   }catch(e){ alert(e.message || 'خطا در ثبت تسک'); }
 }
 document.addEventListener('keydown', e=>{
   if(e.key!=='Escape' || e.defaultPrevented || !state.meetingActionModal || !document.querySelector('.modal.tkf')) return;
   if(document.querySelector('.row-menu-panel')) return;
-  e.preventDefault(); if(state.tkfPop){ state.tkfPop = null; render(); } else closeMeetingActionModal();
+  e.preventDefault(); if(state.tkfPop){ state.tkfPop = null; render(); } else tkfClose();
 });
