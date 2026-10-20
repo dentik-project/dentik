@@ -681,7 +681,24 @@ function dashboardHtml(){
     /* ویجت‌ها دوتا دوتا در هر ردیف؛ اگر تعدادشان فرد باشد آخری تمام‌عرض می‌شود */
     const half = W.filter(w=>w.span<12), last = half.length % 2 ? half[half.length-1] : null;
     const span = w => w.span>=12 || w===last ? 12 : 6;
-    return `<section class="db-sec"><div class="db-sec-h">${title}</div><div class="db-grid">${W.map(w=>`<div class="db-cell db-w-${w.id}" style="grid-column:span ${span(w)}">${w.html()}</div>`).join('')}</div></section>`; }).join('');
+    return `<section class="db-sec"><div class="db-sec-h">${title}</div><div class="db-grid">${W.map(w=>`<div class="db-cell db-w-${w.id}" style="grid-column:span ${span(w)}">${dashMemo(w)}</div>`).join('')}</div></section>`; }).join('');
+}
+/* ویجت‌های سنگین (آمار فروش/مالی/قیف و …) فقط وقتی دوباره محاسبه می‌شوند که داده یا دوره عوض شده باشد؛ رندرهای پشت‌سرهم (رسیدن هر فهرست، باز و بسته‌شدن یک فرم) نتیجهٔ قبلی را برمی‌دارند.
+   روی سیستم‌های ضعیف همین محاسبه‌ها هر بار چند ثانیه صفحه را قفل می‌کردند. */
+const DASH_HEAVY = new Set(['ceo', 'kpiMkt', 'funnel', 'channels', 'kpiSales', 'trend', 'productShare', 'topProducts', 'sellers', 'saleList', 'finCash', 'finBudget', 'finUpcoming', 'okr', 'meetList']);
+const DASH_MEMO = {};
+function dashSig(){
+  const n = x=>x && x.length || 0, t = getCurrentPersianYMD();
+  return [DATA_VER, dashPeriod(), t.year, t.month, t.day, state.authUser ? state.authUser.id : '', state.rolePreviewName||'', n(SALES), n(CUSTOMERS), n(MEETING_ACTIONS), n(ACTIVITY_LOGS), n(typeof FIN!=='undefined' && FIN.txns), n(typeof FIN!=='undefined' && FIN.journals),
+    typeof FIN!=='undefined' && FIN.loaded ? 1 : 0, typeof INV!=='undefined' && INV.loaded ? 1 : 0, typeof HR!=='undefined' && HR.loaded ? 1 : 0].join('|');
+}
+function dashMemo(w){
+  if(!DASH_HEAVY.has(w.id)) return w.html();
+  const sig = dashSig(), m = DASH_MEMO[w.id];
+  if(m && m.sig===sig) return m.html;
+  /* داده‌ها هنوز می‌رسند: نتیجهٔ قبلی (یا جای‌نگهدار) نشان داده می‌شود و با پایان بارگذاری یک‌بار محاسبهٔ نهایی انجام می‌شود */
+  if(LOADERS_PENDING>0){ DASH_DEFERRED = true; return m ? m.html : '<div class="dt-empty-box"><span>در حال بارگذاری…</span></div>'; }
+  const html = w.html(); DASH_MEMO[w.id] = { sig, html }; return html;
 }
 let DASHBOARD_LOADED_AT = 0;
 function maybeLoadDashboardData(force){

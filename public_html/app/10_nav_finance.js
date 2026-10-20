@@ -61,9 +61,10 @@ async function loadFinData(){
       reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', ownerId: t.owner_user_id ? String(t.owner_user_id) : '', lockedAt:t.locked_at||'', legacy: +t.legacy===1 }));
     FIN.budgets = digitsIn(d.budgets||[]).map(b=>({ year:b.year, month:+b.month, catId:+b.category_id, unitId:+b.unit_id||0, amount:+b.amount||0 }));
     FIN.settings = d.settings || {};
-    const jl = d.journalLines || [];
+    /* ردیف‌های سند یک‌بار بر اساس شمارهٔ سند گروه می‌شوند (قبلاً برای هر سند کل ردیف‌ها پیمایش می‌شد: ده‌ها میلیون مقایسه) */
+    const jlBy = new Map(); (d.journalLines || []).forEach(l=>{ const k = +l.journal_id; let a = jlBy.get(k); if(!a) jlBy.set(k, a = []); a.push(l); });
     FIN.journals = digitsIn(d.journals||[]).map(j=>({ _v: j._v===undefined ? 1 : +j._v, id:+j.id, lockedAt:j.locked_at||'', docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.legacy_desc||j.description||'', createdBy: j.created_by ? String(j.created_by) : '', createdAt:j.created_at||'', ownerId: j.owner_user_id ? String(j.owner_user_id) : '', legacy: +j.legacy===1, legacyRef: j.legacy_ref||'',
-      lines: jl.filter(l=>+l.journal_id===+j.id).map(l=>({ code:String(l.code), name:l.name||'', personId: l.person_id ? +l.person_id : 0, unitId: l.unit_id ? +l.unit_id : 0, debit:+l.debit||0, credit:+l.credit||0, note:l.note||'',
+      lines: (jlBy.get(+j.id) || []).map(l=>({ code:String(l.code), name:l.name||'', personId: l.person_id ? +l.person_id : 0, unitId: l.unit_id ? +l.unit_id : 0, debit:+l.debit||0, credit:+l.credit||0, note:l.note||'',
         debitRial: l.debit_rial===null||l.debit_rial===undefined ? null : +l.debit_rial, creditRial: l.credit_rial===null||l.credit_rial===undefined ? null : +l.credit_rial })) }));
     FIN.payroll = digitsIn(d.payroll||[]).map(p=>({ year:p.year, month:p.month, key:+p.date_key||0, employeeId:+p.employee_id, personId:+p.person_id||0, name:p.full_name||'', unitId:+p.unit_id||0,
       salary:+p.salary||0, commission:+p.commission||0, bonus:+p.bonus||0, advance:+p.advance||0, net:+p.net||0 }));
@@ -222,26 +223,37 @@ function finBudgetSum(catId, unitId, year, m1, m2){
 }
 function finBudgetCell(catId, unitId, year, m){ const b = FIN.budgets.find(x=>x.catId===catId && x.unitId===unitId && x.year===year && x.month===m); return b ? b.amount : 0; }
 /* واقعیِ یک سرفصل در یک ماه: { done, open } — unitId null = همهٔ واحدها */
-function finActual(c, unitId, year, m1, m2){
-  const r = { done:0, open:0 };
-  if(c.sys==='sales'){
-    if(unitId) return r;
-    SALES.forEach(s=>{ if(s.year!==year) return; const m = MONTHS.indexOf(s.month)+1; if(m>=m1 && m<=m2) r.done += finSaleRevenue(s); });
-  }
-  if(c.type==='expense' || c.type==='purchase'){
-    INV.purchases.forEach(p=>{
-      if(p.year!==year || (unitId && p.unitId!==unitId)) return;
-      const m = Math.floor((p.key%10000)/100); if(m<m1 || m>m2) return;
-      invItemsOf(p.id).forEach(i=>{ if(c.type==='purchase' ? i.kind==='stock' : (i.kind==='expense' && i.catId===c.id)) r.done += invLineNet(i); });
+/* ایندکس واقعی‌ها: یک‌بار برای هر نسخهٔ داده ساخته می‌شود (به‌جای پیمایش همهٔ فروش‌ها، خریدها و اسناد برای هر سرفصل و هر ماه — داشبورد و بودجه ده‌ها هزار بار صدایش می‌زدند) */
+let FINACT_IDX = null, FINACT_SIG = '';
+function finActIndex(){
+  const sig = [DATA_VER, SALES.length, FIN.txns.length, INV.purchases.length].join('|');
+  if(FINACT_IDX && FINACT_SIG===sig) return FINACT_IDX;
+  const add = (M, k, v)=>M.set(k, (M.get(k)||0) + v), X = { sales:new Map(), pexp:new Map(), pstock:new Map(), tx:new Map() };
+  SALES.forEach(s=>add(X.sales, s.year + '|' + (MONTHS.indexOf(s.month)+1), finSaleRevenue(s)));
+  INV.purchases.forEach(p=>{
+    const m = Math.floor((p.key%10000)/100), u = p.unitId||0, base = p.year + '|' + m + '|';
+    invItemsOf(p.id).forEach(i=>{
+      if(i.kind==='stock'){ const v = invLineNet(i); add(X.pstock, base + 'A', v); if(u) add(X.pstock, base + u, v); }
+      else if(i.kind==='expense'){ const v = invLineNet(i); add(X.pexp, base + 'A|' + i.catId, v); if(u) add(X.pexp, base + u + '|' + i.catId, v); }
     });
-    if(c.type==='purchase') return r;
-  }
-  const kind = c.type==='income' ? 'receipt' : 'payment';
-  FIN.txns.forEach(t=>{
-    if(t.kind!==kind || t.catId!==c.id || t.year!==year || (unitId && t.unitId!==unitId)) return;
-    const m = finMonthOf(t); if(m<m1 || m>m2) return;
-    if(finDone(t)) r.done += t.amount; else r.open += t.amount;
   });
+  FIN.txns.forEach(t=>{
+    const base = t.kind + '|' + t.catId + '|' + t.year + '|' + finMonthOf(t) + '|', d = finDone(t) ? 1 : 0, u = t.unitId||0;
+    add(X.tx, base + 'A|' + d, t.amount); if(u) add(X.tx, base + u + '|' + d, t.amount);
+  });
+  FINACT_IDX = X; FINACT_SIG = sig; return X;
+}
+function finActual(c, unitId, year, m1, m2){
+  const r = { done:0, open:0 }, X = finActIndex(), U = unitId ? String(unitId) : 'A';
+  if(c.sys==='sales' && unitId) return r;
+  const kind = c.type==='income' ? 'receipt' : 'payment';
+  for(let m = m1; m <= m2; m++){
+    if(c.sys==='sales') r.done += X.sales.get(year + '|' + m) || 0;
+    if(c.type==='purchase'){ r.done += X.pstock.get(year + '|' + m + '|' + U) || 0; continue; }
+    if(c.type==='expense') r.done += X.pexp.get(year + '|' + m + '|' + U + '|' + c.id) || 0;
+    const k = kind + '|' + c.id + '|' + year + '|' + m + '|' + U + '|';
+    r.done += X.tx.get(k + '1') || 0; r.open += X.tx.get(k + '0') || 0;
+  }
   return r;
 }
 /* سرفصل بودجه = سرفصل والد: عملکردش جمع خودش و زیرسرفصل‌هایش است (بودجه را می‌شود فقط روی والد گذاشت، بی‌نیاز از ریزِ هزینه‌ها) */

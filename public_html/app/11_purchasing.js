@@ -55,7 +55,13 @@ function invEnsure(){ if(!INV.loaded && !INV.loading){ INV.loading = true; loadI
 async function loadStockLevels(){ try{ const r = await api('stock_levels'); STOCK_LEVELS = r && r.levels ? r.levels : null; STOCK_BY_WH = r && r.byWh ? r.byWh : null; }catch(e){ STOCK_LEVELS = null; STOCK_BY_WH = null; } }
 let INV_PUR_MAP = null, INV_PUR_SIG = '';
 const invPurchase = id => { const sg = objSig(INV.purchases) + '|' + LOADER_EPOCH; if(INV_PUR_SIG!==sg){ INV_PUR_MAP = new Map(); INV.purchases.forEach(p=>{ if(!INV_PUR_MAP.has(p.id)) INV_PUR_MAP.set(p.id, p); }); INV_PUR_SIG = sg; } return INV_PUR_MAP.get(+id); };
-const invItemsOf = pid => INV.items.filter(i=>i.purchaseId===+pid);
+/* ردیف‌های هر فاکتور خرید از روی یک ایندکس (به‌جای پیمایش همهٔ ردیف‌ها برای هر فاکتور)؛ با تازه‌شدن آرایهٔ ردیف‌ها دوباره ساخته می‌شود */
+let INV_ITEMS_IDX = null, INV_ITEMS_REF = null, INV_ITEMS_LEN = -1;
+const invItemsOf = pid => {
+  const it = INV.items;
+  if(INV_ITEMS_REF!==it || INV_ITEMS_LEN!==it.length){ const m = new Map(); it.forEach(i=>{ let a = m.get(i.purchaseId); if(!a) m.set(i.purchaseId, a = []); a.push(i); }); INV_ITEMS_IDX = m; INV_ITEMS_REF = it; INV_ITEMS_LEN = it.length; }
+  const r = INV_ITEMS_IDX.get(+pid); return r ? r.slice() : [];
+};
 const invLineNet = i => Math.round(i.qty*i.unitCost) - i.discount;
 function invTotals(items){ const r = { gross:0, disc:0, tax:0, total:0, stock:0, expense:0 }; items.forEach(i=>{ const g = Math.round(i.qty*i.unitCost); r.gross += g; r.disc += i.discount; r.tax += i.tax; r.total += g - i.discount + i.tax; r[i.kind] += g - i.discount; }); return r; }
 function invPurchaseTotal(pid){ return invTotals(invItemsOf(pid)).total; }

@@ -140,6 +140,7 @@ switch ($action) {
         foreach ($out['transactions'] as &$t) $t['_vc'] = ($t['method'] ?? '') === 'cheque' && $chq !== [] && in_scope($chq, $t['created_by'] ?? null) ? 1 : 0;
         unset($t);
         if (!empty($out['journals'])) $out['journals'] = scope_flag($out['journals'], fn($r) => 'journal', fn($r) => [$r['created_by'] ?? null]);
+        foreach (['transactions', 'journals', 'journalLines'] as $k) if (!empty($out[$k])) $out[$k] = strip_nulls($out[$k]);
         reply($out);
     }
     // نرخ مالیات بر ارزش افزوده برای فرم فروش (کاربر فروش ممکن است دسترسی مالی نداشته باشد)

@@ -200,11 +200,11 @@ switch ($action) {
     case 'sales_list': {
         require_login();
         // همهٔ اسناد برای موجودی، بهای تمام‌شده و گزارش‌ها می‌آیند؛ «_v» = در دامنهٔ مشاهدهٔ همان نوع سند (فهرست‌ها و پروفایل‌ها)
-        reply(scope_flag($pdo->query("
+        reply(strip_nulls(scope_flag($pdo->query("
             SELECT s.*, c.name AS customer_name, u.full_name AS owner_name
             FROM sales s LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN users u ON u.id = s.owner_user_id
             ORDER BY s.id DESC
-        ")->fetchAll(), fn($r) => sale_entity($r['doc_type'] ?? 'invoice', $r['is_service'] ?? 0), fn($r) => [$r['owner_user_id'] ?? null, $r['created_by'] ?? null]));
+        ")->fetchAll(), fn($r) => sale_entity($r['doc_type'] ?? 'invoice', $r['is_service'] ?? 0), fn($r) => [$r['owner_user_id'] ?? null, $r['created_by'] ?? null])));
     }
     case 'sale_items_list': {
         require_login();

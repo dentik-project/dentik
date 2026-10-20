@@ -1,18 +1,21 @@
 let LOADER_EPOCH = 0;
+/* شمارندهٔ نسخهٔ داده‌ها: با پایان هر بارگذاری و هر ذخیره بالا می‌رود (کش ویجت‌های داشبورد به آن وابسته است) */
+let DATA_VER = 0;
 /* فهرست‌های سنگین فقط با ذخیره‌هایی کهنه می‌شوند که واقعاً عوضشان می‌کنند (نه با هر ذخیره‌ای در هر جای نرم‌افزار) */
 const LOADER_HEAVY = {
   loadCustomers: /customer|person|hr_employee|merge|import|legacy|sarabi|didar|supplier|lead|site_|survey/,
   loadMkData: /^mk_|customer|campaign|lead|opportun|import|legacy|didar|merge|site_|survey/,
 };
 const LOADER_EPOCHS = {};
-function loaderBump(action){ LOADER_EPOCH++; for(const n in LOADER_HEAVY) if(LOADER_HEAVY[n].test(action)) LOADER_EPOCHS[n] = (LOADER_EPOCHS[n]||0) + 1; }
+function loaderBump(action){ LOADER_EPOCH++; DATA_VER++; for(const n in LOADER_HEAVY) if(LOADER_HEAVY[n].test(action)) LOADER_EPOCHS[n] = (LOADER_EPOCHS[n]||0) + 1; }
 const loaderEpochOf = n => LOADER_HEAVY[n] ? (LOADER_EPOCHS[n]||0) : LOADER_EPOCH;
 const CACHE_KEEP_ACTIONS = new Set(['db_daily_backup','birthday_run','dashboard_layout_save','table_settings_save','site_badge','sale_print_meta_save','activity_audit_log','update_my_profile','change_password','app_error_log','protocol_reads_mark','feedback_new_count']);
 /* ======================= API (backend at api.php) ======================= */
 const API_BASE = 'api.php';
 /* ارقام: تاریخ، تلفن و کد ملی همیشه با ارقام انگلیسی ذخیره می‌شوند و در نرم‌افزار فارسی نمایش داده می‌شوند.
    ارسال: کلیدهای تاریخ/تلفن/کد ملیِ سطح اول بدنه → انگلیسی.  دریافت: ستون‌های تاریخ → فارسی (کلید داخلی تقویم)، تلفن و کد ملی → انگلیسی. */
-function toLatinDigits(s){ return String(s===null||s===undefined?'':s).replace(/[۰-۹]/g, d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }
+var NON_LATIN_DIGIT = /[۰-۹٠-٩]/;
+function toLatinDigits(s){ s = String(s===null||s===undefined?'':s); if(!NON_LATIN_DIGIT.test(s)) return s; return s.replace(/[۰-۹]/g, d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }
 function faDigitsInput(el){
   const a = el.selectionStart, b = el.selectionEnd, v = faDigits(String(el.value).replace(/[٠-٩]/g, d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
   if(v!==el.value){ el.value = v; try{ el.setSelectionRange(a, b); }catch(e){} }
@@ -36,7 +39,19 @@ function digitsOutDeep(v, k){
   return v;
 }
 const digitsOut = body => digitsOutDeep(body, '');
-const digitsIn = data => normTopLevel(data, (k,x)=> DIGIT_IN_FA_KEY.test(k) ? faDigits(toLatinDigits(x)) : DIGIT_IN_EN_KEY.test(k) ? toLatinDigits(x) : x);
+/* تبدیل ارقام داده‌های دریافتی: همان پاسخِ تازه‌پارس‌شده درجا تغییر می‌کند (بدون ساخت نسخهٔ دوم از هر ردیف)، نوع هر کلید یک‌بار تشخیص داده می‌شود و مقدارهای تکراری (سال، روز) کش می‌شوند */
+const DIGIT_KEY_KIND = new Map(), DIGIT_FA_CACHE = new Map();
+function digitIn(k, x){
+  let kind = DIGIT_KEY_KIND.get(k); if(kind===undefined){ kind = DIGIT_IN_FA_KEY.test(k) ? 1 : DIGIT_IN_EN_KEY.test(k) ? 2 : 0; DIGIT_KEY_KIND.set(k, kind); }
+  if(!kind) return x;
+  if(kind===2) return toLatinDigits(x);
+  let r = DIGIT_FA_CACHE.get(x); if(r===undefined){ r = faDigits(toLatinDigits(x)); if(DIGIT_FA_CACHE.size < 5000) DIGIT_FA_CACHE.set(x, r); } return r;
+}
+function digitsInRow(o){ for(const k in o){ const x = o[k]; if(typeof x==='string') o[k] = digitIn(k, x); } return o; }
+const digitsIn = data => {
+  if(Array.isArray(data)){ for(let i = 0; i < data.length; i++){ const r = data[i]; if(r && typeof r==='object' && !Array.isArray(r)) digitsInRow(r); } return data; }
+  return data && typeof data==='object' ? digitsInRow(data) : data;
+};
 const PREVIEW_UID = +(new URLSearchParams(location.search).get('previewUser') || 0) || 0;
 async function api(action, opts={}) {
   const { method='GET' } = opts;

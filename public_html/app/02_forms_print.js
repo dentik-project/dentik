@@ -374,7 +374,9 @@ async function custCacheGet(){
   try{ const db = await custIdb(); return await new Promise(res=>{ const q = db.transaction('kv').objectStore('kv').get('customers'); q.onsuccess = ()=>{ res(q.result || null); db.close(); }; q.onerror = ()=>{ res(null); db.close(); }; }); }
   catch(e){ return null; }
 }
-async function custCachePut(v){
+/* نوشتن نسخهٔ محلی (کلون ساختاریِ ده‌ها هزار شخص) روی رشتهٔ اصلی انجام می‌شود؛ به زمان بیکاریِ مرورگر سپرده می‌شود تا صفحه را قفل نکند */
+function custCachePut(v){ const run = ()=>custCachePutNow(v); if(window.requestIdleCallback) requestIdleCallback(run, { timeout:8000 }); else setTimeout(run, 1500); }
+async function custCachePutNow(v){
   try{ const db = await custIdb(); const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, 'customers'); tx.oncomplete = ()=>db.close(); tx.onerror = ()=>db.close(); }catch(e){}
 }
 /* هنگام خروج نسخهٔ محلی پاک می‌شود (رایانهٔ مشترک) */

@@ -261,7 +261,7 @@ function custFirstBuy(){
 }
 const custFirstKey = cid => custFirstBuy()[+cid] || 0;
 function custNewYMD(c){ const k = custFirstKey(c.id); return k ? { year:faDigits(String(Math.floor(k/10000))), month:MONTHS[Math.floor(k%10000/100)-1], day:faDigits(String(k%100)) } : null; }
-const custNewIn = (c, y, m) => { const n = custNewYMD(c); return !!n && parseFa(n.year)===parseFa(y) && (m===undefined || n.month===m); };
+const custNewIn = (c, y, m) => { const k = custFirstKey(c.id); return !!k && Math.floor(k/10000)===parseFa(y) && (m===undefined || MONTHS[Math.floor(k%10000/100)-1]===m); };
 function personStats(){
   const sig = `${SALES.length}|${SALE_ITEMS.length}|${(INV.purchases||[]).length}|${(MK.leads||[]).length}`;
   if(PERSON_STATS && PERSON_STATS.sig===sig) return PERSON_STATS;

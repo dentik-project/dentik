@@ -325,9 +325,26 @@ function pageScrollKey(){ const d = typeof DOMAINS!=='undefined' && DOMAINS[stat
    فراخوانی مستقیم render() مثل قبل همان لحظه است. */
 let RENDER_SOON = 0;
 function renderSoon(){ if(RENDER_SOON) return; RENDER_SOON = setTimeout(()=>{ RENDER_SOON = 0; render(); }, 30); }
+/* ۲۰ ثانیهٔ اول بعد از ورود، رسیدن پشت‌سرهم فهرست‌ها ده‌ها رندر کامل پشت‌سرهم می‌ساخت (هرکدام صدها میلی‌ثانیه روی سیستم ضعیف) و صفحه قفل می‌شد.
+   در این بازه رندری که کمتر از ۱۵۰ میلی‌ثانیه بعد از رندر قبلی بیاید، به یک رندرِ پایانی ادغام می‌شود؛ رندرِ ناشی از کار خود کاربر (کلیک، تایپ) همیشه همان لحظه است. */
+let RENDER_BOOT_UNTIL = 0, RENDER_LAST_END = 0, RENDER_THROTTLE = 0, RENDER_FORCE = false, LAST_INPUT_AT = 0;
+['pointerdown', 'keydown', 'input', 'change'].forEach(t=>document.addEventListener(t, ()=>{ LAST_INPUT_AT = performance.now(); }, true));
 function render(){
   if(arguments.length){ renderSoon(); return; }
+  if(!state.authUser) RENDER_BOOT_UNTIL = 0;
+  else if(!RENDER_BOOT_UNTIL) RENDER_BOOT_UNTIL = Date.now() + 20000;
+  else if(!RENDER_FORCE && Date.now() < RENDER_BOOT_UNTIL){
+    const now = performance.now(), gap = now - RENDER_LAST_END;
+    if(gap < 150 && now - LAST_INPUT_AT > 400){
+      if(!RENDER_THROTTLE) RENDER_THROTTLE = setTimeout(()=>{ RENDER_THROTTLE = 0; RENDER_FORCE = true; try{ render(); } finally{ RENDER_FORCE = false; } }, 160 - gap);
+      return;
+    }
+  }
+  try{ renderCore(); } finally{ RENDER_LAST_END = performance.now(); }
+}
+function renderCore(){
   if(RENDER_SOON){ clearTimeout(RENDER_SOON); RENDER_SOON = 0; }
+  if(RENDER_THROTTLE){ clearTimeout(RENDER_THROTTLE); RENDER_THROTTLE = 0; }
   if(!state.authUser){
     document.getElementById('app').innerHTML = pageLogin();
     return;
@@ -374,6 +391,8 @@ const LOADER_TTL = 90000;
 /* فهرست‌های چندمگابایتی (اشخاص، فاکتورها، مالی، انبار، بازاریابی): ۵ دقیقه؛ ذخیره‌های خود کاربر آن‌ها را فوری کهنه می‌کنند. قبلاً هر ۹۰ ثانیه با رفتن به صفحهٔ دیگر چند مگابایت دوباره دانلود و پردازش می‌شد */
 const LOADER_TTL_LONG = { loadCustomers:300000, loadSales:300000, loadMkData:300000, loadInvData:300000, loadFinData:300000, loadProducts:300000, loadActivityLogs:300000, loadHrData:300000 };
 const LOADER_MEMO = {};
+/* بارگذاری‌های در جریان؛ تا تمام نشده‌اند ویجت‌های سنگین داشبورد محاسبه نمی‌شوند (هر رسیدن فهرست، همهٔ آن‌ها را از نو می‌ساخت) */
+let LOADERS_PENDING = 0, DASH_DEFERRED = false;
 /* داده‌ای که همین الان در خود برنامه به‌روز شد (مثلاً یک شخص) تازه حساب می‌شود و فهرست کامل دوباره گرفته نمی‌شود */
 function loaderFresh(n){ const memo = LOADER_MEMO[n]; if(!memo) return; Object.values(memo).forEach(m=>{ m.epoch = loaderEpochOf(n); m.at = Date.now(); }); }
 (function(){
@@ -389,7 +408,9 @@ function loaderFresh(n){ const memo = LOADER_MEMO[n]; if(!memo) return; Object.v
       const k = JSON.stringify(args), m = memo[k], now = Date.now();
       if(m && m.p && m.epoch===loaderEpochOf(n) && (m.busy || now - m.at < (LOADER_TTL_LONG[n] || LOADER_TTL))) return m.p;
       const rec = { epoch:loaderEpochOf(n), at:now, busy:true };
-      rec.p = Promise.resolve().then(()=>orig.apply(this, args)).then(v=>{ rec.busy = false; rec.at = Date.now(); return v; }, e=>{ delete memo[k]; throw e; });
+      LOADERS_PENDING++;
+      const settle = ()=>{ if(--LOADERS_PENDING<=0){ LOADERS_PENDING = 0; if(DASH_DEFERRED){ DASH_DEFERRED = false; renderSoon(); } } };
+      rec.p = Promise.resolve().then(()=>orig.apply(this, args)).then(v=>{ rec.busy = false; rec.at = Date.now(); DATA_VER++; settle(); return v; }, e=>{ delete memo[k]; settle(); throw e; });
       memo[k] = rec; return rec.p;
     };
   });

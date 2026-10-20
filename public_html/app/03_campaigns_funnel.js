@@ -1004,13 +1004,16 @@ function fmtToman(n){
 }
 function rate(a,b){ return b>0 ? Math.round((a/b)*10000)/100 : 0; }
 function fmtPct(n){ return (n||0).toLocaleString('fa-IR',{maximumFractionDigits:2})+'٪'; }
-function faDigits(str){ const map={'0':'۰','1':'۱','2':'۲','3':'۳','4':'۴','5':'۵','6':'۶','7':'۷','8':'۸','9':'۹'}; return String(str).replace(/[0-9]/g, d=>map[d]); }
+function faDigits(str){ str = String(str); return /[0-9]/.test(str) ? str.replace(/[0-9]/g, d=>'۰۱۲۳۴۵۶۷۸۹'[d]) : str; }
 const PARSEFA_MAP = {'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9'};
 function parseFa(str){
   /* مسیر سریع: عدد صحیح یا رشتهٔ فقط‌رقمِ انگلیسی (بیشتر فراخوانی‌ها)؛ بقیه مثل قبل */
   if(typeof str==='number' && Number.isInteger(str) && str>=0) return str;
   if(typeof str==='string' && str.length < 10 && /^[0-9]+$/.test(str)) return parseInt(str, 10);
-  const latin = String(str||'').replace(/[۰-۹]/g, d=>PARSEFA_MAP[d]).replace(/[^\d]/g,''); return latin ? parseInt(latin, 10) : 0; }
+  if(typeof str==='string' && str.length < 14 && PARSEFA_CACHE){ const c = PARSEFA_CACHE.get(str); if(c!==undefined) return c; const v = parseFaSlow(str); if(PARSEFA_CACHE.size < 20000) PARSEFA_CACHE.set(str, v); return v; }
+  return parseFaSlow(str); }
+var PARSEFA_CACHE = new Map();
+function parseFaSlow(str){ const latin = String(str||'').replace(/[۰-۹]/g, d=>PARSEFA_MAP[d]).replace(/[^\d]/g,''); return latin ? parseInt(latin, 10) : 0; }
 function chanMonth(channel, year, month){
   const base = (CHANNEL_DATA[channel][year] && CHANNEL_DATA[channel][year][month]) || {visitors:0,leads:0,salesCount:0,salesAmount:0};
   return { visitors:base.visitors||0, leads:base.leads||0, salesCount:base.salesCount||0, salesAmount:base.salesAmount||0, adSpend: adsSumFor(channel, year, month) };

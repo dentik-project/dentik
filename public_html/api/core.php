@@ -78,6 +78,11 @@ function doc_owner_apply($pdo, $table, $data) {
         elseif (!empty($data['id'])) $pdo->prepare("UPDATE `$table` SET owner_user_id=? WHERE id=?")->execute([$oid, (int)$data['id']]);
     } catch (PDOException $e) { /* ستون owner_user_id (0055) هنوز نیست */ }
 }
+// فهرست‌های بزرگ: ستون‌های null فرستاده نمی‌شوند (مرورگر برای آن‌ها همان undefined را با مقدار پیش‌فرض می‌خواند)؛ حجم JSON تقریباً نصف می‌شود
+function strip_nulls($rows) {
+    foreach ($rows as &$r) { if (!is_array($r)) continue; foreach ($r as $k => $v) if ($v === null) unset($r[$k]); }
+    unset($r); return $rows;
+}
 function reply($data, $code = 200) {
     global $pdo, $action, $AUDIT_USER_ID, $DOC_OWNER_TABLES;
     if ($code < 400 && isset($pdo, $action, $DOC_OWNER_TABLES[$action]) && $_SERVER['REQUEST_METHOD'] === 'POST') doc_owner_apply($pdo, $DOC_OWNER_TABLES[$action], $data);
