@@ -501,7 +501,7 @@ function invEventOpen(e){ return e.type==='purchase' ? `openInvAutoDoc('p',${e.r
 function invCardexFormHtml(){
   if(!state.invCardex) return '';
   const p = invProduct(state.invCardex); if(!p){ state.invCardex = null; return ''; }
-  const s = invStockOf(p.id), showCost = perm('product.cost'), many = whMany();
+  const s = invStockOf(p.id), showCost = false, many = whMany();   /* کاردکس فقط تعداد؛ مبلغ ندارد */
   const rows = s.rows.slice().reverse();
   const tin = rows.reduce((t, e)=>t + Math.max(0, e.qty), 0), tout = rows.reduce((t, e)=>t + Math.max(0, -e.qty), 0);
   const vin = rows.reduce((t, e)=>t + Math.max(0, e.qty) * (e.unitCost||0), 0), vout = rows.reduce((t, e)=>t + Math.max(0, -e.qty) * (e.unitCost||0), 0);

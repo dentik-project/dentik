@@ -39,13 +39,18 @@ const rptMoney = v => `<span class="num ${v<0?'fin-a-payment':''}">${v<0?'−':'
 const rptSum = (L, f) => L.reduce((s, r)=>s + (f(r)||0), 0);
 const rptMoneyCol = (id, label, f, extra) => Object.assign({ id, label, sort:f, text:r=>Math.round(f(r)||0), cell:r=>rptMoney(f(r)||0), total:L=>rptMoney(rptSum(L, f)) }, extra||{});
 const rptQtyCol = (id, label, f) => ({ id, label, sort:f, text:r=>f(r)||0, cell:r=>invQtyFmt(f(r)||0), total:L=>invQtyFmt(rptSum(L, f)) });
-const rptBack = (label) => `<button type="button" class="pg-ctl" onclick="state.rptDrill=null;render()">${ICO.arrow||''}<span>${label||'بازگشت'}</span></button>`;
+/* دکمهٔ «بازگشت» استاندارد و مینیمال برای همهٔ جدول‌ها و جزئیات گزارش‌ها */
+const backBtnHtml = (js, label) => `<button type="button" class="back-btn" onclick="${js}" title="${label||'بازگشت'}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>${label||'بازگشت'}</span></button>`;
+const rptBack = (label) => backBtnHtml('state.rptDrill=null;render()', label);
 function rptNote(t){ return `<div class="tf-note" style="margin-bottom:10px">${t}</div>`; }
 /* فیلترهای حالت/سطح (inv-mode) از نوار ابزار جدا و به‌صورت نوار شیشه‌ای تمام‌عرض بالای جدول می‌آیند */
 function rptShell(title, body, extraTools){
+  /* هر جزئیات یا ریز گزارش (rptDrill) دکمهٔ بازگشت دارد، حتی اگر خود گزارش نگذاشته باشد */
+  let backBar = '';
+  if(state.rptDrill){ extraTools = String(extraTools||'').replace(/<button type="button" class="back-btn"[\s\S]*?<\/button>/g, ''); backBar = `<div class="back-bar">${rptBack()}</div>`; }
   const segs = []; extraTools = String(extraTools||'').replace(/<div class="inv-mode[^"]*">[\s\S]*?<\/div>/g, m=>{ segs.push(m.replace(/ dt-right| fin-budmode/g, '')); return ''; });
   const bar = segs.length ? `<div class="rpt-seg">${segs.join('')}</div>` : '';
-  return pageShell({ title, tools:rptTools(extraTools), body:bar + body });
+  return pageShell({ title, tools:rptTools(extraTools), body:backBar + bar + body });
 }
 function rptDrill(rep, id){ state.rptDrill = { rep, id }; render(); }
 function rptGoPerson(id){ openPartyLedger(id); }
@@ -403,7 +408,6 @@ function rptStockFlowHtml(){
       ...(whMany() && !wh ? [{ id:'wh', label:'انبار', text:e=>whName(e.wh), cell:e=>whName(e.wh) }] : []),
       rptQtyCol('in', 'ورود', e=>e.qty>0 ? e.qty : 0), rptQtyCol('out', 'خروج', e=>e.qty<0 ? -e.qty : 0),
       { id:'bal', label:'مانده', text:e=>bal(e), cell:e=>invQtyFmt(bal(e)) },
-      ...(perm('product.cost') ? [rptMoneyCol('cost', 'بهای واحد', e=>e.unitCost||0, { total:null })] : []),
     ];
     return rptShell(`گردش کالا — ${pr.name}`, `${rptNote(`موجودی ابتدای بازه: ${invQtyFmt(f.open)} — موجودی پایان بازه: ${invQtyFmt(f.close)}`)}${dentikTable('rptStockDetail', { cols, list:f.inP, totals:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ کالاها') + whPick);
   }
@@ -579,7 +583,7 @@ function pageRptGroup(g){
   if(!cur) return pageShell({ body:'<div class="tf-note">به گزارشی در این بخش دسترسی ندارید.</div>' });
   if(state.rptDrillGroup!==g+':'+cur[0]){ state.rptDrill = null; state.rptDrillGroup = g+':'+cur[0]; }
   RPT_MEMO = null;
-  if(HUB_CTX) HUB_CTX.subTabs = items.map(([id, label])=>`<button class="chip-filter ${cur[0]===id?'active':''}" onclick="setRptSub('${g}','${id}')">${label}</button>`).join('');
+  if(HUB_CTX) HUB_CTX.subTabs = `<div class="rpt-seg-tabs">${items.map(([id, label])=>`<button class="chip-filter ${cur[0]===id?'active':''}" onclick="setRptSub('${g}','${id}')">${label}</button>`).join('')}</div>`;
   return cur[3]();
 }
 

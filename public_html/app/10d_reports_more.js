@@ -387,7 +387,7 @@ Object.assign(RPT_ITEM, {
   overall:['overall','گزارش جامع', ()=>permAny(['report.sales','report.mkt']), ()=>pageCustomerReports('comprehensive')],
   /* مالی */
   pl:['pl','سود و زیان', ()=>true, rptPlHtml],
-  wcTurn:['wcTurn','سرعت گردش سرمایه', ()=>true, rptWcTurnHtml],
+  wcTurn:['wcTurn','گردش سرمایه', ()=>true, rptWcTurnHtml],
   incomeTax:['incomeTax','مالیات بر عملکرد', ()=>true, rptIncomeTaxHtml],
   bottleneck:['bottleneck','گلوگاه فرایندها', ()=>perm('process.view'), ()=>rptBottleneckHtml()],
 });

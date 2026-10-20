@@ -76,7 +76,7 @@ function rptWcTurnHtml(){
     { id:'turn', label:'گردش سالانه (به نرخ همان ماه)', sort:r=>r.wc ? r.sales*12/r.wc : 0, text:r=>r.wc>0 ? Math.round(r.sales*12/r.wc*10)/10 : '', cell:r=>r.wc>0 ? `${(Math.round(r.sales*12/r.wc*10)/10).toLocaleString('fa-IR')} بار` : '—',
       total:()=> turn===null ? '—' : `<b>${(Math.round(turn*10)/10).toLocaleString('fa-IR')} بار در سال</b> <span class="fin-dim">(هر ${fmtNum(days)} روز)</span>` },
   ];
-  return pageShell({ title:'سرعت گردش سرمایه', tools:rptYearPick('rptWcYear'), body:`${rptKpis([dbKpi('سرعت گردش سرمایه', turn===null ? '—' : `${(Math.round(turn*10)/10).toLocaleString('fa-IR')} بار در سال`, days===null ? '' : `هر ${fmtNum(days)} روز یک دور`),
+  return pageShell({ title:'گردش سرمایه', tools:rptYearPick('rptWcYear'), body:`${rptKpis([dbKpi('سرعت گردش سرمایه', turn===null ? '—' : `${(Math.round(turn*10)/10).toLocaleString('fa-IR')} بار در سال`, days===null ? '' : `هر ${fmtNum(days)} روز یک دور`),
       dbKpi('میانگین سرمایهٔ جاری', fmtToman(avgWc), 'نقد و بانک + موجودی کالا'), dbKpi(`فروش خالص ${y}`, fmtToman(sales), months<12 ? `${fmtNum(months)} ماه — سالانه ${fmtToman(annual)}` : ''),
       dbKpi('سرمایهٔ جاری اول سال', fmtToman(open.cash + open.stock), '')])}
     ${dentikTable('rptWcTurn', { cols, list:rows.filter(r=>r.i<=lastM), totals:true, paging:false, emptyText:'' })}

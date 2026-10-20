@@ -3,21 +3,18 @@
    (کل ← فقط معین‌ها و تفصیلی‌های زیرش؛ تفصیلی ← فقط معین، کل و گروه‌هایی که او در آن‌ها گردش دارد). انتخاب‌ها بالای جدول چیپ‌اند و با × برداشته می‌شوند. */
 const RV_LEVELS = [['group','گروه'], ['kol','حساب کل'], ['moin','معین'], ['taf','تفصیلی']];
 function rvSel(){ return state.rvSel = state.rvSel || {}; }
-function rvPick(level, id){
-  const s = rvSel(), i = RV_LEVELS.findIndex(x=>x[0]===level);
-  if(s[level]===id) delete s[level]; else s[level] = id;
-  RV_LEVELS.slice(i + 1).forEach(x=>{ delete s[x[0]]; });            /* سطح‌های پایین‌تر دوباره انتخاب می‌شوند */
-  state.rvLevel = RV_LEVELS[Math.min(i + 1, 3)][0]; render();
-}
-function rvClear(level){ delete rvSel()[level]; render(); }
+/* هر سطح می‌تواند چند انتخاب داشته باشد (تیک)؛ جدول هر سطح فقط با انتخاب‌های «سطح‌های دیگر» فیلتر می‌شود و ردیف‌های انتخاب‌شده‌اش خودش می‌ماند */
+function rvTog(level, id){ const a = rvSel()[level] = rvSel()[level] || [], i = a.indexOf(String(id)); if(i>=0) a.splice(i, 1); else a.push(String(id)); render(); }
+function rvClear(level, id){ const a = rvSel()[level] || [], i = a.indexOf(String(id)); if(i>=0) a.splice(i, 1); render(); }
 function rvClearAll(){ state.rvSel = {}; render(); }
 function rvGo(level){ state.rvLevel = level; render(); }
 function rvRows(level, P){
   const s = rvSel(), by = new Map(), kolName = k => rtCoaName(k) || ('حساب کل ' + faDigits(k)), grpName = g => rtCoaName(g) || rptClassOf(g);
+  const has = (lv, v) => { const a = s[lv]; return !a || !a.length || lv===level || a.includes(String(v)); };
   rptLedger().lines.forEach(l=>{
     if(l.entry.key>P.b) return;
     const code = String(l.code), g = code[0], k = code.slice(0, 2), m = code + '|' + l.name, pid = l.pid || 0;
-    if((s.group && s.group!==g) || (s.kol && s.kol!==k) || (s.moin && s.moin!==m) || (s.taf && +s.taf!==pid)) return;
+    if(!has('group', g) || !has('kol', k) || !has('moin', m) || !has('taf', pid)) return;
     let id, c, n;
     if(level==='group'){ id = g; c = g; n = grpName(g); }
     else if(level==='kol'){ id = k; c = k; n = kolName(k); }
@@ -34,8 +31,9 @@ function rptAccLevelsHtml(){
   const d = state.rptDrill;
   if(d && (d.rep==='acc' || d.rep==='person')) return rptAccountsReviewHtml();
   const P = rptPeriod(), level = RV_LEVELS.some(x=>x[0]===state.rvLevel) ? state.rvLevel : 'kol', s = rvSel();
-  const list = rvRows(level, P), q = id => String(id).replace(/'/g, "\\'");
+  const list = rvRows(level, P), q = id => String(id).replace(/'/g, "\\'"), on = r => (s[level]||[]).includes(String(r.id));
   const cols = [
+    { id:'sel', label:'', width:38, cell:r=>`<input type="checkbox" ${on(r) ? 'checked' : ''} onclick="event.stopPropagation();rvTog('${level}','${q(r.id)}')"/>` },
     ...(level==='taf' ? [] : [{ id:'code', label:'کد', sort:r=>r.code, text:r=>r.code, cell:r=>`<span class="num">${faDigits(r.code)}</span>` }]),
     { id:'name', label:RV_LEVELS.find(x=>x[0]===level)[1], align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name,
       cell:r=>`${r.name}${level==='moin' ? ` <a class="rv-lnk" onclick="event.stopPropagation();rptDrill('acc','${q(r.id)}')">ریز گردش</a>` : level==='taf' ? ` <a class="rv-lnk" onclick="event.stopPropagation();rptDrill('person','${q(r.id)}')">ریز گردش</a>` : ''}` },
@@ -43,11 +41,12 @@ function rptAccLevelsHtml(){
     rptMoneyCol('cd', 'مانده بدهکار', r=>Math.max(0, r.close)), rptMoneyCol('cc', 'مانده بستانکار', r=>Math.max(0, -r.close)),
   ];
   const label = { group:g=>`${faDigits(g)} ${rtCoaName(g) || rptClassOf(g)}`, kol:k=>`${faDigits(k)} ${rtCoaName(k) || 'حساب کل'}`, moin:m=>{ const [c, ...n] = String(m).split('|'); return `${faDigits(c)} ${n.join('|')}`; }, taf:p=>rptPersonName(p) };
-  const chips = RV_LEVELS.filter(x=>s[x[0]]).map(([k, l])=>`<span class="rv-chip">${l}: <b>${label[k](s[k])}</b><button type="button" onclick="rvClear('${k}')" title="برداشتن">×</button></span>`).join('');
-  const tabs = RV_LEVELS.map(([k, l])=>`<button type="button" class="chip-filter ${k===level ? 'active' : ''}" onclick="rvGo('${k}')">${l}</button>`).join('');
-  return rptShell('مرور حساب‌ها', `<div class="rv-bar">${tabs}${chips ? `<span class="rv-sep"></span>${chips}<button type="button" class="rv-clr" onclick="rvClearAll()">همه را بردار</button>` : ''}</div>
-    ${dentikTable('rptRv_'+level, { cols, list, totals:true, select:false, emptyText:'در این بازه و با این انتخاب‌ها حسابی گردش ندارد', rowClick:r=>`rvPick('${level}','${q(r.id)}')` })}
-    ${rptNote('روی یک ردیف بزنید تا انتخاب شود و تب سطح بعدی فقط زیرمجموعه‌های همان را نشان دهد؛ با انتخاب هر سطح، سطح‌های دیگر هم فقط ردیف‌های مرتبط را می‌آورند. هر تب فقط ردیف‌های همان سطح را نشان می‌دهد. مانده‌ها از ابتدا تا پایان بازه و گردش‌ها مربوط به همین بازه‌اند.')}`);
+  const chips = RV_LEVELS.flatMap(([k, l])=>(s[k]||[]).map(v=>`<span class="rv-chip">${l}: <b>${label[k](v)}</b><button type="button" onclick="rvClear('${k}','${q(v)}')" title="برداشتن">×</button></span>`)).join('');
+  /* چهار دکمهٔ سطح: نوار شیشه‌ای تمام‌عرض بالای جدول (همان استایل فیلترهای حالت در گزارش‌ها) */
+  const bar = `<div class="rpt-seg"><div class="inv-mode">${RV_LEVELS.map(([k, l])=>`<button type="button" class="${k===level ? 'on' : ''}" onclick="rvGo('${k}')">${l}${(s[k]||[]).length ? ` <i class="rv-n">${fmtNum(s[k].length)}</i>` : ''}</button>`).join('')}</div></div>`;
+  return rptShell('مرور حساب‌ها', `<span data-nokpi hidden></span>${bar}${chips ? `<div class="rv-bar">${chips}<button type="button" class="rv-clr" onclick="rvClearAll()">همه را بردار</button></div>` : ''}
+    ${dentikTable('rptRv_'+level, { cols, list, totals:true, select:false, emptyText:'در این بازه و با این انتخاب‌ها حسابی گردش ندارد', rowClick:r=>`rvTog('${level}','${q(r.id)}')` })}
+    ${rptNote('ردیف‌ها را تیک بزنید (از هر سطح چندتا هم می‌شود)؛ سطح‌های دیگر خودکار فقط ردیف‌های مرتبط با انتخاب‌ها را نشان می‌دهند. هر تب فقط ردیف‌های همان سطح را دارد. مانده‌ها از ابتدا تا پایان بازه و گردش‌ها مربوط به همین بازه‌اند.')}`);
 }
 /* گزارش تنخواه در گزارش‌های مالی */
 Object.assign(RPT_ITEM, {

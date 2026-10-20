@@ -13,13 +13,13 @@ const RPT_LAYOUT = [
   ['purchase', 'خرید', [['dash','داشبورد'], ['purProduct','به تفکیک کالا'], ['purSupplier','به تفکیک تأمین‌کننده'], ['purInvoice','به تفکیک فاکتور'], ['purPrice','روند قیمت خرید']]],
   ['stock', 'انبار', [['dash','داشبورد'], ['stockAt','موجودی تعدادی'], ['stockValue','موجودی مبلغی'], ['stock','گردش کالا'], ['dio','سرعت گردش کالا'], ['reorder','نقطهٔ سفارش کالا'], ['dead','کالای راکد'], ['countDiff','مغایرت انبارگردانی'], ['stockWh','موجودی به تفکیک انبار']]],
   ['product', 'محصول', [['dash','داشبورد'], ['profit','سود به تفکیک کالا'], ['marginCat','سود به تفکیک دسته'], ['svcProfit','سود خدمات'], ['abc','تحلیل ABC کالا']]],
-  ['treasury', 'مالی', [['dash','داشبورد'], ['debtors','گردش اشخاص'], ['accReview','مرور حساب‌ها'], ['pettyRep','گزارش تنخواه'], ['expenses','گردش هزینه‌ها'], ['cash','گردش وجوه'], ['forecast','پیش‌بینی نقدینگی'], ['budget','بودجه در برابر عملکرد'], ['budgetVar','انحراف بودجه'], ['units','عملکرد واحدها'], ['wcTurn','سرعت گردش سرمایه']]],
-  ['statements', 'حسابداری', [['dash','داشبورد'], ['pl','سود و زیان'], ['balance','ترازنامه'], ['trial','تراز آزمایشی'], ['accounts','دفتر کل'], ['journal','دفتر روزنامه'], ['cashStmt','جریان وجوه نقد'], ['ratios','نسبت‌های مالی'], ['breakEven','نقطهٔ سربه‌سر'], ['vat','ارزش افزوده'], ['incomeTax','مالیات بر عملکرد']]],
+  ['treasury', 'مالی', [['dash','داشبورد'], ['debtors','گردش اشخاص'], ['pettyRep','تنخواه'], ['expenses','گردش هزینه‌ها'], ['cash','گردش حساب'], ['forecast','پیش‌بینی نقدینگی'], ['budget','بودجه در برابر عملکرد'], ['budgetVar','انحراف بودجه'], ['units','مرکز هزینه'], ['wcTurn','گردش سرمایه']]],
+  ['statements', 'حسابداری', [['dash','داشبورد'], ['pl','سود و زیان'], ['balance','ترازنامه'], ['trial','تراز آزمایشی'], ['accReview','مرور حساب‌ها'], ['accounts','دفتر کل'], ['journal','دفتر روزنامه'], ['cashStmt','جریان وجوه نقد'], ['ratios','نسبت‌های مالی'], ['breakEven','نقطهٔ سربه‌سر'], ['vat','ارزش افزوده'], ['incomeTax','مالیات بر عملکرد']]],
   ['hr', 'منابع انسانی', [['dash','داشبورد'], ['attendance','حضور و غیاب'], ['absence','غیبت و تأخیر'], ['leaves','مرخصی'], ['leaveBal','مانده مرخصی'], ['payroll','حقوق و دستمزد'], ['staffCost','هزینهٔ نیروی انسانی'], ['bonus','پاداش']]],
 ];
 /* کارت شاخص برای گزارشی که خودش کارت ندارد: تعداد ردیف و جمع ستون‌های جدول (تا چهار کارت) */
 function rptAutoKpis(html){
-  if(typeof html!=='string' || html.indexOf('db-kpis')>=0 || html.indexOf('dt-wrap')<0) return html;
+  if(typeof html!=='string' || html.indexOf('db-kpis')>=0 || html.indexOf('data-nokpi')>=0 || html.indexOf('dt-wrap')<0) return html;
   const t = document.createElement('template'); t.innerHTML = html;
   const wrap = t.content.querySelector('.dt-wrap'); if(!wrap) return html;
   const tiles = [];
