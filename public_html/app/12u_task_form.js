@@ -16,7 +16,7 @@ const TKF_ICO = {
 const tkfEsc = t => String(t===undefined||t===null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const tkfCurModal = () => String(state.meetingActionModal);
 /* مسئولِ انتخاب‌شده در این فرم (تا ذخیره فقط در state می‌ماند) */
-function tkfOwnerId(a){ return state.tkfOwnerFor===tkfCurModal() && state.tkfOwner!==undefined && state.tkfOwner!==null ? String(state.tkfOwner) : (a ? String(a.ownerId) : (state.authUser ? String(state.authUser.id) : '')); }
+function tkfOwnerId(a){ return state.tkfOwnerFor===tkfCurModal() && state.tkfOwner!==undefined && state.tkfOwner!==null && state.tkfOwner!=='' ? String(state.tkfOwner) : (a ? String(a.ownerId) : (state.authUser ? String(state.authUser.id) : '')); }
 const tkfCanEdit = a => !a || perm('task.edit') || (state.authUser && (String(a.ownerId)===String(state.authUser.id) || String(a.createdBy)===String(state.authUser.id)));
 function tkfOpenInit(){ state.tkfOwnerFor = null; state.tkfOwner = null; state.tkfPop = null; state.tkfOwnerQ = ''; state.tkfHist = false; state.tkfSchedSnap = null; }
 function openMeetingActionModal(){ tkfOpenInit(); state.meetingActionModal = 'new'; delete state['ma2-dateCalPick']; resetScheduleField('ma2-sched'); render(); }
@@ -31,10 +31,11 @@ function closeMeetingActionModal(){ state.meetingActionModal = null; state.tkfHi
 async function loadMeetingActionLogs(){
   try{
     const rows = await api('meeting_action_logs_list');
-    MEETING_ACTION_LOGS = rows.map(l=>({ id:+l.id, actionId:l.action_id, year:l.year, month:l.month, day:l.day, note:l.note, userId:l.user_id ? String(l.user_id) : '', createdAt:l.created_at||'' }));
+    MEETING_ACTION_LOGS = rows.map(l=>({ id:+l.id, actionId:l.action_id, year:l.year, month:l.month, day:l.day, note:l.note, userId:l.user_id ? String(l.user_id) : '', createdAt:l.created_at||'', deletedAt:l.deleted_at||'', deletedBy:l.deleted_by ? String(l.deleted_by) : '' }));
   }catch(e){ MEETING_ACTION_LOGS = MEETING_ACTION_LOGS || []; }
 }
 const tkfNotes = a => MEETING_ACTION_LOGS.filter(l=>+l.actionId===+a.id).slice().sort((x, y)=>y.id-x.id);
+const tkfLiveNotes = a => tkfNotes(a).filter(l=>!tkfIsSys(l) && !l.deletedAt);
 const tkfNoteDate = (l, withTime) => l.createdAt ? (()=>{ const f = isoToFaDateTime(l.createdAt); return `${f.date}${withTime && f.time ? ' ' + f.time : ''}`; })() : fmtDateShort(l.day, l.month, l.year);
 const tkfIsSys = l => /^ارجاع از /.test(l.note||'');
 const tkfRefers = a => tkfNotes(a).filter(tkfIsSys).reverse();
@@ -48,23 +49,44 @@ function tkfChain(a){
   return out.join('  ←  ');
 }
 function tkfHistoryRows(a){
-  const rows = [], cu = a.createdBy ? userById(a.createdBy) : null;
+  const rows = [], cu = a.createdBy ? userById(a.createdBy) : null, who = id => ((id && userById(id)) || {}).fullName || '';
   rows.push({ d:a.createdAt ? (()=>{ const f = isoToFaDateTime(a.createdAt); return f.date + (f.time ? ' ' + f.time : ''); })() : '', t:`ایجاد توسط ${cu ? cu.fullName : (a.sourceActivityId ? 'خودکار (تقویم کار)' : '—')}` });
-  tkfRefers(a).forEach(l=>{ const r = tkfReferParse(l); rows.push({ d:tkfNoteDate(l, true), t: r ? `ارجاع از ${r.from} به ${r.to}${r.by ? ' (توسط ' + r.by + ')' : ''}${r.note ? ' — ' + r.note : ''}` : l.note }); });
+  tkfNotes(a).slice().reverse().forEach(l=>{
+    if(tkfIsSys(l)){ const r = tkfReferParse(l); rows.push({ d:tkfNoteDate(l, true), t: r ? `ارجاع از ${r.from} به ${r.to}${r.by ? ' (توسط ' + r.by + ')' : ''}${r.note ? ' — ' + r.note : ''}` : l.note }); }
+    else rows.push({ d:tkfNoteDate(l, true), t:`یادداشت${who(l.userId) ? ' (' + who(l.userId) + ')' : ''}: ${l.note}`, del:l.deletedAt ? `پاک شد${who(l.deletedBy) ? ' توسط ' + who(l.deletedBy) : ''}` : '' });
+  });
   return rows;
 }
-const tkfHistHtml = a => `<div class="tkf-hist">${tkfHistoryRows(a).map(r=>`<div><span class="tkf-nm">${tkfEsc(r.d)}</span><span>${tkfEsc(r.t)}</span></div>`).join('')}</div>`;
+const tkfHistHtml = a => `<div class="tkf-hist">${tkfHistoryRows(a).map(r=>`<div class="${r.del ? 'del' : ''}"><span class="tkf-nm">${tkfEsc(r.d)}</span><span>${tkfEsc(r.t)}${r.del ? ` <em>(${tkfEsc(r.del)})</em>` : ''}</span></div>`).join('')}</div>`;
 function tkfToggleHist(){ state.tkfHist = !state.tkfHist; render(); }
 function tkfPrint(id){
   const a = MEETING_ACTIONS.find(x=>x.id===id); if(!a) return;
   const owner = userById(a.ownerId), def = taskDefinition(a);
-  const notes = tkfNotes(a).filter(l=>!tkfIsSys(l)).map(l=>`<li>${tkfEsc(l.note).replace(/\n/g, '<br>')} <small>(${tkfEsc(((l.userId && userById(l.userId))||{}).fullName||'')} ${tkfNoteDate(l, true)})</small></li>`).join('');
+  const notes = tkfLiveNotes(a).map(l=>`<li>${tkfEsc(l.note).replace(/\n/g, '<br>')} <small>(${tkfEsc(((l.userId && userById(l.userId))||{}).fullName||'')} ${tkfNoteDate(l, true)})</small></li>`).join('');
   const hist = tkfHistoryRows(a).map(r=>`<li>${tkfEsc(r.d)} — ${tkfEsc(r.t)}</li>`).join('');
   printHtmlInPage(`<div dir="rtl" style="font-family:inherit"><h2 style="margin:0 0 8px">${tkfEsc(a.title)}</h2>
     <p>مسئول: ${tkfEsc(owner ? owner.fullName : '—')} · وضعیت: ${(TASK_ST.find(x=>x[0]===taskSt(a))||[])[1]||''}${a.scheduleType ? ' · زمان: ' + tkfEsc(scheduleLabel(a)) : ''}</p>
     ${def.protocol ? `<h4>دستورالعمل</h4><div>${tkfEsc(def.protocol).replace(/\n/g, '<br>')}</div>` : ''}
     ${notes ? `<h4>یادداشت‌ها</h4><ul>${notes}</ul>` : ''}<h4>تاریخچه</h4><ul>${hist}</ul></div>`);
 }
+async function tkfNoteDel(id){
+  if(!await dkConfirm('این یادداشت پاک شود؟ (در تاریخچهٔ تسک می‌ماند)')) return;
+  try{ await api('task_note_delete', {method:'POST', body:{ id }}); await loadMeetingActionLogs(); render(); }
+  catch(e){ alert(e.message||'پاک نشد'); }
+}
+function tkfOpenDesc(){ state.tkfDescOpen = true; render(); setTimeout(()=>{ const t = document.getElementById('ma2-desc'); if(t){ t.focus(); tkfGrow(t); } }, 0); }
+function tkfOwnerClear(){ state.tkfOwnerFor = tkfCurModal(); state.tkfOwner = ''; state.tkfPop = null; render(); }
+/* کلیک بیرون از فیلدِ بازشده (مسئول، زمان) آن را می‌بندد */
+document.addEventListener('click', e=>{
+  if(!state.meetingActionModal || !e.target || !e.target.closest) return;
+  const dateOpen = state['sc_ma2-schedOpen'];
+  if(!state.tkfPop && !dateOpen) return;
+  if(e.target.closest('.tkf-pop, .tkf-own, .tkf-date, .cal-pop, .row-menu-panel')) return;
+  if(state.tkfPop) state.tkfPop = null;
+  if(dateOpen) state['sc_ma2-schedOpen'] = false;
+  e.stopPropagation(); e.preventDefault();      /* این کلیک فقط فیلد را می‌بندد، خود فرم را نه */
+  render();
+}, true);
 function tkfGrow(el){ el.style.height = 'auto'; el.style.height = Math.min(Math.max(el.scrollHeight, 38), 240) + 'px'; }
 
 function tkfPop(k){ state.tkfPop = state.tkfPop===k ? null : k; if(k==='owner') state.tkfOwnerQ = ''; render(); if(k==='owner') setTimeout(()=>{ const i = document.getElementById('tkf-oq'); if(i) i.focus(); }, 0); }
@@ -105,41 +127,44 @@ function meetingActionModalHtml(){
   if(!state.tkfSchedSnap) state.tkfSchedSnap = JSON.stringify(readScheduleField('ma2-sched'));
   const protoBox = step && def.protocol
     ? `<div class="tk-proto tkf-proto" onclick="this.classList.toggle('open')" title="کلیک برای باز/بسته شدن">${protocolHtml(def.protocol)}</div>`
-    : `<textarea id="ma2-desc" class="tkf-fld tkf-desc-t" rows="1" ${ro ? 'readonly' : ''} placeholder="دستورالعمل" onfocus="tkfGrow(this)" oninput="tkfGrow(this)">${tkfEsc(desc)}</textarea>`;
+    : (desc || state.tkfDescOpen || ro)
+      ? `<textarea id="ma2-desc" class="tkf-fld tkf-desc-t" rows="1" ${ro ? 'readonly' : ''} placeholder="دستورالعمل" onfocus="tkfGrow(this)" oninput="tkfGrow(this)">${tkfEsc(desc)}</textarea>`
+      : `<button type="button" class="tkf-bar" onclick="tkfOpenDesc()">دستورالعمل</button>`;
   /* برای تسک فرایندی: زیر دستورالعمل، فیلدها و بعد چک‌لیست (همان سبک مینیمال) */
-  const fields = a && def && def.fields.length ? `<div class="tkf-sec tk-formfull">${formGridHtml('task', a.id, def.fields, fd.fieldValues, lockedWork)}</div>` : '';
-  const checks = a && def && def.checklist.length ? `<div class="tkf-sec tkf-chk"><div class="tkf-sh">چک‌لیست <span class="num">${fmtNum(def.checklist.filter((_, i)=>fd.checklistDone[i]).length)}/${fmtNum(def.checklist.length)}</span></div>${checklistBlockHtml('task', a.id, def.checklist, fd.checklistDone, lockedWork)}</div>` : '';
-  const noteList = a ? tkfNotes(a).filter(l=>!tkfIsSys(l)) : [];
-  const notes = `<div class="tkf-sec tkf-notes">
+  const fields = a && def && def.fields.length ? `<div class="tk-formfull tkf-blk">${formGridHtml('task', a.id, def.fields, fd.fieldValues, lockedWork)}</div>` : '';
+  const checks = a && def && def.checklist.length ? `<div class="tkf-blk tkf-chk"><div class="tkf-sh">چک‌لیست <span class="num">${fmtNum(def.checklist.filter((_, i)=>fd.checklistDone[i]).length)}/${fmtNum(def.checklist.length)}</span></div>${checklistBlockHtml('task', a.id, def.checklist, fd.checklistDone, lockedWork)}</div>` : '';
+  const me = state.authUser ? String(state.authUser.id) : '', noteList = a ? tkfLiveNotes(a) : [];
+  const notes = `<div class="tkf-notes">
       <div class="sc-comp"><div class="sc-field"><textarea id="tkf-note" rows="1" placeholder="یادداشت، نتیجه، اقدامات، چالش‌ها و …" onkeydown="tkfNoteKey(event, ${mid})" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,110)+'px'"></textarea>
         ${a ? `<button type="button" class="sc-send" title="ارسال" aria-label="ارسال" onclick="tkfSendNote(${a.id})">${TKF_ICO.send}</button>` : ''}</div></div>
       ${noteList.length ? `<div class="tkf-nl">${noteList.map(l=>{ const who = l.userId ? ((userById(l.userId)||{}).fullName||'') : '';
-        return `<div class="tkf-n"><span class="tkf-nm">${who ? tkfEsc(who) + ' · ' : ''}${tkfNoteDate(l)}</span><span class="tkf-nt">${tkfEsc(l.note).replace(/\n/g, '<br>')}</span></div>`; }).join('')}</div>` : ''}
+        return `<div class="tkf-n"><div class="tkf-nb"><span class="tkf-nt">${tkfEsc(l.note).replace(/\n/g, '<br>')}</span> <span class="tkf-nm">${who ? tkfEsc(who) + ' · ' : ''}${tkfNoteDate(l)}</span></div>${l.userId===me || perm('task.edit') ? `<button type="button" class="tkf-nd" title="پاک کردن یادداشت" onclick="tkfNoteDel(${l.id})">${TKF_ICO.x}</button>` : ''}</div>`; }).join('')}</div>` : ''}
     </div>`;
   const chain = a ? tkfChain(a) : '';
   const ib = (cls, title, onclick, svg) => `<button type="button" class="tkf-x ${cls}" title="${title}" aria-label="${title}" onclick="${onclick}">${svg}</button>`;
+  const ownerDefault = a ? String(a.ownerId) : (state.authUser ? String(state.authUser.id) : '');
   return `<div class="modal-bg" onclick="if(event.target===this)tkfClose()">
     <div class="modal tkf" data-sf="closeMeetingActionModal" onclick="event.stopPropagation()">
       <input type="hidden" id="ma2-origintype" value="${originType}"/><input type="hidden" id="ma2-origintarget" value="${originId||''}"/>
-      <div class="tkf-top">
+      <div class="tkf-head">
         ${a ? taskTickHtml(a) : ''}
         <input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/>
         ${a ? ib('', 'چاپ', `tkfPrint(${a.id})`, TKF_ICO.print) + ib(state.tkfHist ? 'on' : '', 'تاریخچه', 'tkfToggleHist()', TKF_ICO.hist) : ''}
         ${a && canDeleteTask(a.id) ? ib('tkf-del', 'حذف', `deleteMeetingAction(${a.id})`, ICO.trash) : ''}
         ${ib('', 'بستن (ذخیره می‌شود)', 'tkfClose()', TKF_ICO.x)}
       </div>
-      <div class="tkf-rows">
-        <div class="tkf-row tkf-own">
-          <button type="button" class="tkf-ic" ${canOwner && !ro ? `onclick="event.stopPropagation();tkfPop('owner')"` : 'disabled'}>${TKF_ICO.user}<span class="tkf-hint">مسئول</span>${ownerName ? `<span class="tkf-val">${tkfEsc(ownerName)}</span>` : ''}</button>
+      <div class="tkf-body">
+        <div class="tkf-line tkf-own">
+          <button type="button" class="tkf-bar tkf-bar-f" ${canOwner && !ro ? `onclick="event.stopPropagation();tkfPop('owner')"` : 'disabled'}>${TKF_ICO.user}<span class="tkf-hint">مسئول</span>${ownerName ? `<span class="tkf-val">${tkfEsc(ownerName)}</span>` : ''}</button>
+          ${canOwner && !ro && ownerId && String(ownerId)!==ownerDefault ? `<button type="button" class="tkf-clr" title="برگرداندن به مسئول قبلی" onclick="tkfOwnerClear()">${TKF_ICO.x}</button>` : ''}
           ${state.tkfPop==='owner' ? `<div class="tkf-pop" onclick="event.stopPropagation()"><input id="tkf-oq" class="tkf-oq" placeholder="جست‌وجوی کاربر…" autocomplete="off" value="${tkfEsc(state.tkfOwnerQ)}" oninput="tkfOwnerSearch(this.value)"/><div id="tkf-olist" class="tkf-ol">${tkfOwnerListHtml()}</div></div>` : ''}
         </div>
-        <div class="tkf-row tkf-date">${dateHtml}</div>
+        <div class="tkf-line tkf-date">${dateHtml}</div>
+        ${protoBox}
+        ${a && ((a.ownerId==='0' && a.queuePositionId) || a.rejectReason) ? taskWorkBarHtml(a) : ''}
+        ${fields}${checks}${notes}
       </div>
-      ${protoBox}
-      ${a && ((a.ownerId==='0' && a.queuePositionId) || a.rejectReason) ? taskWorkBarHtml(a) : ''}
-      ${fields}${checks}${notes}
-      ${chain ? `<div class="tkf-meta" title="تاریخچه" onclick="tkfToggleHist()">${tkfEsc(chain)}</div>` : ''}
-      ${a && state.tkfHist ? tkfHistHtml(a) : ''}
+      ${chain ? `<div class="tkf-foot"><div class="tkf-meta" title="تاریخچه" onclick="tkfToggleHist()">${tkfEsc(chain)}</div>${a && state.tkfHist ? tkfHistHtml(a) : ''}</div>` : ''}
     </div></div>`;
 }
 

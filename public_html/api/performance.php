@@ -19,8 +19,9 @@ function task_sub_users(PDO $pdo) {
 // یادداشت‌های تسک (0067): ستون‌های نویسنده و زمان اگر هنوز نیستند همین‌جا ساخته می‌شوند
 function ma_logs_ensure($pdo) {
     static $done = false; if ($done) return; $done = true;
-    try { if ($pdo->query("SHOW COLUMNS FROM meeting_action_logs LIKE 'created_at'")->fetch()) return;
+    try { if ($pdo->query("SHOW COLUMNS FROM meeting_action_logs LIKE 'deleted_at'")->fetch()) return;
         $pdo->exec("ALTER TABLE meeting_action_logs ADD COLUMN IF NOT EXISTS user_id INT NULL"); $pdo->exec("ALTER TABLE meeting_action_logs ADD COLUMN IF NOT EXISTS created_at DATETIME NULL");
+        $pdo->exec("ALTER TABLE meeting_action_logs ADD COLUMN IF NOT EXISTS deleted_at DATETIME NULL"); $pdo->exec("ALTER TABLE meeting_action_logs ADD COLUMN IF NOT EXISTS deleted_by INT NULL");
     } catch (PDOException $e) {}
 }
 switch ($action) {
@@ -484,6 +485,18 @@ switch ($action) {
         [$y, $m, $d] = getCurrentPersianYMD_server();
         $pdo->prepare("INSERT INTO meeting_action_logs (action_id, year, month, day, note, user_id, created_at) VALUES (?,?,?,?,?,?,NOW())")->execute([$id, $y, $m, $d, $text, (int)$_SESSION['user_id']]);
         reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+    }
+    // حذف یادداشت: نرم است (از فهرست یادداشت‌ها می‌رود ولی در تاریخچهٔ تسک می‌ماند)؛ نویسنده یا کسی که ویرایش تسک را دارد
+    case 'task_note_delete': {
+        require_login();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        ma_logs_ensure($pdo);
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $st = $pdo->prepare("SELECT id, user_id, note FROM meeting_action_logs WHERE id=? AND deleted_at IS NULL"); $st->execute([$id]); $l = $st->fetch();
+        if (!$l || strpos((string)$l['note'], 'ارجاع از ') === 0) fail('یادداشت پیدا نشد', 404);
+        if ((int)$l['user_id'] !== (int)$_SESSION['user_id'] && !has_cap($pdo, 'task.edit')) fail('فقط نویسندهٔ یادداشت یا کسی که ویرایش تسک را دارد می‌تواند آن را پاک کند', 403);
+        $pdo->prepare("UPDATE meeting_action_logs SET deleted_at=NOW(), deleted_by=? WHERE id=?")->execute([(int)$_SESSION['user_id'], $id]);
+        reply(['ok' => true]);
     }
     case 'meeting_actions_save': {
         require_login();
