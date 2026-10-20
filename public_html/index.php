@@ -31,7 +31,10 @@ $cssv = fn($f) => @filemtime(__DIR__ . "/$f") ?: 1; ?>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.13.0/mammoth.browser.min.js"></script>
 <link rel="stylesheet" href="dentik.css?v=<?= $cssv('dentik.css') ?>">
 <link rel="stylesheet" href="dentik-glass.css?v=<?= $cssv('dentik-glass.css') ?>">
-<script>try{ if(localStorage.getItem('dentik.look')!=='classic') document.documentElement.setAttribute('data-look','glass'); }catch(e){ document.documentElement.setAttribute('data-look','glass'); }</script>
+<script>/* سیستم ضعیف (۴ هسته یا کمتر / ۴ گیگ رم یا کمتر): بلور شیشه‌ای خاموش و اگر کاربر ظاهری انتخاب نکرده باشد، ظاهر ساده؛ با «ظاهر شیشه‌ای» در منوی پایین هر وقت خواست برمی‌گردد */
+try{ var d=document.documentElement, L=localStorage.getItem('dentik.look'), weak=(navigator.hardwareConcurrency||8)<=4 || (navigator.deviceMemory||8)<=4;
+  if(weak) d.setAttribute('data-perf','lite');
+  if(L!=='classic' && !(weak && L===null)) d.setAttribute('data-look','glass'); }catch(e){ document.documentElement.setAttribute('data-look','glass'); }</script>
 </head>
 <body>
 <div id="app"></div>

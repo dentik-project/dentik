@@ -21,6 +21,7 @@ function siteBadgeLoop(){
   if(SITE_TIMER || !state.authUser || !perm('siteChat.view')) return;
   const tick = async ()=>{
     if(!state.authUser){ clearInterval(SITE_TIMER); SITE_TIMER = null; return; }
+    if(document.hidden) return;       /* تب پنهان است: نیازی به پرسش از سرور نیست */
     try{ const r = await api('site_unread'); const n = +r.n||0;
       if(n > SITE.unread && n) showToast(`${fmtNum(n)} پیام تازه از گفتگوی سایت`);
       const changed = n!==SITE.unread; SITE.unread = n;

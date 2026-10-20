@@ -3103,3 +3103,8 @@ table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--bord
 .dt-filterpanel .row-menu-panel.pg-inline-menu .pg-select-item{ white-space:normal; line-height:1.7; }
 .cc-pick-box{ display:flex; flex-direction:column; gap:6px; max-height:180px; overflow:auto; padding:8px 10px; border:1px solid var(--border); border-radius:12px; background:#fafaf9; }
 .cc-pick-box .fin-check{ padding:0 !important; min-height:0 !important; margin-top:0 !important; margin-bottom:0 !important; height:auto !important; }
+
+/* سیستم ضعیف: هیچ بلور پس‌زمینه‌ای (روی پردازندهٔ گرافیکی ضعیف یا نرم‌افزاری، هر قاب شیشه‌ای صفحه را کند و قفل می‌کند) */
+html[data-perf="lite"] *, html[data-perf="lite"] *::before, html[data-perf="lite"] *::after{ -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+html[data-perf="lite"] :is(.sidebar, .pg-tabsbar .pg-tabs, .mobile-menu, .modal, .dk-confirm, .login-card){ background-color:rgba(255,255,255,.97); }
+html[data-perf="lite"] .modal-bg{ background:rgba(30,26,20,.35); }
