@@ -63,6 +63,7 @@ function pettyTxnFormHtml(){
       <div class="field"><label>تنخواه</label>${mkSelectHtml('pt-acc', funds.map(a=>[a.id, a.name]), curAcc, 'انتخاب تنخواه', 'onchange="pettyFilterCats()"')}</div>
       <div class="field"><label>بابت (سرفصل)</label><select id="pt-cat"><option value="">انتخاب سرفصل</option>${cats}</select></div>
     </div>
+    ${kind==='payment' && ccAll().length ? `<div class="field"><label>مرکز هزینه</label>${ccSelectHtml('pt-cc', t ? t.costCenterId : '')}</div>` : ''}
     <div class="sf-row">
       <div class="field"><label>شمارهٔ رسید / فاکتور</label>${latinNumInputHtml('pt-ref', t ? t.refNo : '', 'text')}</div>
       <div class="field"><label>شرح</label><input id="pt-note" value="${t ? String(t.note).replace(/"/g,'&quot;') : ''}"/></div>
@@ -76,7 +77,7 @@ async function savePettyTxn(){
   if(!v('cal-date-day-pettytx')){ alert('تاریخ را انتخاب کنید.'); return; }
   if(!v('pt-acc')){ alert('تنخواه را انتخاب کنید.'); return; }
   if(!v('pt-cat')){ alert('سرفصل را انتخاب کنید.'); return; }
-  const body = { kind:state.pettyKind, accountId:v('pt-acc'), amount, year:v('cal-date-year-pettytx'), month:v('cal-date-month-pettytx'), day:v('cal-date-day-pettytx'), categoryId:v('pt-cat'), refNo:readLatinNum('pt-ref'), note:v('pt-note') };
+  const body = { kind:state.pettyKind, accountId:v('pt-acc'), amount, year:v('cal-date-year-pettytx'), month:v('cal-date-month-pettytx'), day:v('cal-date-day-pettytx'), categoryId:v('pt-cat'), costCenterId:v('pt-cc'), refNo:readLatinNum('pt-ref'), note:v('pt-note') };
   if(state.pettyTxn!=='new') body.id = state.pettyTxn;
   try{ await api('petty_txn_save', {method:'POST', body}); await loadFinData(); closePettyTxn(); showToast('ثبت شد'); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }

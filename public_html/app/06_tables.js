@@ -722,6 +722,13 @@ document.addEventListener('keydown', e=>{
 document.addEventListener('mousedown', e=>{
   document.querySelectorAll('[id$="-combo"]').forEach(el=>{ if(el.style.display==='block' && !(el.parentElement && el.parentElement.contains(e.target))) el.style.display = 'none'; });
 }, true);
+/* پنل فیلتر جدول: کلیک روی هر جای خالی خود پنل (کنار منوی گزینه‌ها) منوی باز را می‌بندد؛ نیازی به کلیک دوباره روی همان ردیف نیست */
+document.addEventListener('click', e=>{
+  const t = e.target;
+  if(!state.pgSelectOpen || !t || !t.closest || !t.closest('.dt-filterpanel')) return;
+  if(t.closest('.pg-inline-menu') || t.closest('[onclick*="togglePgSelect"]')) return;
+  state.pgSelectOpen = null; render();
+}, true);
 document.addEventListener('click', e=>{
   const t = e.target;
   if(!t || !t.closest || !t.closest('.modal')) return;

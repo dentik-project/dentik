@@ -16,6 +16,13 @@ function task_sub_users(PDO $pdo) {
         return $pdo->query("SELECT DISTINCT u.id, u.full_name name FROM hr_employees e JOIN users u ON u.id=e.user_id WHERE e.position_id IN ($ids) AND e.active=1 AND u.id<>" . (int)$_SESSION['user_id'])->fetchAll();
     } catch (PDOException $e) { return []; }
 }
+// یادداشت‌های تسک (0067): ستون‌های نویسنده و زمان اگر هنوز نیستند همین‌جا ساخته می‌شوند
+function ma_logs_ensure($pdo) {
+    static $done = false; if ($done) return; $done = true;
+    try { if ($pdo->query("SHOW COLUMNS FROM meeting_action_logs LIKE 'created_at'")->fetch()) return;
+        $pdo->exec("ALTER TABLE meeting_action_logs ADD COLUMN IF NOT EXISTS user_id INT NULL"); $pdo->exec("ALTER TABLE meeting_action_logs ADD COLUMN IF NOT EXISTS created_at DATETIME NULL");
+    } catch (PDOException $e) {}
+}
 switch ($action) {
     // ---------- ACTIVITIES (definition, reports, logs) ----------
     case 'activities_list': {
@@ -461,8 +468,22 @@ switch ($action) {
         $pdo->prepare("UPDATE meeting_actions SET owner_user_id=? WHERE id=?")->execute([$to, $id]);
         [$y, $m, $d] = getCurrentPersianYMD_server();
         $text = 'ارجاع از ' . $nm($a['owner_user_id']) . ' به ' . $target['full_name'] . ' (توسط ' . $nm($me) . ')' . ($note !== '' ? ' — ' . $note : '');
-        $pdo->prepare("INSERT INTO meeting_action_logs (action_id, year, month, day, note) VALUES (?,?,?,?,?)")->execute([$id, $y, $m, $d, $text]);
+        ma_logs_ensure($pdo);
+        $pdo->prepare("INSERT INTO meeting_action_logs (action_id, year, month, day, note, user_id, created_at) VALUES (?,?,?,?,?,?,NOW())")->execute([$id, $y, $m, $d, $text, $me]);
         reply(['ok' => true, 'note' => $text]);
+    }
+    // یادداشت تسک: متن با نام نویسنده و زمان؛ فهرست همراه ارجاع‌ها از meeting_action_logs_list می‌آید
+    case 'task_note_add': {
+        require_login();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        need($pdo, ['task.report', 'task.edit', 'task.status']);
+        $in = input(); $id = (int)($in['id'] ?? 0); $text = mb_substr(trim((string)($in['text'] ?? '')), 0, 2000);
+        if ($text === '') fail('متن یادداشت را بنویسید');
+        $st = $pdo->prepare("SELECT id FROM meeting_actions WHERE id=?"); $st->execute([$id]); if (!$st->fetch()) fail('تسک پیدا نشد', 404);
+        ma_logs_ensure($pdo);
+        [$y, $m, $d] = getCurrentPersianYMD_server();
+        $pdo->prepare("INSERT INTO meeting_action_logs (action_id, year, month, day, note, user_id, created_at) VALUES (?,?,?,?,?,?,NOW())")->execute([$id, $y, $m, $d, $text, (int)$_SESSION['user_id']]);
+        reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
     }
     case 'meeting_actions_save': {
         require_login();

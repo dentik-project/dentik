@@ -51,12 +51,13 @@ async function loadFinData(){
     const d = await api('fin_data');
     FIN.ready = d.ready!==false; FIN.myUnit = +d.myUnit||0; FIN.allUnits = !!d.allUnits;
     FIN.accounts = (d.accounts||[]).map(a=>({ id:+a.id, name:a.name||'', kind:a.kind||'bank', unitId: a.unit_id? +a.unit_id : 0, accountNo:a.account_no||'', opening:+a.opening_balance||0, active:+a.active!==0, sortOrder:+a.sort_order||0, personId:+a.person_id||0, coaCode:a.coa_code||'', limit:+a.petty_limit||0, catCodes:String(a.cat_codes||'').split(',').filter(Boolean) }));
+    FIN.costCenters = (d.costCenters||[]).map(c=>({ id:+c.id, parentId:+c.parent_id||0, code:c.code||'', name:c.name||'', sortOrder:+c.sort_order||0, active:+c.active!==0 }));
     FIN.myPersons = (d.myPersons||[]).map(Number); FIN.pettySettlements = (d.pettySettlements||[]).map(s=>({ id:+s.id, accountId:+s.account_id, sourceId:+s.source_account_id||0, transferId:+s.transfer_id||0, year:s.year, month:s.month, day:s.day, key:+s.date_key||0, amount:+s.amount||0, n:+s.expense_count||0, note:s.note||'', createdBy:s.created_by||'' }));
     FIN.cats = finMapCats(d.categories);
     FIN.txns = digitsIn(d.transactions||[]).map(t=>({ _v: t._v===undefined ? 1 : +t._v, _vc: +t._vc===1, approval:t.approval||'approved', approvedBy:t.approved_by ? String(t.approved_by) : '', approvedAt:t.approved_at||'', id:+t.id, docNo:+t.doc_no||0, kind:t.kind, year:t.year, month:t.month, day:t.day, key:+t.date_key||0, amount:+t.amount||0,
       accountId: t.account_id? +t.account_id : 0, toAccountId: t.to_account_id? +t.to_account_id : 0, personId: t.person_id? +t.person_id : 0, catId: t.category_id? +t.category_id : 0,
       unitId: t.unit_id? +t.unit_id : 0, saleId: t.sale_id? +t.sale_id : 0, purchaseId: t.purchase_id? +t.purchase_id : 0, method:t.method||'transfer', refNo:t.ref_no||'', chequeNo:t.cheque_no||'',
-      dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), rawStatus:t.status||'', note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'', settlementId:+t.settlement_id||0,
+      dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), rawStatus:t.status||'', note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'', settlementId:+t.settlement_id||0, costCenterId:+t.cost_center_id||0,
       reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', ownerId: t.owner_user_id ? String(t.owner_user_id) : '', lockedAt:t.locked_at||'', legacy: +t.legacy===1 }));
     FIN.budgets = digitsIn(d.budgets||[]).map(b=>({ year:b.year, month:+b.month, catId:+b.category_id, unitId:+b.unit_id||0, amount:+b.amount||0 }));
     FIN.settings = d.settings || {};
@@ -438,6 +439,7 @@ function finTxnFormHtml(){
       ${kind==='payment' && purchases.length ? `<div class="field"><label>بابت فاکتور خرید</label><select id="ft-pur" ${dis} onchange="finTxnPickPurchase(this)"><option value="">بدون فاکتور</option>${purchases.map(x=>`<option value="${x.p.id}" ${x.p.id===state.finTxnPurchase?'selected':''}>خرید ${faDigits(x.p.docNo)} — ${fmtDateShort(x.p.day, x.p.month, x.p.year)} — مانده ${fmtNum(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
       ${!(kind==='receipt' && state.finTxnSale) && !(kind==='payment' && state.finTxnPurchase) ? `<div class="field"><label>بابت (سرفصل)</label><select id="ft-cat" ${dis} onchange="finTxnRefresh()"><option value="">${person ? (kind==='receipt' ? 'دریافت از طرف حساب (تسویه / پیش‌دریافت)' : 'پرداخت به طرف حساب (تسویه / پیش‌پرداخت)') : 'انتخاب سرفصل'}</option>${catOpts}</select></div>` : ''}
     </div>
+    ${kind==='payment' && ccAll().length ? `<div class="sf-row"><div class="field"><label>مرکز هزینه</label>${ccSelectHtml('ft-cc', t ? t.costCenterId : (pre.costCenterId||''), dis)}</div></div>` : ''}
     ${finBudgetBarHtml(budget, curAmount)}` : ''}
     <div class="sf-row">
       <div class="field"><label>روش</label><select id="ft-method" ${dis} onchange="finTxnRefresh()">${FIN_METHODS.map(([k,l])=>`<option value="${k}" ${method===k?'selected':''}>${l}</option>`).join('')}</select></div>
@@ -480,7 +482,7 @@ async function saveFinTxn(){
   const body = { kind, amount, year, month, day, accountId:v('ft-account'), toAccountId: kind==='transfer' ? v('ft-to') : '', unitId, categoryId:catId, personId,
     saleId: kind==='receipt' ? (state.finTxnSale||'') : '', purchaseId: kind==='payment' ? (state.finTxnPurchase||'') : '', method:v('ft-method'), refNo:readLatinNum('ft-ref'), chequeNo:readLatinNum('ft-cheque'),
     dueYear: v('ft-method')==='cheque' ? v('cal-date-year-finduetx') : '', dueMonth: v('ft-method')==='cheque' ? v('cal-date-month-finduetx') : '', dueDay: v('ft-method')==='cheque' ? v('cal-date-day-finduetx') : '',
-    status: state.finTxnStatus||'done', note:v('ft-note'), ownerId:v('ft-owner'), filePath: state.finTxnFile ? state.finTxnFile.path : '', fileName: state.finTxnFile ? state.finTxnFile.name : '',
+    costCenterId: kind==='payment' ? v('ft-cc') : '', status: state.finTxnStatus||'done', note:v('ft-note'), ownerId:v('ft-owner'), filePath: state.finTxnFile ? state.finTxnFile.path : '', fileName: state.finTxnFile ? state.finTxnFile.name : '',
     reconciled: isEdit ? !!(FIN.txns.find(x=>x.id===state.finTxnForm)||{}).reconciled : false };   /* تأیید فقط در «حسابداری › مغایرت‌گیری» */
   if(isEdit) body.id = state.finTxnForm;
   try{

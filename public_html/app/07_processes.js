@@ -842,7 +842,7 @@ function editActivity(id){
   state.activityModal = id; state.activityParentId = null;
   const a = ACTIVITIES.find(x=>x.id===id);
   state.acTimingMode = (a && a.scheduleType) ? 'date' : 'process';
-  state.acStageMode = (a && a.runMode==='staged') ? 'staged' : 'unified';
+  state.acStageMode = (a && (a.runMode==='staged' || sortedSteps(a.id).length>1)) ? 'staged' : 'unified';
   render();
 }
 function closeActivityModal(){
@@ -866,7 +866,8 @@ function activityLinkToolsHtml(a){
 }
 function processAddEditModalHtml(a, isEdit){
   const mode = state.acTimingMode || ((a && a.scheduleType) ? 'date' : 'process');
-  const staged = (state.acStageMode || (a && a.runMode) || 'unified')==='staged' || (a && sortedSteps(a.id).length>0);
+  /* «نوع» همان چیزی است که انتخاب یا ذخیره شده؛ فقط فرایندی که بیش از یک مرحله دارد (و نوع انتخاب‌نشده) چندمرحله‌ای حساب می‌شود، وگرنه تک‌مرحله‌ای‌کردن (مثل نظرسنجی مشتری) با باز شدن دوباره فرم لغو می‌شد */
+  const staged = (state.acStageMode || (a && a.runMode) || 'unified')==='staged' || (!state.acStageMode && a && sortedSteps(a.id).length>1);
   const sel = (v, cur) => String(v)===String(cur) ? 'selected' : '';
   /* چیدمان: عنوان ← واحد و مسئول ← نوع و زمان انجام ← (چندمرحله‌ای) رفتن به مرحلهٔ بعد */
   return stdFormHtml({ entity:'فرایند', isEdit:isEdit, name:a? a.title : '', width:a? (pdIsStaged(a) ? 980 : 680) : 520, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `

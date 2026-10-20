@@ -18,6 +18,21 @@ function fin_cat_allowed($pdo, $catId) {
     foreach ($mine as $r) if ((int)$r['id'] === $catId || (int)$r['parent_id'] === $catId) return true;
     return false;
 }
+// مرکز هزینه (0068): جدول و ستون اگر مهاجرت هنوز اجرا نشده باشد همین‌جا ساخته می‌شود
+function cc_ensure($pdo) {
+    static $done = false; if ($done) return; $done = true;
+    try { if ($pdo->query("SHOW COLUMNS FROM fin_transactions LIKE 'cost_center_id'")->fetch() && $pdo->query("SHOW TABLES LIKE 'cost_centers'")->fetch()) return;
+        $pdo->exec("CREATE TABLE IF NOT EXISTS cost_centers (id INT AUTO_INCREMENT PRIMARY KEY, parent_id INT NULL, code VARCHAR(20) NULL, name VARCHAR(150) NOT NULL, sort_order INT NOT NULL DEFAULT 0, active TINYINT(1) NOT NULL DEFAULT 1, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_cost_center_code (code)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+        $pdo->exec("ALTER TABLE fin_transactions ADD COLUMN IF NOT EXISTS cost_center_id INT NULL");
+    } catch (PDOException $e) {}
+}
+// مرکز هزینهٔ یک سند پرداخت (اختیاری)
+function fin_txn_cc($pdo, $id, $in, $kind) {
+    cc_ensure($pdo);
+    $cc = ($kind === 'payment' && !empty($in['costCenterId'])) ? (int)$in['costCenterId'] : null;
+    if ($cc) { $st = $pdo->prepare("SELECT COUNT(*) FROM cost_centers WHERE id=?"); $st->execute([$cc]); if (!(int)$st->fetchColumn()) $cc = null; }
+    try { $pdo->prepare("UPDATE fin_transactions SET cost_center_id=? WHERE id=?")->execute([$cc, (int)$id]); } catch (PDOException $e) {}
+}
 // تنخواه (0062): اگر مهاجرت هنوز اجرا نشده باشد، ستون‌ها و جدول همین‌جا ساخته می‌شوند (همان دستورهای مهاجرت؛ بی‌خطر و تکرارپذیر)
 function petty_ensure($pdo) {
     static $done = false; if ($done) return; $done = true;
@@ -59,7 +74,9 @@ switch ($action) {
         $all = fin_all_units($pdo);
         $my = fin_my_unit($pdo);
         petty_ensure($pdo);
-        $out = ['ready' => true, 'myUnit' => $my, 'allUnits' => $all, 'myPersons' => petty_my_persons($pdo), 'pettySettlements' => []];
+        cc_ensure($pdo);
+        $out = ['ready' => true, 'myUnit' => $my, 'allUnits' => $all, 'myPersons' => petty_my_persons($pdo), 'pettySettlements' => [], 'costCenters' => []];
+        try { $out['costCenters'] = $pdo->query("SELECT * FROM cost_centers ORDER BY sort_order, id")->fetchAll(); } catch (PDOException $e) {}
         try { $out['pettySettlements'] = $pdo->query("SELECT * FROM fin_petty_settlements ORDER BY id DESC LIMIT 1000")->fetchAll(); } catch (PDOException $e) {}
         try {
             $out['categories'] = $pdo->query("SELECT * FROM fin_categories ORDER BY sort_order, id")->fetchAll();
@@ -174,6 +191,7 @@ switch ($action) {
                 }
                 if ($kind !== 'transfer') doc_approval_touch($pdo, 'fin_transactions', $id, $kind === 'receipt' ? 'receipt' : 'payment', false);
                 fin_txn_link_purchase($pdo, $id, $kind, $in);
+                fin_txn_cc($pdo, $id, $in, $kind);
                 reply(['ok' => true, 'id' => $id]);
             }
             $st = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_transactions WHERE year=?"); $st->execute([$year]);
@@ -182,6 +200,7 @@ switch ($action) {
             $newId = (int)$pdo->lastInsertId();
             if ($kind !== 'transfer') doc_approval_touch($pdo, 'fin_transactions', $newId, $kind === 'receipt' ? 'receipt' : 'payment', true);
             fin_txn_link_purchase($pdo, $newId, $kind, $in);
+            fin_txn_cc($pdo, $newId, $in, $kind);
             reply(['ok' => true, 'id' => $newId]);
         } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
     }
@@ -245,6 +264,7 @@ switch ($action) {
             $pdo->prepare("UPDATE fin_transactions SET kind=?, year=?, month=?, day=?, date_key=?, amount=?, category_id=?, unit_id=?, ref_no=?, note=?, updated_by=? WHERE id=?")
                 ->execute([$kind, $year, $in['month'], $day, $dk, $amount, $cat, $unit, $ref, $note, $_SESSION['user_id'] ?? null, (int)$old['id']]);
             petty_approval($pdo, (int)$old['id'], false);
+            fin_txn_cc($pdo, (int)$old['id'], $in, $kind);
             reply(['ok' => true, 'id' => (int)$old['id']]);
         }
         if ($kind === 'payment') fin_budget_guard($pdo, $cat, $unit ?: 0, $year, $dk, $amount, 0);
@@ -253,6 +273,7 @@ switch ($action) {
             ->execute([$kind, $year, $in['month'], $day, $dk, $amount, (int)$fund['id'], $cat, $unit, $ref, $note, (int)$st->fetchColumn(), $_SESSION['user_id'] ?? null]);
         $nid = (int)$pdo->lastInsertId();
         petty_approval($pdo, $nid, true);
+        fin_txn_cc($pdo, $nid, $in, $kind);
         reply(['ok' => true, 'id' => $nid]);
     }
     case 'petty_txn_delete': {
@@ -265,6 +286,35 @@ switch ($action) {
         $lock = fin_lock_key($pdo);
         if ($lock && (int)$t['date_key'] <= $lock) fail('سند در دورهٔ قفل‌شده است');
         $pdo->prepare("DELETE FROM fin_transactions WHERE id=?")->execute([(int)$t['id']]);
+        reply(['ok' => true]);
+    }
+    // مرکز هزینه (0068): درخت دو سطحی «گروه › مرکز»
+    case 'cost_center_save': {
+        $in = input();
+        need($pdo, !empty($in['id']) ? 'finCategory.edit' : 'finCategory.create');
+        cc_ensure($pdo);
+        $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 150); if ($name === '') fail('نام را وارد کنید');
+        $code = mb_substr(trim((string)($in['code'] ?? '')), 0, 20) ?: null;
+        $parent = !empty($in['parentId']) ? (int)$in['parentId'] : null;
+        if ($parent) { $st = $pdo->prepare("SELECT parent_id FROM cost_centers WHERE id=?"); $st->execute([$parent]); $pr = $st->fetch(); if (!$pr) fail('گروه پیدا نشد'); if ($pr['parent_id']) fail('زیر یک مرکز نمی‌شود مرکز ساخت؛ فقط زیر گروه'); }
+        try {
+            if (!empty($in['id'])) {
+                $id = (int)$in['id']; if ($parent === $id) $parent = null;
+                $pdo->prepare("UPDATE cost_centers SET parent_id=?, code=?, name=?, active=? WHERE id=?")->execute([$parent, $code, $name, isset($in['active']) && !$in['active'] ? 0 : 1, $id]);
+                reply(['ok' => true, 'id' => $id]);
+            }
+            $so = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM cost_centers")->fetchColumn();
+            $pdo->prepare("INSERT INTO cost_centers (parent_id, code, name, sort_order) VALUES (?,?,?,?)")->execute([$parent, $code, $name, $so]);
+            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+        } catch (PDOException $e) { fail('کد تکراری است یا ذخیره نشد', 422); }
+    }
+    case 'cost_center_delete': {
+        need($pdo, 'finCategory.delete');
+        cc_ensure($pdo);
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $st = $pdo->prepare("SELECT (SELECT COUNT(*) FROM fin_transactions WHERE cost_center_id=?) + (SELECT COUNT(*) FROM cost_centers WHERE parent_id=?)"); $st->execute([$id, $id]);
+        if ((int)$st->fetchColumn()) fail('این مرکز هزینه سند یا زیرمجموعه دارد؛ به‌جای حذف، غیرفعالش کنید');
+        $pdo->prepare("DELETE FROM cost_centers WHERE id=?")->execute([$id]);
         reply(['ok' => true]);
     }
     case 'fin_account_save': {
