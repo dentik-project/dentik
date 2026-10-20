@@ -560,6 +560,8 @@ function settingsCalendarHtml(){
       <div><div class="tk-side-label">بازه‌ای، با ساعت</div>${dateFilterDropdownHtml('calRef', {time:true})}</div>
       <div><div class="tk-side-label">تک‌روزه</div>${dateFilterDropdownHtml('calRefSingle', {single:true, time:true})}</div>
       <div><div class="tk-side-label">تکرارپذیر</div>${scheduleFieldHtml('calRefSched', null)}</div>
+      <div style="min-width:260px"><div class="tk-side-label">زمان (در تاریخ، تا تاریخ، در بازه — با ساعت)</div>${scheduleWhenHtml('calRefParts', null)}</div>
+      <div style="min-width:260px"><div class="tk-side-label">تکرار (روزانه، ماهانه، سالیانه)</div>${scheduleRepeatHtml('calRefParts', null)}</div>
     </div>
   </div>`;
 }

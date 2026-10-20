@@ -333,7 +333,7 @@ function scInit(ctx, current){
   state['sc_'+ctx+'Init'] = true;
   const today = getCurrentPersianYMD();
   const d = scState(ctx);
-  d.type = (current && current.scheduleType) || 'on';
+  d.type = (current && current.scheduleType) || (state['sc_'+ctx+'Empty'] ? '' : 'on');
   d.year = (current && current.schYear) || today.year;
   d.month = (current && current.schMonth) || today.month;
   d.day = (current && current.schDay) || today.day;
@@ -362,7 +362,7 @@ function scToggle(ctx){
 }
 function scSetType(ctx, type){
   const d = scState(ctx);
-  d.type = type;
+  d.type = type; d.touched = true;
   d.rangePickStart = null;
   d.navYear = d.year; d.navMonth = d.month;
   render();
@@ -392,7 +392,7 @@ function scYearlyHeaderPick(ctx, value){
   render();
 }
 function scPickDay(ctx, day){
-  const d = scState(ctx);
+  const d = scState(ctx); d.touched = true;
   const picked = {year:d.navYear, month:d.navMonth, day:fmtNum(day)};
   if(d.type==='range'){
     if(!d.rangePickStart){ d.rangePickStart = picked; render(); return; }
@@ -406,17 +406,18 @@ function scPickDay(ctx, day){
   d.year=picked.year; d.month=picked.month; d.day=picked.day;
   render();
 }
-function scSetWeekday(ctx, w){ scState(ctx).weekday=w; render(); }
-function scSetMonthDay(ctx, day){ scState(ctx).monthDay = fmtNum(day); render(); }
-function scSetYearDay(ctx, val){ scState(ctx).yearDay = fmtNum(parseFa(val||'0')); render(); }
+function scSetWeekday(ctx, w){ const d = scState(ctx); d.weekday=w; d.touched = true; render(); }
+function scSetMonthDay(ctx, day){ const d = scState(ctx); d.monthDay = fmtNum(day); d.touched = true; render(); }
+function scSetYearDay(ctx, val){ const d = scState(ctx); d.yearDay = fmtNum(parseFa(val||'0')); d.touched = true; render(); }
 function scSetTime(ctx, part, val){
   const d = scState(ctx);
   let [h,m] = (d.time||'').split(':');
   if(part==='h'){ h=val; if(h && !m) m='00'; if(!h) m=''; } else { m=val; if(!h) h='09'; }
   d.time = h ? `${h}:${m||'00'}` : '';
+  d.touched = true;
   render();
 }
-function scApply(ctx){ state['sc_'+ctx+'Open'] = false; render(); }
+function scApply(ctx){ const d = scState(ctx); d.snap = null; state['sc_'+ctx+'Open'] = false; render(); }
 function scDraftLabel(ctx){
   const d = scState(ctx);
   const ts = d.time ? ` — ساعت ${faDigits(d.time)}` : '';
@@ -532,8 +533,8 @@ function scPanelHtml(ctx){
   </div>`;
   const typeBtn = k => `<button type="button" class="chip-filter ${d.type===k?'active':''}" style="flex:1;padding:6px 4px;font-size:10.5px" onclick="scSetType('${ctx}','${k}')">${SCHEDULE_TYPE_LABEL[k]}</button>`;
   return `<div class="row-menu-panel dt-datepop" data-btn-id="scbtn-${ctx}" style="visibility:hidden;width:280px;max-height:calc(100vh - 24px);overflow-y:auto" onclick="event.stopPropagation()">
-    <div style="display:flex;gap:5px;margin-bottom:5px">${['on','until','range'].filter(scTypeAllowed(ctx)).map(typeBtn).join('')}</div>
-    <div style="display:flex;gap:5px;margin-bottom:10px">${['daily','weekly','monthly','yearly'].filter(scTypeAllowed(ctx)).map(typeBtn).join('')}</div>
+    ${(()=>{ const r1 = ['on','until','range'].filter(scTypeAllowed(ctx)), r2 = ['daily','weekly','monthly','yearly'].filter(scTypeAllowed(ctx));
+      return (r1.length ? `<div style="display:flex;gap:5px;margin-bottom:${r2.length ? 5 : 10}px">${r1.map(typeBtn).join('')}</div>` : '') + (r2.length ? `<div style="display:flex;gap:5px;margin-bottom:10px">${r2.map(typeBtn).join('')}</div>` : ''); })()}
     <div>${sub}</div>
     ${timeRow}
     <div style="margin-top:12px"><button type="button" class="btn" style="width:100%;height:36px" onclick="scApply('${ctx}')">تأیید</button></div>
@@ -573,7 +574,7 @@ function readScheduleField(ctx){
   if(d.type) out.schTime = d.time;
   return out;
 }
-function resetScheduleField(ctx){ delete state['sc_'+ctx]; delete state['sc_'+ctx+'Init']; delete state['sc_'+ctx+'Open']; }
+function resetScheduleField(ctx){ delete state['sc_'+ctx]; delete state['sc_'+ctx+'Init']; delete state['sc_'+ctx+'Open']; delete state['sc_'+ctx+'Part']; }
 function singleDateDropdownHtml(prefix){
   const d = state[prefix+'Date'];
   state[prefix+'DateFrom'] = d || null; state[prefix+'DateTo'] = d || null; state[prefix+'RangeMode'] = 'custom';

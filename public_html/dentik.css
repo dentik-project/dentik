@@ -3048,15 +3048,15 @@ table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--bord
 .dt-filterpanel{ overflow:visible !important; max-height:none !important; }
 .dt-filterpanel .row-menu-panel.pg-inline-menu{ z-index:520; box-shadow:0 12px 30px rgba(0,0,0,.18); }
 /* فرم تسک: مینیمال، شبیه To-Do */
-.modal.tkf{ width:520px; max-width:94vw; padding:0; border-radius:20px; max-height:92vh; overflow:visible; display:flex; flex-direction:column; --tkf-band:#ECEBE7; }
-.tkf-head{ display:flex; align-items:center; gap:2px; position:relative; padding:10px 14px; background:var(--tkf-band); border-radius:20px 20px 0 0; }
+.modal.tkf{ width:520px; max-width:94vw; padding:0; border-radius:20px; max-height:92vh; overflow:visible; display:flex; flex-direction:column; background:#fff; }
+.tkf-head{ display:flex; align-items:center; gap:2px; position:relative; padding:12px 20px; border-bottom:1px solid var(--border); flex:none; }
 .tkf-head .tk-tick{ flex:none; margin-inline-end:6px; }
 .tkf-title{ flex:1 1 auto; min-width:0; font:inherit; font-size:16px; font-weight:700; border:0 !important; outline:none; background:transparent !important; padding:6px 4px; color:var(--ink); }
 .tkf-title::placeholder{ color:var(--ink-faint); font-weight:600; }
 .tkf-x{ flex:none; width:30px; height:30px; border:0; background:transparent; color:var(--ink-soft); border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
 .tkf-x:hover, .tkf-x.on{ background:rgba(0,0,0,.08); color:var(--ink); }
 .tkf-x.tkf-del:hover{ background:#fdeaea; color:#b03a2e; } .tkf-x svg{ width:16px; height:16px; }
-.tkf-body{ display:flex; flex-direction:column; gap:10px; padding:14px; overflow-y:auto; min-height:0; }
+.tkf-body{ display:flex; flex-direction:column; gap:16px; padding:20px 22px 22px; overflow-y:auto; min-height:0; }
 .tkf-line{ position:relative; display:flex; align-items:center; gap:6px; }
 .tkf-bar{ display:flex; align-items:center; gap:8px; width:100%; min-height:42px; padding:0 14px; border:0; border-radius:12px; background:var(--field-bg,#F4F4F2); font:inherit; font-size:13px; color:var(--ink-faint); cursor:pointer; text-align:right; box-sizing:border-box; }
 .tkf-bar:hover:not(:disabled){ background:#ECECE8; } .tkf-bar:disabled{ cursor:default; }
@@ -3064,12 +3064,6 @@ table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--bord
 .tkf-hint{ color:var(--ink-faint); } .tkf-val{ color:var(--ink); font-weight:600; font-size:13px; }
 .tkf-clr{ flex:none; width:28px; height:28px; border:0; border-radius:50%; background:rgba(0,0,0,.06); color:var(--ink-soft); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
 .tkf-clr:hover{ background:#fdeaea; color:#b03a2e; }
-.tkf-date > div{ width:100% !important; flex:1; position:relative; }
-.tkf-date > div > button:not(.pg-ctl){ position:absolute; left:10px; top:50%; transform:translateY(-50%); }
-.tkf-date .pg-ctl{ height:42px !important; width:100% !important; min-width:0; padding:0 14px !important; border:0 !important; border-radius:12px !important; background:var(--field-bg,#F4F4F2) !important; box-shadow:none !important; font-size:13px; gap:8px; color:var(--ink-faint); flex-direction:row !important; justify-content:flex-start !important; }
-.tkf-date .pg-ctl:hover{ background:#ECECE8 !important; }
-.tkf-date .pg-ctl > span:last-child{ color:var(--ink); font-weight:600; }
-.tkf-date .pg-ctl > span:last-child::before{ content:'زمان انجام  '; color:var(--ink-faint); font-weight:400; }
 .tkf-pop{ position:absolute; top:calc(100% + 4px); right:0; width:250px; z-index:60; background:#fff; border:1px solid var(--border); border-radius:14px; box-shadow:0 12px 30px rgba(0,0,0,.16); padding:8px; }
 .tkf-oq{ width:100%; box-sizing:border-box; font:inherit; font-size:12.5px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; margin-bottom:6px; }
 .tkf-ol{ max-height:210px; overflow:auto; display:flex; flex-direction:column; }
@@ -3082,7 +3076,7 @@ table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--bord
 .tkf-proto.open{ max-height:260px; overflow:auto; }
 .tkf-blk{ margin:0; }
 .tkf-sh{ font-size:12px; font-weight:600; color:var(--ink-faint); margin-bottom:6px; }
-.tkf-notes{ display:flex; flex-direction:column; gap:10px; }
+.tkf-notes{ display:flex; flex-direction:column; gap:12px; }
 .tkf-notes .sc-comp{ padding:0; } .tkf-notes .sc-field{ border-radius:14px; border:1.5px solid rgba(20,18,14,.28); background:#fff; }
 .tkf-notes .sc-field:focus-within{ border-color:rgba(20,18,14,.6); }
 .tkf-nl{ max-height:240px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
@@ -3091,8 +3085,8 @@ table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--bord
 .tkf-nm{ font-size:10.5px; color:var(--ink-faint); white-space:nowrap; margin-inline-start:6px; }
 .tkf-nd{ flex:none; width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:var(--ink-faint); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; opacity:.55; }
 .tkf-nd:hover{ opacity:1; background:#fdeaea; color:#b03a2e; }
-.tkf-foot{ background:var(--tkf-band); border-radius:0 0 20px 20px; padding:9px 14px; }
-.tkf-meta{ font-size:10.5px; color:var(--ink-soft); text-align:right; cursor:pointer; }
+.tkf-foot{ border-top:1px solid var(--border); padding:12px 20px; flex:none; }
+.tkf-meta{ font-size:11px; color:var(--ink-faint); text-align:right; cursor:pointer; }
 .tkf-meta:hover{ text-decoration:underline; }
 .tkf-hist{ margin-top:8px; display:flex; flex-direction:column; gap:5px; font-size:12px; line-height:1.7; }
 .tkf-hist > div{ display:flex; gap:10px; align-items:baseline; } .tkf-hist .tkf-nm{ margin:0; }
@@ -3108,3 +3102,16 @@ table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--bord
 html[data-perf="lite"] *, html[data-perf="lite"] *::before, html[data-perf="lite"] *::after{ -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
 html[data-perf="lite"] :is(.sidebar, .pg-tabsbar .pg-tabs, .mobile-menu, .modal, .dk-confirm, .login-card){ background-color:rgba(255,255,255,.97); }
 html[data-perf="lite"] .modal-bg{ background:rgba(30,26,20,.35); }
+
+/* تقویم پیش‌فرض: ردیف‌های «زمان» و «تکرار» (در فرم تسک و تنظیمات › تقویم‌ها) */
+.sch-part{ position:relative; display:flex; align-items:center; gap:6px; width:100%; }
+.sch-bar{ display:flex; align-items:center; gap:8px; flex:1; min-width:0; min-height:42px; padding:0 14px; border:0; border-radius:12px; background:var(--field-bg,#F4F4F2); font:inherit; font-size:13px; color:var(--ink-faint); cursor:pointer; text-align:right; box-sizing:border-box; }
+button.sch-bar:hover{ background:#ECECE8; }
+.sch-hint{ color:var(--ink-faint); } .sch-val{ color:var(--ink); font-weight:600; }
+.sch-ico{ display:inline-flex; width:16px; height:16px; flex:none; } .sch-ico svg{ width:16px; height:16px; }
+.sch-clr{ position:absolute; left:10px; top:50%; transform:translateY(-50%); width:26px; height:26px; border:0; border-radius:50%; background:rgba(0,0,0,.06); color:var(--ink-soft); cursor:pointer; font-size:16px; line-height:1; padding:0; }
+.sch-clr:hover{ background:#fdeaea; color:#b03a2e; }
+
+.tkf-line .sch-part{ width:100%; }
+.tkf-hist{ border-radius:10px; }
+.tkf-bar:disabled{ opacity:.55; cursor:not-allowed; }

@@ -317,6 +317,19 @@ function restoreModalFormValues(snap){
     if(scrollEl) scrollEl.scrollTop = snap.__scrollTop;
   }
 }
+/* ترتیب چیدن فرم‌های باز: هر فرمی که دیرتر باز شود روی بقیه می‌نشیند (قبلاً فقط ترتیب ساختن صفحه تعیین می‌کرد و فرمی که بعد از فرم تسک باز می‌شد، زیر آن می‌رفت) */
+const MODAL_SEQ = new Map(); let MODAL_N = 0;
+function modalStackAfterRender(){
+  const live = new Set();
+  document.querySelectorAll('#app .modal-bg').forEach(bg=>{
+    const m = bg.querySelector('.modal[data-sf]'); if(!m || bg.style.zIndex) return;
+    const k = m.getAttribute('data-sf'); live.add(k);
+    if(!MODAL_SEQ.has(k)) MODAL_SEQ.set(k, ++MODAL_N);
+    bg.style.zIndex = String(60 + Math.min(MODAL_SEQ.get(k), 400));
+  });
+  for(const k of [...MODAL_SEQ.keys()]) if(!live.has(k)) MODAL_SEQ.delete(k);
+  if(!MODAL_SEQ.size) MODAL_N = 0;
+}
 let SALE_SYNCED = false;
 const RENDER_SCROLL = { page:null };
 /* صفحه و تب فعلی؛ با عوض شدنشان اسکرول از بالا شروع می‌شود */
@@ -376,6 +389,7 @@ function renderCore(){
     document.querySelectorAll('#app .dt-card, #app .xlsx-wrap').forEach((e, i)=>{ const v = sc.cards[i]; if(v){ e.scrollTop = v[0]; e.scrollLeft = v[1]; } }); }
   RENDER_SCROLL.page = pageScrollKey();
   restoreModalFormValues(__modalSnap);
+  modalStackAfterRender();
   syncRouteToUrl();
   stdFormAfterRender();
   applyCapVisibility(document.getElementById('app'));
