@@ -3220,3 +3220,19 @@ button.sch-bar:hover{ background:#ECECE8; }
 .tkf-body{ padding-bottom:26px; }
 table.dt.tk-tbl th.dt-actions{ min-width:34px; width:34px; padding:0 4px; }
 table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
+
+/* حذف در جدول: همان سطل آشغال مینیمال */
+.tk-del{ display:inline-flex; align-items:center; justify-content:center; font-size:0; }
+.tk-del svg{ width:15px; height:15px; }
+.tk-del:hover{ color:#b03a2e; }
+/* لغو فیلدهای پرشده: ضربدر قرمز مینیمال */
+.tkf-clr, .sch-clr{ color:#d4574a !important; }
+.tkf-clr:hover, .sch-clr:hover{ color:#b03a2e !important; }
+.tkf-clr svg{ width:10px; height:10px; stroke-width:2.6; }
+.sch-clr{ font-size:16px; font-weight:700; }
+/* باکس یادداشت: چند خط خالی داخل خودش؛ با نوشتن پر می‌شود (نه فاصلهٔ بیرونی) */
+.tkf-nbox{ margin-bottom:0 !important; }
+.tkf-body{ padding-bottom:22px; }
+.tkf-nin{ align-items:flex-start; }
+.tkf-nin textarea{ min-height:66px; }
+.tkf-nin .tkf-send{ margin-top:4px; }

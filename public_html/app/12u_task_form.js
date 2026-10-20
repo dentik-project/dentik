@@ -178,7 +178,7 @@ function meetingActionModalHtml(){
   const checks = a && def && def.checklist.length ? `<div class="tkf-blk tkf-chk"><div class="tkf-sh">چک‌لیست <span class="num">${fmtNum(def.checklist.filter((_, i)=>fd.checklistDone[i]).length)}/${fmtNum(def.checklist.length)}</span></div>${checklistBlockHtml('task', a.id, def.checklist, fd.checklistDone, lockedWork)}</div>` : '';
   const noteRows = a ? tkfNoteListHtml(a) : '';
   const notes = !a ? '' : `<div class="tkf-nbox">
-      <div class="tkf-nin"><textarea id="tkf-note" rows="1" placeholder="یادداشت، نتیجه، اقدامات، چالش‌ها و …" onkeydown="tkfNoteKey(event, ${mid})" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,110)+'px'"></textarea>
+      <div class="tkf-nin"><textarea id="tkf-note" rows="3" placeholder="یادداشت، نتیجه، اقدامات، چالش‌ها و …" onkeydown="tkfNoteKey(event, ${mid})" oninput="this.style.height='auto';this.style.height=Math.max(66, Math.min(this.scrollHeight,140))+'px'"></textarea>
         <button type="button" id="tkf-send" class="tkf-send" title="ارسال" aria-label="ارسال" onclick="tkfSendNote(${a.id})">${TKF_ICO.send}</button></div>
       <div class="tkf-nl" id="tkf-nl" ${noteRows ? '' : 'style="display:none"'}>${noteRows}</div>
     </div>`;
