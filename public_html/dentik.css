@@ -3044,3 +3044,6 @@ table.cx td{ vertical-align:top; padding:0; }
 table.cx textarea{ width:100%; box-sizing:border-box; min-height:110px; resize:vertical; font:inherit; font-size:13px; line-height:1.8; padding:10px 12px; border:1px solid var(--border); border-radius:14px; background:rgba(255,255,255,.75); }
 table.cx .cx-t{ min-height:110px; padding:10px 12px; border:1px solid var(--border); border-radius:14px; background:rgba(255,255,255,.75); font-size:13px; line-height:1.8; }
 .cx-save{ margin-top:10px; }
+/* فیلترهای جدول: منوی گزینه‌ها روی پنل باز می‌شود و داخل آن بریده نمی‌شود */
+.dt-filterpanel{ overflow:visible !important; max-height:none !important; }
+.dt-filterpanel .row-menu-panel.pg-inline-menu{ z-index:520; box-shadow:0 12px 30px rgba(0,0,0,.18); }
