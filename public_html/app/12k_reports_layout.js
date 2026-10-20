@@ -13,7 +13,7 @@ const RPT_LAYOUT = [
   ['purchase', 'خرید', [['dash','داشبورد'], ['purProduct','به تفکیک کالا'], ['purSupplier','به تفکیک تأمین‌کننده'], ['purInvoice','به تفکیک فاکتور'], ['purPrice','روند قیمت خرید']]],
   ['stock', 'انبار', [['dash','داشبورد'], ['stockAt','موجودی تعدادی'], ['stockValue','موجودی مبلغی'], ['stock','گردش کالا'], ['dio','سرعت گردش کالا'], ['reorder','نقطهٔ سفارش کالا'], ['dead','کالای راکد'], ['countDiff','مغایرت انبارگردانی'], ['stockWh','موجودی به تفکیک انبار']]],
   ['product', 'محصول', [['dash','داشبورد'], ['profit','سود به تفکیک کالا'], ['marginCat','سود به تفکیک دسته'], ['svcProfit','سود خدمات'], ['abc','تحلیل ABC کالا']]],
-  ['treasury', 'مالی', [['dash','داشبورد'], ['debtors','گردش اشخاص'], ['expenses','گردش هزینه‌ها'], ['cash','گردش وجوه'], ['forecast','پیش‌بینی نقدینگی'], ['budget','بودجه در برابر عملکرد'], ['budgetVar','انحراف بودجه'], ['units','عملکرد واحدها'], ['wcTurn','سرعت گردش سرمایه']]],
+  ['treasury', 'مالی', [['dash','داشبورد'], ['debtors','گردش اشخاص'], ['accReview','مرور حساب‌ها'], ['pettyRep','گزارش تنخواه'], ['expenses','گردش هزینه‌ها'], ['cash','گردش وجوه'], ['forecast','پیش‌بینی نقدینگی'], ['budget','بودجه در برابر عملکرد'], ['budgetVar','انحراف بودجه'], ['units','عملکرد واحدها'], ['wcTurn','سرعت گردش سرمایه']]],
   ['statements', 'حسابداری', [['dash','داشبورد'], ['pl','سود و زیان'], ['balance','ترازنامه'], ['trial','تراز آزمایشی'], ['accounts','دفتر کل'], ['journal','دفتر روزنامه'], ['cashStmt','جریان وجوه نقد'], ['ratios','نسبت‌های مالی'], ['breakEven','نقطهٔ سربه‌سر'], ['vat','ارزش افزوده'], ['incomeTax','مالیات بر عملکرد']]],
   ['hr', 'منابع انسانی', [['dash','داشبورد'], ['attendance','حضور و غیاب'], ['absence','غیبت و تأخیر'], ['leaves','مرخصی'], ['leaveBal','مانده مرخصی'], ['payroll','حقوق و دستمزد'], ['staffCost','هزینهٔ نیروی انسانی'], ['bonus','پاداش']]],
 ];
@@ -36,7 +36,7 @@ function rptAutoKpis(html){
   const tabGate = {}; (typeof RPT_TABS!=='undefined' ? RPT_TABS : []).forEach(([id, , , gate])=>{ if(gate) tabGate[id] = gate; });
   const pool = {};
   Object.keys(RPT_GROUPS).forEach(g=>(RPT_GROUPS[g].items||[]).forEach(it=>{ const k = g + ':' + it[0]; pool[k] = { it, gate:tabGate[g] || null }; if(!pool['*:' + it[0]]) pool['*:' + it[0]] = pool[k]; }));
-  Object.keys(RPT_ITEM).forEach(id=>{ if(!pool['*:' + id]) pool['*:' + id] = { it:RPT_ITEM[id], gate:finRpt }; });
+  Object.keys(RPT_ITEM).forEach(id=>{ if(!pool['*:' + id]) pool['*:' + id] = { it:RPT_ITEM[id], gate:id==='pettyRep' ? null : finRpt }; });
   const pick = (g, id) => pool[g + ':' + id] || (id==='dash' && g==='services' ? { it:['dash','داشبورد', ()=>true, RPT_DASH.sales], gate:null } : null) || (id!=='dash' ? pool['*:' + id] : null);
   const oldTabs = {}; DOMAINS.reports.tabs.forEach(t=>{ oldTabs[t[0]] = t; });
   const groups = {};
@@ -53,6 +53,6 @@ function rptAutoKpis(html){
     const o = oldTabs[g];
     const vis = ()=>perm('report.' + g) && RPT_GROUPS[g].items.some(it=>it[2]());
     const page = o ? o[4] : ()=>{ invEnsure(); if(canFin()) finEnsure(); if(!MK.loaded) loadMkData().then(render); return pageRptGroup(g); };
-    return [g, label, finTab(g) && o ? ()=>o[2]() : vis, o ? o[3] : (g==='person' ? 'marketingLab' : 'purchasing'), page];
+    return [g, label, finTab(g) && o ? ()=>o[2]() || (g==='treasury' && perm('petty.view')) : vis, o ? o[3] : (g==='person' ? 'marketingLab' : 'purchasing'), page];
   });
 })();

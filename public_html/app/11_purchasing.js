@@ -66,7 +66,8 @@ const personLabel = c => c ? (c.company || c.name || '') : '';
 function invAllUnits(){ return INV.allUnits || FIN.allUnits; }
 function invMyUnit(){ return INV.myUnit || finMyUnitId(); }
 function invPurchasesInScope(){ if(invAllUnits()) return INV.purchases; const u = invMyUnit(); return INV.purchases.filter(p=>p.unitId===u); }
-const invProduct = id => PRODUCTS.find(p=>+p.id===+id);
+let INV_PROD_IDX = null;   /* کالا با شناسه: نمایهٔ Map (با تغییر آرایه، طول یا ذخیرهٔ تازه دوباره ساخته می‌شود) */
+const invProduct = id => { const X = INV_PROD_IDX; if(!X || X.a!==PRODUCTS || X.n!==PRODUCTS.length || X.e!==LOADER_EPOCH){ const m = new Map(); PRODUCTS.forEach(p=>{ if(!m.has(+p.id)) m.set(+p.id, p); }); INV_PROD_IDX = { a:PRODUCTS, n:PRODUCTS.length, e:LOADER_EPOCH, m }; } return INV_PROD_IDX.m.get(+id); };
 /* ردیف فروشی که کالایش حذف یا ادغام شده: با نام (بدون فاصله و حروف کوچک/بزرگ) به کالای موجود وصل می‌شود */
 const invNameKey = n => toLatinDigits(String(n||'')).toLowerCase().replace(/[\s\u200c\-_]+/g, '');
 /* کالای یک ردیف فروش بدون شناسهٔ کالا (فاکتورهای قدیمی) با نام؛ نقشهٔ نام‌ها یک بار ساخته می‌شود (قبلاً برای هر ردیف همهٔ کالاها بررسی می‌شد) */
@@ -138,7 +139,7 @@ function invAvailable(pid, wh){
 /* بهای تمام‌شده و درآمد خالص فروش‌ها در یک بازهٔ date_key */
 function invSalesCogs(a, b){
   const { cogs } = invCompute(); let total = 0;
-  SALE_ITEMS.forEach(si=>{ if(cogs[si.id]===undefined) return; const s = SALES.find(x=>+x.id===+si.saleId); if(!s) return; const k = finKey(s.year, s.month, s.day); if(k>=a && k<=b) total += cogs[si.id]; });
+  SALE_ITEMS.forEach(si=>{ if(cogs[si.id]===undefined) return; const s = saleById(si.saleId); if(!s) return; const k = finKey(s.year, s.month, s.day); if(k>=a && k<=b) total += cogs[si.id]; });
   return total;
 }
 /* کسری و ضایعات انبار = اصلاح کاهشی، اختلاف انبارگردانی و خروج «ضایعات» منهای اضافهٔ شمارش، به بهای میانگین */
@@ -547,7 +548,7 @@ function invMoveLines(){
   });
   INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p) return;
     L.push({ kind:'purchase', key:p.key, d:p, item:pname(i.productId), from:'', to:whName(p.whId), doc:`خرید ${faDigits(p.docNo)} — ${invSupplierName(p)}`, qty:i.qty, signed:true, open:`openInvPurchase(${p.id})`, no:p.docNo }); });
-  SALE_ITEMS.forEach(si=>{ const pr = invProduct(si.productId); if(!pr || pr.isStock===false) return; const sl = SALES.find(x=>+x.id===+si.saleId); if(!sl) return;
+  SALE_ITEMS.forEach(si=>{ const pr = invProduct(si.productId); if(!pr || pr.isStock===false) return; const sl = saleById(si.saleId); if(!sl) return;
     L.push({ kind:'sale', key:finKey(sl.year, sl.month, sl.day), d:sl, item:pr.name, from:whName(sl.warehouseId), to:'', doc:`فروش ${faDigits(saleNo(sl))} — ${sl.customerName||''}`, qty:-(+si.qty||0), signed:true, open:`openSaleModal(null, ${sl.id})`, no:+saleNo(sl)||0 }); });
   return L;
 }

@@ -33,9 +33,7 @@ function pettyHtml(){
   ];
   const chips = funds.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+((custById(a.personId)||{}).name||'') : ''}</div><div class="pt-v num">${fmtNum(finAccBalance(a.id))}</div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
   const canAdd = perm('petty.create') && pettyUsable().length;
-  const toggle = viewToggleHtml(state.pettyView==='report' ? 'report' : 'txns', `state.pettyView='%V%';render()`, [['txns','گردش'],['report','گزارش']]);
-  if(state.pettyView==='report') return pettyReportHtml(toggle, funds) + pettyTxnFormHtml();
-  return pageShell({ title:'تنخواه', tableKey:'pettyTxns', tools:`${toggle}${dateFilterDropdownHtml('fin')}${dtToolsHtml('pettyTxns', cols)}
+  return pageShell({ title:'تنخواه', tableKey:'pettyTxns', tools:`${dateFilterDropdownHtml('fin')}${dtToolsHtml('pettyTxns', cols)}
       ${canAdd ? `<button class="btn secondary" onclick="openPettyTxn('new','receipt')">+ دریافت</button><button class="btn" onclick="openPettyTxn('new','payment')">+ پرداخت</button>` : ''}`,
     body:`${finNotes()}${funds.length ? `<div class="pt-cards">${chips}</div>` : ''}
     ${dentikTable('pettyTxns', { cols, list:rows, totals:true, select:false, emptyText: funds.length ? 'در این بازه گردشی نیست' : 'تنخواهی برای شما تعریف نشده است', rowClick:t=>canEdit(t) ? `openPettyTxn(${t.id})` : `openFinTxn(${t.id})` })}
@@ -69,7 +67,7 @@ function pettyTxnFormHtml(){
       <div class="field"><label>شمارهٔ رسید / فاکتور</label>${latinNumInputHtml('pt-ref', t ? t.refNo : '', 'text')}</div>
       <div class="field"><label>شرح</label><input id="pt-note" value="${t ? String(t.note).replace(/"/g,'&quot;') : ''}"/></div>
     </div>
-    <div class="de-hint">سند همین الان صادر می‌شود و تا تأیید مدیر «تأییدنشده» می‌ماند.</div>` });
+    ${t ? pettyStatusHtml(t) : '<div class="de-hint">سند همین الان صادر می‌شود و تا تأیید مدیر «تأییدنشده» می‌ماند.</div>'}` });
 }
 async function savePettyTxn(){
   const v = id => (document.getElementById(id)||{}).value || '';
@@ -125,8 +123,8 @@ function pettyFilterCats(){
 }
 
 /* ---- گزارش تنخواه: به تفکیک سرفصل (گروه › حساب کل › معین) و ریز هر سرفصل؛ مدیر همه تنخواه‌ها را می‌بیند و هر کس تنخواه خودش را ---- */
-function pettyReportHtml(toggle, funds){
-  const P = finPeriod(), one = funds.find(f=>String(f.id)===String(state.pettyRepFund||''));
+function pettyReportHtml(){
+  const funds = pettyFunds(), P = rptPeriod(), one = funds.find(f=>String(f.id)===String(state.pettyRepFund||''));
   const fs = one ? [one] : funds, ids = new Set(fs.map(f=>f.id));
   const rows = FIN.txns.filter(t=>t.key>=P.a && t.key<=P.b && ((ids.has(t.accountId) && (t.kind==='receipt' || t.kind==='payment')) || (t.kind==='transfer' && ids.has(t.toAccountId))));
   const when = t => fmtDateShort(t.day, t.month, t.year);
@@ -144,7 +142,15 @@ function pettyReportHtml(toggle, funds){
   nodes.push({ id:'tot', label:'جمع', vals:[pay, rec + chgSum, rec + chgSum - pay], cls:'rt-net rt-final' });
   const pick = pgSelectHtml('pettyRepFund', [['', funds.length>1 ? 'همهٔ تنخواه‌ها' : 'تنخواه من'], ...funds.map(f=>[String(f.id), `${f.name}${f.personId ? ' — '+((custById(f.personId)||{}).name||'') : ''}`])], one ? String(one.id) : '', "state.pettyRepFund='%V%';render()");
   const chips = fs.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+((custById(a.personId)||{}).name||'') : ''}</div><div class="pt-v num">${fmtNum(finAccBalance(a.id))}</div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
-  return pageShell({ title:'گزارش تنخواه', tableKey:'pettyRep', tools:`${toggle}${pick}${dateFilterDropdownHtml('fin')}`, body:`${finNotes()}${fs.length ? `<div class="pt-cards">${chips}</div>` : ''}
+  return rptShell('گزارش تنخواه', `${finNotes()}${fs.length ? `<div class="pt-cards">${chips}</div>` : ''}
     ${rptTreeHtml('ptr', ['پرداخت', 'دریافت', 'خالص'], nodes, { first:'سرفصل' })}
-    <div class="tf-note">روی هر سرفصل بزنید تا ریز رسیدهایش باز شود؛ روی هر ریز بزنید تا خود سند باز شود. مانده کارت‌ها موجودی دفتری فعلی هر تنخواه است.</div>` });
+    <div class="tf-note">روی هر سرفصل بزنید تا ریز رسیدهایش باز شود؛ روی هر ریز بزنید تا خود سند باز شود. مدیر همهٔ تنخواه‌ها را می‌بیند و هر تنخواه‌دار فقط تنخواه خودش را. مانده کارت‌ها موجودی دفتری فعلی است.</div>`, pick);
 }
+
+/* وضعیت تأیید در فرم: وضعیت، تأییدکننده و زمان؛ کسی که «تنخواه › تأیید» دارد دکمهٔ تأیید / لغو تأیید را هم می‌بیند */
+function pettyStatusHtml(t){
+  const ok = (t.approval||'approved')==='approved', by = ok && t.approvedBy ? docUserName(t.approvedBy) : '', at = ok && t.approvedAt ? isoToFaDateTime(t.approvedAt) : null;
+  return `<div class="field"><label>وضعیت</label><div class="pt-st">${ok ? stPill('تأییدشده', 'g') : stPill('تأییدنشده', 'n')}${by ? ` <span class="fin-dim">توسط ${by}${at ? ' — ' + at.date + ' ' + (at.time||'') : ''}</span>` : ''}
+    ${perm('petty.approve') ? `<button type="button" class="sc-act" onclick="pettyApproveForm(${t.id}, ${ok ? 0 : 1})">${ok ? 'لغو تأیید' : 'تأیید'}</button>` : ''}</div></div>`;
+}
+async function pettyApproveForm(id, approve){ await docApprove('txn', id, approve); }

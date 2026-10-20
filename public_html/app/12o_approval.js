@@ -23,6 +23,7 @@ function docApprovalCol(type){
 async function docApprove(type, id, approve){
   const r = DOC_APPR[type].find(id); if(!r) return;
   const prev = r.approval; r.approval = approve ? 'approved' : 'pending'; render();
-  try{ await api('doc_approve', {method:'POST', body:{ type, id, approve:!!approve }}); }
-  catch(e){ r.approval = prev; render(); alert(e.message || 'تأیید انجام نشد'); }
+  const pb = r.approvedBy, pa = r.approvedAt;
+  try{ await api('doc_approve', {method:'POST', body:{ type, id, approve:!!approve }}); r.approvedBy = approve && state.authUser ? String(state.authUser.id) : ''; r.approvedAt = approve ? new Date().toISOString().slice(0, 19).replace('T', ' ') : ''; render(); }
+  catch(e){ r.approval = prev; r.approvedBy = pb; r.approvedAt = pa; render(); alert(e.message || 'تأیید انجام نشد'); }
 }
