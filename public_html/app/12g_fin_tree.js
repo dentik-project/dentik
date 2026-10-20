@@ -141,13 +141,16 @@ function rptTrialHtml(){
   const P = rptPeriod(), d = state.rptDrill;
   if(d && d.rep==='acc') return rptAccountsReviewHtml();
   if(d && d.rep==='person') return rptPersonLedgerHtml(+d.id, 'تراز آزمایشی');
-  const list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit), byP = rptAccPersons(P.a, P.b);
+  const all = !!state.rptTrialAll;
+  let list = rptAccounts(P.a, P.b).filter(r=>all || r.open || r.debit || r.credit); const byP = rptAccPersons(P.a, P.b);
+  /* «نمایش حساب‌های بدون گردش»: همهٔ معین‌های درخت حساب (مثلاً سرفصل‌های هزینهٔ بازاریابی ۶۲xx) با مبلغ صفر هم بیایند */
+  if(all){ const have = new Set(list.map(r=>String(r.code))); coaLeaves().forEach(x=>{ if(x.code && !have.has(String(x.code))){ have.add(String(x.code)); list.push({ id:x.code+'|'+x.name, code:String(x.code), name:x.name, open:0, debit:0, credit:0, close:0 }); } }); }
   const tv = r => r ? [r.debit, r.credit, Math.max(0, r.close), Math.max(0, -r.close)] : [0, 0, 0, 0];
   const leaves = list.map(r=>({ id:r.id, code:r.code, name:r.name, vals:tv(r), children:rptTafsili(r.id, byP, tv, `rptDrill('acc','${String(r.id).replace(/'/g,"\\'")}')`) }));
   const nodes = rtHierarchy(leaves, 4, true, r=>`rptDrill('acc','${String(r.id).replace(/'/g,"\\'")}')`);
   const t = i => rptSum(leaves, r=>r.vals[i]);
   nodes.push({ id:'tot', label:'جمع', vals:[t(0), t(1), t(2), t(3)], cls:'rt-net rt-final' });
-  return rptShell('تراز آزمایشی', `${rptTreeHtml('tb', ['گردش بدهکار', 'گردش بستانکار', 'مانده بدهکار', 'مانده بستانکار'], nodes)}
+  return rptShell('تراز آزمایشی', `<div class="pt-bar"><button type="button" class="chip-filter ${all ? 'active' : ''}" onclick="state.rptTrialAll=!state.rptTrialAll;render()">نمایش حساب‌های بدون گردش</button></div>${rptTreeHtml('tb', ['گردش بدهکار', 'گردش بستانکار', 'مانده بدهکار', 'مانده بستانکار'], nodes)}
     ${rptNote('گردش‌ها مربوط به همین بازه است؛ مانده‌ها از ابتدا تا پایان بازه. گروه › حساب کل › معین › تفصیلی (اشخاص)؛ روی هر معین بزنید تا ریز گردشش باز شود و روی هر شخص تا دفتر حسابش.')}`, rptLevelTools('tb') + rptTreeTools('tb'));
 }
 

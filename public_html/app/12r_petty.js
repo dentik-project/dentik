@@ -2,11 +2,11 @@
    حساب تنخواه یک حساب معمولی (نوع «تنخواه») است که در «حساب‌ها» تعریف می‌شود: تنخواه‌دار، حساب معین و سقف.
    این تب فقط فهرست دریافت و پرداخت همان حساب‌هاست. تنخواه‌دار فقط تنخواه خودش را می‌بیند و دریافت/پرداخت را با سرفصل مربوط ثبت می‌کند.
    سند حسابداری همان لحظه صادر می‌شود، ولی «تأییدنشده» است تا مدیر یکی‌یکی تأیید کند؛ نام تأییدکننده و زمان در سند و همین جدول می‌ماند.
-   شارژ تنخواه = انتقال از بانک/صندوق به حساب تنخواه (تب «انتقال»). */
+   شارژ تنخواه = انتقال (یا پرداخت) خزانه‌دار از بانک/صندوق به حساب تنخواه؛ گزارش یا دکمهٔ جدایی ندارد. */
 const pettyAll = () => FIN.accounts.filter(a=>a.kind==='petty');
 const pettyMine = a => !!a.personId && (FIN.myPersons||[]).includes(a.personId);
-const pettyFunds = () => pettyAll().filter(a=>perm('petty.manage') || perm('petty.settle') || pettyMine(a));
-const pettyUsable = () => pettyFunds().filter(a=>a.active && (perm('petty.manage') || perm('petty.settle') || pettyMine(a)));
+const pettyFunds = () => pettyAll().filter(a=>perm('petty.all') || pettyMine(a));
+const pettyUsable = () => pettyFunds().filter(a=>a.active);
 
 function pettyHtml(){
   const funds = pettyFunds(), ids = new Set(funds.map(f=>f.id)), P = finPeriod();
@@ -15,7 +15,7 @@ function pettyHtml(){
   const accName = t => (finAcc(acc(t))||{}).name || '—';
   const who = t => { const a = finAcc(acc(t)); return a && a.personId ? ((custById(a.personId)||{}).name||'') : ''; };
   const typ = t => t.kind==='transfer' ? 'شارژ' : t.kind==='receipt' ? 'دریافت' : 'پرداخت';
-  const canEdit = t => t.kind!=='transfer' && perm('petty.create') && ((t.approval||'approved')!=='approved' || perm(t.kind+'.approve'));
+  const canEdit = t => t.kind!=='transfer' && (perm('petty.edit') || perm('petty.delete')) && ((t.approval||'approved')!=='approved' || perm(t.kind+'.approve'));
   const apprBy = t => (t.approval||'approved')==='approved' && t.approvedBy ? `${docUserName(t.approvedBy)||''}${t.approvedAt ? ' — '+isoToFaDateTime(t.approvedAt).date : ''}` : '';
   const cols = [
     { id:'no', label:'شماره', width:64, sort:t=>t.docNo, cell:t=>faDigits(t.docNo) },
@@ -34,7 +34,6 @@ function pettyHtml(){
   const chips = funds.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+((custById(a.personId)||{}).name||'') : ''}</div><div class="pt-v num">${fmtNum(finAccBalance(a.id))}</div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
   const canAdd = perm('petty.create') && pettyUsable().length;
   return pageShell({ title:'تنخواه', tableKey:'pettyTxns', tools:`${dateFilterDropdownHtml('fin')}${dtToolsHtml('pettyTxns', cols)}
-      ${perm('transfer.create') && perm('petty.settle') && funds.length ? `<button class="btn secondary" onclick="openFinTxn('new','transfer',{toAccountId:${funds[0].id}})">شارژ تنخواه</button>` : ''}
       ${canAdd ? `<button class="btn secondary" onclick="openPettyTxn('new','receipt')">+ دریافت</button><button class="btn" onclick="openPettyTxn('new','payment')">+ پرداخت</button>` : ''}`,
     body:`${finNotes()}${funds.length ? `<div class="pt-cards">${chips}</div>` : ''}
     ${dentikTable('pettyTxns', { cols, list:rows, totals:true, select:false, emptyText: funds.length ? 'در این بازه گردشی نیست' : 'تنخواهی برای شما تعریف نشده است', rowClick:t=>canEdit(t) ? `openPettyTxn(${t.id})` : `openFinTxn(${t.id})` })}
@@ -53,14 +52,15 @@ function pettyTxnFormHtml(){
   const d = t ? { year:t.year, month:t.month, day:t.day } : getCurrentPersianYMD();
   const funds = pettyUsable(), curAcc = v('pt-acc')!==undefined ? +v('pt-acc') : (t ? t.accountId : (funds[0]||{}).id);
   const types = kind==='payment' ? ['expense','balance'] : ['income','balance'];
-  const cats = finCatTree(types, true).map(x=>`<option value="${x.c.id}" ${t && t.catId===x.c.id ? 'selected' : ''}>${x.depth ? '— ' : ''}${x.c.name}</option>`).join('');
-  return stdFormHtml({ entity:kind==='payment' ? 'پرداخت تنخواه' : 'دریافت تنخواه', isEdit, name:t ? finSubject(t) : '', width:520, onSave:'savePettyTxn()', onClose:'closePettyTxn', onDelete:isEdit ? `deletePettyTxn(${t.id})` : null, body:`
+  const accSel = finAcc(curAcc); setTimeout(pettyFilterCats, 0);
+  const cats = finCatTree(types, true).filter(x=>pettyCatOk(accSel, x.c) || (t && t.catId===x.c.id)).map(x=>`<option value="${x.c.id}" ${t && t.catId===x.c.id ? 'selected' : ''}>${x.depth ? '— ' : ''}${x.c.name}</option>`).join('');
+  return stdFormHtml({ entity:kind==='payment' ? 'پرداخت تنخواه' : 'دریافت تنخواه', isEdit, name:t ? finSubject(t) : '', width:520, onSave:'savePettyTxn()', onClose:'closePettyTxn', onDelete:isEdit && perm('petty.delete') ? `deletePettyTxn(${t.id})` : null, readOnly:isEdit && !perm('petty.edit'), body:`
     <div class="sf-row">
       <div class="field"><label>مبلغ (تومان)</label><input id="pt-amount" class="num fin-amount-in" inputmode="numeric" placeholder="۰" value="${t ? fmtNum(t.amount) : ''}" oninput="finAmountInput(this)"/><div class="de-hint" id="ft-words">${t ? faNumWords(t.amount)+' تومان' : ''}</div></div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('pettytx', d.year, d.month, d.day)}</div>
     </div>
     <div class="sf-row">
-      <div class="field"><label>تنخواه</label>${mkSelectHtml('pt-acc', funds.map(a=>[a.id, a.name]), curAcc, 'انتخاب تنخواه')}</div>
+      <div class="field"><label>تنخواه</label>${mkSelectHtml('pt-acc', funds.map(a=>[a.id, a.name]), curAcc, 'انتخاب تنخواه', 'onchange="pettyFilterCats()"')}</div>
       <div class="field"><label>بابت (سرفصل)</label><select id="pt-cat"><option value="">انتخاب سرفصل</option>${cats}</select></div>
     </div>
     <div class="sf-row">
@@ -85,4 +85,19 @@ async function deletePettyTxn(id){
   if(!await dkConfirm('این سند حذف شود؟')) return;
   try{ await api('petty_txn_delete', {method:'POST', body:{id}}); await loadFinData(); SF_DIRTY.closePettyTxn = false; closePettyTxn(); showToast('حذف شد'); }
   catch(e){ alert(e.message||'خطا در حذف'); }
+}
+
+/* انتخاب گروه‌ها و معین‌های مجاز هر تنخواه: گروه › حساب کل › معین (سرفصل‌های هزینه و درآمد)؛ انتخاب بالاتر، زیرمجموعه‌ها را هم شامل می‌شود */
+function pettyCatPickerHtml(sel, dis){
+  const cats = (FIN.cats||[]).filter(c=>c.active && ['expense','income','balance'].includes(c.type) && finCatCode(c));
+  const codes = new Map();
+  cats.forEach(c=>{ const k = String(finCatCode(c)); codes.set(k, { code:k, name:c.name }); codes.set(k.slice(0, 2), codes.get(k.slice(0, 2)) || { code:k.slice(0, 2), name:'' }); codes.set(k[0], codes.get(k[0]) || { code:k[0], name:'' }); });
+  const nm = x => x.name || rtCoaName(x.code) || ('حساب '+faDigits(x.code));
+  const rows = [...codes.values()].filter(x=>/^[4-9]|^1/.test(x.code) || true).sort((a, b)=>a.code.localeCompare(b.code));
+  return `<div class="pt-pick">${rows.map(x=>`<label class="pt-pk d${Math.min(x.code.length, 4)>=4 ? 3 : x.code.length}"><input type="checkbox" class="fa-cc" value="${x.code}" ${(sel||[]).includes(x.code) ? 'checked' : ''} ${dis||''}/><span class="num fin-dim">${faDigits(x.code)}</span> ${nm(x)}</label>`).join('')}</div>`;
+}
+const pettyCatOk = (acc, c) => { if(!acc || !acc.catCodes || !acc.catCodes.length) return true; const code = String(finCatCode(c)), par = c.parentId ? String(finCatCode(finCat(c.parentId))) : ''; return acc.catCodes.some(p=>code.startsWith(p) || (par && par.startsWith(p))); };
+function pettyFilterCats(){
+  const sel = document.getElementById('pt-cat'), acc = finAcc((document.getElementById('pt-acc')||{}).value); if(!sel) return;
+  [...sel.options].forEach(o=>{ if(!o.value) return; const c = finCat(+o.value), ok = pettyCatOk(acc, c); o.hidden = !ok; o.disabled = !ok; if(!ok && o.selected) sel.value = ''; });
 }

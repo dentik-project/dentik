@@ -2967,3 +2967,15 @@ input.num, .inv-in.num, .ip-table .inv-in.num, input[inputmode="numeric"], input
 .pt-cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
 .pt-c{ padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:rgba(255,255,255,.7); }
 .pt-l{ font-size:11.5px; color:var(--ink-soft); } .pt-v{ margin-top:3px; font-size:17px; font-weight:800; } .pt-h{ margin-top:2px; font-size:11px; color:var(--ink-soft); }
+
+/* سند حسابداری داخل فرم‌ها: جمع‌شونده و پیش‌فرض بسته */
+.fin-jr-d{ margin-top:8px; border:1px solid var(--border); border-radius:12px; background:rgba(0,0,0,.015); }
+.fin-jr-d>summary{ cursor:pointer; list-style:none; padding:8px 12px; font-size:12.5px; font-weight:600; color:var(--ink-soft); display:flex; align-items:center; gap:6px; }
+.fin-jr-d>summary::-webkit-details-marker{ display:none; }
+.fin-jr-d>summary::before{ content:'‹'; display:inline-block; transition:transform .15s; font-size:15px; line-height:1; }
+.fin-jr-d[open]>summary::before{ transform:rotate(-90deg); }
+.fin-jr-d>table{ margin:0 10px 10px; width:calc(100% - 20px); }
+
+.pt-pick{ max-height:190px; overflow:auto; border:1px solid var(--border); border-radius:10px; padding:6px 8px; background:#fff; }
+.pt-pk{ display:flex; align-items:center; gap:6px; padding:2px 0; font-size:12.5px; cursor:pointer; }
+.pt-pk.d1{ font-weight:700; } .pt-pk.d2{ padding-inline-start:14px; font-weight:600; } .pt-pk.d3{ padding-inline-start:30px; }

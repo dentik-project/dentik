@@ -80,10 +80,10 @@ function docRoNote(o){
 /* کارشناس (انتخابی) + ثبت‌کننده و زمان ثبت (خودکار، از سیستم) در فرم هر سند. withOwner=false: فقط ثبت‌کننده و زمان (فرم فروش کارشناس خودش را دارد) */
 function docWhenHtml(o){ if(!o || !o.createdAt) return ''; const f = isoToFaDateTime(o.createdAt); return f.date + (f.time ? ` — ساعت ${f.time}` : ''); }
 function docMetaFieldsHtml(prefix, o, dis, withOwner){
+  /* ثبت‌کننده و زمان ثبت خودکار از سیستم می‌آیند و در ستون‌ها و تاریخچهٔ سند ثبت می‌شوند؛ در فرم فیلد ندارند. «کارشناس» فقط جایی که معنی دارد (فاکتور فروش و خرید). */
+  if(withOwner===false || ['ft','fj','im'].includes(prefix)) return '';
   const me = state.authUser ? String(state.authUser.id) : '', cur = o ? (o.ownerId || '') : me;
-  const sel = withOwner === false ? '' : `<div class="field"><label>کارشناس</label><select id="${prefix}-owner" ${dis||''}><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(cur)===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select></div>`;
-  const who = o ? (docUserName(o.createdBy) || '—') : ((state.authUser && state.authUser.fullName) || '—'), when = o ? docWhenHtml(o) : 'هنگام ذخیره';
-  return `<div class="sf-row">${sel}<div class="field"><label>ثبت‌کننده و زمان ثبت <span class="fin-dim">(خودکار)</span></label><div class="tf-static">${who}${when ? ' — ' + when : ''}</div></div></div>`;
+  return `<div class="sf-row"><div class="field"><label>کارشناس</label><select id="${prefix}-owner" ${dis||''}><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(cur)===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select></div></div>`;
 }
 const docCanLock = () => perm('approval.lock') || (state.authUser && state.authUser.roleId==='admin');
 /* ابزارهای سربرگ: کپی و قفل */
