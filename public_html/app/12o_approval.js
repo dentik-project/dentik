@@ -5,7 +5,7 @@
 const DOC_APPR = {
   sale:     { find: id=>SALES.concat(PROFORMAS).find(x=>+x.id===+id), entity: r=>saleEntity(r) },
   purchase: { find: id=>(INV.purchases||[]).find(x=>+x.id===+id), entity: r=>purchaseEntity(r) },
-  txn:      { find: id=>(FIN.txns||[]).find(x=>+x.id===+id), entity: r=>r.kind==='receipt' ? 'receipt' : 'payment' },
+  txn:      { find: id=>(FIN.txns||[]).find(x=>+x.id===+id), entity: r=>((finAcc(r.accountId)||{}).kind==='petty') ? 'petty' : r.kind==='receipt' ? 'receipt' : 'payment' },
 };
 const docCanApprove = (type, r) => !!r && perm(DOC_APPR[type].entity(r) + '.approve');
 function docApprovalCol(type){

@@ -190,6 +190,7 @@ switch ($action) {
         $st = $pdo->prepare("SELECT $cols FROM $tbl WHERE id=?"); $st->execute([$id]); $r = $st->fetch();
         if (!$r) fail('سند پیدا نشد', 404);
         $entity = $type === 'sale' ? sale_entity($r['doc_type'] ?? 'invoice', $r['is_service'] ?? 0) : ($type === 'purchase' ? purchase_entity($r['doc_type'] ?? 'invoice') : (($r['kind'] ?? '') === 'receipt' ? 'receipt' : 'payment'));
+        if ($type === 'txn') { $st = $pdo->prepare("SELECT a.kind FROM fin_transactions t JOIN fin_accounts a ON a.id=t.account_id WHERE t.id=?"); $st->execute([$id]); if ($st->fetchColumn() === 'petty') $entity = 'petty'; }   // سند حساب تنخواه با «تنخواه › تأیید»
         need($pdo, "$entity.approve");
         $ok = !empty($in['approve']);
         try { $pdo->prepare("UPDATE $tbl SET approval=?, approved_by=?, approved_at=? WHERE id=?")->execute([$ok ? 'approved' : 'pending', $ok ? (int)$_SESSION['user_id'] : null, $ok ? date('Y-m-d H:i:s') : null, $id]); }

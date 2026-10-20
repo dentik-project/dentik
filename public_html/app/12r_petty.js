@@ -15,7 +15,7 @@ function pettyHtml(){
   const accName = t => (finAcc(acc(t))||{}).name || '—';
   const who = t => { const a = finAcc(acc(t)); return a && a.personId ? ((custById(a.personId)||{}).name||'') : ''; };
   const typ = t => t.kind==='transfer' ? 'شارژ' : t.kind==='receipt' ? 'دریافت' : 'پرداخت';
-  const canEdit = t => t.kind!=='transfer' && (perm('petty.edit') || perm('petty.delete')) && ((t.approval||'approved')!=='approved' || perm(t.kind+'.approve'));
+  const canEdit = t => t.kind!=='transfer' && (perm('petty.edit') || perm('petty.delete')) && ((t.approval||'approved')!=='approved' || perm('petty.approve'));
   const apprBy = t => (t.approval||'approved')==='approved' && t.approvedBy ? `${docUserName(t.approvedBy)||''}${t.approvedAt ? ' — '+isoToFaDateTime(t.approvedAt).date : ''}` : '';
   const cols = [
     { id:'no', label:'شماره', width:64, sort:t=>t.docNo, cell:t=>faDigits(t.docNo) },
@@ -33,7 +33,9 @@ function pettyHtml(){
   ];
   const chips = funds.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+((custById(a.personId)||{}).name||'') : ''}</div><div class="pt-v num">${fmtNum(finAccBalance(a.id))}</div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
   const canAdd = perm('petty.create') && pettyUsable().length;
-  return pageShell({ title:'تنخواه', tableKey:'pettyTxns', tools:`${dateFilterDropdownHtml('fin')}${dtToolsHtml('pettyTxns', cols)}
+  const toggle = viewToggleHtml(state.pettyView==='report' ? 'report' : 'txns', `state.pettyView='%V%';render()`, [['txns','گردش'],['report','گزارش']]);
+  if(state.pettyView==='report') return pettyReportHtml(toggle, funds) + pettyTxnFormHtml();
+  return pageShell({ title:'تنخواه', tableKey:'pettyTxns', tools:`${toggle}${dateFilterDropdownHtml('fin')}${dtToolsHtml('pettyTxns', cols)}
       ${canAdd ? `<button class="btn secondary" onclick="openPettyTxn('new','receipt')">+ دریافت</button><button class="btn" onclick="openPettyTxn('new','payment')">+ پرداخت</button>` : ''}`,
     body:`${finNotes()}${funds.length ? `<div class="pt-cards">${chips}</div>` : ''}
     ${dentikTable('pettyTxns', { cols, list:rows, totals:true, select:false, emptyText: funds.length ? 'در این بازه گردشی نیست' : 'تنخواهی برای شما تعریف نشده است', rowClick:t=>canEdit(t) ? `openPettyTxn(${t.id})` : `openFinTxn(${t.id})` })}
@@ -87,17 +89,62 @@ async function deletePettyTxn(id){
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
 
-/* انتخاب گروه‌ها و معین‌های مجاز هر تنخواه: گروه › حساب کل › معین (سرفصل‌های هزینه و درآمد)؛ انتخاب بالاتر، زیرمجموعه‌ها را هم شامل می‌شود */
+/* انتخاب گروه‌ها و معین‌های مجاز هر تنخواه: درخت گروه › حساب کل › معین؛ پیش‌فرض بسته با دکمهٔ «+»؛ تیک سرشاخه کل زیرشاخه‌ها را تیک می‌زند.
+   مقدار ذخیره‌شده: بالاترین گره‌هایی که کاملاً تیک خورده‌اند (پیشوند کد؛ زیرمجموعهٔ تازه هم مجاز می‌شود). */
 function pettyCatPickerHtml(sel, dis){
+  sel = sel || [];
   const cats = (FIN.cats||[]).filter(c=>c.active && ['expense','income','balance'].includes(c.type) && finCatCode(c));
-  const codes = new Map();
-  cats.forEach(c=>{ const k = String(finCatCode(c)); codes.set(k, { code:k, name:c.name }); codes.set(k.slice(0, 2), codes.get(k.slice(0, 2)) || { code:k.slice(0, 2), name:'' }); codes.set(k[0], codes.get(k[0]) || { code:k[0], name:'' }); });
-  const nm = x => x.name || rtCoaName(x.code) || ('حساب '+faDigits(x.code));
-  const rows = [...codes.values()].filter(x=>/^[4-9]|^1/.test(x.code) || true).sort((a, b)=>a.code.localeCompare(b.code));
-  return `<div class="pt-pick">${rows.map(x=>`<label class="pt-pk d${Math.min(x.code.length, 4)>=4 ? 3 : x.code.length}"><input type="checkbox" class="fa-cc" value="${x.code}" ${(sel||[]).includes(x.code) ? 'checked' : ''} ${dis||''}/><span class="num fin-dim">${faDigits(x.code)}</span> ${nm(x)}</label>`).join('')}</div>`;
+  const names = new Map();
+  cats.forEach(c=>{ const k = String(finCatCode(c)); names.set(k, c.name); [k.slice(0, 2), k.slice(0, 1)].forEach(x=>{ if(!names.has(x)) names.set(x, ''); }); });
+  const codes = [...names.keys()].sort(), nm = c => names.get(c) || rtCoaName(c) || ('حساب '+faDigits(c));
+  const parentOf = c => { let best = ''; codes.forEach(x=>{ if(x!==c && c.startsWith(x) && x.length>best.length) best = x; }); return best; };
+  const kids = {}; codes.forEach(c=>{ const p = parentOf(c); (kids[p] = kids[p] || []).push(c); });
+  const on = c => sel.some(x=>c.startsWith(x));
+  const node = c => { const ch = kids[c] || [];
+    return `<div class="pt-n" data-code="${c}"><div class="pt-r">${ch.length ? `<button type="button" class="pt-tg" onclick="pettyPickTog(this)">+</button>` : '<span class="pt-tg pt-no"></span>'}<label><input type="checkbox" class="fa-cc" value="${c}" ${on(c) ? 'checked' : ''} ${dis||''} onchange="pettyPickChk(this)"/> <span class="num fin-dim">${faDigits(c)}</span> ${nm(c)}</label></div>${ch.length ? `<div class="pt-ch" hidden>${ch.map(node).join('')}</div>` : ''}</div>`; };
+  return `<div class="pt-pick">${(kids[''] || []).map(node).join('')}</div>`;
+}
+function pettyPickTog(btn){ const ch = btn.closest('.pt-n').querySelector(':scope>.pt-ch'); if(!ch) return; ch.hidden = !ch.hidden; btn.textContent = ch.hidden ? '+' : '−'; }
+function pettyPickChk(inp){
+  const n = inp.closest('.pt-n'); n.querySelectorAll('.fa-cc').forEach(i=>{ i.checked = inp.checked; i.indeterminate = false; });
+  for(let p = n.parentElement.closest('.pt-n'); p; p = p.parentElement.closest('.pt-n')){
+    const own = p.querySelector(':scope>.pt-r .fa-cc'), all = [...p.querySelectorAll(':scope>.pt-ch .fa-cc')];
+    own.checked = all.length>0 && all.every(i=>i.checked); own.indeterminate = !own.checked && all.some(i=>i.checked || i.indeterminate);
+  }
+}
+function pettyPickValue(){
+  const out = [], walk = n => { const own = n.querySelector(':scope>.pt-r .fa-cc'), sub = [...n.querySelectorAll(':scope>.pt-ch>.pt-n')];
+    const full = x => { const o = x.querySelector(':scope>.pt-r .fa-cc'); return o.checked && [...x.querySelectorAll(':scope>.pt-ch>.pt-n')].every(full); };
+    if(full(n)) out.push(own.value); else sub.forEach(walk); };
+  document.querySelectorAll('.pt-pick>.pt-n').forEach(walk); return out;
 }
 const pettyCatOk = (acc, c) => { if(!acc || !acc.catCodes || !acc.catCodes.length) return true; const code = String(finCatCode(c)), par = c.parentId ? String(finCatCode(finCat(c.parentId))) : ''; return acc.catCodes.some(p=>code.startsWith(p) || (par && par.startsWith(p))); };
 function pettyFilterCats(){
   const sel = document.getElementById('pt-cat'), acc = finAcc((document.getElementById('pt-acc')||{}).value); if(!sel) return;
   [...sel.options].forEach(o=>{ if(!o.value) return; const c = finCat(+o.value), ok = pettyCatOk(acc, c); o.hidden = !ok; o.disabled = !ok; if(!ok && o.selected) sel.value = ''; });
+}
+
+/* ---- گزارش تنخواه: به تفکیک سرفصل (گروه › حساب کل › معین) و ریز هر سرفصل؛ مدیر همه تنخواه‌ها را می‌بیند و هر کس تنخواه خودش را ---- */
+function pettyReportHtml(toggle, funds){
+  const P = finPeriod(), one = funds.find(f=>String(f.id)===String(state.pettyRepFund||''));
+  const fs = one ? [one] : funds, ids = new Set(fs.map(f=>f.id));
+  const rows = FIN.txns.filter(t=>t.key>=P.a && t.key<=P.b && ((ids.has(t.accountId) && (t.kind==='receipt' || t.kind==='payment')) || (t.kind==='transfer' && ids.has(t.toAccountId))));
+  const when = t => fmtDateShort(t.day, t.month, t.year);
+  const tag = t => (t.approval||'approved')==='approved' ? '' : ' <span class="fin-dim">(تأییدنشده)</span>';
+  const leafRow = t => ({ id:'t'+t.id, label:`<span class="fin-dim num">${when(t)}</span> ${t.note ? String(t.note).replace(/</g,'&lt;') : finSubject(t)}${t.refNo ? ` <span class="fin-dim">رسید ${faDigits(t.refNo)}</span>` : ''}${funds.length>1 ? ` <span class="fin-dim">— ${(finAcc(t.kind==='transfer' ? t.toAccountId : t.accountId)||{}).name||''}</span>` : ''}${tag(t)}`,
+    vals:[t.kind==='payment' ? t.amount : '', t.kind==='payment' ? '' : t.amount, t.kind==='payment' ? -t.amount : t.amount], onclick:`openFinTxn(${t.id})` });
+  const by = new Map();
+  rows.filter(t=>t.kind!=='transfer').forEach(t=>{ const c = finCat(t.catId), key = c ? c.id : 0, e = by.get(key) || { code:c ? String(finCatCode(c)) : '0', name:c ? c.name : 'بدون سرفصل', pay:0, rec:0, list:[] };
+    if(t.kind==='payment') e.pay += t.amount; else e.rec += t.amount; e.list.push(t); by.set(key, e); });
+  const leaves = [...by.values()].map(e=>({ id:'c'+e.code+e.name, code:e.code, name:e.name, vals:[e.pay, e.rec, e.rec-e.pay], children:e.list.sort((a,b)=>b.key-a.key || b.id-a.id).map(leafRow) }));
+  const nodes = rtHierarchy(leaves, 3, false);
+  const chg = rows.filter(t=>t.kind==='transfer'), chgSum = chg.reduce((a,t)=>a+t.amount, 0);
+  if(chg.length) nodes.push({ id:'chg', label:'شارژ تنخواه (انتقال از بانک / صندوق)', vals:['', chgSum, chgSum], children:chg.sort((a,b)=>b.key-a.key).map(t=>Object.assign(leafRow(t), { label:`<span class="fin-dim num">${when(t)}</span> از «${(finAcc(t.accountId)||{}).name||'—'}»${funds.length>1 ? ` <span class="fin-dim">— ${(finAcc(t.toAccountId)||{}).name||''}</span>` : ''}`, vals:['', t.amount, t.amount] })) });
+  const pay = rows.filter(t=>t.kind==='payment').reduce((a,t)=>a+t.amount, 0), rec = rows.filter(t=>t.kind==='receipt').reduce((a,t)=>a+t.amount, 0);
+  nodes.push({ id:'tot', label:'جمع', vals:[pay, rec + chgSum, rec + chgSum - pay], cls:'rt-net rt-final' });
+  const pick = pgSelectHtml('pettyRepFund', [['', funds.length>1 ? 'همهٔ تنخواه‌ها' : 'تنخواه من'], ...funds.map(f=>[String(f.id), `${f.name}${f.personId ? ' — '+((custById(f.personId)||{}).name||'') : ''}`])], one ? String(one.id) : '', "state.pettyRepFund='%V%';render()");
+  const chips = fs.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+((custById(a.personId)||{}).name||'') : ''}</div><div class="pt-v num">${fmtNum(finAccBalance(a.id))}</div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
+  return pageShell({ title:'گزارش تنخواه', tableKey:'pettyRep', tools:`${toggle}${pick}${dateFilterDropdownHtml('fin')}`, body:`${finNotes()}${fs.length ? `<div class="pt-cards">${chips}</div>` : ''}
+    ${rptTreeHtml('ptr', ['پرداخت', 'دریافت', 'خالص'], nodes, { first:'سرفصل' })}
+    <div class="tf-note">روی هر سرفصل بزنید تا ریز رسیدهایش باز شود؛ روی هر ریز بزنید تا خود سند باز شود. مانده کارت‌ها موجودی دفتری فعلی هر تنخواه است.</div>` });
 }

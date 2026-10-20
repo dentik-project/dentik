@@ -1,10 +1,10 @@
 /* ======================= منابع انسانی (migration 0014) =======================
-   پروندهٔ من (سلف‌سرویس)، کارکنان، چارت سازمانی، حضور و غیاب، مرخصی، مساعده، حقوق، پاداش خلق ارزش، تنظیمات.
+   پروندهٔ من (سلف‌سرویس)، کارکنان، چارت سازمانی، حضور و غیاب، مرخصی، مساعده، حقوق، پاداش، تنظیمات.
    - چارت سازمانی: هر سمت یک سمت بالادست (مدیر)، واحد و نقش دارد؛ نقش کاربرِ هر کارمند از سمتش می‌آید (api/hr.php).
      درخواست مرخصی و مساعده به دارندهٔ سمت بالادست می‌رسد (کارتابل در «پروندهٔ من») و هر مدیر زیرمجموعهٔ خودش را می‌بیند.
    - مرخصی استحقاقی: ماهی «leavePerMonth» روز (پیش‌فرض ۲٫۵) از ابتدای سال یا ماه استخدام؛ به سال بعد منتقل نمی‌شود.
    - حقوق ماهانه: حقوق (خالص) + پورسانت (درصد فروش خالص کارشناس) + پاداش − قسط مساعده؛ «تأیید ماه» سند حقوق را در دفتر کل می‌گذارد.
-   - پاداش خلق ارزش: امتیاز ۰ تا ۱۰۰ از شاخص‌های وزن‌دار؛ مبلغ دوره به نسبت امتیاز تقسیم می‌شود. */
+   - پاداش: امتیاز ۰ تا ۱۰۰ از شاخص‌های وزن‌دار؛ مبلغ دوره به نسبت امتیاز تقسیم می‌شود. */
 const HR = { loaded:false, loading:false, ready:false, me:0, all:false, pay:false, manage:false, approveAll:false, settings:{}, positions:[], employees:[], attendance:[], leaves:[], advances:[], payroll:[], bonusPeriods:[], bonus:[] };
 const HR_CONTRACTS = [['full','تمام‌وقت'],['part','پاره‌وقت'],['project','پروژه‌ای / پیمانکار'],['intern','کارآموزی']];
 const HR_WORK = [['onsite','حضوری'],['remote','دورکار'],['hybrid','ترکیبی']];
@@ -369,7 +369,7 @@ async function hrPayRecompute(){
   hrPaySave(false, hrPayRowsAuto(hrYM('hrPay')));
 }
 
-/* ---- پاداش خلق ارزش ---- */
+/* ---- پاداش ---- */
 function hrDefaultWeights(){ const w = hrJson(HR.settings.bonusWeights, null) || { tasks:25, okr:20, sales:25, satisfaction:10, manager:20 }; return Object.assign({ tasks:0, okr:0, sales:0, satisfaction:0, manager:0 }, w); }
 /* شاخص‌های خودکار یک کارمند در بازهٔ دوره (۰ تا ۱۰۰؛ null = دادهٔ کافی نیست) */
 function hrMetricsOf(e, y, fromM, toM){
@@ -398,7 +398,7 @@ function hrBonusHtml(){
     { id:'pool', label:'مبلغ دوره', sort:p=>p.pool, text:p=>p.pool, cell:p=>fmtNum(p.pool), total:L=>fmtNum(L.reduce((s,p)=>s+p.pool, 0)) },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['on','تأیید شده'],['off','پیش‌نویس']], match:(p,v)=>v==='on' ? p.approved : !p.approved, sort:p=>p.approved?1:0, text:p=>p.approved ? 'تأیید شده' : 'پیش‌نویس', cell:p=>p.approved ? stPill('تأیید شده','g') : stPill('پیش‌نویس','a') },
   ];
-  return pageShell({ title:'پاداش خلق ارزش', tools:`<button class="btn" onclick="hrOpen('bonus','new')">+ دوره</button>`, body: dentikTable('hrBonus', { cols, list:HR.bonusPeriods, totals:true, emptyText:'دوره‌ای ثبت نشده', rowClick:p=>`hrOpen('bonus',${p.id})` }) +
+  return pageShell({ title:'پاداش', tools:`<button class="btn" onclick="hrOpen('bonus','new')">+ دوره</button>`, body: dentikTable('hrBonus', { cols, list:HR.bonusPeriods, totals:true, emptyText:'دوره‌ای ثبت نشده', rowClick:p=>`hrOpen('bonus',${p.id})` }) +
     `<div class="tf-note">امتیاز هر نفر (۰ تا ۱۰۰) میانگین وزن‌دار شاخص‌هاست: درصد تسک‌های انجام‌شدهٔ دوره، پیشرفت نتایج کلیدی، فروش (نسبت به بیشترین فروش)، رضایت مشتریان نظرسنجی‌ها و امتیاز مدیر. وزن شاخصی که برای کسی داده ندارد میان بقیه پخش می‌شود. مبلغ دوره به نسبت امتیازها تقسیم می‌شود و پس از تأیید در حقوقِ ماه پایان دوره می‌آید.</div>` });
 }
 
@@ -417,7 +417,7 @@ function hrSettingsHtml(){
         <div class="field"><label>آی‌پی اینترنت شرکت</label><div class="st-inline"><textarea id="hrs-ips" class="num" style="height:44px;min-height:44px;direction:ltr;text-align:left" placeholder="مثلاً 5.120.33.10">${hrQ(String(s.officeIps||'').split(/[\s,،]+/).filter(Boolean).join('\n'))}</textarea>
           <button type="button" class="btn secondary" style="white-space:nowrap" onclick="hrAddMyIp()">+ آی‌پی همین الان</button></div></div>
         <label class="ts-row" style="margin:12px 0 0 !important"><input type="checkbox" id="hrs-iprestrict" ${s.ipRestrict==='1' ? 'checked' : ''}/><span>کارمندان «حضوری» فقط از همین اینترنت ورود و خروج بزنند (دورکار و ترکیبی از هر جا؛ بیرون از شرکت «دورکاری» ثبت می‌شود)</span></label></div>
-      <div class="st-sec"><div class="st-h">وزن شاخص‌های پاداش خلق ارزش</div>
+      <div class="st-sec"><div class="st-h">وزن شاخص‌های پاداش</div>
         <div class="st-d">پیش‌فرض دوره‌های تازهٔ پاداش؛ جمعشان لازم نیست ۱۰۰ باشد.</div>
         <div class="st-grid st-5">${HR_METRICS.map(([k,l])=>`<div class="field"><label>${l}</label><input id="hrs-w-${k}" class="num" inputmode="numeric" value="${faDigits(w[k]||0)}" oninput="faDigitsInput(this)"/></div>`).join('')}</div></div>
       <div class="st-foot"><button class="btn" onclick="hrSettingsSave()">ذخیره</button></div>
@@ -670,7 +670,7 @@ function hrBonusForm(p){
   const dis = ro ? 'disabled' : '';
   const ch = ro ? '' : 'onchange="hrBonusRefresh()"';
   const sorted = rows.slice().sort((a,b)=>b.score-a.score);
-  return stdFormHtml({ entity:'دورهٔ پاداش خلق ارزش', isEdit:!!p, name: p ? p.title : '', width:980, noPrint:true, stayOpen:true, readOnly:ro, saveLabel: ro ? null : 'ذخیره',
+  return stdFormHtml({ entity:'دورهٔ پاداش', isEdit:!!p, name: p ? p.title : '', width:980, noPrint:true, stayOpen:true, readOnly:ro, saveLabel: ro ? null : 'ذخیره',
     onSave: ro ? null : 'hrSaveBonus(false)', onClose:'hrClose', onDelete: p && !ro ? `hrDeleteBonus(${p.id})` : null,
     footExtra: ro ? '' : `<button type="button" class="btn secondary" onclick="hrBonusRefresh()">محاسبهٔ دوباره</button><button type="button" class="btn secondary" onclick="hrSaveBonus(true)">تأیید نهایی</button>`,
     tools: p && p.approved && HR.pay ? `<button type="button" class="sf-ico" title="لغو تأیید" onclick="hrSaveBonus(false, true)">↺</button>` : '', body:`
@@ -770,7 +770,7 @@ function hrRptLeaves(){
 function hrRptBonus(){
   const D = hrRptData(), per = HR.bonusPeriods.filter(p=>{ const k = finKey(p.year, p.toMonth||p.fromMonth, '۱'); return k>=D.P.a - 100 && k<=D.P.b; });
   const rows = HR.bonus.filter(b=>per.some(p=>p.id===b.periodId)).map(b=>({ b, p:per.find(p=>p.id===b.periodId) }));
-  return rptShell('رتبهٔ پاداش خلق ارزش', dentikTable('hrRptBonus', { cols:[{ id:'name', label:'کارمند', align:'right', strong:true, filter:true, sort:r=>hrName(r.b.employeeId), text:r=>hrName(r.b.employeeId), cell:r=>hrName(r.b.employeeId) },
+  return rptShell('رتبهٔ پاداش', dentikTable('hrRptBonus', { cols:[{ id:'name', label:'کارمند', align:'right', strong:true, filter:true, sort:r=>hrName(r.b.employeeId), text:r=>hrName(r.b.employeeId), cell:r=>hrName(r.b.employeeId) },
     { id:'period', label:'دوره', filter:true, sort:r=>r.p.title, text:r=>r.p.title, cell:r=>`${r.p.title}${r.p.approved ? '' : ' '+stPill('پیش‌نویس','a')}` },
     ...HR_METRICS.map(([k,l])=>({ id:k, label:l, sort:r=>(r.b.metrics||{})[k]||0, text:r=>(r.b.metrics||{})[k], cell:r=>{ const v = (r.b.metrics||{})[k]; return v===null||v===undefined ? '—' : faDigits(v); } })),
     { id:'score', label:'امتیاز', sort:r=>r.b.score, text:r=>r.b.score, cell:r=>`<b>${hrDays(r.b.score)}</b>` }, hrMoneyCol('amount', 'پاداش', r=>r.b.amount)],
@@ -792,7 +792,7 @@ DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', 
   ['shifts','شیفت', ()=>perm('shift.view'), 'hr', ()=>hrReady(hrShiftsHtml)],
   ['leaves','مرخصی', ()=>seeAny('leave'), 'hr', ()=>hrReady(hrLeavesHtml)],
   ['advances','مساعده', ()=>seeAny('advance'), 'hr', ()=>hrReady(hrAdvancesHtml)],
-  ['bonus','پاداش خلق ارزش', ()=>perm('bonus.view'), 'hr', ()=>hrReady(hrBonusHtml)],
+  ['bonus','پاداش', ()=>perm('bonus.view'), 'hr', ()=>hrReady(hrBonusHtml)],
   ['employees','کارمند', ()=>seeAny('employee'), 'hr', ()=>hrReady(hrEmployeesHtml)],
   ['positions','سمت', ()=>perm('position.view'), 'hr', ()=>hrReady(hrPositionsHtml)],
   ['chart','چارت سازمانی', ()=>perm('position.view'), 'hr', ()=>hrReady(hrChartHtml)],

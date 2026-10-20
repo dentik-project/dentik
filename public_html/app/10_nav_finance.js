@@ -529,9 +529,9 @@ function finAccountFormHtml(){
       run += inn - out;
       return { t, inn, out, run };
     }).reverse();
-    ledger = `<div class="field" data-print="گردش حساب"><label>گردش حساب</label>${rows.length ? `<div class="fin-ledger"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>شماره</th><th>شرح</th><th>واریز</th><th>برداشت</th><th>مانده</th></tr></thead><tbody>
+    ledger = `<details class="fin-jr-d" data-print="گردش حساب"><summary>گردش حساب${rows.length ? ` <span class="fin-dim">(${fmtNum(rows.length)} ردیف)</span>` : ''}</summary>${rows.length ? `<div class="fin-ledger"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>شماره</th><th>شرح</th><th>واریز</th><th>برداشت</th><th>مانده</th></tr></thead><tbody>
       ${rows.map(r=>`<tr class="fin-ledger-row" onclick="openFinTxn(${r.t.id})"><td class="num">${fmtDateShort(r.t.day, r.t.month, r.t.year)}</td><td class="num">${faDigits(r.t.docNo)}</td><td>${finSubject(r.t)}${r.t.personId? ' — '+((custById(r.t.personId)||{}).name||'') : ''}</td><td class="num">${r.inn? fmtNum(r.inn) : ''}</td><td class="num">${r.out? fmtNum(r.out) : ''}</td><td class="num">${fmtNum(r.run)}</td></tr>`).join('')}
-      <tr><td></td><td></td><td>مانده اول دوره</td><td></td><td></td><td class="num">${fmtNum(a.opening)}</td></tr></tbody></table></div>` : '<div class="de-hint">هنوز گردشی ندارد.</div>'}</div>`;
+      <tr><td></td><td></td><td>مانده اول دوره</td><td></td><td></td><td class="num">${fmtNum(a.opening)}</td></tr></tbody></table></div>` : '<div class="de-hint" style="padding:0 12px 10px">هنوز گردشی ندارد.</div>'}</details>`;
   }
   return stdFormHtml({ entity:'حساب', isEdit, name: a ? a.name : '', width:620, readOnly:ro, onSave: ro ? null : 'saveFinAccount()', onClose:'closeFinAccount', onDelete: isEdit && !ro ? `deleteFinAccount(${a.id})` : null, body:`
     <div class="sf-row">
@@ -539,7 +539,6 @@ function finAccountFormHtml(){
       <div class="field"><label>نوع</label><select id="fa-kind" ${dis} onchange="document.getElementById('fa-petty').style.display=this.value==='petty'?'':'none'">${FIN_ACC_KINDS.map(([k,l])=>`<option value="${k}" ${(a ? a.kind : 'bank')===k?'selected':''}>${l}</option>`).join('')}</select></div>
     </div>
     <div class="sf-row">
-      <div class="field"><label>واحد صاحب حساب</label>${mkSelectHtml('fa-unit', BUSINESS_UNITS.map(u=>[u.id, u.name]), a ? a.unitId : (+state.finUnit||''), 'مرکزی (کل شرکت)', dis)}</div>
       <div class="field"><label>شمارهٔ حساب / کارت / شبا</label>${latinNumInputHtml('fa-no', a ? a.accountNo : '', 'text')}</div>
     </div>
     <div class="sf-row">
@@ -560,8 +559,8 @@ function finAccountFormHtml(){
 async function saveFinAccount(){
   const v = id => (document.getElementById(id)||{}).value || '';
   const name = v('fa-name').trim(); if(!name){ alert('نام حساب را وارد کنید.'); return; }
-  const body = { name, kind:v('fa-kind'), unitId:v('fa-unit'), accountNo:readLatinNum('fa-no'), opening:parseFa(v('fa-open')) };
-  if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:parseFa(v('fa-limit')), catCodes:[...document.querySelectorAll('.fa-cc:checked')].map(i=>i.value) }); }
+  const body = { name, kind:v('fa-kind'), accountNo:readLatinNum('fa-no'), opening:parseFa(v('fa-open')) };
+  if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:parseFa(v('fa-limit')), catCodes:pettyPickValue() }); }
   if(state.finAccForm!=='new'){ body.id = state.finAccForm; body.active = !!(document.getElementById('fa-active')||{}).checked; }
   try{ await api('fin_account_save', {method:'POST', body}); await loadFinData(); closeFinAccount(); showToast('ذخیره شد'); return true; }
   catch(e){ alert(e.message||'خطا در ذخیره'); }

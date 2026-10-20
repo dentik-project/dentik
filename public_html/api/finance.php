@@ -33,6 +33,14 @@ function petty_my_persons($pdo) {
     try { $st = $pdo->prepare("SELECT person_id FROM hr_employees WHERE user_id=? AND person_id IS NOT NULL"); $st->execute([$_SESSION['user_id'] ?? 0]); return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); }
     catch (PDOException $e) { return []; }
 }
+// تأیید اسناد تنخواه با دسترسی «تنخواه › تأیید»: سند تازه تأییدنشده است مگر ثبت‌کننده خودش اجازهٔ تأیید داشته باشد
+function petty_approval($pdo, $id, $isNew) {
+    try {
+        $may = can($pdo, 'petty.approve');
+        if ($isNew) $pdo->prepare("UPDATE fin_transactions SET approval=?, approved_by=?, approved_at=? WHERE id=?")->execute([$may ? 'approved' : 'pending', $may ? ($_SESSION['user_id'] ?? null) : null, $may ? date('Y-m-d H:i:s') : null, $id]);
+        elseif (!$may) $pdo->prepare("UPDATE fin_transactions SET approval='pending', approved_by=NULL, approved_at=NULL WHERE id=? AND approval='approved'")->execute([$id]);
+    } catch (PDOException $e) {}
+}
 function petty_fund($pdo, $id) {
     $st = $pdo->prepare("SELECT * FROM fin_accounts WHERE id=? AND kind='petty'"); $st->execute([(int)$id]); $f = $st->fetch();
     if (!$f) fail('تنخواه پیدا نشد', 404);
@@ -231,12 +239,12 @@ switch ($action) {
         if (!empty($in['id'])) {
             $st = $pdo->prepare("SELECT * FROM fin_transactions WHERE id=? AND account_id=? AND kind IN ('receipt','payment')"); $st->execute([(int)$in['id'], (int)$fund['id']]); $old = $st->fetch();
             if (!$old) fail('سند پیدا نشد', 404);
-            if (($old['approval'] ?? 'approved') === 'approved' && !has_cap($pdo, $old['kind'] . '.approve')) fail('سند تأییدشده قابل ویرایش نیست');
+            if (($old['approval'] ?? 'approved') === 'approved' && !has_cap($pdo, 'petty.approve')) fail('سند تأییدشده قابل ویرایش نیست');
             if ($lock && (int)$old['date_key'] <= $lock) fail('سند در دورهٔ قفل‌شده است');
             if ($kind === 'payment') fin_budget_guard($pdo, $cat, $unit ?: 0, $year, $dk, $amount, (int)$old['id']);
             $pdo->prepare("UPDATE fin_transactions SET kind=?, year=?, month=?, day=?, date_key=?, amount=?, category_id=?, unit_id=?, ref_no=?, note=?, updated_by=? WHERE id=?")
                 ->execute([$kind, $year, $in['month'], $day, $dk, $amount, $cat, $unit, $ref, $note, $_SESSION['user_id'] ?? null, (int)$old['id']]);
-            doc_approval_touch($pdo, 'fin_transactions', (int)$old['id'], $kind, false);
+            petty_approval($pdo, (int)$old['id'], false);
             reply(['ok' => true, 'id' => (int)$old['id']]);
         }
         if ($kind === 'payment') fin_budget_guard($pdo, $cat, $unit ?: 0, $year, $dk, $amount, 0);
@@ -244,7 +252,7 @@ switch ($action) {
         $pdo->prepare("INSERT INTO fin_transactions (kind, year, month, day, date_key, amount, account_id, category_id, unit_id, method, ref_no, status, note, doc_no, created_by) VALUES (?,?,?,?,?,?,?,?,?,'cash',?, 'done',?,?,?)")
             ->execute([$kind, $year, $in['month'], $day, $dk, $amount, (int)$fund['id'], $cat, $unit, $ref, $note, (int)$st->fetchColumn(), $_SESSION['user_id'] ?? null]);
         $nid = (int)$pdo->lastInsertId();
-        doc_approval_touch($pdo, 'fin_transactions', $nid, $kind, true);
+        petty_approval($pdo, $nid, true);
         reply(['ok' => true, 'id' => $nid]);
     }
     case 'petty_txn_delete': {
@@ -264,7 +272,7 @@ switch ($action) {
         $in = input();
         $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 120);
         if ($name === '') fail('نام حساب را وارد کنید');
-        $vals = [$name, in_array($in['kind'] ?? '', ['cash', 'bank', 'petty'], true) ? $in['kind'] : 'bank', !empty($in['unitId']) ? (int)$in['unitId'] : null,
+        $vals = [$name, in_array($in['kind'] ?? '', ['cash', 'bank', 'petty'], true) ? $in['kind'] : 'bank', null,
             mb_substr(fa2en((string)($in['accountNo'] ?? '')), 0, 60) ?: null, (int)($in['opening'] ?? 0), isset($in['active']) && !$in['active'] ? 0 : 1];
         // تنخواه (0062): تنخواه‌دار، حساب معین و سقف
         $petty = $vals[1] === 'petty';
@@ -278,6 +286,8 @@ switch ($action) {
         }
         try {
             if (!empty($in['id'])) {
+                // «واحد» در فرم حساب نیست؛ اگر از قبل واحدی دارد (برای کاربر محدود به واحد) همان می‌ماند
+                $st = $pdo->prepare("SELECT unit_id FROM fin_accounts WHERE id=?"); $st->execute([(int)$in['id']]); $vals[2] = array_key_exists('unitId', $in) ? ($in['unitId'] ? (int)$in['unitId'] : null) : ($st->fetchColumn() ?: null);
                 $vals[] = (int)$in['id'];
                 $pdo->prepare("UPDATE fin_accounts SET name=?, kind=?, unit_id=?, account_no=?, opening_balance=?, active=? WHERE id=?")->execute($vals);
                 $pdo->prepare("UPDATE fin_accounts SET person_id=?, coa_code=?, petty_limit=?, cat_codes=? WHERE id=?")->execute([$pp[0], $pp[1], $pp[2], $pp[3], (int)$in['id']]);
