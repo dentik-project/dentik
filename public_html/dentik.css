@@ -3159,3 +3159,7 @@ button.sch-bar:hover{ background:#ECECE8; }
 .tkf-pic.on{ background:rgba(0,0,0,.08); }
 .tkf-protoview{ max-height:200px; overflow:auto; background:var(--field-bg,#F7F7F7); border-radius:12px; padding:10px 14px; }
 .row-menu-panel.tkf-pop{ position:fixed; width:250px; z-index:6000; }
+
+/* برچسب «تأخیر» همیشه در یک ستونِ ثابت (کنار لبهٔ سلول) تا زیر هم بیایند، نه جلو و عقب بر اساس عرض دکمهٔ وضعیت */
+.tk-stcell{ display:flex; align-items:center; gap:8px; }
+.tk-late-slot{ flex:none; width:52px; display:flex; justify-content:center; }

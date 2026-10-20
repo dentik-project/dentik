@@ -1161,7 +1161,7 @@ function pageMeetingActionsAdmin(){
     { id:'due', label:'موعد', text:a=>scheduleLabel(a), cell:a=>`<span class="num">${scheduleLabel(a)}</span>` },
     { id:'status', label:'وضعیت',
       sort:a=>a.status==='done' ? 2 : a.status==='in_progress' ? 1 : 0, text:a=>ACTION_STATUS_LABEL[a.status]||'',
-      cell:a=>`<div class="tk-stcell">${a.ownerId==='0' && a.queuePositionId ? stPill('در صف','n') : taskStatusBtnHtml(a)}${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}</div>` },
+      cell:a=>`<div class="tk-stcell"><span class="tk-late-slot">${a.status!=='done' && isActionOverdue(a) ? stPill('تأخیر','r') : ''}</span>${a.ownerId==='0' && a.queuePositionId ? stPill('در صف','n') : taskStatusBtnHtml(a)}</div>` },
   ];
   /* باز‌ها در جدول اصلی؛ انجام‌شده‌ها در بخش بازشوی «انجام‌شده» زیر آن (آخرین انجام‌شده بالا) */
   const rows = list.filter(a=>a.status!=='done'), done = list.filter(a=>a.status==='done').sort((x, y)=>y.id - x.id), dOpen = doneTasksOpen();
