@@ -409,7 +409,8 @@ function settingsGroups(){
       ['adTypes','روش‌های تبلیغات', perm('mktSettings.view'), ()=>settingsBusinessHtml(false, false, true)]]],
     ['comm','ارتباطات', [
       ['sms','پیامک', perm('smsSettings.view'), ()=>smsSettingsHtml()],
-      ['site','سایت', perm('siteSettings.view'), ()=>pageSiteInstall()]]],
+      ['site','سایت', perm('siteSettings.view'), ()=>pageSiteInstall()],
+      ['builder','فرم‌ساز', perm('siteSettings.view') || perm('siteForm.view'), ()=>pageFormBuilder()]]],
     ['acct','حسابداری', [
       ['finance','مالی و حسابداری', perm('finSettings.view'), ()=>{ finEnsure(); return finReady(finSettingsOtherHtml); }]]],
     ['hr','منابع انسانی', [

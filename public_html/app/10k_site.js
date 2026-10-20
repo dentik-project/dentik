@@ -183,45 +183,72 @@ function siteDiagHtml(){
     ${rows || '<div class="de-hint" style="color:#2e7d46">✓ تا الان درخواست ردشده‌ای ثبت نشده. اگر پیام‌ها نمی‌رسند، در وردپرس: تنظیمات › DENTIK › «تست اتصال به DENTIK» را بزنید.</div>'}`;
 }
 /* ---- نصب و تنظیمات ---- */
+const SITE_ICO_COPY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>';
+/* کپی در کلیپ‌بورد: متن از خود فیلد خوانده می‌شود */
+async function siteCopyId(id, btn){
+  const el = document.getElementById(id); if(!el) return;
+  const txt = el.value !== undefined ? el.value : el.textContent;
+  let ok = false;
+  try{ await navigator.clipboard.writeText(txt); ok = true; }catch(e){ try{ el.select && el.select(); ok = document.execCommand('copy'); }catch(e2){} }
+  if(btn){ btn.classList.add('ok'); setTimeout(()=>btn.classList.remove('ok'), 1200); }
+  showToast(ok ? 'کپی شد' : 'کپی نشد؛ متن را دستی انتخاب کنید');
+}
+function siteSetSec(id){ SITE.sec = id; document.querySelectorAll('.st-sec').forEach(x=>{ x.hidden = x.dataset.s!==id; }); document.querySelectorAll('.st-tabs .chip-filter').forEach(b=>b.classList.toggle('active', b.dataset.s===id)); }
 function pageSiteInstall(){
-  if(!SITE.cfg){ api('site_settings_get').then(c=>{ SITE.cfg = c; render(); }).catch(e=>{ SITE.cfg = { error:e.message }; render(); }); return pageShell({ title:'نصب روی سایت', body:'<div class="tf-note">در حال خواندن…</div>' }); }
+  if(!SITE.cfg){ api('site_settings_get').then(c=>{ SITE.cfg = c; render(); }).catch(e=>{ SITE.cfg = { error:e.message }; render(); }); return pageShell({ title:'سایت', body:'<div class="tf-note">در حال خواندن…</div>' }); }
   const c = SITE.cfg, ed = perm('siteSettings.edit'), dis = ed ? '' : 'disabled';
-  if(c.error) return pageShell({ title:'نصب روی سایت', body:`<div class="card card-pad">${siteEsc(c.error)}</div>` });
+  if(c.error) return pageShell({ title:'سایت', body:`<div class="card card-pad">${siteEsc(c.error)}</div>` });
   const base = location.origin + location.pathname.replace(/[^/]*$/, '');
   const code = c.key ? `<\x73cript src="${base}site.php?action=js" data-key="${c.key}" defer><\/script>` : '';
   const f = (id, label, v, ph) => `<div class="field"><label>${label}</label><input id="${id}" ${dis} value="${siteEsc(v)}" placeholder="${ph||''}"/></div>`;
-  return pageShell({ title:'نصب روی سایت', body:`<div class="card card-pad" style="max-width:820px">
-    <div class="settings-h" style="margin-bottom:4px">اتصال</div>
-    <label class="ts-row"><input type="checkbox" id="st-on" ${c.enabled?'checked':''} ${dis}/> سایت به DENTIK وصل باشد (فرم‌ها، گفتگو و شمارش بازدید)</label>
-    <label class="ts-row"><input type="checkbox" id="st-chat" ${c.chat?'checked':''} ${dis}/> ویجت گفتگوی آنلاین روی سایت نمایش داده شود</label>
-    <div class="field"><label>دامنه‌های سایت (هر کدام در یک خط)</label><textarea id="st-origins" ${dis} style="direction:ltr;text-align:left" placeholder="https://www.example.ir&#10;https://example.ir">${siteEsc((c.origins||[]).join('\n'))}</textarea>
-      <div class="de-hint">فقط درخواست‌های همین دامنه‌ها پذیرفته می‌شود؛ www، http/https و زیردامنه‌ها (مثلاً new.denro.ir برای denro.ir) خودکار حساب می‌شوند.</div></div>
-    <div class="field"><label>افزونهٔ وردپرس</label>
-      <a class="btn secondary" href="${base}downloads/dentik-connect.zip" download>دانلود افزونه DENTIK Connect</a>
-      <div class="de-hint">وردپرس › افزونه‌ها › افزودن › بارگذاری افزونه › فعال‌سازی؛ بعد از آن تنظیمات › DENTIK: آدرس دنتیک (<span dir="ltr">${siteEsc(base)}</span>)، «کلید سایت» و «توکن وبهوک» را که پایین همین صفحه هست وارد کنید. فرم مشاوره و گفتگو همان‌جا کار می‌کند.</div></div>
-    <div class="settings-h" style="margin:4px 0 6px">عیب‌یابی اتصال</div>
-    ${siteDiagHtml()}
-    ${c.key ? `<div class="field"><label>کد نصب (در وردپرس: افزونهٔ DENTIK Connect، یا این کد در فوتر سایت)</label><textarea readonly class="st-code" onclick="this.select()">${siteEsc(code)}</textarea>
-      <div class="de-hint">کلید سایت: <span class="num" dir="ltr">${siteEsc(c.key)}</span>${ed ? ` — <a class="cust-link" onclick="siteSaveSettings(true)">ساخت کلید تازه</a> (کد نصب قبلی از کار می‌افتد)` : ''}</div>
-      <div class="de-hint">فرم مشاوره: در هر برگه یا نوشته، کد کوتاه <b dir="ltr">[dentik_consult]</b> (با افزونه؛ فرم ساده با رنگ و فونت خود قالب سایت، نام و شماره و عنوان صفحه را به‌صورت فرصت با منبع «سایت» می‌فرستد؛ گزینه‌ها: <span dir="ltr">title، button، product، done</span>) یا <b dir="ltr">&lt;div class="dentik-consult"&gt;&lt;/div&gt;</b>.</div></div>` : '<div class="de-hint">بعد از اولین ذخیره، کلید و کد نصب ساخته می‌شود.</div>'}
-    ${c.webhookToken ? `<div class="settings-h" style="margin:16px 0 4px">وبهوک (API برای فرم‌های دیگر)</div>
-      <div class="de-hint" style="margin-bottom:6px">برای فرم‌هایی که با ویجت ما نیستند (المنتور، Gravity Forms، n8n، Zapier، لندینگ‌پیج، …): هر ارسال، شخص و فرصت تازه می‌سازد. سرور به سرور است، پس دامنه‌ای لازم نیست؛ توکن را فقط در سرور نگه دارید.</div>
-      <textarea readonly class="st-code" onclick="this.select()" style="min-height:110px">curl -X POST '${base}site.php?action=webhook&t=${siteEsc(c.webhookToken)}' \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"علی رضایی","mobile":"09123456789","product":"دوچرخه برقی","page":"https://example.ir/landing","source":"instagram","note":"..."}'</textarea>
-      <div class="de-hint">فیلدها: <b dir="ltr">name</b>، <b dir="ltr">mobile</b> (یا phone؛ لازم)، <b dir="ltr">product</b>، <b dir="ltr">page</b>، <b dir="ltr">source</b>، <b dir="ltr">note</b>. پاسخ موفق: <span dir="ltr">{"ok":true,"customerId":…,"leadId":…}</span>. ${ed ? `<a class="cust-link" onclick="siteSaveSettings(false, true)">ساخت توکن تازه</a> (توکن قبلی از کار می‌افتد)` : ''}</div>` : (ed ? '<div class="de-hint" style="margin-top:12px">برای ساخت توکن وبهوک (دریافت فرم از سیستم‌های دیگر) یک بار «ذخیره» را بزنید.</div>' : '')}
-    <div class="settings-h" style="margin:16px 0 4px">ویجت گفتگو</div>
-    <div class="co-grid">${f('st-title', 'عنوان', c.title)}${f('st-agent', 'زیرعنوان (نام پشتیبانی)', c.agentName)}
-      <div class="field"><label>رنگ</label><input id="st-color" type="color" ${dis} value="${siteEsc(c.color||'#111111')}" style="height:42px;padding:4px"/></div></div>
-    ${f('st-greet', 'پیام خوشامد', c.greeting)}${f('st-off', 'پیام بعد از اولین پیام مشتری (همراه با فرم نام و شماره)', c.offline)}
-    <div class="settings-h" style="margin:16px 0 4px">فرم‌ها و فرصت‌ها</div>
-    <div class="field"><label>گزینه‌های «کالای مورد نظر شما» (هر کدام در یک خط)</label><textarea id="st-products" ${dis}>${siteEsc((c.products||[]).join('\n'))}</textarea></div>
-    <div class="field" style="max-width:320px"><label>مسئول پیگیری فرصت‌های سایت</label>${mkSelectHtml('st-owner', APP_USERS.map(u=>[u.id, u.fullName]), c.ownerUserId||'', '— بدون مسئول —', dis)}</div>
-    <div class="settings-h" style="margin:16px 0 4px">ضد ربات و هرزنامه</div>
-    <div class="co-grid">${f('st-chatlim', 'سقف گفتگوی تازه در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.chatLimit ?? 60))}${f('st-formlim', 'سقف فرم در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.formLimit ?? 20))}</div>
-    <div class="de-hint">این سقف برای کل گفتگوهای سایت نیست؛ فقط جلوی ربات‌هایی را می‌گیرد که از یک آی‌پی پشت‌سرهم گفتگو یا فرم می‌سازند. مشتری‌هایی که از اینترنت‌های مختلف می‌آیند هر تعداد باشند پذیرفته می‌شوند.</div>
-    ${ed ? `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="siteSaveSettings(false)">ذخیره</button></div>` : ''}
-  </div>` });
+  /* مقداری که باید کپی شود: فقط‌خواندنی با دکمهٔ کپی کنارش */
+  const cp = (id, v, o) => { o = o || {}; return `<div class="st-cp ${o.big ? 'big' : ''} ${o.area ? 'area' : ''}">${o.area ? `<textarea readonly id="${id}" rows="${o.rows||3}" onclick="this.select()">${siteEsc(v)}</textarea>` : `<input readonly id="${id}" value="${siteEsc(v)}" onclick="this.select()"/>`}<button type="button" class="st-cpb" title="کپی" aria-label="کپی" onclick="siteCopyId('${id}', this)">${SITE_ICO_COPY}</button></div>`; };
+  const card = (title, sub, inner) => `<div class="st-card"><div class="st-ch"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div>${inner}</div>`;
+  const secs = [['conn', 'اتصال و نصب'], ['chat', 'ویجت گفتگو'], ['forms', 'فرم‌ها و فرصت‌ها'], ['hook', 'وبهوک'], ['sec', 'امنیت'], ['diag', 'عیب‌یابی']];
+  const cur = secs.some(x=>x[0]===SITE.sec) ? SITE.sec : 'conn';
+  const sec = (id, inner) => `<section class="st-sec" data-s="${id}" ${id===cur ? '' : 'hidden'}>${inner}</section>`;
+  const hook = c.webhookToken ? `${card('آدرس وبهوک', 'برای فرم‌هایی که با ویجت ما نیستند (المنتور، Gravity Forms، n8n، Zapier، لندینگ‌پیج، …)', `
+      <div class="field"><label>آدرس</label>${cp('st-hook-url', `${base}site.php?action=webhook&t=${c.webhookToken}`, { big:true })}</div>
+      <div class="de-hint">هر ارسال، شخص و فرصت تازه می‌سازد. سرور به سرور است، پس دامنه‌ای لازم نیست؛ توکن را فقط در سرور نگه دارید.</div>`)}
+    ${card('نمونهٔ ارسال', 'درخواست POST با JSON', `
+      ${cp('st-hook-curl', `curl -X POST '${base}site.php?action=webhook&t=${c.webhookToken}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"name":"علی رضایی","mobile":"09123456789","product":"دوچرخه برقی","page":"https://example.ir/landing","source":"instagram","note":"..."}'`, { area:true, rows:4 })}
+      <div class="de-hint">فیلدها: <b dir="ltr">name</b>، <b dir="ltr">mobile</b> (یا phone؛ لازم)، <b dir="ltr">product</b>، <b dir="ltr">page</b>، <b dir="ltr">source</b>، <b dir="ltr">note</b>. پاسخ موفق: <span dir="ltr">{"ok":true,"customerId":…,"leadId":…}</span></div>
+      ${ed ? `<div style="margin-top:8px"><a class="cust-link" onclick="siteSaveSettings(false, true)">ساخت توکن تازه</a> <span class="fin-dim">(توکن قبلی از کار می‌افتد)</span></div>` : ''}`)}`
+    : card('وبهوک', '', `<div class="de-hint">${ed ? 'برای ساخت توکن وبهوک (دریافت فرم از سیستم‌های دیگر) یک بار «ذخیره» را بزنید.' : 'توکنی ساخته نشده است.'}</div>`);
+  const body = `<div class="st-wrap">
+    <div class="st-tabs">${secs.map(([id, l])=>`<button type="button" class="chip-filter ${id===cur ? 'active' : ''}" data-s="${id}" onclick="siteSetSec('${id}')">${l}</button>`).join('')}</div>
+    ${sec('conn', `
+      ${card('اتصال', 'سایت به دنتیک وصل شود', `
+        <label class="ts-row"><input type="checkbox" id="st-on" ${c.enabled?'checked':''} ${dis}/> سایت به DENTIK وصل باشد (فرم‌ها، گفتگو و شمارش بازدید)</label>
+        <label class="ts-row"><input type="checkbox" id="st-chat" ${c.chat?'checked':''} ${dis}/> ویجت گفتگوی آنلاین روی سایت نمایش داده شود</label>
+        <div class="field"><label>دامنه‌های سایت (هر کدام در یک خط)</label><textarea id="st-origins" ${dis} rows="3" style="direction:ltr;text-align:left" placeholder="https://www.example.ir&#10;https://example.ir">${siteEsc((c.origins||[]).join('\n'))}</textarea>
+          <div class="de-hint">فقط درخواست‌های همین دامنه‌ها پذیرفته می‌شود؛ www، http/https و زیردامنه‌ها (مثلاً new.denro.ir برای denro.ir) خودکار حساب می‌شوند.</div></div>`)}
+      ${c.key ? card('کلید سایت و کد نصب', 'این‌ها را در سایت بگذارید', `
+        <div class="field"><label>کلید سایت</label>${cp('st-key', c.key, { big:true })}
+          ${ed ? `<div class="de-hint"><a class="cust-link" onclick="siteSaveSettings(true)">ساخت کلید تازه</a> — کد نصب قبلی از کار می‌افتد.</div>` : ''}</div>
+        <div class="field"><label>کد نصب <span class="fin-dim">(در وردپرس با افزونه؛ یا این کد در فوتر سایت)</span></label>${cp('st-code', code, { area:true, rows:2 })}</div>
+        <div class="field"><label>کد کوتاه فرم مشاوره</label>${cp('st-short', '[dentik_consult]')}
+          <div class="de-hint">در هر برگه یا نوشته (با افزونه). فرم ساده با رنگ و فونت قالب سایت، نام و شماره و عنوان صفحه را به‌صورت فرصت با منبع «سایت» می‌فرستد؛ گزینه‌ها: <span dir="ltr">title، button، product، done</span>. بدون افزونه: <b dir="ltr">&lt;div class="dentik-consult"&gt;&lt;/div&gt;</b></div></div>`)
+        : card('کلید سایت و کد نصب', '', '<div class="de-hint">بعد از اولین ذخیره، کلید و کد نصب ساخته می‌شود.</div>')}
+      ${card('افزونهٔ وردپرس', 'DENTIK Connect', `
+        <a class="btn secondary" href="${base}downloads/dentik-connect.zip" download>دانلود افزونه</a>
+        <div class="field" style="margin-top:10px"><label>آدرس دنتیک (در تنظیمات افزونه)</label>${cp('st-base', base)}</div>
+        <div class="de-hint">وردپرس › افزونه‌ها › افزودن › بارگذاری افزونه › فعال‌سازی؛ بعد تنظیمات › DENTIK: آدرس دنتیک بالا، «کلید سایت» و «توکن وبهوک» را وارد کنید. فرم مشاوره و گفتگو همان‌جا کار می‌کند.</div>`)}`)}
+    ${sec('chat', card('ویجت گفتگو', 'ظاهر و پیام‌ها', `
+      <div class="co-grid">${f('st-title', 'عنوان', c.title)}${f('st-agent', 'زیرعنوان (نام پشتیبانی)', c.agentName)}
+        <div class="field"><label>رنگ</label><input id="st-color" type="color" ${dis} value="${siteEsc(c.color||'#111111')}" style="height:42px;padding:4px"/></div></div>
+      ${f('st-greet', 'پیام خوشامد', c.greeting)}${f('st-off', 'پیام بعد از اولین پیام مشتری (همراه با فرم نام و شماره)', c.offline)}`))}
+    ${sec('forms', card('فرم‌ها و فرصت‌ها', 'فرصت‌هایی که از سایت می‌آیند', `
+      <div class="field"><label>گزینه‌های «کالای مورد نظر شما» (هر کدام در یک خط)</label><textarea id="st-products" ${dis} rows="4">${siteEsc((c.products||[]).join('\n'))}</textarea></div>
+      <div class="field" style="max-width:320px"><label>مسئول پیگیری فرصت‌های سایت</label>${mkSelectHtml('st-owner', APP_USERS.map(u=>[u.id, u.fullName]), c.ownerUserId||'', '— بدون مسئول —', dis)}</div>`))}
+    ${sec('hook', hook)}
+    ${sec('sec', card('ضد ربات و هرزنامه', '', `
+      <div class="co-grid">${f('st-chatlim', 'سقف گفتگوی تازه در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.chatLimit ?? 60))}${f('st-formlim', 'سقف فرم در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.formLimit ?? 20))}</div>
+      <div class="de-hint">این سقف برای کل گفتگوهای سایت نیست؛ فقط جلوی ربات‌هایی را می‌گیرد که از یک آی‌پی پشت‌سرهم گفتگو یا فرم می‌سازند. مشتری‌هایی که از اینترنت‌های مختلف می‌آیند هر تعداد باشند پذیرفته می‌شوند.</div>`))}
+    ${sec('diag', card('عیب‌یابی اتصال', 'آخرین فعالیت و درخواست‌های ردشده', siteDiagHtml()))}
+    ${ed ? `<div class="st-save"><button class="btn" onclick="siteSaveSettings(false)">ذخیره</button></div>` : ''}
+  </div>`;
+  return pageShell({ title:'سایت', body });
 }
 async function siteSaveSettings(newKey, newWebhook){
   if(newWebhook && !await dkConfirm('توکن وبهوک تازه ساخته شود؟ هر سیستمی که توکن قبلی را دارد از کار می‌افتد.')) return;

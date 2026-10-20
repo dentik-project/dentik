@@ -138,7 +138,4 @@ function fbEditorHtml(){
         ${fbCodesHtml(d)}
       </div></div></div>` });
 }
-/* ثبت در منو: ارتباطات › سایت › فرم‌ساز (زیرتب‌های سایت: گفتگوها، فرم‌ها، فرم‌ساز) */
-if(typeof DOMAINS!=='undefined' && DOMAINS.site){
-  DOMAINS.site.tabs.push(['builder', 'فرم‌ساز', ()=>perm('siteSettings.view') || perm('siteForm.view'), 'site', ()=>pageFormBuilder()]);
-}
+/* فرم‌ساز در «تنظیمات › ارتباطات» است (settingsGroups در 03_campaigns_funnel.js) */

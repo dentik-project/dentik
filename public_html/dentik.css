@@ -2994,3 +2994,18 @@ input.num, .inv-in.num, .ip-table .inv-in.num, input[inputmode="numeric"], input
 .rv-clr{ border:0; background:transparent; cursor:pointer; font:inherit; font-size:12px; color:var(--ink-soft); text-decoration:underline; }
 .rv-lnk{ font-size:11px; color:var(--ink-soft); text-decoration:underline; cursor:pointer; margin-inline-start:6px; }
 .pt-st{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+
+/* تنظیمات سایت: دسته‌بندی‌شده، کلید درشت، دکمهٔ کپی */
+.st-wrap{ max-width:860px; }
+.st-tabs{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+.st-sec[hidden]{ display:none; }
+.st-card{ border:1px solid var(--border); border-radius:16px; background:rgba(255,255,255,.75); padding:14px 16px; margin-bottom:12px; }
+.st-ch{ display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+.st-ch b{ font-size:14px; } .st-ch span{ font-size:12px; color:var(--ink-soft); }
+.st-cp{ position:relative; display:flex; align-items:stretch; gap:6px; }
+.st-cp input, .st-cp textarea{ flex:1 1 auto; min-width:0; direction:ltr; text-align:left; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:13px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:#f7f7f6; }
+.st-cp.big input{ font-size:17px; font-weight:700; letter-spacing:.4px; padding:13px 14px; }
+.st-cp textarea{ resize:vertical; line-height:1.6; }
+.st-cpb{ flex:none; width:42px; border:1px solid var(--border); border-radius:12px; background:#fff; color:var(--ink); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:background .15s, color .15s, transform .1s; }
+.st-cpb:hover{ background:#111; color:#fff; } .st-cpb:active{ transform:scale(.94); } .st-cpb.ok{ background:#171614; color:#fff; }
+.st-save{ position:sticky; bottom:10px; display:flex; margin-top:6px; }
