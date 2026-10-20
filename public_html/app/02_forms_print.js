@@ -22,6 +22,22 @@ function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o
 /* فرم درون‌فرمی (مثلاً دریافت داخل فرم فروش): همان فرم و همان فیلدها، بدون پنجرهٔ جدا */
 let SF_INLINE = false;
 function sfToggleShare(key){ state.sfShare = state.sfShare===key ? null : key; render(); }
+/* تاریخچهٔ تغییرات هر فرم: زیر فرم، یک خط خلاصه («ثبت: نفر تاریخ ← آخرین ویرایش: نفر تاریخ») با آیکون کوچک؛ با کلیک تاریخچهٔ کامل باز می‌شود.
+   خلاصه از همان لاگ تغییرات (record_history) یک‌بار برای هر رکورد گرفته می‌شود؛ کسی که دسترسی تاریخچه ندارد این خط را نمی‌بیند. */
+const HIST_ICO = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.8v4.7h4.7M12 7.5V12l3 2"/></svg>';
+function sfHistBarHtml(formKey, recordId){
+  if(typeof FORM_ENTITY==='undefined' || !FORM_ENTITY[formKey]) return '';
+  const entity = FORM_ENTITY[formKey], k = entity + ':' + recordId, rows = HIST_SUM[k];
+  if(rows===undefined){
+    HIST_SUM[k] = null;
+    api(`record_history&entity=${encodeURIComponent(entity)}&id=${encodeURIComponent(recordId)}`).then(r=>{ HIST_SUM[k] = r || []; renderSoon(); }).catch(()=>{ HIST_SUM[k] = false; });
+    return '';
+  }
+  if(rows===null || rows===false) return '';
+  const who = r=>`${formEsc(r.full_name||'—')} <span class="num">${histDate(r.created_at)}</span>`;
+  const text = !rows.length ? 'تغییری ثبت نشده' : rows.length===1 ? `ثبت: ${who(rows[0])}` : `ثبت: ${who(rows[rows.length-1])}  ←  آخرین ویرایش: ${who(rows[0])} · ${fmtNum(rows.length)} تغییر`;
+  return `<div class="sf-histbar" onclick="openRecordHistory('${entity}','${String(recordId).replace(/'/g, '')}')" title="تاریخچهٔ تغییرات"><button type="button" class="tkf-hbtn">${HIST_ICO}</button><span class="tkf-meta">${text}</span></div>`;
+}
 function stdFormHtml(o){
   const key = o.onClose;
   const auto = stdFormAutoSave(o);
@@ -37,7 +53,6 @@ function stdFormHtml(o){
   const row2 = [
     hasProto? `<button type="button" class="sf-guide" title="راهنمای انجام این کار" onclick="openFormGuide('${o.formKey}')">${ICO.protocol}<span>راهنما</span></button>` : '',
     canDesign? `<button type="button" class="sf-ico" title="ویرایش فرم: راهنما، چک‌لیست و فیلدها" onclick="openFormDesigner('${o.formKey}')">${ICO.settings}</button>` : '',
-    o.isEdit && o.formKey && typeof FORM_ENTITY!=='undefined' && FORM_ENTITY[o.formKey] && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? `<button type="button" class="sf-ico" title="تاریخچهٔ تغییرات" onclick="openRecordHistory('${FORM_ENTITY[o.formKey]}','${o.recordId}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>` : '',
     o.links||'',
     o.onEdit? `<button type="button" class="sf-ico" title="ویرایش" onclick="${o.onEdit}">${ICO.edit}</button>` : '',
     o.isEdit && o.onDelete? `<button type="button" class="sf-ico sf-del" title="حذف" onclick="${o.onDelete}">${ICO.trash}</button>` : '',
@@ -89,6 +104,7 @@ function stdFormHtml(o){
         <button type="button" class="btn secondary" title="بستن بدون ذخیره" onclick="stdFormDismiss('${key}')">بستن</button>${o.footExtra||''}
         ${o.readOnly || !o.onSave ? '' : `<button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ذخیره' : (o.saveLabel||'ثبت')}</button>`}
       </div>
+      ${o.isEdit && o.formKey && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? sfHistBarHtml(o.formKey, o.recordId) : ''}
     </div>
     ${o.after||''}
   </div>`;

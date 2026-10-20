@@ -3136,3 +3136,18 @@ button.sch-bar:hover{ background:#ECECE8; }
 .sc-tc:hover:not(:disabled){ background:#ECECE8; } .sc-tc.on{ background:#111; color:#fff; } .sc-tc:disabled{ opacity:.4; cursor:default; }
 /* اعلان‌ها (toast) همیشه روی فرم‌های باز */
 .toast, .dk-toast{ z-index:7000 !important; }
+
+/* خط خلاصهٔ تاریخچه زیر فرم‌ها */
+.sf-histbar{ display:flex; align-items:center; gap:6px; padding:9px 20px; border-top:1px solid var(--border); cursor:pointer; flex:none; }
+.sf-histbar .tkf-meta{ flex:1; min-width:0; }
+.sf-histbar:hover .tkf-meta{ text-decoration:underline; }
+
+/* عنوان تسک به اندازهٔ متنش می‌شود تا آیکون دستورالعمل دقیقاً جلوی نام بنشیند */
+.tkf-tsz{ display:inline-grid; min-width:60px; max-width:calc(100% - 70px); flex:0 1 auto; }
+.tkf-tsz::after{ content:attr(data-v) ' '; visibility:hidden; grid-area:1/1; white-space:pre; font-size:16px; font-weight:700; padding:6px 4px; overflow:hidden; }
+.tkf-tsz .tkf-title{ grid-area:1/1; width:0; min-width:100%; }
+.tkf-pic{ flex:none; width:28px; height:28px; border:0; border-radius:8px; background:transparent; color:var(--ink); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
+.tkf-pic svg{ width:16px; height:16px; } .tkf-pic:hover:not(:disabled){ background:rgba(0,0,0,.06); }
+.tkf-pic:disabled{ opacity:.35; cursor:not-allowed; }
+.tkf-protoview{ font-size:13px; line-height:2; }
+.tkf-hdesc{ margin-top:8px; }

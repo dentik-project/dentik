@@ -1,13 +1,15 @@
 let LOADER_EPOCH = 0;
 /* شمارندهٔ نسخهٔ داده‌ها: با پایان هر بارگذاری و هر ذخیره بالا می‌رود (کش ویجت‌های داشبورد به آن وابسته است) */
 let DATA_VER = 0;
+/* خلاصهٔ تاریخچهٔ هر رکورد (زیر فرم‌ها)؛ با هر ذخیره خالی می‌شود */
+var HIST_SUM = {};
 /* فهرست‌های سنگین فقط با ذخیره‌هایی کهنه می‌شوند که واقعاً عوضشان می‌کنند (نه با هر ذخیره‌ای در هر جای نرم‌افزار) */
 const LOADER_HEAVY = {
   loadCustomers: /customer|person|hr_employee|merge|import|legacy|sarabi|didar|supplier|lead|site_|survey/,
   loadMkData: /^mk_|customer|campaign|lead|opportun|import|legacy|didar|merge|site_|survey/,
 };
 const LOADER_EPOCHS = {};
-function loaderBump(action){ LOADER_EPOCH++; DATA_VER++; for(const n in LOADER_HEAVY) if(LOADER_HEAVY[n].test(action)) LOADER_EPOCHS[n] = (LOADER_EPOCHS[n]||0) + 1; }
+function loaderBump(action){ LOADER_EPOCH++; DATA_VER++; HIST_SUM = {}; for(const n in LOADER_HEAVY) if(LOADER_HEAVY[n].test(action)) LOADER_EPOCHS[n] = (LOADER_EPOCHS[n]||0) + 1; }
 const loaderEpochOf = n => LOADER_HEAVY[n] ? (LOADER_EPOCHS[n]||0) : LOADER_EPOCH;
 const CACHE_KEEP_ACTIONS = new Set(['db_daily_backup','birthday_run','dashboard_layout_save','table_settings_save','site_badge','sale_print_meta_save','activity_audit_log','update_my_profile','change_password','app_error_log','protocol_reads_mark','feedback_new_count']);
 /* ======================= API (backend at api.php) ======================= */
