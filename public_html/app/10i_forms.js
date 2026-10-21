@@ -238,7 +238,7 @@ async function deleteRoutine(id){
 /* گام مرحلهٔ یک کار فرایندی (از اجرای ذخیره‌شده) */
 function taskRunStage(a){
   const log = ACTIVITY_LOGS.find(l=>l.id===a.caseId); if(!log) return 0;
-  let d = {}; try{ d = JSON.parse(log.result||'{}'); }catch(e){}
+  let d = {}; try{ d = runNormalizeSteps(JSON.parse(log.result||'{}')); }catch(e){}
   const s = (d.steps||[]).find(x=>x.id===a.sourceActivityId); return s && s.stage ? +s.stage : 0;
 }
 async function taskReturn(id){

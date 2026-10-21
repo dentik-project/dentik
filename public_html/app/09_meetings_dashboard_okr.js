@@ -504,7 +504,7 @@ function myKartableRuns(){
   const me = state.authUser ? String(state.authUser.id) : '';
   const procs = new Map(ACTIVITIES.filter(a=>!a.parentId).map(a=>[a.id, a]));
   return ACTIVITY_LOGS.filter(l=>l.result && procs.has(l.activityId) && inScope(l)).map(l=>{
-    let d = null; try{ d = JSON.parse(l.result); }catch(e){} if(!d || Array.isArray(d) || status3(d.status)==='done') return null;
+    let d = null; try{ d = runNormalizeSteps(JSON.parse(l.result)); }catch(e){} if(!d || Array.isArray(d) || status3(d.status)==='done') return null;
     const proc = procs.get(l.activityId), it = { log:l, data:d };
     if(runCurOwnerId(proc, it)!==me) return null;
     return { log:l, proc, title:d.title || proc.title, step:runCurTitle(proc, it) };

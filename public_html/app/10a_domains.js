@@ -48,7 +48,7 @@ const DOMAINS = {
     ['returns','برگشت از خرید', ()=>seeAny('purchaseReturn'), 'purchasing', ()=>invReady(()=>pageReturnsTab('purchase'))],
   ]},
   /* معامله: همهٔ اسناد تجاری — پیش‌فاکتور، فاکتور فروش، فاکتور خرید، خدمات و برگشت‌ها */
-  sale: { title:'فروش', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(canFin()) finEnsure(); if(canInv()) invEnsure(); if(canMk() && !MK.loaded) loadMkData().then(render); }, tabs:[
+  sale: { title:'فروش', defaultTab:'sales', key:'salesHubTab', setter:'setSalesHubTab', pre:()=>{ if(canFin()) finEnsure(); if(canInv()) invEnsure(); if(canMk() && !MK.loaded) loadMkData().then(render); }, tabs:[
     ['proforma','پیش‌فاکتور', ()=>seeAny('proforma'), 'sales', ()=>pageSales('proforma')],
     ['sales','فاکتور فروش', ()=>seeAny('saleInvoice'), 'sales', ()=>pageSales('invoice')],
     ['returns','برگشت از فروش', ()=>seeAny('saleReturn'), 'sales', ()=>pageReturnsTab('sale')],

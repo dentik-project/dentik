@@ -29,7 +29,7 @@ async function startActivityRun(processId, campaignId, forceNew){
     return;
   }
   const inProgress = forceNew ? null : ACTIVITY_LOGS.filter(l=>l.activityId===processId && l.result).map(l=>{
-    let d = {}; try{ d = JSON.parse(l.result||'{}'); }catch(e){}
+    let d = {}; try{ d = runNormalizeSteps(JSON.parse(l.result||'{}')); }catch(e){}
     return { log:l, data:d };
   }).find(x=>x.data && x.data.status==='in_progress' && (x.data.campaignId||null)===(campaignId||null));
   if(inProgress){ openActivityRunLog(inProgress.log.id); return; }

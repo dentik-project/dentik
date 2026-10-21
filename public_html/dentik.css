@@ -3360,3 +3360,6 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .modal.tkf.tkf-new .tkf-tsz .tkf-title{ font-size:13.5px; font-weight:600; }
 .modal.tkf.tkf-new .tkf-hdesc .tkf-desc-t{ background:var(--field-bg,#f3f3f3) !important; border:0 !important; border-radius:10px; }
 .modal.tkf.tkf-new .sf-row1{ align-items:flex-start; }
+.sb-top .sb-ico svg, .sb-sub .sb-ico svg{ width:17px; height:17px; flex:none; }
+.fb-sec{ display:flex; align-items:center; gap:6px; width:100%; border:0; background:none; padding:0; font:inherit; font-size:13px; font-weight:800; color:var(--ink); cursor:pointer; margin-bottom:8px; text-align:right; }
+.fb-arr{ display:inline-block; font-size:11px; color:var(--ink-faint); transition:transform .15s; } .fb-arr.open{ transform:rotate(-90deg); }

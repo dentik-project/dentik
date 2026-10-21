@@ -177,7 +177,7 @@ function hrResumeFormHtml(){
       ${R.filePath ? `<a class="cust-link" href="${hrrEsc(R.filePath)}" target="_blank">${hrrEsc(R.fileName || 'دانلود')}</a>` : '<span class="fin-dim">—</span>'}
       ${can ? `<input type="file" id="hrr-file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" style="display:none" onchange="resumeUpload(this)"/><button type="button" class="btn secondary small" onclick="document.getElementById('hrr-file').click()">${R.filePath ? 'تعویض فایل' : 'بارگذاری'}</button>` : ''}</div></div>
     ${R.score ? `<div class="tf-static">امتیاز میانگین مصاحبه: <b class="num">${hrrNum(R.score)}</b> از ۵</div>` : ''}
-    ${run ? `<div class="tf-static" style="margin-top:6px">از اجرای «${hrrEsc((()=>{ try{ return JSON.parse(run.result||'{}').title || ''; }catch(e){ return ''; } })() || HR_CAND_TITLE)}» — <a class="cust-link" onclick="stdFormClose('closeResume').then(()=>openActivityRunLog(${run.id}))">مشاهدهٔ ارزیابی</a></div>` : ''}
+    ${run ? `<div class="tf-static" style="margin-top:6px">از اجرای «${hrrEsc((()=>{ try{ return runNormalizeSteps(JSON.parse(run.result||'{}')).title || ''; }catch(e){ return ''; } })() || HR_CAND_TITLE)}» — <a class="cust-link" onclick="stdFormClose('closeResume').then(()=>openActivityRunLog(${run.id}))">مشاهدهٔ ارزیابی</a></div>` : ''}
     ${R.id && hrCandProcess() ? `<div class="bp-outs" style="margin-top:12px"><button type="button" class="btn" onclick="resumeEvaluate(${R.id})">ارزیابی برای موقعیت</button></div>` : ''}` });
 }
 function resumeRead(){
@@ -219,9 +219,9 @@ async function resumeEvaluate(id){
   render();
 }
 
-/* ثبت در منوی منابع انسانی: بعد از «کارمند» (عنوان تب «رزومه»، عنوان جدول «بانک رزومه‌ها») */
+/* ثبت در منوی منابع انسانی: بعد از «شیفت» (عنوان تب «بانک رزومه»، عنوان جدول «بانک رزومه‌ها») */
 (function(){
   const T = DOMAINS.hr && DOMAINS.hr.tabs; if(!T) return;
-  const i = T.findIndex(t=>t[0]==='employees');
-  T.splice(i>=0 ? i+1 : T.length, 0, ['resumes','رزومه', ()=>perm('resume.view'), 'hr', ()=>hrResumesHtml()]);
+  const i = T.findIndex(t=>t[0]==='shifts');
+  T.splice(i>=0 ? i+1 : T.length, 0, ['resumes','بانک رزومه', ()=>perm('resume.view'), 'hr', ()=>hrResumesHtml()]);
 })();

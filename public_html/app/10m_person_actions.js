@@ -1,19 +1,19 @@
 /* ======================= پروفایل شخص: «+ جدید» برای همهٔ فرم‌های مرتبط =======================
    در سربرگ فرم شخص یک منوی کوچک: فاکتور فروش، فاکتور خدمات، پیش‌فاکتور، فرم خدمات، دریافت، پرداخت، فاکتور خرید،
-   فرصت، تسک، پیامک، دفتر حساب و سوابق — هر کدام با همین شخص پر می‌شود (فرم شخص اول بسته می‌شود). */
+   فرصت، تسک، پیامک، دفتر حساب و سوابق — هر کدام با همین شخص پر می‌شود (فرم شخص باز می‌ماند و فرم تازه بالای آن می‌آید). */
 function personActionItems(c){
   const L = [], add = (label, js, ok) => { if(ok) L.push([label, js]); };
   const fin = perm('receipt.create'), finPay = perm('payment.create');
-  add('فاکتور فروش', `openSaleModal(${c.id})`, canSales());
-  add('فاکتور خدمات', `openSaleModal(${c.id},null,false,{service:true})`, canSales());
-  add('پیش‌فاکتور', `openSaleModal(${c.id},null,false,{docType:'proforma'})`, canSales());
-  add('فرم خدمات', `personNewServiceForm(${c.id})`, seeAny('serviceForm') && typeof servicesProcess==='function' && !!servicesProcess());
-  add('دریافت', `finEnsure();openFinTxn('new','receipt',{personId:${c.id}})`, fin);
-  add('پرداخت', `finEnsure();openFinTxn('new','payment',{personId:${c.id}})`, finPay);
-  add('فاکتور خرید', `personNewPurchase(${c.id})`, perm('purchaseInvoice.create'));
-  add('فرصت فروش', `personNewLead(${c.id})`, canMk());
-  add('تسک', `personNewTask(${c.id})`, perm('dash.view') || perm('task.view'));
-  add('پیامک', `openPersonSms(${c.id})`, perm('smsMessage.send') || (state.authUser && state.authUser.roleId==='admin'));
+  add('+ تسک', `personNewTask(${c.id})`, perm('dash.view') || perm('task.view'));
+  add('+ پیامک', `openPersonSms(${c.id})`, perm('smsMessage.send') || (state.authUser && state.authUser.roleId==='admin'));
+  add('+ فرصت فروش', `personNewLead(${c.id})`, canMk());
+  add('+ پیش‌فاکتور', `openSaleModal(${c.id},null,false,{docType:'proforma'})`, canSales());
+  add('+ فاکتور فروش', `openSaleModal(${c.id})`, canSales());
+  add('+ فاکتور خدمات', `openSaleModal(${c.id},null,false,{service:true})`, canSales());
+  add('+ فرم خدمات', `personNewServiceForm(${c.id})`, seeAny('serviceForm') && typeof servicesProcess==='function' && !!servicesProcess());
+  add('+ دریافت', `finEnsure();openFinTxn('new','receipt',{personId:${c.id}})`, fin);
+  add('+ پرداخت', `finEnsure();openFinTxn('new','payment',{personId:${c.id}})`, finPay);
+  add('+ فاکتور خرید', `personNewPurchase(${c.id})`, perm('purchaseInvoice.create'));
   add('دفتر حساب', `openPartyLedger(${c.id})`, canFin());
   add('سوابق', `openPersonHistory(${c.id})`, true);
   return L;
@@ -34,9 +34,8 @@ function personActionsOpen(ev, id){
   document.body.appendChild(m);
   setTimeout(()=>document.addEventListener('click', function off(){ m.remove(); document.removeEventListener('click', off); }), 0);
 }
+/* فرم شخص باز می‌ماند و فرم تازه بالای آن می‌آید (بستن فرم تازه فرم شخص را نمی‌بندد) */
 async function personActionGo(js){
-  for(const [open, key] of [[state.customerModal, 'closeCustomerModal'], [state.suppForm, 'closeSupplierProfile'], [state.personHistoryId, 'closePersonHistory']])
-    if(open){ const ok = await stdFormClose(key); if(ok===false) return; }
   try{ (new Function(js))(); }catch(e){ console.error(e); }
 }
 function personNewServiceForm(cid){

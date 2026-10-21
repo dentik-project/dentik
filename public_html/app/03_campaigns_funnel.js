@@ -149,7 +149,7 @@ function processRunListPageHtml(opts){
   }
   const rf = state[dk+'DateFrom'], rt = state[dk+'DateTo'];
   if(proc){
-    items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result && inScope(l)).map(l=>{ let d={}; try{ d=JSON.parse(l.result); }catch(e){} return {log:l, data:d}; })
+    items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result && inScope(l)).map(l=>{ let d={}; try{ d=runNormalizeSteps(JSON.parse(l.result)); }catch(e){} return {log:l, data:d}; })
       .filter(x=>x.data && !Array.isArray(x.data) && x.data.status)
       .filter(x=>{ const [y,m,d] = (x.log.date||'').split('-'); return !y || dateInRange(y, m, d||'۱', rf, rt); })
       .sort((a,b)=>b.log.id-a.log.id);
@@ -234,7 +234,7 @@ function runPageOf(proc){
 function myPageRuns(){
   const me = state.authUser ? String(state.authUser.id) : '';
   return ACTIVITIES.filter(a=>!a.parentId && a.runPlace==='page').map(proc=>{
-    const items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result && inScope(l)).map(l=>{ let d = null; try{ d = JSON.parse(l.result); }catch(e){} return d && !Array.isArray(d) ? { log:l, data:d } : null; })
+    const items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result && inScope(l)).map(l=>{ let d = null; try{ d = runNormalizeSteps(JSON.parse(l.result)); }catch(e){} return d && !Array.isArray(d) ? { log:l, data:d } : null; })
       .filter(it=>it && status3(it.data.status)!=='done' && runCurOwnerId(proc, it)===me);
     return { proc, n:items.length };
   }).filter(r=>r.n);

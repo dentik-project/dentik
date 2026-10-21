@@ -796,10 +796,11 @@ function feedbackStatusBadge(status){
   return `<span class="status ${cls}"><span class="dot" style="width:7px;height:7px;border-radius:50%;display:inline-block"></span>${FEEDBACK_STATUS_LABEL[status]||status}</span>`;
 }
 function openFeedbackModal(){
-  state.feedbackModal = true; state.mobileUserMenuOpen = false;
+  state.fbOpen = {}; state.feedbackModal = true; state.mobileUserMenuOpen = false;
   Promise.all([loadMyFeedback(), loadFeedbackChangelog()]).then(render);
   render();
 }
+function fbToggleSec(k){ state.fbOpen = Object.assign({}, state.fbOpen||{}, { [k]: !(state.fbOpen||{})[k] }); render(); }
 function closeFeedbackModal(){ state.feedbackModal = false; render(); }
 function feedbackModalHtml(){
   if(!state.feedbackModal) return '';
@@ -809,8 +810,8 @@ function feedbackModalHtml(){
       <div class="field"><label>شرح</label><textarea id="fb-text" style="min-height:90px" placeholder="مشکل را کامل و با جزئیات شرح دهید: در کدام صفحه، چه کاری کردید و چه اتفاقی افتاد"></textarea></div>
 
       <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border)">
-        <div style="font-size:13px;font-weight:800;margin-bottom:8px">گزارش بهبود نرم‌افزار</div>
-        <div style="max-height:180px;overflow-y:auto">
+        <button type="button" class="fb-sec" onclick="fbToggleSec('log')"><span class="fb-arr ${state.fbSec==='log' || (state.fbOpen||{}).log ? 'open' : ''}">◂</span>گزارش بهبود نرم‌افزار <span class="fin-dim num">${fmtNum(FEEDBACK_CHANGELOG.length)}</span></button>
+        <div style="max-height:180px;overflow-y:auto;${(state.fbOpen||{}).log ? '' : 'display:none'}">
           ${FEEDBACK_CHANGELOG.map(f=>`<div style="display:flex;align-items:flex-start;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
             <span style="color:var(--ink-faint);white-space:nowrap;flex:none">${f.resolvedYear? fmtDateShort(f.resolvedDay,f.resolvedMonth,f.resolvedYear) : '—'}</span>
             <span style="flex:1">${f.resolutionNote}</span>
@@ -819,8 +820,8 @@ function feedbackModalHtml(){
       </div>
 
       <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
-        <div style="font-size:13px;font-weight:800;margin-bottom:8px">تیکت‌های من</div>
-        <div style="max-height:180px;overflow-y:auto">
+        <button type="button" class="fb-sec" onclick="fbToggleSec('mine')"><span class="fb-arr ${(state.fbOpen||{}).mine ? 'open' : ''}">◂</span>تیکت‌های من <span class="fin-dim num">${fmtNum(mine.length)}</span></button>
+        <div style="max-height:180px;overflow-y:auto;${(state.fbOpen||{}).mine ? '' : 'display:none'}">
           ${mine.map(f=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
             <span style="color:var(--ink-faint);white-space:nowrap;flex:none">${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</span>
             <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${f.text.replace(/"/g,'&quot;')}">${f.text}</span>

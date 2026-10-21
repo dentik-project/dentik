@@ -84,7 +84,7 @@ function smsLogHtml(){
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['sent','ارسال شد'],['failed','ناموفق']], match:(x,v)=>x.status===v, text:x=>x.status, cell:x=>x.status==='sent' ? stPill('ارسال شد','g') : stPill('ناموفق','r') },
     { id:'text', label:'متن / خطا', align:'right', ellipsis:true, text:x=>x.error||x.text||'', cell:x=>mkEsc(x.error || x.text || '') },
   ];
-  return pageShell({ title:'گزارش ارسال‌ها', tools:dtSearchBoxHtml('smsLog', cols), body: dentikTable('smsLog', { cols, list:log, emptyText: BDAY.loading ? 'در حال دریافت…' : 'هنوز پیامی ارسال نشده' }) });
+  return pageShell({ title:'گزارش ارسال‌ها', tools:dtSearchBoxHtml('smsLog', cols), body: dentikTable('smsLog', { cols, list:log, select:perm('smsMessage.delete') ? true : undefined, bulkDelete: perm('smsMessage.delete') ? { action:'sms_log_delete', body:x=>({ id:x.id }), can:()=>perm('smsMessage.delete'), after:async()=>{ BDAY.log = null; } } : undefined, emptyText: BDAY.loading ? 'در حال دریافت…' : 'هنوز پیامی ارسال نشده' }) });
 }
 function smsSettingsHtml(){ return pageShell({ title:'تنظیمات پیامک', body: settingsSmsHtml() }); }
 

@@ -169,7 +169,7 @@ function nav(page, fromMenu){
 }
 function navResetTabs(page){
   const d = typeof DOMAINS!=='undefined' && DOMAINS[page];
-  if(d) state[d.key] = null;
+  if(d) state[d.key] = d.defaultTab && domainTabs(page).some(t=>t[0]===d.defaultTab) ? d.defaultTab : null;
   /* ورود به تنظیمات از منو همیشه از صفحهٔ اول (صفحهٔ دسترسی‌های نقش هم بسته می‌شود) */
   if(page==='settingsHub'){ state.settingsHubTab = null; state.settingsSubTab = null; state.permsEditorRoleId = null; state.permsEditorUserId = null; }
   ['docsTab','brandSegTab','repMktTab','actMainTab','tasksViewTab','siteTab','smsTab','hrShView','commTab','crmTab'].forEach(k=>{ state[k] = null; });

@@ -74,7 +74,7 @@ function rptStageCharts(rows, total){
 function rptSvcStageHtml(){
   const proc = servicesProcess();
   if(!proc) return rptShell('فرم‌ها به تفکیک مراحل', dbEmpty('فرایند «خدمات» تعریف نشده'));
-  const items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result && inScope(l)).map(l=>{ let d={}; try{ d=JSON.parse(l.result); }catch(e){} return {log:l, data:d}; })
+  const items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result && inScope(l)).map(l=>{ let d={}; try{ d=runNormalizeSteps(JSON.parse(l.result)); }catch(e){} return {log:l, data:d}; })
     .filter(x=>x.data && !Array.isArray(x.data) && x.data.status);
   const cnt = new Map(); let other = 0;
   items.forEach(it=>{ const k = runCurKey(proc, it); if(!k){ other++; return; } cnt.set(k, (cnt.get(k)||0) + 1); });

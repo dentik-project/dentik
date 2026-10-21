@@ -1181,7 +1181,7 @@ function runStepDef(s){
 function defChecklist(def){ try{ const v = JSON.parse(def.checklist||'[]'); return Array.isArray(v)? v : []; }catch(e){ return []; } }
 async function startActivityRun(processId, campaignId, forceNew){
   const inProgress = forceNew ? null : ACTIVITY_LOGS.filter(l=>l.activityId===processId && l.result).map(l=>{
-    let d = {}; try{ d = JSON.parse(l.result||'{}'); }catch(e){}
+    let d = {}; try{ d = runNormalizeSteps(JSON.parse(l.result||'{}')); }catch(e){}
     return { log:l, data:d };
   }).find(x=>x.data && x.data.status==='in_progress' && (x.data.campaignId||null)===(campaignId||null));
   if(inProgress){ openActivityRunLog(inProgress.log.id); return; }
@@ -1206,7 +1206,7 @@ function openActivityRunLog(logId){
   const log = ACTIVITY_LOGS.find(l=>l.id===logId);
   if(!log) return;
   let data = {};
-  try{ data = JSON.parse(log.result||'{}'); }catch(e){ data = {}; }
+  try{ data = runNormalizeSteps(JSON.parse(log.result||'{}')); }catch(e){ data = {}; }
   if(Array.isArray(data)) data = { status:'done', steps:data };
   if(!Array.isArray(data.steps)) data.steps = [];
   data.steps.forEach(s=>{

@@ -233,6 +233,15 @@ switch ($action) {
         try { reply($pdo->query("SELECT id, kind, customer_id, mobile, text, status, error, date_key, created_at, batch FROM sms_log ORDER BY id DESC LIMIT 3000")->fetchAll()); }
         catch (PDOException $e) { try { reply($pdo->query("SELECT id, kind, customer_id, mobile, text, status, error, date_key, created_at FROM sms_log ORDER BY id DESC LIMIT 3000")->fetchAll()); } catch (PDOException $e2) { reply([]); } }
     }
+    // حذف ردیف‌های گزارش ارسال پیامک (تکی یا گروهی)
+    case 'sms_log_delete': {
+        need($pdo, 'smsMessage.delete');
+        $in = input();
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', (array)($in['ids'] ?? [$in['id'] ?? 0]))))), 0, 500);
+        $n = 0;
+        foreach ($ids as $id) { try { $st = $pdo->prepare("DELETE FROM sms_log WHERE id=?"); $st->execute([$id]); $n += $st->rowCount(); } catch (PDOException $e) {} }
+        reply(['ok' => true, 'deleted' => $n]);
+    }
     // هر کاربر واردشده صدا می‌زند؛ خود سرور تصمیم می‌گیرد امروز وقتش هست یا نه
     // ---------- خلاصهٔ هفتگی مدیرعامل (0049) ----------
     // تنظیم در app_settings 'ceoWeekly' {enabled, mobiles, weekday (0=شنبه … 6=جمعه), hour}. عددها را برنامهٔ کاربری که «نمای مدیرعامل»

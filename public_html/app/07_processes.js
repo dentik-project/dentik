@@ -445,7 +445,7 @@ function pageActivitiesTab(){
     if(!logs.length) return '';
     return `<div style="font-size:11px;font-weight:800;color:var(--ink-faint);margin-bottom:6px">سوابق اجرا</div>
       ${logs.map(l=>{
-        let data={}; try{ data=JSON.parse(l.result||'{}'); }catch(e){}
+        let data={}; try{ data=runNormalizeSteps(JSON.parse(l.result||'{}')); }catch(e){}
         if(Array.isArray(data)) data = {status:'done', steps:data};
         const steps = Array.isArray(data.steps)? data.steps : [];
         const done = computeRunDoneCount(steps);
@@ -1011,7 +1011,7 @@ async function saveActivityModal(){
 function processHasActiveRun(id){
   return ACTIVITY_LOGS.some(l=>{
     if(l.activityId!==id) return false;
-    let d = {}; try{ d = JSON.parse(l.result||'{}'); }catch(e){}
+    let d = {}; try{ d = runNormalizeSteps(JSON.parse(l.result||'{}')); }catch(e){}
     return d.status==='in_progress';
   });
 }

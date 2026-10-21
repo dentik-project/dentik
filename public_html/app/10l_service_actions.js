@@ -55,7 +55,7 @@ async function svcAfterSale(saleId){
   const runId = SVC_LINK.runId; SVC_LINK.runId = null;
   if(!runId || !saleId) return;
   const log = ACTIVITY_LOGS.find(l=>l.id===runId); if(!log) return;
-  let data = {}; try{ data = JSON.parse(log.result||'{}'); }catch(e){}
+  let data = {}; try{ data = runNormalizeSteps(JSON.parse(log.result||'{}')); }catch(e){}
   const ids = Array.isArray(data.saleIds) ? data.saleIds : [];
   if(!ids.includes(+saleId)) ids.push(+saleId);
   data.saleIds = ids;
@@ -73,7 +73,7 @@ function svcStepKind(s){
 function svcPick(k){ state.svcPickKind = state.svcPickKind===k ? null : k; render(); }
 async function svcSaveSaleIds(ids){
   const log = ACTIVITY_LOGS.find(l=>l.id===state.activityRunLogId); if(!log) return;
-  let data = {}; try{ data = JSON.parse(log.result||'{}'); }catch(e){}
+  let data = {}; try{ data = runNormalizeSteps(JSON.parse(log.result||'{}')); }catch(e){}
   data.saleIds = ids; state.activityRunSaleIds = ids.slice();
   const body = { id:log.id, activityId:log.activityId, date:log.date, note:log.note, result:JSON.stringify(data) };
   await logActivityApi(body); log.result = body.result;

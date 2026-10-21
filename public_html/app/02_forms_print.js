@@ -389,7 +389,7 @@ async function logActivityApi(body){ return api('activity_logs_save', {method:'P
 async function deleteActivityLogApi(id, title){ return api('activity_logs_delete', {method:'POST', body:{id, title:title||''}}); }
 function activityLogDisplayTitle(log){
   const a = ACTIVITIES.find(x=>x.id===log.activityId);
-  let data = {}; try{ data = JSON.parse(log.result||'{}'); }catch(e){}
+  let data = {}; try{ data = runNormalizeSteps(JSON.parse(log.result||'{}')); }catch(e){}
   const own = Array.isArray(data) ? '' : (data.title||'');
   return own ? `${(a||{}).title||''} — ${own}` : ((a||{}).title||'');
 }

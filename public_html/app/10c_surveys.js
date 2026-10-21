@@ -24,7 +24,7 @@ const svNum = v => v===''||v===null||v===undefined ? null : parseFa(String(v));
 /* همهٔ نظرسنجی‌ها با امتیاز، مشتری، فاکتور و کارشناس فروش */
 function surveyRows(){
   const proc = surveyProc(); if(!proc) return [];
-  return ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result).map(l=>{ let d = null; try{ d = JSON.parse(l.result); }catch(e){} if(!d || Array.isArray(d) || !d.status) return null;
+  return ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result).map(l=>{ let d = null; try{ d = runNormalizeSteps(JSON.parse(l.result)); }catch(e){} if(!d || Array.isArray(d) || !d.status) return null;
     const saleTitle = String(svValue(d, 'sale')||''), sale = saleTitle ? SALES.find(s=>saleInvoiceTitle(s)===saleTitle) || null : null;
     const custName = String(svValue(d, 'customer')||'') || (sale ? sale.customerName : '');
     const cust = CUSTOMERS.find(c=>c.name===custName) || (sale ? custById(sale.customerId) : null);

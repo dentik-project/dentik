@@ -1172,7 +1172,7 @@ function campaignName(id){
   const proc = campaignProcess();
   const log = ACTIVITY_LOGS.find(l=>String(l.id)===String(id) && (!proc || l.activityId===proc.id));
   if(!log) return '';
-  let data = {}; try{ data = JSON.parse(log.result||'{}'); }catch(e){}
+  let data = {}; try{ data = runNormalizeSteps(JSON.parse(log.result||'{}')); }catch(e){}
   return runLogTitle(log);
 }
 /* لیست همهٔ اجراهای فرایند کمپین — خودِ کمپین‌ها، بعد از ادغام؛ هر آیتم {log, data, id, name} */
@@ -1180,7 +1180,7 @@ function campaignRunsList(){
   const proc = campaignProcess();
   if(!proc) return [];
   return ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result).map(l=>{
-    let data={}; try{ data=JSON.parse(l.result); }catch(e){ data=null; }
+    let data={}; try{ data=runNormalizeSteps(JSON.parse(l.result)); }catch(e){ data=null; }
     return data && !Array.isArray(data) && data.status ? { log:l, data, id:l.id, name: data.title || campaignName(l.id) } : null;
   }).filter(Boolean);
 }
