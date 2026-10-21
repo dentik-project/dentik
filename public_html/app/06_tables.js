@@ -759,7 +759,9 @@ function repositionRowMenuPanels(){
       const mr = tkfModal.getBoundingClientRect(), pw = panel.offsetWidth || 280;
       panel.style.maxHeight = Math.max(200, Math.min(mr.height - 24, window.innerHeight - 24)) + 'px'; panel.style.overflowY = 'auto';
       const ph = panel.offsetHeight || 200;
-      panel.style.left = Math.max(4, mr.left + (mr.width - pw)/2) + 'px'; panel.style.top = Math.max(8, Math.min(mr.top + (mr.height - ph)/2, window.innerHeight - ph - 8)) + 'px';
+      /* افقی روی همان فیلد (لبهٔ راست دکمه)، عمودی وسط فرم */
+      let lf = panel.getAttribute('data-align-start') ? rect.left : rect.right - pw; lf = Math.min(Math.max(mr.left + 8, lf), mr.right - pw - 8); lf = Math.max(4, lf);
+      panel.style.left = lf + 'px'; panel.style.top = Math.max(8, Math.min(mr.top + (mr.height - ph)/2, window.innerHeight - ph - 8)) + 'px';
       panel.style.right = 'auto'; panel.style.visibility = 'visible'; return;
     }
     /* منوهای نوار جدول (فیلتر، ستون‌ها، اشتراک‌گذاری) و گزینه‌های داخل پنل فیلتر همیشه رو به پایین باز می‌شوند */

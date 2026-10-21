@@ -396,6 +396,7 @@ function settingsGroups(){
     ['access','کاربران و دسترسی', [
       ['users','کاربرها', perm('user.view'), ()=>settingsUsersRolesHtml(true, false)],
       ['roles','نقش‌ها', perm('role.view'), ()=>settingsUsersRolesHtml(false, true)],
+      ['perms','دسترسی', perm('role.view'), ()=>{ const rs = (ROLES||[]).filter(r=>r.id!=='admin' || (state.authUser && state.authUser.roleId==='admin')); const rid = state.permsTabRoleId && roleById(state.permsTabRoleId) ? state.permsTabRoleId : (rs[0] || {}).id; if(!rid) return '<div class="tf-note">نقشی تعریف نشده</div>'; if(!PERM_REGISTRY){ loadPermRegistry().then(render); } return pagePermsEditor(rid, true); }],
       ['audit','تاریخچه', perm('audit.view'), settingsActivityAuditHtml],
       ['login','ورود', perm('role.permissions'), settingsLoginHtml]]],
     ['goods','انبار', [

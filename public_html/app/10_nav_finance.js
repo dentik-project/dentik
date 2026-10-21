@@ -3,7 +3,7 @@
 /* منوی اصلی: داشبورد و حوزه‌های کاری (DOMAINS در 10a_domains.js)؛ گزارش‌ها، تیکت و تنظیمات (NAV_BOTTOM) جدا، پایین منو */
 const NAV_MAIN = [
   ['myMeetingActions','داشبورد',ICO.dash, ()=>perm('dash.view')],
-  ['perf','کارها',ICO.target, ()=>domainVisible('perf')],
+  ['perf','عملیات',ICO.target, ()=>domainVisible('perf')],
   ['person','شخص',ICO.user, ()=>domainVisible('person')],
   ['crm','ارتباط مشتری',ICO.people||ICO.users, ()=>domainVisible('crm')],
   ['mkt','بازاریابی',ICO.funnel, ()=>domainVisible('mkt')],

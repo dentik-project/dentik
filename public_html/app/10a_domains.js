@@ -5,7 +5,7 @@
    کلید state هر حوزه (key) در صورت امکان همان کلید قبلی است تا فراخوانی‌هایی مثل setFinTab('cheques') همچنان کار کنند. */
 const DOMAINS = {
   /* کارها: کار روزانه (تسک، تقویم) تا برنامه‌ریزی (جلسه، هدف، فرایند) — «مدیریت» قبلی اینجا آمده */
-  perf: { title:'کارها', key:'perfTab', setter:'setPerfTab', tabs:[
+  perf: { title:'عملیات', key:'perfTab', setter:'setPerfTab', tabs:[
     ['tasks','تسک', ()=>perm('task.view'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'list'; return pageMeetingActionsAdmin(); }, 'hide'],
     ['calendar','تقویم', ()=>perm('task.view'), 'meetingActionsAdmin', ()=>{ state.tasksViewTab = 'calendar'; return pageMeetingActionsAdmin(); }, 'hide'],
     ['okr','هدف', ()=>perm('objective.view'), 'okr', ()=>pageOkr()],

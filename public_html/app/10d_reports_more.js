@@ -406,7 +406,7 @@ const RPT_LABELS = {
 /* تب اصلی: [id, عنوان, گزارش‌ها, شرط تب, صفحهٔ دادهٔ آن] — بقیهٔ گزارش‌های قبلی فعلاً برداشته شده‌اند */
 /* ترتیب تب‌ها همان ترتیب منو؛ گزارش‌های هر تب: داشبورد ← کار روزانه ← تحلیل */
 const RPT_TABS = [
-  ['perf','کارها', ['tasks','okr','runs','bottleneck'], null, 'meetingActionsAdmin'],
+  ['perf','عملیات', ['tasks','okr','runs','bottleneck'], null, 'meetingActionsAdmin'],
   ['stock','انبار', ['stockAt','stock','dead','countDiff','abc']],
   ['crm','ارتباط مشتری', ['funnel','newRepeat','surveys'], null, 'marketingLab'],
   ['mkt','بازاریابی', ['mkDash','mkOverall','mkCampaigns','mkAds','mkChannels'], null, 'marketingLab'],

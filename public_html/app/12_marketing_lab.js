@@ -179,9 +179,10 @@ function mkMetrics(a, b, f, ctx){
     if(f.channelId && oppChannel(l)!==String(f.channelId)) return;
     if(f.campaignId && l.campaignId!==String(f.campaignId)) return;
     if(!inR(mkDayNum(l.year, l.month, l.day))) return;
-    if(l.kind==='repeat'){ m.leadsRepeat++; return; }
+
+    /* هر فرصتِ ثبت‌شده در بازه یک لید است، حتی برای کسی که قبلاً هم فرصت داشته یا مشتری بوده؛ تفکیکشان فقط توضیح کارت است */
     const lf = l.customerId ? ctx.leadFirst[l.customerId] : null;
-    if(lf && lf.id!==l.id){ m.leadsAgain++; return; }
+    if(l.kind==='repeat') m.leadsRepeat++; else if(lf && lf.id!==l.id) m.leadsAgain++;
     m.leadsRec++; if(mkQualified(l)) m.qualified++;
   });
   const match = cid => { const s = ctx.src[cid]; if(!s) return !f.channelId && !f.campaignId;
@@ -253,7 +254,7 @@ function mkOverviewHtml(){
   const prev = 'دورهٔ قبل';
   const tiles = [
     dbKpi('هزینهٔ تبلیغات', mkMoney(m.cost), dbDelta(m.cost, pv.cost, prev), 'هزینهٔ تبلیغ‌های بازه‌ای به نسبت روزها تقسیم شده'),
-    dbKpi('لید', mkInt(m.leads), dbDelta(m.leads, pv.leads, prev), `ثبت‌شده: ${mkInt(m.leadsRec)} — دستی: ${mkInt(m.leadsManual)}${m.leadsAgain ? ` — فرصت تازهٔ افراد قبلی (لید نیست): ${mkInt(m.leadsAgain)}` : ''}${m.leadsRepeat ? ` — خرید مجدد (لید نیست): ${mkInt(m.leadsRepeat)}` : ''}`),
+    dbKpi('لید', mkInt(m.leads), dbDelta(m.leads, pv.leads, prev), `ثبت‌شده: ${mkInt(m.leadsRec)} — دستی: ${mkInt(m.leadsManual)}${m.leadsAgain ? ` — که ${mkInt(m.leadsAgain)} مورد فرصت تازهٔ افراد قبلی است` : ''}${m.leadsRepeat ? ` — ${mkInt(m.leadsRepeat)} مورد خرید مجدد` : ''}`),
     dbKpi('هزینهٔ هر لید (CPL)', mkMoney(m.cpl), mkDelta(m.cpl||0, pv.cpl||0, prev, true), 'هزینه ÷ لید'),
     dbKpi('نرخ تبدیل لید', mkPct(m.conv), dbDelta(m.conv||0, pv.conv||0, prev), 'مشتری جدید ÷ لید'),
     dbKpi('مشتری جدید', mkInt(m.newCustomers), dbDelta(m.newCustomers, pv.newCustomers, prev), 'اولین فاکتورشان در این دوره است'),
@@ -276,7 +277,7 @@ function mkOverviewHtml(){
   const cpTable = cpRows.length ? `<table class="db-table"><thead><tr><th>کمپین</th><th>هزینه</th><th>لید</th><th>فروش</th><th>ROAS</th></tr></thead><tbody>
     ${cpRows.map(r=>`<tr class="db-li-row" onclick="openMkCampaign(${r.c.id})"><td class="db-strong">${r.c.name}</td><td class="num">${mkMoney(r.m.cost)}</td><td class="num">${mkInt(r.m.leads)}</td><td class="num">${mkMoney(r.m.revenue)}</td><td class="num">${mkRoas(r.m.roas)}</td></tr>`).join('')}
   </tbody></table>` : dbEmpty('هنوز تبلیغ یا لیدی به کمپینی وصل نشده');
-  void funnel;   /* قیف کامل در گزارش › CRM › قیف فروش */
+  void funnel;   /* قیف کامل در گزارش › ارتباط مشتری › قیف فروش */
   return pageShell({ title:'داشبورد بازاریابی', tools: mkPeriodTool(), body:`${mkNotReadyHtml()}
     <div class="db-kpis mk-kpis">${tiles.join('')}</div>
     <div class="db-grid" style="margin-top:14px">
@@ -887,7 +888,7 @@ function mkChannelFormHtml(){
       <div class="field"><label>نوع</label><select id="mkch-paid" ${ro?'disabled':''}><option value="0" ${+meta.is_paid?'':'selected'}>ارگانیک</option><option value="1" ${+meta.is_paid?'selected':''}>پولی</option></select></div></div>
     <div class="field" data-print="آمار ماهانه"><label style="display:flex;align-items:center;justify-content:space-between">آمار ماهانه ${pgSelectHtml('mkChYear', YEARS.map(x=>[x,x]), y, "setMkChannelYear('%V%')")}</label>
       <div class="xlsx-wrap"><table class="xlsx mk-stat"><thead><tr><th>ماه</th><th>بازدیدکننده</th><th>لید ثبت‌نشده (دستی)</th><th>لید ثبت‌شده</th></tr></thead><tbody>
-      ${MONTHS.map(m=>{ const sp = mkMonthSpan(y, m); const rec = sp ? MK.leads.filter(l=>l.kind!=='repeat' && oppChannel(l)===String(ch.id) && (d=>d!==null && d>=sp[0] && d<=sp[1])(mkDayNum(l.year,l.month,l.day))).length : 0;
+      ${MONTHS.map(m=>{ const sp = mkMonthSpan(y, m); const rec = sp ? MK.leads.filter(l=>oppChannel(l)===String(ch.id) && (d=>d!==null && d>=sp[0] && d<=sp[1])(mkDayNum(l.year,l.month,l.day))).length : 0;
         return `<tr><td style="font-weight:700">${m}</td><td>${cell(m,'visitors')}</td><td>${cell(m,'leads')}</td><td class="num">${fmtNum(rec)}</td></tr>`; }).join('')}
       </tbody></table></div>
       <div class="de-hint">آمار ماهانه همان آمار تب «کانال‌ها»ی نسخهٔ فعلی است و با تغییر هر خانه ذخیره می‌شود.</div></div>` });

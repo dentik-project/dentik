@@ -3292,3 +3292,16 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 /* نوع فاکتور (فروش / خدمات / گارانتی): هم‌قد فیلدهای کناری، پس‌زمینهٔ کامل */
 .seg2.doc-kind, .sale-kind.doc-kind{ display:flex; width:100%; height:40px; padding:3px; gap:3px; border-radius:12px; background:var(--field-bg,#F5F5F3); box-sizing:border-box; align-items:stretch; }
 .seg2.doc-kind button, .sale-kind.doc-kind button{ flex:1 1 0; padding:0 12px; font-size:12.5px; font-weight:600; border-radius:9px; white-space:nowrap; }
+/* نوار بالای صفحهٔ دسترسی‌ها: انتخاب نقش/کاربر · تب گروه‌ها · جست‌وجو و دکمه‌ها، همه در یک ردیف مینیمال و چسبیده */
+.pm-bar{ position:sticky; top:0; z-index:40; display:flex; align-items:center; gap:10px; padding:8px 10px; margin:0 0 12px; background:rgba(255,255,255,.96); border:1px solid var(--dt-line,#E8E8E4); border-radius:14px; box-shadow:0 2px 10px rgba(0,0,0,.04); }
+.pm-bar-r, .pm-bar-l{ display:flex; align-items:center; gap:6px; flex:none; }
+.pm-bar .pm-gnav{ position:static; flex:1; min-width:0; flex-wrap:nowrap; overflow-x:auto; gap:4px; padding:0; margin:0; background:transparent; scrollbar-width:none; }
+.pm-bar .pm-gnav::-webkit-scrollbar{ display:none; }
+.pm-bar .pm-gnav button{ flex:none; border:0; background:transparent; padding:5px 10px; font-size:12.5px; border-radius:8px; }
+.pm-bar .pm-gnav button:hover, .pm-bar .pm-gnav button.on{ background:var(--ink); color:#fff; }
+.pm-ib{ width:32px; height:32px; border:0; border-radius:9px; background:transparent; color:var(--ink); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; }
+.pm-ib:hover{ background:rgba(0,0,0,.06); }
+.pm-sw{ display:inline-flex; align-items:center; border-radius:10px; } .pm-sw input{ display:none; width:150px; border:0; background:var(--field-bg,#F5F5F3); border-radius:9px; padding:6px 10px; font:inherit; font-size:12.5px; outline:none; }
+.pm-sw.open input{ display:block; }
+.pm-bar .pm-usw{ max-width:200px; border-radius:9px; padding:6px 10px; }
+.pm-ib svg{ width:16px; height:16px; }
