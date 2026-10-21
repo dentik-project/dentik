@@ -10,10 +10,40 @@ const siteAnswers = f => { try{ const a = JSON.parse(f.data||'[]'); return Array
 const siteChatName = c => c.name || (c.mobile ? faDigits(c.mobile) : `بازدیدکنندهٔ ${faDigits(c.id)}`);
 
 async function siteLoadChats(){ try{ SITE.chats = (await api('site_chats_list')||[]).map(c=>({ ...c, id:+c.id, unread:+c.unread_agent||0, n:+c.n||0, leadId:+c.lead_id||0, customerId:+c.customer_id||0 })); SITE.chatsAt = Date.now(); }catch(e){} }
+/* صدای «دینگ» برای پیام تازهٔ بازدیدکننده (بدون فایل صوتی: WebAudio)؛ کارشناسی که پشت میزش نیست می‌شنود. با آیکون زنگ در بالای صفحهٔ گفتگوها خاموش/روشن می‌شود */
+let SITE_DING_AT = 0, SITE_AUDIO = null;
+const siteDingOn = () => { try{ return localStorage.getItem('dentik.siteDing')!=='off'; }catch(e){ return true; } };
+function siteToggleDing(){ try{ localStorage.setItem('dentik.siteDing', siteDingOn() ? 'off' : 'on'); }catch(e){} if(siteDingOn()) siteDing(true); render(); }
+function siteDing(force){
+  if(!siteDingOn() && !force) return;
+  const now = Date.now(); if(now - SITE_DING_AT < 2500 && !force) return; SITE_DING_AT = now;
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+    SITE_AUDIO = SITE_AUDIO || new AC(); const ac = SITE_AUDIO; if(ac.state==='suspended') ac.resume();
+    [[880, 0], [1318, .16]].forEach(([f, t])=>{ const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(ac.destination);
+      const t0 = ac.currentTime + t; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.28, t0 + .02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + .9); o.start(t0); o.stop(t0 + 1); });
+  }catch(e){}
+}
+/* خروجی همهٔ گفتگوها (Excel): برگهٔ گفتگوها و برگهٔ پیام‌ها برای تحلیل */
+async function siteExportChats(){
+  try{
+    const r = await api('site_chats_export'), by = {};
+    (r.messages||[]).forEach(m=>{ (by[m.chat_id] = by[m.chat_id] || []).push(m); });
+    const dt = x=>{ const t = isoToFaDateTime(x); return `${t.date} ${t.time||''}`.trim(); };
+    const chats = (r.chats||[]).map(c=>[+c.id, dt(c.created_at), c.name||'', c.mobile||'', c.device==='mobile' ? 'موبایل' : c.device ? 'رایانه' : '', c.status==='closed' ? 'بسته' : 'باز', (by[c.id]||[]).length, (by[c.id]||[]).filter(m=>m.sender==='visitor').length, c.lead_id ? 'بله' : 'خیر', c.page||'', c.referrer||'']);
+    const msgs = []; (r.chats||[]).forEach(c=>(by[c.id]||[]).forEach(m=>msgs.push([+c.id, c.name||'', c.mobile||'', dt(m.created_at), m.sender==='visitor' ? 'بازدیدکننده' : 'کارشناس', m.text||''])));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['شناسه', 'زمان شروع', 'نام', 'موبایل', 'دستگاه', 'وضعیت', 'تعداد پیام', 'پیام بازدیدکننده', 'فرصت ساخته شد', 'صفحه', 'ارجاع‌دهنده'], ...chats]), 'گفتگوها');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['شناسه گفتگو', 'نام', 'موبایل', 'زمان', 'فرستنده', 'متن'], ...msgs]), 'پیام‌ها');
+    wb.Workbook = { Views:[{ RTL:true }] };
+    XLSX.writeFile(wb, 'dentik-site-chats.xlsx');
+    showToast(`${fmtNum(chats.length)} گفتگو و ${fmtNum(msgs.length)} پیام خروجی گرفته شد`);
+  }catch(e){ alert(e.message||'خروجی گرفته نشد'); }
+}
 async function siteLoadMsgs(id){
   const cur = SITE.msgs[id] || [], after = cur.length ? cur[cur.length-1].id : 0;
   try{ const r = await api(`site_chat_get&id=${id}&after=${after}`); const add = (r.messages||[]).map(m=>({ ...m, id:+m.id }));
-    const wasTyping = !!SITE.typing[id]; SITE.typing[id] = !!r.typing; SITE.msgs[id] = cur.concat(add); const c = SITE.chats.find(x=>x.id===id); if(c) c.unread = 0; return add.length || (wasTyping !== !!r.typing ? 1 : 0); }catch(e){ return 0; }
+    const wasTyping = !!SITE.typing[id]; SITE.typing[id] = !!r.typing; SITE.msgs[id] = cur.concat(add); if(after && add.some(m=>m.sender==='visitor' && m.kind!=='form')) siteDing(); const c = SITE.chats.find(x=>x.id===id); if(c) c.unread = 0; return add.length || (wasTyping !== !!r.typing ? 1 : 0); }catch(e){ return 0; }
 }
 /* نشان پیام‌های خوانده‌نشده روی منو + اعلان، هر ۸ ثانیه */
 let SITE_TIMER = null;
@@ -23,9 +53,8 @@ function siteBadgeLoop(){
     if(!state.authUser){ clearInterval(SITE_TIMER); SITE_TIMER = null; return; }
     if(document.hidden) return;       /* تب پنهان است: نیازی به پرسش از سرور نیست */
     try{ const r = await api('site_unread'); const n = +r.n||0;
-      if(n > SITE.unread && n) showToast(`${fmtNum(n)} پیام تازه از گفتگوی سایت`);
+      if(n > SITE.unread && n){ showToast(`${fmtNum(n)} پیام تازه از گفتگوی سایت`); siteDing(); }
       const changed = n!==SITE.unread; SITE.unread = n;
-      const it = NAV_MAIN.find(x=>x[0]==='comm'); if(it) it[1] = n ? `ارتباطات · ${fmtNum(n)}` : 'ارتباطات';
       if(pageIs('site')){ if((state.siteTab||'chats')==='chats'){ await siteLoadChats(); if(state.siteChat) await siteLoadMsgs(state.siteChat); if(!sitePatch()) render(); } }   /* روی فرم‌ساز و تب‌های دیگر صفحه دوباره ساخته نمی‌شود */
       else if(changed) render();
     }catch(e){}
@@ -90,7 +119,9 @@ function pageSiteChats(){
         <button type="button" class="sc-send" title="ارسال (Enter)" aria-label="ارسال" onclick="siteReply(${sel.id})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div>` : ''}`;
     setTimeout(()=>{ const b = document.getElementById('sc-msgs'); if(b) b.scrollTop = b.scrollHeight; }, 0);
   }
-  return pageShell({ title:'گفتگوها', tools: viewToggleHtml(filt, `setViewPref('siteChatFilter','%V%');render()`, [['open','باز'],['closed','بسته'],['all','همه']]), body:`
+  const bell = `<button class="icon-only-btn" title="${siteDingOn() ? 'صدای پیام تازه روشن است — خاموش کردن' : 'صدای پیام تازه خاموش است — روشن کردن'}" onclick="siteToggleDing()" style="${siteDingOn() ? '' : 'opacity:.45'}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></button>`;
+  const exp = perm('siteChat.view') ? `<button class="icon-only-btn" title="خروجی Excel همهٔ گفتگوها (برای تحلیل)" onclick="siteExportChats()">${ICO.download||'⬇'}</button>` : '';
+  return pageShell({ title:'گفتگوها', tools: bell + exp + viewToggleHtml(filt, `setViewPref('siteChatFilter','%V%');render()`, [['open','باز'],['closed','بسته'],['all','همه']]), body:`
     <div class="sc-wrap"><div class="sc-list">${items}</div><div class="sc-thread">${thread}</div></div>` });
 }
 async function siteReply(id, kind){
@@ -140,7 +171,7 @@ function pageSiteForms(){
     { id:'opp', label:'فرصت', text:f=>f.leadId||'', cell:f=>f.leadId ? `<a class="cust-link" onclick="event.stopPropagation();siteOpenLead(${f.leadId})">باز کردن</a>` : '—' },
   ];
   return pageShell({ title:'فرم‌های سایت', tableKey:'siteForms', tools:`<button class="icon-only-btn" title="تازه کردن" onclick="SITE.forms=null;render()">${ICO.refresh||'↺'}</button>${dtSearchBoxHtml('siteForms', cols)}`, body:`
-    ${dentikTable('siteForms', { cols, list:SITE.forms, emptyText:'هنوز فرمی از سایت نرسیده', rowClick:f=>f.leadId ? `siteOpenLead(${f.leadId})` : null })}
+    ${dentikTable('siteForms', { cols, list:SITE.forms, select:perm('siteForm.delete') ? true : undefined, bulkDelete: perm('siteForm.delete') ? { action:'site_form_delete', body:f=>({ id:f.id }), can:()=>perm('siteForm.delete'), after:async()=>{ SITE.forms = null; } } : undefined, emptyText:'هنوز فرمی از سایت نرسیده', rowClick:f=>f.leadId ? `siteOpenLead(${f.leadId})` : null })}
     <div class="tf-note">هر فرم یک لید (شخص) و یک فرصت در «فروش › فرصت» با مرحلهٔ «مشاوره» و یک اقدام «تماس» برای امروز می‌سازد؛ اگر همان شماره در ۳۰ روز اخیر فرصت باز از سایت داشته باشد، فقط یادداشت به همان فرصت اضافه می‌شود.</div>` });
 }
 

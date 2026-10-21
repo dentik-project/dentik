@@ -48,7 +48,7 @@ function menuAllItems(cfg){
 const NAV_BOTTOM = ['feedbackAdmin','reports','settingsHub'];
 function menuVisibleItems(){ return menuAllItems().filter(x=>!x.hidden && x.ok()); }
 function menuLinkHtml(x, cls){
-  const inner = `${x.icon||''}<span>${x.label}</span>${x.page==='feedbackAdmin' && typeof ticketBadgeHtml==='function' ? ticketBadgeHtml() : ''}`;
+  const inner = `${x.icon||''}<span>${x.label}</span>${x.page==='feedbackAdmin' && typeof ticketBadgeHtml==='function' ? ticketBadgeHtml() : ''}${x.page==='comm' && typeof SITE!=='undefined' && SITE.unread ? `<span class="nav-badge">${SITE.unread>99 ? '۹۹+' : fmtNum(SITE.unread)}</span>` : ''}`;
   if(x.form) return `<a class="${cls}" href="#" onclick="event.preventDefault();openMenuForm('${x.form}')">${inner}</a>`;
   return `<a class="${cls} ${state.page===x.page?'active':''}" href="#/${x.page}" onclick="event.preventDefault();nav('${x.page}', true)">${inner}</a>`;
 }

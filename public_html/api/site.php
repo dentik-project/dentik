@@ -66,6 +66,24 @@ switch ($action) {
         }
         reply(['ok' => true, 'deleted' => $n]);
     }
+    // حذف فرم‌های رسیده از سایت (تکی یا گروهی)؛ شخص و فرصتی که از آن ساخته شده می‌ماند
+    case 'site_form_delete': {
+        need($pdo, 'siteForm.delete');
+        $in = input();
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', (array)($in['ids'] ?? [$in['id'] ?? 0]))))), 0, 500);
+        $n = 0;
+        foreach ($ids as $id) { try { $st = $pdo->prepare("DELETE FROM site_forms WHERE id=?"); $st->execute([$id]); $n += $st->rowCount(); } catch (PDOException $e) {} }
+        reply(['ok' => true, 'deleted' => $n]);
+    }
+    // خروجی گفتگوها برای تحلیل: همهٔ گفتگوها با پیام‌هایشان (حداکثر ۵۰۰۰ گفتگو و ۶۰۰۰۰ پیام)
+    case 'site_chats_export': {
+        need($pdo, 'siteChat.view');
+        try {
+            $chats = $pdo->query("SELECT id, created_at, name, mobile, page, referrer, device, status, assigned_user_id, lead_id FROM site_chats ORDER BY id DESC LIMIT 5000")->fetchAll();
+            $msgs = $pdo->query("SELECT chat_id, sender, text, created_at FROM site_chat_messages WHERE kind<>'form' ORDER BY chat_id, id LIMIT 60000")->fetchAll();
+            reply(['chats' => $chats, 'messages' => $msgs]);
+        } catch (PDOException $e) { reply(['chats' => [], 'messages' => []]); }
+    }
     // ثبت دستی لید از یک گفتگو (وقتی مشتری شماره را در متن گفتگو داده)
     case 'site_chat_lead': {
         need($pdo, 'siteChat.lead');
