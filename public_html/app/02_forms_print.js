@@ -115,6 +115,31 @@ function stdFormHtml(o){
    (نه برای هر کاربر) در دیتابیس ذخیره می‌شود. فیلدهای فرم خودکار از روی خودِ فرمِ باز خوانده می‌شوند. */
 function printCfgKey(k){ return 'print:'+k; }
 function printHidden(k){ const c = TABLE_SETTINGS[printCfgKey(k)]; return (c && Array.isArray(c.hidden)) ? c.hidden : []; }
+/* بخش‌های «data-print» (جدول اقلام، سوابق، …) همان‌طور که روی صفحه‌اند چاپ می‌شوند؛ ولی مقدار فیلدهای تایپ‌شده در innerHTML نمی‌آید
+   (input/select خالی چاپ می‌شد و ستون‌ها «نصفه» بودند)، پس مقدار زندهٔ هر فیلد به متن تبدیل و دکمه‌ها و ستون حذف برداشته می‌شوند. */
+function printSnapshotHtml(el){
+  const live = [...el.querySelectorAll('input, select, textarea')], clone = el.cloneNode(true), copies = [...clone.querySelectorAll('input, select, textarea')];
+  const esc = x => String(x==null ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+  copies.forEach((c, i)=>{
+    const l = live[i]; let t = '';
+    if(l){
+      if(l.type==='hidden' || l.type==='file') t = null;
+      else if(l.type==='checkbox' || l.type==='radio') t = l.checked ? '☑' : '☐';
+      else if(l.tagName==='SELECT'){ const o = l.options[l.selectedIndex]; t = o && o.value!=='' && !String(o.value).startsWith('__') ? o.text : ''; }
+      else t = l.value;
+    }
+    if(t===null){ c.remove(); return; }
+    const sp = document.createElement('span'); sp.className = 'pf-val'; sp.innerHTML = esc(t) || '—'; c.replaceWith(sp);
+  });
+  clone.querySelectorAll('button, .ip-actions, .row-menu-panel, [data-no-print], .sf-foot, [id$="-sercount"], script, style').forEach(n=>n.remove());
+  /* ستونی که همهٔ خانه‌هایش خالی است (مثل ستون دکمهٔ حذف ردیف) برداشته می‌شود */
+  clone.querySelectorAll('table').forEach(t=>{
+    const rows = [...t.rows]; if(!rows.length) return;
+    const n = Math.max(...rows.map(r=>r.cells.length));
+    for(let c = n - 1; c >= 0; c--){ if(rows.every(r=>!r.cells[c] || (!r.cells[c].textContent.trim() && !r.cells[c].querySelector('img, svg')))) rows.forEach(r=>{ if(r.cells[c]) r.cells[c].remove(); }); }
+  });
+  return clone.innerHTML;
+}
 function formPrintFields(sfKey){
   const root = document.querySelector(`.sf[data-sf="${sfKey}"] .sf-body`);
   if(!root) return [];
@@ -136,7 +161,7 @@ function formPrintFields(sfKey){
   };
   root.querySelectorAll('.field, [data-print]').forEach(field=>{
     if(field.parentElement.closest('[data-print]')) return;
-    if(field.hasAttribute('data-print')){ out.push({ label:field.getAttribute('data-print'), value:field.innerHTML, html:true }); return; }
+    if(field.hasAttribute('data-print')){ out.push({ label:field.getAttribute('data-print'), value:printSnapshotHtml(field), html:true }); return; }
     const labels = [...field.querySelectorAll('label')].filter(l=>!l.querySelector('input') && l.closest('.field')===field);
     if(!labels.length) return;
     const groups = labels.length>1 ? labels.map(l=>({ label:txt(l), box:l.parentElement })) : [{ label:txt(labels[0]), box:field }];
@@ -178,7 +203,7 @@ function printDocHtml(d){
   let body;
   if(d.kind==='form'){
     const fields = formPrintFields(d.key).filter(f=>!hidden.includes(f.key));
-    body = `<table class="pf-form">${fields.map(f=>`<tr><th>${f.shown}</th><td>${f.html||/<[a-z]/i.test(f.value)? f.value : String(f.value).replace(/</g,'&lt;').replace(/\n/g,'<br>')}</td></tr>`).join('')}</table>`;
+    body = `<table class="pf-form">${fields.map(f=>f.html && /<table/i.test(f.value) ? `<tr><td colspan="2" class="pf-wide"><div class="pf-sec">${f.shown}</div>${f.value}</td></tr>` : `<tr><th>${f.shown}</th><td>${f.html||/<[a-z]/i.test(f.value)? f.value : String(f.value).replace(/</g,'&lt;').replace(/\n/g,'<br>')}</td></tr>`).join('')}</table>`;
   } else {
     const cols = tablePrintCols(d.key).filter(c=>!hidden.includes(c.key));
     const list = DT_FILTERED_LISTS[d.key]||[];
@@ -194,7 +219,8 @@ const PRINT_CSS = `.pf{font-family:'Vazirmatn',Tahoma,sans-serif;direction:rtl;c
 .pf-form{width:100%;border-collapse:collapse}.pf-form th{width:30%;text-align:right;vertical-align:top;font-weight:600;color:#6b6b66;font-size:11px;padding:9px 0;border-bottom:1px solid #ecece8}
 .pf-form td{text-align:right;vertical-align:top;padding:9px 16px 9px 0;border-bottom:1px solid #ecece8;line-height:1.9}
 .pf-table{width:100%;border-collapse:collapse;font-size:11px}.pf-table th{text-align:right;font-weight:700;color:#6b6b66;border-bottom:1.5px solid #1d1c1a;padding:6px}
-.pf-table td{text-align:right;padding:6px;border-bottom:1px solid #ecece8}.pf-count{margin-top:8px;font-size:10.5px;color:#8a8a85}`;
+.pf-table td{text-align:right;padding:6px;border-bottom:1px solid #ecece8}
+.pf-form td table{width:100%;min-width:0!important;border-collapse:collapse;font-size:11px;table-layout:auto}.pf-form td table th{text-align:right;font-weight:700;color:#6b6b66;border-bottom:1.5px solid #1d1c1a;padding:5px 6px;width:auto;background:none}.pf-form td table td{padding:5px 6px;border-bottom:1px solid #ecece8;white-space:normal;word-break:break-word}.pf-form .ip-wrap{overflow:visible!important}.pf-val{white-space:normal;word-break:break-word}.pf-form td.pf-wide{padding:10px 0}.pf-sec{font-weight:700;color:#6b6b66;font-size:11px;margin-bottom:6px}.pf-form td table td:first-child,.pf-form td table th:first-child{white-space:nowrap}.pf-count{margin-top:8px;font-size:10.5px;color:#8a8a85}`;
 function runPrint(){
   const d = state.printDlg; if(!d) return;
   const html = `<style>${PRINT_CSS}</style>${printDocHtml(d)}`;

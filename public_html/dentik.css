@@ -3244,3 +3244,8 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .pm-reptabs button{ border:1px solid var(--dt-line,#E5E5E5); background:#fff; border-radius:999px; padding:3px 12px; font:inherit; font-size:12px; cursor:pointer; color:var(--ink-soft); }
 .pm-reptabs button.on{ background:var(--ink); color:#fff; border-color:var(--ink); }
 .pm-usw{ font:inherit; font-size:12.5px; padding:5px 10px; border:1px solid var(--dt-line,#E5E5E5); border-radius:10px; background:var(--field-bg,#F5F5F3); max-width:240px; }
+/* پرینت/PDF: ردیف جدول بین دو صفحه نصفه نشود؛ سرستون جدول بلند در هر صفحه تکرار شود */
+.pdf-sheet tr, #print-root tr{ page-break-inside:avoid; break-inside:avoid; }
+.pdf-sheet thead, #print-root thead{ display:table-header-group; }
+.pdf-sheet table, #print-root table{ page-break-inside:auto; }
+.pdf-sheet .pf-sec, #print-root .pf-sec{ page-break-after:avoid; break-after:avoid; }
