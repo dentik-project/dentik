@@ -180,10 +180,12 @@
       else if(typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
     }
     /* اول نام و شماره؛ همان لحظه گفتگو، شخص و فرصت ساخته می‌شود */
+    var pending = [], formShown = false;
     function startForm(){
+      if(formShown) return; formShown = true;
       inbar.style.display = 'none';
       var d = document.createElement('div'); d.className = 'dkw-lead';
-      d.innerHTML = '<div style="font-size:13px;line-height:1.9;margin-bottom:8px">'+esc(CFG.greeting)+'</div>'
+      d.innerHTML = '<div style="font-size:13px;line-height:1.9;margin-bottom:8px">برای ادامهٔ گفتگو، لطفاً نام و شمارهٔ تماس‌تان را وارد کنید.</div>'
         + '<form class="dkw dkw-form" novalidate><input name="name" placeholder="نام و نام خانوادگی" autocomplete="name" required/>'
         + '<input name="mobile" placeholder="تلفن همراه" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" required/>'
         + '<div class="dkw-hp" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"/></div>'
@@ -196,7 +198,10 @@
         var mob = normMobile(v('mobile')); if(!mob){ m.className = 'dkw-msg err'; m.textContent = MOBILE_ERR; return; }
         b.disabled = true; m.className = 'dkw-msg'; m.textContent = '';
         post('chat_start', { visitor:LS.get('dentik_chat') || '', name:v('name'), mobile:mob, website:v('website'), page:location.href, ref:document.referrer })
-          .then(function(r){ if(r.visitor) LS.set('dentik_chat', r.visitor); hasContact = true; d.remove(); inbar.style.display = ''; bubble('a', esc(CFG.greeting)); ta.focus(); schedule(); })
+          .then(function(r){ if(r.visitor) LS.set('dentik_chat', r.visitor); hasContact = true; formShown = false; d.remove(); inbar.style.display = ''; ta.focus(); schedule();
+            var q = pending.slice(); pending = [];
+            (function nxt(){ var t = q.shift(); if(t===undefined){ poll(); return; }
+              post('chat_send', { visitor:LS.get('dentik_chat') || '', text:t, since:since, page:location.href, ref:document.referrer }).then(function(x){ (x.messages||[]).forEach(add); nxt(); }).catch(function(){ nxt(); }); })(); })
           .catch(function(err){ m.className = 'dkw-msg err'; m.textContent = err.message; b.disabled = false; });
       });
     }
@@ -224,15 +229,17 @@
     function first(){
       body.innerHTML = ''; since = 0;
       var v = LS.get('dentik_chat');
-      if(!v){ startForm(); return; }
+      /* اول فقط پیام خوش‌آمد؛ بعد از اولین پیام مشتری فرم نام و شماره می‌آید */
+      if(!v){ hasContact = false; bubble('a', esc(CFG.greeting)); return; }
       post('chat_open', { visitor:v }).then(function(r){
-        if(!r.visitor){ LS.set('dentik_chat', ''); startForm(); return; }
+        if(!r.visitor){ LS.set('dentik_chat', ''); hasContact = false; bubble('a', esc(CFG.greeting)); return; }
         hasContact = !!r.hasContact; bubble('a', esc(CFG.greeting)); (r.messages||[]).forEach(add);
-        if(!hasContact) startForm();
+        if(!hasContact && (r.messages||[]).some(function(m){ return m.sender==='visitor' && m.kind!=='form'; })) startForm();
       }).catch(function(){ bubble('a', esc(CFG.greeting)); });
     }
     function send(){
       var t = ta.value.trim(); if(!t) return; ta.value = ''; ta.style.height = ''; ta.focus();
+      if(!hasContact){ bubble('v', esc(t)); pending.push(t); startForm(); return; }
       var tmp = bubble('v', esc(t)); tmp.style.opacity = '.6';
       post('chat_send', { visitor:LS.get('dentik_chat') || '', text:t, since:since, page:location.href, ref:document.referrer }).then(function(r){
         tmp.remove(); if(r.visitor) LS.set('dentik_chat', r.visitor);

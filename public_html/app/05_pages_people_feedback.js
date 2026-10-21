@@ -248,6 +248,18 @@ async function copyRolePerms(roleId){
     showToast('نقش تازه با همین دسترسی‌ها ساخته شد'); if(r.id) openPermsEditor(r.id); else render();
   }catch(e){ alert(e.message || 'خطا در کپی دسترسی‌ها'); }
 }
+/* نوار تب گروه‌ها بالای صفحه (چسبیده): زدن روی هر گروه مستقیم می‌رود به همان گروه، بدون اسکرول طولانی */
+function permGroupNavHtml(groups, q){
+  if(q) return '';
+  return `<div class="pm-gnav">${groups.map((g, i)=>`<button type="button" onclick="permGoGroup(${i})">${String(g.group).replace(/</g,'&lt;')}</button>`).join('')}</div>`;
+}
+function permGoGroup(i){
+  const el = document.getElementById('pm-g-' + i); if(!el) return;
+  const nav = document.querySelector('.pm-gnav'), off = nav ? nav.offsetHeight + 8 : 8, sc = el.closest('.main') || document.scrollingElement;
+  const top = el.getBoundingClientRect().top - (sc.getBoundingClientRect ? sc.getBoundingClientRect().top : 0) + (sc.scrollTop||0) - off;
+  sc.scrollTo({ top, behavior:'smooth' });
+  document.querySelectorAll('.pm-gnav button').forEach((b, k)=>b.classList.toggle('on', k===i));
+}
 function permsSwitchTo(uid){ const u = APP_USERS.find(x=>String(x.id)===String(uid)); if(u && u.roleId) openPermsEditor(u.roleId, u.id); }
 function closePermsEditor(){ state.permsEditorRoleId = null; state.permsEditorUserId = null; render(); }
 function permKeyChecked(role, key){ if(role.id === 'admin') return true; const v = role.permissions[key]; return v===true || v===1; }
@@ -322,7 +334,7 @@ function pagePermsEditor(roleId){
       return `<tr><td class="pm-name"><label>${box(row.key, allOn, `toggleRowAllPerms('${roleId}','${row.key}',this.checked)`, 'همهٔ فعالیت‌های این بخش')}<span>${esc(row.label)}</span></label>${row.note ? `<div class="pm-note">${esc(row.note)}</div>` : ''}</td>${std}${hasOther ? `<td class="pm-other">${sp ? `<div class="pm-chips">${sp}</div>` : '<span class="pm-na"></span>'}</td>` : ''}</tr>`;
     }).join('');
     const groupAll = items.every(r=>r.all.every(k=>permKeyChecked(role, k)));
-    return `<div class="card pm-card">
+    return `<div class="card pm-card" id="pm-g-${groupIdx}">
       <div class="pm-gh"><label>${box('@grp', groupAll, `toggleGroupPerms('${roleId}',${groupIdx},this.checked)`, 'همهٔ دسترسی‌های این گروه')}<span>${esc(g.group)}</span></label></div>
       ${repTabs}
       <div class="pm-wrap"><table class="pm-table pm-v3"><thead><tr><th class="pm-name">بخش</th>${stdCols.map(([, l])=>`<th class="pm-ch">${l}</th>`).join('')}${spCols.map(a=>`<th class="pm-ch">${esc(spLabel(a.label))}</th>`).join('')}${hasOther ? '<th class="pm-oh">سایر</th>' : ''}</tr></thead>
@@ -341,6 +353,7 @@ function pagePermsEditor(roleId){
   ${lock ? `<div class="tf-note tf-keep">${lock}</div>` : ''}
   <div class="de-hint" style="margin-bottom:8px">هر بخش فقط یک بار آمده و هر جای نرم‌افزار که آن بخش باشد همین تیک‌ها حساب می‌شود. «مشاهده» = موارد خود کاربر؛ «تیم» = خودش و زیرمجموعه‌اش در چارت سازمانی؛ «همه» = همهٔ موارد. تب و منو با «مشاهده» دیده می‌شوند.</div>
   <div style="margin-bottom:10px;max-width:320px"><input id="pm-q" placeholder="جست‌وجوی بخش…" value="${esc(q)}" oninput="state.permQ=this.value;clearTimeout(window.__pmq);window.__pmq=setTimeout(()=>{render();const e=document.getElementById('pm-q');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}},250)"/></div>
+  ${permGroupNavHtml(groups, q)}
   ${sections}
   `;
 }

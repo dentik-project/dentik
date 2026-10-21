@@ -5,7 +5,7 @@ function site_cfg(PDO $pdo) {
     try { $st = $pdo->prepare("SELECT v FROM app_settings WHERE k='site'"); $st->execute(); $c = json_decode((string)$st->fetchColumn(), true); }
     catch (PDOException $e) { $c = null; }
     $c = is_array($c) ? $c : [];
-    return $c + ['enabled' => false, 'key' => '', 'webhookToken' => '', 'origins' => [], 'title' => 'گفتگو با دنتیک', 'greeting' => 'سلام! چطور می‌توانیم کمکتان کنیم؟',
+    return $c + ['enabled' => false, 'key' => '', 'webhookToken' => '', 'origins' => [], 'title' => 'گفتگو با دنتیک', 'greeting' => 'سلام، چطور می‌تونم راهنماییتون کنم؟',
         'offline' => 'کارشناسان ما به‌زودی پاسخ می‌دهند؛ برای تماس، شماره‌تان را بگذارید.', 'agentName' => 'پشتیبانی دنتیک', 'color' => '#111111',
         'products' => ['دوچرخه برقی', 'موتور برقی', 'اسکوتر برقی', 'دوچرخه', 'لوازم جانبی و قطعات', 'سایر'], 'ownerUserId' => 0, 'chat' => true, 'chatLimit' => 60, 'formLimit' => 20];
 }

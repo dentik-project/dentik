@@ -3286,3 +3286,6 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sf-pt{ font-weight:800; font-size:13px; margin:2px 0 6px; } .sf-phr{ border:0; border-top:1px solid var(--dt-line,#E5E5E5); margin:12px 0; }
 .sf-pedit{ position:absolute; top:6px; left:8px; border:0; background:transparent; cursor:pointer; color:var(--ink-faint); padding:2px; } .sf-pedit svg{ width:14px; height:14px; }
 .dt-tip-fast{ pointer-events:none; z-index:9000; }
+.pm-gnav{ position:sticky; top:0; z-index:30; display:flex; flex-wrap:wrap; gap:6px; padding:10px 0 8px; background:var(--bg, #fff); margin-bottom:6px; }
+.pm-gnav button{ border:1px solid var(--dt-line,#E5E5E5); background:#fff; border-radius:999px; padding:4px 13px; font:inherit; font-size:12.5px; cursor:pointer; color:var(--ink-soft); }
+.pm-gnav button:hover, .pm-gnav button.on{ background:var(--ink); color:#fff; border-color:var(--ink); }
