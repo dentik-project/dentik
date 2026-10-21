@@ -203,12 +203,15 @@ switch ($action) {
         $row->execute([$in['id']]);
         $task = $row->fetch();
         if (!$task) fail('تسک پیدا نشد', 404);
-        if (!empty($task['origin_type'])) fail('این تسک از جای دیگری ارجاع داده شده و قابل حذف نیست', 409);
+        // تسکی که از فرایند، جلسه یا هدف ساخته شده فقط با دسترسی «حذف» تسک پاک می‌شود؛ تسک شخصی را سازنده‌اش همیشه می‌تواند پاک کند
+        $fromElsewhere = !empty($task['origin_type']);
+        if ($fromElsewhere) need($pdo, 'task.delete');
         // A user may always delete a task they created; anyone else's needs «حذف تسک دیگران».
-        $isCreator = isset($task['created_by_user_id']) && (int)$task['created_by_user_id'] === (int)$_SESSION['user_id'];
+        $isCreator = !$fromElsewhere && isset($task['created_by_user_id']) && (int)$task['created_by_user_id'] === (int)$_SESSION['user_id'];
         if (!$isCreator) { need($pdo, 'task.delete'); need_scope($pdo, 'task', $task['owner_user_id'] ?? null, $task['created_by_user_id'] ?? null, $task['observer_user_id'] ?? null); }
         $stmt = $pdo->prepare("DELETE FROM meeting_actions WHERE id=?");
         $stmt->execute([$in['id']]);
+        try { $pdo->prepare("DELETE FROM task_referrals WHERE action_id=?")->execute([(int)$in['id']]); } catch (PDOException $e) {}
         reply(['ok' => true]);
     }
 

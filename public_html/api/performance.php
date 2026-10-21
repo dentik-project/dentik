@@ -510,7 +510,7 @@ switch ($action) {
     // فهرست ارجاع‌ها: کسی که «همهٔ تسک‌ها» را می‌بیند همه را، بقیه فقط ارجاع‌هایی که خودشان در آن‌اند
     case 'task_referrals_list': {
         need($pdo, ['task.view', 'report.perf']);
-        $all = has_cap($pdo, 'task.all') || has_cap($pdo, 'report.perf'); $me = (int)$_SESSION['user_id'];
+        $all = has_cap($pdo, 'task.referralAll') || has_cap($pdo, 'report.perf'); $me = (int)$_SESSION['user_id'];
         try {
             $sql = "SELECT r.id, r.action_id, r.from_user_id, r.to_user_id, r.by_user_id, r.kind, r.note, r.created_at FROM task_referrals r" . ($all ? '' : " WHERE r.from_user_id=? OR r.to_user_id=? OR r.by_user_id=?") . " ORDER BY r.id DESC LIMIT 5000";
             $st = $pdo->prepare($sql); $st->execute($all ? [] : [$me, $me, $me]); reply($st->fetchAll());

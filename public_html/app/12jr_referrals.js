@@ -32,16 +32,16 @@ function refCols(people){
     { id:'status', label:'وضعیت فعلی', filter:'select', options:[['all','همه'], ['open','باز'], ['done','انجام‌شده']], match:(x, v)=>(x.a.status==='done') === (v==='done'), sort:x=>x.a.status, text:x=>ACTION_STATUS_LABEL[x.a.status]||'', cell:x=>actionStatusBadge(x.a.status) },
   ];
 }
-/* عملیات › ارجاع: «به من» (ارجاع‌هایی که به من رسیده)، «از من» (که من داده‌ام) و «همه» (برای کسی که همهٔ تسک‌ها را می‌بیند) */
+/* عملیات › ارجاع: «ارجاع‌های من» (که من داده‌ام) و «همه ارجاع‌ها» (فقط با دسترسی task.referralAll، برای مدیران) */
 function setRefTab(t){ state.refTab = t; render(); }
 function pageReferralsTab(){
-  const me = state.authUser ? String(state.authUser.id) : '', canAll = perm('task.all') || perm('report.perf');
-  const tab = state.refTab && (state.refTab!=='all' || canAll) ? state.refTab : 'mine';
+  const me = state.authUser ? String(state.authUser.id) : '', canAll = perm('task.referralAll');
+  const tab = state.refTab==='all' && canAll ? 'all' : 'sent';
   refsEnsure();
   const all = refRows(), people = [...new Set(all.flatMap(x=>[x.r.from, x.r.to]).filter(Boolean))].sort((a, b)=>refNm(a).localeCompare(refNm(b), 'fa'));
-  const list = tab==='mine' ? all.filter(x=>x.r.to===me) : tab==='sent' ? all.filter(x=>x.r.from===me || x.r.by===me) : all;
-  const cnt = { mine:all.filter(x=>x.r.to===me).length, sent:all.filter(x=>x.r.from===me || x.r.by===me).length, all:all.length };
-  const seg = `<div class="seg2 doc-kind" style="width:auto;height:34px">${[['mine','به من'], ['sent','از من'], ...(canAll ? [['all','همه']] : [])].map(([k, l])=>`<button type="button" class="${tab===k ? 'on' : ''}" onclick="setRefTab('${k}')">${l} <span class="num">${fmtNum(cnt[k])}</span></button>`).join('')}</div>`;
+  const list = tab==='sent' ? all.filter(x=>x.r.from===me || x.r.by===me) : all;
+  const cnt = { sent:all.filter(x=>x.r.from===me || x.r.by===me).length, all:all.length };
+  const seg = `<div class="seg2 doc-kind" style="width:auto;height:34px">${[['sent','ارجاع‌های من'], ...(canAll ? [['all','همه ارجاع‌ها']] : [])].map(([k, l])=>`<button type="button" class="${tab===k ? 'on' : ''}" onclick="setRefTab('${k}')">${l} <span class="num">${fmtNum(cnt[k])}</span></button>`).join('')}</div>`;
   return pageShell({ title:'ارجاع', tableKey:'referrals', tools:seg, body:dentikTable('referrals', { cols:refCols(people), list, emptyText: REFS.loaded ? 'ارجاعی نیست' : 'در حال دریافت…', rowClick:x=>`openActionDetail(${x.a.id})` }) });
 }
 /* گزارش «ارجاع»: وضعیت ارجاع‌ها — خلاصه، جدول هر نفر (چند ارجاع گرفته، چندتا انجام/باز/دیرکرد، میانگین زمان تا انجام) و ریز ارجاع‌ها */

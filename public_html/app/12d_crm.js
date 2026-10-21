@@ -26,6 +26,13 @@ function crmActionsHtml(mode){
   const all = CRMX.ints || [];
   /* «هپی کال» تب جدای خودش را دارد؛ «اقدام» بقیهٔ اقدام‌ها */
   const list = all.filter(inScope).filter(x=>(x.kind==='هپی کال')===happy).filter(x=> view==='all' ? true : view==='open' ? !x.done : view==='late' ? st(x)==='late' : x.done);
+  /* ترتیب پیش‌فرض: اقدام‌های بازِ آینده بر اساس «نزدیک‌ترین تاریخ» اول، بقیه (عقب‌افتاده، انجام‌شده، بدون تاریخ) پشت سرشان از جدیدترین */
+  const todayK = (()=>{ const t = getCurrentPersianYMD(); return (mkDayNum(t.year, t.month, t.day)||0) * 10000; })();
+  const dueK = x => mkIntDueKey(x) || 0;
+  list.sort((x, y)=>{ const fx = !x.done && dueK(x) >= todayK, fy = !y.done && dueK(y) >= todayK;
+    if(fx!==fy) return fx ? -1 : 1;
+    if(fx) return dueK(x) - dueK(y);
+    return dueK(y) - dueK(x); });
   const cols = [
     { id:'due', label:'سررسید', sort:x=>mkIntDueKey(x), text:x=>intDueLabel(x), cell:x=>x.dueYear ? `<span class="num">${intDueLabel(x)}</span>` : '<span class="fin-dim">بدون تاریخ</span>' },
     { id:'kind', label:'نوع', filter:true, sort:x=>x.kind, text:x=>x.kind, cell:x=>`${MK_INT_ICON && MK_INT_ICON[x.kind] ? `<span class="crm-ico">${MK_INT_ICON[x.kind]}</span>` : ''}${x.kind}` },

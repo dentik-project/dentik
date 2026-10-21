@@ -24,6 +24,9 @@ const MENU_HUB_TABS = [
   ...Object.entries(DOMAINS).map(([page, d])=>({ page, setter:d.setter, tabs:d.tabs.map(t=>[t[0], t[1]]) })),
   { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['general','عمومی'],['access','کاربران و دسترسی'],['goods','انبار'],['crm','ارتباط مشتری و بازاریابی'],['comm','ارتباطات'],['acct','حسابداری'],['hr','منابع انسانی'],['system','سیستم']] },
 ];
+/* نام‌هایی که قبلاً در تنظیمات منو ذخیره شده و دیگر نباید نشان داده شوند (نام تازه جایشان را می‌گیرد) */
+const MENU_LABEL_FIX = { 'CRM':'ارتباط مشتری', 'crm':'ارتباط مشتری', 'Crm':'ارتباط مشتری', 'کارها':'عملیات', 'کار ها':'عملیات' };
+const menuFixLabel = l => (l && MENU_LABEL_FIX[String(l).trim()]) || l;
 function menuCfg(){ const c = TABLE_SETTINGS[MENU_KEY]; return c && typeof c==='object' ? c : {}; }
 /* فهرست کامل منو به ترتیب تنظیم‌شده؛ صفحه‌های تازه‌ای که در تنظیمات نیستند ته فهرست می‌آیند */
 function menuAllItems(cfg){
@@ -33,13 +36,13 @@ function menuAllItems(cfg){
   /* منوی ذخیره‌شده از پیش از حوزه‌ها (فاز ۲الف): ترتیب پیش‌فرض تازه، با حفظ نام و پنهان‌بودنِ صفحه‌های مانده و فرم‌های منو */
   if(!(cfg.items||[]).some(it=>Object.keys(DOMAINS).includes(String(it.id).slice(2))) || (cfg.orderVer||0) < MENU_ORDER_VER){
     const saved = id => (cfg.items||[]).find(it=>it.id===id);
-    pages.forEach(p=>{ const it = saved(p.key); out.push(it ? { ...p, label: it.label||p.label, hidden:!!it.hidden } : p); });
-    (cfg.items||[]).forEach(it=>{ if(String(it.id).startsWith('f:')){ const k = it.id.slice(2), f = MENU_FORMS[k]; if(f && !out.some(x=>x.key===it.id)) out.push({ key:it.id, form:k, label: it.label||f.label, base:f.label, icon:ICO.form, ok:f.ok, hidden:!!it.hidden }); } });
+    pages.forEach(p=>{ const it = saved(p.key); out.push(it ? { ...p, label: menuFixLabel(it.label)||p.label, hidden:!!it.hidden } : p); });
+    (cfg.items||[]).forEach(it=>{ if(String(it.id).startsWith('f:')){ const k = it.id.slice(2), f = MENU_FORMS[k]; if(f && !out.some(x=>x.key===it.id)) out.push({ key:it.id, form:k, label: menuFixLabel(it.label)||f.label, base:f.label, icon:ICO.form, ok:f.ok, hidden:!!it.hidden }); } });
     return out;
   }
   (cfg.items||[]).forEach(it=>{
-    if(String(it.id).startsWith('p:')){ const p = pages.find(x=>x.key===it.id); if(p && !out.some(x=>x.key===p.key)) out.push({ ...p, label: it.label||p.label, hidden:!!it.hidden }); }
-    else if(String(it.id).startsWith('f:')){ const k = it.id.slice(2), f = MENU_FORMS[k]; if(f && !out.some(x=>x.key===it.id)) out.push({ key:it.id, form:k, label: it.label||f.label, base:f.label, icon:ICO.form, ok:f.ok, hidden:!!it.hidden }); }
+    if(String(it.id).startsWith('p:')){ const p = pages.find(x=>x.key===it.id); if(p && !out.some(x=>x.key===p.key)) out.push({ ...p, label: menuFixLabel(it.label)||p.label, hidden:!!it.hidden }); }
+    else if(String(it.id).startsWith('f:')){ const k = it.id.slice(2), f = MENU_FORMS[k]; if(f && !out.some(x=>x.key===it.id)) out.push({ key:it.id, form:k, label: menuFixLabel(it.label)||f.label, base:f.label, icon:ICO.form, ok:f.ok, hidden:!!it.hidden }); }
   });
   pages.forEach(p=>{ if(!out.some(x=>x.key===p.key)) out.push(p); });
   return out;
@@ -69,7 +72,7 @@ function menuApplyTabs(tabs, setter){
   const d = typeof DOMAINS!=='undefined' && Object.values(DOMAINS).find(x=>x.setter===setter);
   if(d && (conf.some(c=>!d.tabs.some(t=>t[0]===c.id)) || d.tabs.some(t=>!conf.some(c=>c.id===t[0])))) return tabs;   /* تب تازه‌ای اضافه شده: ترتیب پیش‌فرض */
   const out = [];
-  conf.forEach(c=>{ const t = tabs.find(x=>x[0]===c.id); if(t && !c.hidden) out.push([t[0], c.label || t[1]]); });
+  conf.forEach(c=>{ const t = tabs.find(x=>x[0]===c.id); if(t && !c.hidden) out.push([t[0], menuFixLabel(c.label) || t[1]]); });
   tabs.forEach(t=>{ if(!conf.some(c=>c.id===t[0])) out.push(t); });
   return out.length ? out : tabs;
 }

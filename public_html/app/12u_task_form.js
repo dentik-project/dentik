@@ -191,6 +191,7 @@ function meetingActionModalHtml(){
       <input type="hidden" id="ma2-origintype" value="${originType}"/><input type="hidden" id="ma2-origintarget" value="${originId||''}"/>
       <div class="sf-head"><div class="sf-row1">
         <div class="sf-titlewrap tkf-tw">
+          <span class="tkf-cap">${a ? 'تسک' : 'ثبت تسک'}</span>
           ${a ? taskTickHtml(a) : ''}
           <span class="tkf-tsz" data-v="${tkfEsc((a && a.title) || 'عنوان تسک')}"><input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان تسک" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" oninput="this.parentNode.dataset.v=this.value||'عنوان تسک'" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/></span>${protoBtn}
         </div>

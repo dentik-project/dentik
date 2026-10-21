@@ -187,16 +187,17 @@ async function saveMeetingActionModal(){
   }catch(e){ alert(e.message || 'خطا در ثبت تسک'); }
 }
 function isTaskDelegated(a){ return !!a.originType; }
-/* حذف تسک: تسکِ ارجاعی (فرایند/جلسه/هدف) هرگز؛ تسکی که کاربر خودش ساخته همیشه؛ تسکِ دیگران فقط با دسترسی «حذف تسک دیگران» */
+/* حذف تسک: تسکی که از فرایند/جلسه/هدف ساخته شده فقط با دسترسی «حذف»؛ تسکی که کاربر خودش ساخته همیشه؛ تسکِ دیگران فقط با دسترسی «حذف» */
 function canDeleteTask(id){
   const a = MEETING_ACTIONS.find(x=>x.id===id);
-  if(!a || isTaskDelegated(a)) return false;
+  if(!a) return false;
+  if(isTaskDelegated(a)) return perm('task.delete');
   if(a.createdBy && state.authUser && a.createdBy===String(state.authUser.id)) return true;
   return perm('task.delete');
 }
 async function deleteMeetingAction(id){
   const a = MEETING_ACTIONS.find(x=>x.id===id);
-  if(a && isTaskDelegated(a)){ alert('این تسک از جای دیگری ارجاع داده شده و قابل حذف نیست.'); return; }
+  if(a && isTaskDelegated(a) && !perm('task.delete')){ alert('برای حذف تسکی که از فرایند یا جلسه ساخته شده، دسترسی «حذف» تسک لازم است.'); return; }
   if(!await dkConfirm('این تسک حذف شود؟')) return;
   try{ await deleteMeetingActionApi(id); if(state.meetingActionModal===id) closeMeetingActionModal(); await loadMeetingActions(); render(); }
   catch(e){ alert(e.message||'خطا در حذف'); }

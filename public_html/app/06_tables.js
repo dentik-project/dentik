@@ -668,9 +668,19 @@ function pagerHtml(page, totalPages, go){
     ${nav(totalPages, 'آخرین صفحه', chev(['18 6 12 12 18 18','12 6 6 12 12 18'], true), page>=totalPages)}
   </div>`;
 }
+/* جدولی که کاربر مرتبش نکرده و از قدیمی‌ترین تاریخ شروع می‌شود، «آخرین» اول می‌آید (اولین چیزی که می‌بینید آخرین سند ثبت‌شده است).
+   فقط وقتی ستون «تاریخ» دارد و فهرست صعودی آمده؛ جدول‌های دفتر/کاردکس (مانده‌ی جاری) و فهرست‌های مرتب‌شدهٔ دلخواه دست نمی‌خورند. */
+const DT_NO_AUTOSORT = /ledger|cardex|kardex|statement|journalLines|calendar|shift|attendance|pivot|budget/i;
+function dtAutoDesc(key, list, getters){
+  const g = getters.date || getters.at; if(!g || list.length < 2 || DT_NO_AUTOSORT.test(key)) return list;
+  if(['bal', 'run', 'balance', 'running'].some(k=>getters[k])) return list;
+  const a = g(list[0]), b = g(list[list.length - 1]);
+  if(a===undefined || b===undefined || a==='' || b==='' || !(a < b)) return list;
+  return list.slice().sort((x, y)=>{ const va = g(x)||'', vb = g(y)||''; return va < vb ? 1 : va > vb ? -1 : 0; });
+}
 function sortList(key, list, getters){
   const st = getTableState(key);
-  if(!st.sortCol || !getters[st.sortCol]) return list;
+  if(!st.sortCol || !getters[st.sortCol]) return dtAutoDesc(key, list, getters);
   const dir = st.sortDir==='asc'?1:-1;
   const getter = getters[st.sortCol];
   return list.slice().sort((a,b)=>{
@@ -757,7 +767,7 @@ function repositionRowMenuPanels(){
     const tkfModal = (panel.classList.contains('tkf-pop') || panel.classList.contains('dt-datepop')) ? btn.closest('.modal.tkf') : null;
     if(tkfModal){
       const mr = tkfModal.getBoundingClientRect(), pw = panel.offsetWidth || 280;
-      panel.style.maxHeight = Math.max(200, Math.min(mr.height - 24, window.innerHeight - 24)) + 'px'; panel.style.overflowY = 'auto';
+      panel.style.maxHeight = Math.max(200, window.innerHeight - 16) + 'px'; panel.style.overflowY = 'auto';   /* بلندی کامل (فقط اگر از صفحه بلندتر شد اسکرول) */
       const ph = panel.offsetHeight || 200;
       /* افقی روی همان فیلد (لبهٔ راست دکمه)، عمودی وسط فرم */
       let lf = panel.getAttribute('data-align-start') ? rect.left : rect.right - pw; lf = Math.min(Math.max(mr.left + 8, lf), mr.right - pw - 8); lf = Math.max(4, lf);

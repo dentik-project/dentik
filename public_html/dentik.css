@@ -3305,3 +3305,13 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .pm-sw.open input{ display:block; }
 .pm-bar .pm-usw{ max-width:200px; border-radius:9px; padding:6px 10px; }
 .pm-ib svg{ width:16px; height:16px; }
+/* فرم تسک: برچسب «ثبت تسک» (دسکتاپ)، کادر خیلی ملایم عنوان، پنجرهٔ بلندتر، آیکون پروتکل چسبیده به عنوان */
+.tkf-cap{ flex:none; font-size:11px; font-weight:700; color:var(--ink-faint); background:rgba(20,18,14,.055); border-radius:999px; padding:3px 10px; white-space:nowrap; }
+@media (max-width:640px){ .tkf-cap{ display:none; } }
+.modal.tkf .tkf-tw{ gap:6px; justify-content:flex-start; }
+.modal.tkf .tkf-tsz{ border:1px solid rgba(20,18,14,.08); background:rgba(20,18,14,.02); border-radius:10px; padding:0 8px; transition:border-color .15s, background .15s; }
+.modal.tkf .tkf-tsz:focus-within{ border-color:rgba(20,18,14,.2); background:rgba(20,18,14,.03); }
+.modal.tkf .tkf-tsz::after{ content:attr(data-v); padding:6px 2px; }
+.modal.tkf .tkf-tsz .tkf-title{ padding:6px 2px; }
+.modal.tkf .tkf-pic{ margin-inline-start:0; }
+.modal.tkf{ min-height:min(590px, 90vh); }
