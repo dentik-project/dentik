@@ -119,7 +119,7 @@ async function hrAfterStepDone(idx){
 
 /* ---- بانک رزومه ---- */
 const HRR = { loaded:false, loading:false, ready:true, list:[] };
-const HRR_STATUS = { bank:['در بانک','b'], contacted:['در حال ارزیابی','y'], hired:['استخدام شد','g'], archived:['بایگانی','n'] };
+const HRR_STATUS = { bank:['در بانک','b'], contacted:['در حال ارزیابی','y'], hired:['استخدام شد','g'], potential:['پتانسیل همکاری','p'], archived:['بایگانی','n'] };
 async function loadResumes(){
   try{ const r = await api('hr_resumes_list'); HRR.ready = r.ready!==false;
     HRR.list = digitsIn(r.rows||[]).map(x=>({ id:+x.id, fullName:x.full_name||'', phone:x.phone||'', email:x.email||'', positionTitle:x.position_title||'', positionId:+x.position_id||0,

@@ -504,7 +504,7 @@ switch ($action) {
             $ex = (int)$st->fetchColumn(); if ($ex) { if ($fromRun) reply(['ok' => true, 'id' => $ex, 'existed' => true]); $id = $ex; }
         }
         $s = fn($k, $n) => mb_substr(trim((string)($in[$k] ?? '')), 0, $n) ?: null;
-        $status = in_array($in['status'] ?? '', ['bank', 'contacted', 'hired', 'archived'], true) ? $in['status'] : 'bank';
+        $status = in_array($in['status'] ?? '', ['bank', 'contacted', 'hired', 'potential', 'archived'], true) ? $in['status'] : 'bank';
         $vals = [$name, $s('phone', 30) ? fa2en($s('phone', 30)) : null, $s('email', 120), $s('positionTitle', 150), (int)($in['positionId'] ?? 0) ?: null, $s('source', 80), $runId ?: null,
             $s('score', 20), $status, $s('note', 4000), $s('filePath', 255), $s('fileName', 255)];
         $cols = "full_name=?, phone=?, email=?, position_title=?, position_id=?, source=?, run_id=?, score=?, status=?, note=?, file_path=?, file_name=?";

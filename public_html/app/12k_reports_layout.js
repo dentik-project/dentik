@@ -9,7 +9,7 @@ const RPT_LAYOUT = [
   ['mkt', 'بازاریابی', [['mkDash','داشبورد'], ['mkOverall','گزارش جامع بازاریابی'], ['mkCampaigns','بازده کمپین‌ها'], ['mkAds','بازده تبلیغات'], ['mkChannels','مشتری به تفکیک کانال جذب'], ['mkCostCat','هزینه به تفکیک دسته']]],
   ['site', 'ارتباطات', [['site','بازدید و فرم‌های سایت'], ['chat','عملکرد گفتگوی آنلاین'], ['siteLeads','فرصت‌ها و فروش سایت']]],
   ['sales', 'فروش', [['dash','داشبورد'], ['byProduct','به تفکیک کالا'], ['byExpert','به تفکیک کارشناس'], ['byCustomer','به تفکیک مشتری'], ['byInvoice','به تفکیک فاکتور'], ['discounts','تخفیف‌ها']]],
-  ['services', 'خدمات', [['dash','داشبورد'], ['byProduct','به تفکیک خدمت'], ['byExpert','به تفکیک کارشناس'], ['byCustomer','به تفکیک مشتری'], ['byInvoice','به تفکیک فاکتور']]],
+  ['services', 'خدمات', [['dash','داشبورد'], ['byProduct','به تفکیک خدمت'], ['byExpert','به تفکیک کارشناس'], ['byCustomer','به تفکیک مشتری'], ['byInvoice','به تفکیک فاکتور'], ['stageChart','فرم‌ها به تفکیک مرحله (نمودار)']]],
   ['purchase', 'خرید', [['dash','داشبورد'], ['purProduct','به تفکیک کالا'], ['purSupplier','به تفکیک تأمین‌کننده'], ['purInvoice','به تفکیک فاکتور'], ['purPrice','روند قیمت خرید']]],
   ['stock', 'انبار', [['dash','داشبورد'], ['stockAt','موجودی تعدادی'], ['stockValue','موجودی مبلغی'], ['stock','گردش کالا'], ['dio','سرعت گردش کالا'], ['reorder','نقطهٔ سفارش کالا'], ['dead','کالای راکد'], ['countDiff','مغایرت انبارگردانی'], ['stockWh','موجودی به تفکیک انبار']]],
   ['product', 'محصول', [['dash','داشبورد'], ['profit','سود به تفکیک کالا'], ['marginCat','سود به تفکیک دسته'], ['svcProfit','سود خدمات'], ['abc','تحلیل ABC کالا']]],
@@ -32,6 +32,43 @@ function rptAutoKpis(html){
   anchor.parentNode.insertBefore(box.firstChild, anchor);
   return t.innerHTML;
 }
+/* دسترسی هر گزارش جدا (0072): کلید «rep<بخش>.<گزارش>»؛ نقشی که هیچ کلید rep* ندارد (مایگریشن هنوز اجرا نشده) مثل قبل با کلید کل بخش (report.<بخش>) همهٔ گزارش‌های آن را می‌بیند */
+const rptKey = (g, id) => 'rep' + g[0].toUpperCase() + g.slice(1) + '.' + id;
+let RPT_SPLIT_ON = null;
+function rptPerm(g, id){
+  if(!state.authUser) return false;
+  if(state.authUser.roleId==='admin') return true;
+  const ps = state.authUser.permissions || [];
+  if(RPT_SPLIT_ON===null || RPT_SPLIT_ON!==ps.length){ RPT_SPLIT_ON = ps.length; RPT_HAS_REP = ps.some(k=>/^rep[A-Z]\w*\./.test(k)); }
+  return RPT_HAS_REP ? perm(rptKey(g, id)) : true;
+}
+let RPT_HAS_REP = false;
+/* خدمات › فرم‌ها به تفکیک مرحله: سهم هر مرحلهٔ جاری از کل فرم‌های خدمات (نمودار میله‌ای + جدول) */
+function rptSvcStageHtml(){
+  const proc = servicesProcess();
+  if(!proc) return rptShell('فرم‌ها به تفکیک مرحله', dbEmpty('فرایند «خدمات» تعریف نشده'));
+  const items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result && inScope(l)).map(l=>{ let d={}; try{ d=JSON.parse(l.result); }catch(e){} return {log:l, data:d}; })
+    .filter(x=>x.data && !Array.isArray(x.data) && x.data.status);
+  const cnt = new Map(); let other = 0;
+  items.forEach(it=>{ const k = runCurKey(proc, it); if(!k){ other++; return; } cnt.set(k, (cnt.get(k)||0) + 1); });
+  const rows = sortedSteps(proc.id).map(st=>({ label:st.title, n:cnt.get('s'+st.id)||0 }));
+  rows.push({ label:'پایان‌یافته', n:cnt.get('done')||0 });
+  if(other) rows.push({ label:'نامشخص', n:other });
+  const total = items.length, mx = Math.max(1, ...rows.map(r=>r.n));
+  rows.forEach(r=>{ r.pct = total ? r.n / total * 100 : 0; });
+  const pc = v => faDigits((Math.round(v*10)/10).toString()) + '٪';
+  const bars = rows.map(r=>`<div class="rd-row"><span class="rd-l">${formEsc(r.label)}</span><span class="rpt-bar"><i style="width:${Math.round(r.n/mx*100)}%"></i></span><b>${pc(r.pct)} <span class="fin-dim">(${fmtNum(r.n)})</span></b></div>`).join('');
+  const cols = [
+    { id:'label', label:'مرحله', align:'right', strong:true, sort:r=>r.label, text:r=>r.label, cell:r=>formEsc(r.label) },
+    { id:'n', label:'تعداد فرم', sort:r=>r.n, text:r=>r.n, cell:r=>fmtNum(r.n), total:L=>fmtNum(L.reduce((s,r)=>s+r.n, 0)) },
+    { id:'pct', label:'درصد از کل', sort:r=>r.pct, text:r=>Math.round(r.pct*10)/10, cell:r=>pc(r.pct) },
+  ];
+  return rptShell('فرم‌ها به تفکیک مرحله', total ? `${rptKpis([dbKpi('کل فرم‌های خدمات', fmtNum(total), ''), dbKpi('در جریان', fmtNum(total - (cnt.get('done')||0)), ''), dbKpi('پایان‌یافته', fmtNum(cnt.get('done')||0), '')])}
+    <div class="card card-pad rd-panel" style="margin-bottom:14px">${bars}</div>
+    ${dentikTable('rptSvcStage', { cols, list:rows, totals:true, emptyText:'فرمی نیست' })}
+    ${rptNote('هر فرم خدمات در مرحلهٔ جاری‌اش شمرده می‌شود؛ درصدها نسبت به کل فرم‌های خدماتی است که به آن‌ها دسترسی دارید.')}` : dbEmpty('هنوز فرم خدماتی ثبت نشده'));
+}
+RPT_ITEM.stageChart = ['stageChart', 'فرم‌ها به تفکیک مرحله (نمودار)', ()=>true, rptSvcStageHtml];
 (function(){
   /* همهٔ گزارش‌های فعلی با شرط تب قبلی‌شان (فقط شرط داده، مثل «همهٔ واحدها» در مالی — نه دسترسی تب) */
   const tabGate = {}; (typeof RPT_TABS!=='undefined' ? RPT_TABS : []).forEach(([id, , , gate])=>{ if(gate) tabGate[id] = gate; });
@@ -44,8 +81,8 @@ function rptAutoKpis(html){
   RPT_LAYOUT.forEach(([g, , list])=>{
     const items = [];
     list.forEach(([id, label])=>{ const p = pick(g, id); if(!p) return;
-      const [, , ok, fn, keep] = p.it, gate = p.gate;
-      items.push([id, label, gate ? ()=>gate() && ok() : ok, ()=>rptAutoKpis(fn()), keep]); });
+      const [, , ok, fn, keep] = p.it, gate = p.gate, base = gate ? ()=>gate() && ok() : ok;
+      items.push([id, label, ()=>rptPerm(g, id) && base(), ()=>rptAutoKpis(fn()), keep]); });
     groups[g] = { key: (RPT_GROUPS[g] && RPT_GROUPS[g].key) || 'rep' + g[0].toUpperCase() + g.slice(1) + 'Tab', items };
   });
   Object.assign(RPT_GROUPS, groups);

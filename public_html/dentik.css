@@ -1537,6 +1537,7 @@ table.xlsx.fin-bt.rpt-bs{ width:100%; min-width:0; }
 .st-pill.st-a{ background:var(--amber-bg); color:var(--amber); }
 .st-pill.st-r{ background:var(--red-bg); color:var(--red); }
 .st-pill.st-b{ background:var(--blue-bg); color:var(--blue); }
+.st-pill.st-p{ background:#efe7fb; color:#6d3fc0; }
 /* نوار جدول: فیلتر، برچسب فیلترهای فعال */
 .dt-colbtn{ position:relative; }
 .dt-badge{ position:absolute; top:-6px; left:-6px; min-width:16px; height:16px; padding:0 4px; box-sizing:border-box; border-radius:999px; background:var(--ink); color:#fff; font-size:10px; font-weight:800; line-height:16px; text-align:center; }
