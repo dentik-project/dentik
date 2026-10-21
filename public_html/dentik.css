@@ -3323,3 +3323,7 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .pdf-sheet table.dt th.pf-n, .pdf-sheet table.dt td.pf-n, #print-root table.dt th.pf-n, #print-root table.dt td.pf-n{ text-align:left !important; direction:ltr; white-space:nowrap; }
 /* متن فارسی مبلغ (به حروف) چپ‌چین */
 #ft-words, .de-hint.words, [id$="-words"]{ text-align:left; }
+/* فرم رزومه: فیلدهای بالا دو ستونه و کامل‌عرض، با فاصلهٔ استاندارد */
+.hrr-grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px 14px; margin-bottom:16px; }
+.hrr-grid .field{ margin:0; min-width:0; } .hrr-grid input, .hrr-grid select{ width:100%; box-sizing:border-box; }
+@media (max-width:560px){ .hrr-grid{ grid-template-columns:1fr; } }

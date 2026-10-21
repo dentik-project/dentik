@@ -164,7 +164,7 @@ function hrResumeFormHtml(){
   const run = R.runId ? ACTIVITY_LOGS.find(l=>+l.id===R.runId) : null;
   return stdFormHtml({ entity:'رزومه', isEdit:!!R.id, name:R.fullName, width:640, z:1300, noPrint:true, onSave: can ? 'saveResume()' : null, onClose:'closeResume',
     onDelete: R.id && can ? `deleteResume(${R.id})` : null, body:`
-    <div class="ip-head ip-2">
+    <div class="hrr-grid">
       <div class="field"><label>نام و نام خانوادگی *</label>${inp('hrr-name', R.fullName)}</div>
       <div class="field"><label>موبایل</label>${inp('hrr-phone', R.phone, '۰۹…', 'dir="ltr" class="num"')}</div>
       <div class="field"><label>موقعیت شغلی</label>${inp('hrr-pos', R.positionTitle, 'مثلاً فروشنده، تکنسین')}</div>

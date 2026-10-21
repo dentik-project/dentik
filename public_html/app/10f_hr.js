@@ -242,17 +242,23 @@ function hrEmployeesHtml(){
 function hrChartHtml(){
   const ed = HR.manage;
   /* چارت درختی: هر سمت یک کادر (عنوان، دارندگان، واحد، نقش) و زیرمجموعه‌ها زیرش با خطوط اتصال */
+  /* سمتی که کارمند ندارد در چارت نمی‌آید (فقط در فهرست سمت‌هاست)؛ زیرمجموعه‌هایش به نزدیک‌ترین سمت بالاتر که دارنده دارد وصل می‌شوند */
+  const kidsOf = (p, seen) => HR.positions.filter(x=>x.parentId===p.id).sort((a, b)=>a.sort-b.sort || a.id-b.id).flatMap(k=>{
+    if(seen.has(k.id)) return []; seen.add(k.id);
+    return hrPosHolders(k.id).length ? [k] : kidsOf(k, seen);
+  });
   const node = (p, seen) => {
-    if(seen.has(p.id)) return ''; seen.add(p.id);
-    const holders = hrPosHolders(p.id), kids = HR.positions.filter(x=>x.parentId===p.id).sort((a, b)=>a.sort-b.sort || a.id-b.id);
-    return `<li><div class="oc-box ${holders.length ? '' : 'oc-empty'}" ${ed ? `onclick="hrOpen('pos',${p.id})"` : ''}>
+    const holders = hrPosHolders(p.id), kids = kidsOf(p, seen);
+    return `<li><div class="oc-box" ${ed ? `onclick="hrOpen('pos',${p.id})"` : ''}>
         <div class="oc-t">${p.title}</div>
-        <div class="oc-n">${holders.length ? holders.map(h=>h.name).join('<br>') : 'خالی'}</div>
+        <div class="oc-n">${holders.map(h=>h.name).join('<br>')}</div>
         <div class="oc-m">${[hrUnitName(p.unitId), p.roleId ? hrRoleName(p.roleId) : ''].filter(Boolean).join(' · ')}</div>
         ${ed ? `<button type="button" class="oc-add" title="افزودن زیرمجموعه" onclick="event.stopPropagation();hrOpen('pos','new',${p.id})">+</button>` : ''}
       </div>${kids.length ? `<ul>${kids.map(k=>node(k, seen)).join('')}</ul>` : ''}</li>`;
   };
-  const roots = HR.positions.filter(p=>!p.parentId || !hrPos(p.parentId)).sort((a, b)=>a.sort-b.sort || a.id-b.id), seen = new Set();
+  const seen = new Set();
+  const topRaw = HR.positions.filter(p=>!p.parentId || !hrPos(p.parentId)).sort((a, b)=>a.sort-b.sort || a.id-b.id);
+  const roots = topRaw.flatMap(r=>{ if(seen.has(r.id)) return []; seen.add(r.id); return hrPosHolders(r.id).length ? [r] : kidsOf(r, seen); });
   return pageShell({ title:'چارت سازمانی', tools: ed ? `<button class="btn" onclick="hrOpen('pos','new',0)">+ سمت</button>` : '', body:`
     ${roots.length ? `<div class="card oc-wrap"><ul class="oc">${roots.map(r=>node(r, seen)).join('')}</ul></div>` : '<div class="tf-note tf-keep">هنوز سمتی تعریف نشده — با «+ سمت» از بالاترین سمت (مثلاً مدیرعامل) شروع کنید.</div>'}
     <div class="tf-note">هر سمت زیر سمت مدیرش می‌آید. کارمندِ هر سمت نقش (دسترسی‌های) همان سمت را می‌گیرد و درخواست‌هایش برای دارندهٔ سمت بالادست می‌رود؛ هر مدیر کارمندان زیرمجموعهٔ خود را می‌بیند.</div>` });
