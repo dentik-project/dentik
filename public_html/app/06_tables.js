@@ -753,6 +753,15 @@ function repositionRowMenuPanels(){
     const btn = btnId ? document.getElementById(btnId) : null;
     if(!btn) return;
     const rect = btn.getBoundingClientRect();
+    /* فرم تسک: پنجرهٔ مسئول و زمان/تکرار وسط همان فرم باز می‌شوند (نه زیر دکمه که بیرون صفحه می‌رفت) */
+    const tkfModal = (panel.classList.contains('tkf-pop') || panel.classList.contains('dt-datepop')) ? btn.closest('.modal.tkf') : null;
+    if(tkfModal){
+      const mr = tkfModal.getBoundingClientRect(), pw = panel.offsetWidth || 280;
+      panel.style.maxHeight = Math.max(200, Math.min(mr.height - 24, window.innerHeight - 24)) + 'px'; panel.style.overflowY = 'auto';
+      const ph = panel.offsetHeight || 200;
+      panel.style.left = Math.max(4, mr.left + (mr.width - pw)/2) + 'px'; panel.style.top = Math.max(8, Math.min(mr.top + (mr.height - ph)/2, window.innerHeight - ph - 8)) + 'px';
+      panel.style.right = 'auto'; panel.style.visibility = 'visible'; return;
+    }
     /* منوهای نوار جدول (فیلتر، ستون‌ها، اشتراک‌گذاری) و گزینه‌های داخل پنل فیلتر همیشه رو به پایین باز می‌شوند */
     const tableAlign = panel.getAttribute('data-align-table'), down = !!tableAlign || !!btn.closest('.dt-filterpanel') || !!panel.getAttribute('data-down');   /* data-down: همیشه زیر فیلد باز می‌شود (نه گاهی بالا و گاهی پایین) */
     let top = rect.bottom + 4;
