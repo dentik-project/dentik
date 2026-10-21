@@ -203,7 +203,7 @@ function finSubject(t){
 function finKindBadge(k){ return stPill(finKindLabel(k), k==='receipt' ? 'g' : k==='payment' ? 'r' : 'b'); }
 function finAmountHtml(t){
   const sign = t.kind==='receipt' ? '+' : t.kind==='payment' ? '−' : '';
-  return `<span class="num fin-amt fin-a-${t.kind}">${sign}${fmtNum(t.amount)}</span>`;
+  return `<span class="num fin-amt fin-a-${t.kind}">${sign}${fmtMoney(t.amount)}</span>`;
 }
 function finPeriod(){
   if(!state.finRangeMode){
@@ -319,7 +319,7 @@ function finTxnsHtml(kind){
     { id:'subject', label:'بابت', align:'right', keepDigits:true, filter:true, text:finSubject, cell:t=>`${finSubject(t)}${t.note? `<span class="fin-sub">${String(t.note).replace(/</g,'&lt;')}</span>` : ''}` },
     { id:'account', label:'حساب', keepDigits:true, filter:true, text:accTxt, cell:accTxt },
     { id:'method', label:'روش', filter:true, text:t=>mkLabel(FIN_METHODS, t.method), cell:t=>`${mkLabel(FIN_METHODS, t.method)}${t.method==='cheque' && t.dueYear ? `<span class="fin-sub">سررسید ${fmtDateShort(t.dueDay, t.dueMonth, t.dueYear)}</span>` : ''}` },
-    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtNum(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
+    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtMoney(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'], ...Object.entries(ACTION_STATUS_LABEL)], match:(t,v)=>t.status===v, cell:t=>t.method==='cheque' ? chqStatusPill(t) : statusBadge3(t.status) },
     ...(kind==='transfer' ? [] : [docApprovalCol('txn')]),
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:t=>docUserName(t.createdBy), cell:t=>docUserName(t.createdBy)||'—' },
@@ -393,7 +393,7 @@ function finBudgetBarHtml(st, amount){
   const after = st.left - (amount||0);
   const block = after<0 && st.cat.ctrl && !perm('payment.overbudget');
   return `<div class="fin-bud ${after<0?'is-over':''}">
-    <div class="fin-bud-h"><span>بودجهٔ «${st.cat.name}»${FIN.allUnits? ` — ${finUnitName(+((document.getElementById('ft-unit')||{}).value)||finScopeUnit())}` : ''} تا پایان این ماه</span><b class="num">${fmtNum(Math.max(0, st.left))} <small>مانده از ${fmtNum(st.budget)}</small></b></div>
+    <div class="fin-bud-h"><span>بودجهٔ «${st.cat.name}»${FIN.allUnits? ` — ${finUnitName(+((document.getElementById('ft-unit')||{}).value)||finScopeUnit())}` : ''} تا پایان این ماه</span><b class="num">${fmtNum(Math.max(0, st.left))} <small>مانده از ${fmtMoney(st.budget)}</small></b></div>
     <div class="fin-bar"><i class="${finPctClass(p)}" style="width:${Math.min(100, Math.round(p*100))}%"></i></div>
     <div class="fin-bud-f">${st.open? `تعهدشده: ${fmtNum(st.open)} — ` : ''}${amount? (after<0 ? `<b>${fmtNum(-after)} تومان بیش از بودجه</b>${block? ' — این سرفصل کنترلی است و پرداخت بیش از بودجه مجاز نیست' : ''}` : `بعد از این پرداخت: ${fmtNum(after)} تومان`) : ''}</div>
   </div>`;
@@ -467,7 +467,7 @@ function finTxnFormHtml(){
       <div class="field"><label>پیوست (رسید / فیش)</label>${state.finTxnFile ? `<div class="tf-static fin-file"><a href="${state.finTxnFile.path}" target="_blank" rel="noopener">${state.finTxnFile.name||'فایل'}</a>${ro? '' : `<button type="button" title="حذف پیوست" onclick="finTxnRemoveFile()">×</button>`}</div>` : (ro ? '<div class="tf-static">—</div>' : `<input type="file" onchange="finTxnUpload(this)"/>`)}</div>
     </div>
     ${t && finDone(t) ? `<details class="fin-jr-d" data-print="سند حسابداری"><summary>سند حسابداری</summary><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
-      ${finJournal(t).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtNum(l.debit) : ''}</td><td class="num">${l.credit? fmtNum(l.credit) : ''}</td></tr>`).join('')}</tbody></table></details>`
+      ${finJournal(t).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtMoney(l.debit) : ''}</td><td class="num">${l.credit? fmtMoney(l.credit) : ''}</td></tr>`).join('')}</tbody></table></details>`
       : (t ? `<div class="de-hint">سند حسابداری پس از «انجام‌شده» صادر می‌شود.</div>` : '')}`;
   return stdFormHtml({ entity: isEdit ? `${finKindLabel(t.kind)} ${faDigits(t.docNo)}` : finKindLabel(kind), isEdit, name: isEdit ? (pname || finSubject(t)) : '', width:620, z:1300, readOnly:ro, formKey:'finTxn', recordId: isEdit ? t.id : null, links: isEdit ? docLinksHtml('txn', t) : '', tools: isEdit ? docToolsHtml('txn', t) : '',
     status:{ value:state.finTxnStatus, onchange:`finTxnHarvest();state.finTxnStatus=this.value;SF_DIRTY.closeFinTxn=true;render()` },
@@ -522,7 +522,7 @@ function finAccountsHtml(){
     { id:'no', label:'شمارهٔ حساب / کارت', cell:a=>a.accountNo ? `<span class="num">${faDigits(a.accountNo)}</span>` : '—' },
     { id:'opening', label:'مانده اول دوره', sort:a=>a.opening, cell:a=>fmtNum(a.opening) },
     { id:'balance', label:'موجودی (تومان)', sort:a=>finAccBalance(a.id), cell:a=>{ const b = finAccBalance(a.id); return `<span class="num fin-amt ${b<0?'fin-a-payment':''}">${b<0?'−':''}${fmtNum(Math.abs(b))}</span>`; },
-      total:L=>fmtNum(L.reduce((s,a)=>s+finAccBalance(a.id), 0)) },
+      total:L=>fmtMoney(L.reduce((s,a)=>s+finAccBalance(a.id), 0)) },
   ];
   return pageShell({ title:'حساب‌ها', tableKey:'finAccounts', tools:`${finUnitPicker()}${dtToolsHtml('finAccounts', cols)}${perm('finAccount.create')? `<button class="btn" onclick="openFinAccount('new')">+ حساب جدید</button>` : ''}`,
     body:`${finNotes()}${dentikTable('finAccounts', { cols, list, totals:true, emptyText:'هنوز حسابی تعریف نشده', rowClick:a=>`openFinAccount(${a.id})` })}` });
@@ -544,7 +544,7 @@ function finAccountFormHtml(){
       return { t, inn, out, run };
     }).reverse();
     ledger = `<details class="fin-jr-d" data-print="گردش حساب"><summary>گردش حساب${rows.length ? ` <span class="fin-dim">(${fmtNum(rows.length)} ردیف)</span>` : ''}</summary>${rows.length ? `<div class="fin-ledger"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>شماره</th><th>شرح</th><th>واریز</th><th>برداشت</th><th>مانده</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr class="fin-ledger-row" onclick="openFinTxn(${r.t.id})"><td class="num">${fmtDateShort(r.t.day, r.t.month, r.t.year)}</td><td class="num">${faDigits(r.t.docNo)}</td><td>${finSubject(r.t)}${r.t.personId? ' — '+((custById(r.t.personId)||{}).name||'') : ''}</td><td class="num">${r.inn? fmtNum(r.inn) : ''}</td><td class="num">${r.out? fmtNum(r.out) : ''}</td><td class="num">${fmtNum(r.run)}</td></tr>`).join('')}
+      ${rows.map(r=>`<tr class="fin-ledger-row" onclick="openFinTxn(${r.t.id})"><td class="num">${fmtDateShort(r.t.day, r.t.month, r.t.year)}</td><td class="num">${faDigits(r.t.docNo)}</td><td>${finSubject(r.t)}${r.t.personId? ' — '+((custById(r.t.personId)||{}).name||'') : ''}</td><td class="num">${r.inn? fmtMoney(r.inn) : ''}</td><td class="num">${r.out? fmtMoney(r.out) : ''}</td><td class="num">${fmtMoney(r.run)}</td></tr>`).join('')}
       <tr><td></td><td></td><td>مانده اول دوره</td><td></td><td></td><td class="num">${fmtNum(a.opening)}</td></tr></tbody></table></div>` : '<div class="de-hint" style="padding:0 12px 10px">هنوز گردشی ندارد.</div>'}</details>`;
   }
   return stdFormHtml({ entity:'حساب', isEdit, name: a ? a.name : '', width:620, readOnly:ro, onSave: ro ? null : 'saveFinAccount()', onClose:'closeFinAccount', onDelete: isEdit && !ro ? `deleteFinAccount(${a.id})` : null, body:`
@@ -568,7 +568,7 @@ function finAccountFormHtml(){
       <div class="field"><label>مراکز هزینهٔ این تنخواه <span class="fin-dim">(در ثبت پرداخت تنخواه فقط همین‌ها پیشنهاد می‌شود؛ خالی = همه. اتصال یک گروه، مراکز زیرش را هم شامل می‌شود)</span></label>${typeof ccPickerHtml==='function' ? ccPickerHtml(a ? a.id : 0, dis) : ''}</div>
       <div class="field"><label>گروه‌ها و معین‌های مجاز برای ثبت <span class="fin-dim">(خالی = همهٔ سرفصل‌ها؛ با انتخاب یک گروه، زیرمجموعه‌هایش هم مجازند)</span></label>${pettyCatPickerHtml(a ? a.catCodes : [], dis)}</div>
     </div>
-    ${a ? `<div class="fin-accbal">موجودی فعلی: <b class="num">${fmtNum(finAccBalance(a.id))}</b> تومان</div>` : ''}
+    ${a ? `<div class="fin-accbal">موجودی فعلی: <b class="num">${fmtMoney(finAccBalance(a.id))}</b> تومان</div>` : ''}
     ${ledger}` });
 }
 async function saveFinAccount(){
@@ -610,7 +610,7 @@ function finBudgetHtml(){
   const head = `<thead><tr><th class="fin-bt-name">سرفصل</th>${MONTHS.map(m=>`<th>${m}</th>`).join('')}<th>جمع سال</th></tr></thead>`;
   const cellIn = (c, m, val, editable) => editable
     ? `<input class="fin-bcell num" inputmode="numeric" placeholder="—" value="${val? fmtNum(val) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="finBudSet(${c.id},${m},this.value,${c.type==='income'?0:(unit||0)})"/>`
-    : `<span class="num">${val? fmtNum(val) : '—'}</span>`;
+    : `<span class="num">${val? fmtMoney(val) : '—'}</span>`;
   const ctlCell = (bud, act) => {
     const p = bud ? (act.done+act.open)/bud : (act.done+act.open ? 2 : 0);
     const hint = `بودجه: ${fmtNum(bud)} — انجام‌شده: ${fmtNum(act.done)}${act.open? ' — تعهدشده: '+fmtNum(act.open) : ''}${bud? ' — '+Math.round(p*100)+'٪' : ''}`;
@@ -692,7 +692,7 @@ function finPlReportHtml(chips){
   const block = (type, title) => {
     const rows = finCatTree([type], false).map(({c, depth})=>({ c, depth, v: MONTHS.map((_,i)=>line(c, i+1)) })).filter(r=>r.v.some(Boolean));
     const tot = MONTHS.map((_,i)=>rows.reduce((s,r)=>s+r.v[i], 0));
-    return { tot, html: `<tr class="fin-bt-group"><td colspan="14">${title}</td></tr>${rows.map(r=>`<tr><td class="fin-bt-name ${r.depth?'fin-child':''}">${r.c.name}</td>${r.v.map(x=>`<td class="num">${x? fmtNum(x) : '—'}</td>`).join('')}<td class="num fin-bt-sum"><b>${fmtNum(r.v.reduce((a,b)=>a+b, 0))}</b></td></tr>`).join('') || `<tr><td class="fin-bt-name fin-dim">—</td>${'<td></td>'.repeat(13)}</tr>`}
+    return { tot, html: `<tr class="fin-bt-group"><td colspan="14">${title}</td></tr>${rows.map(r=>`<tr><td class="fin-bt-name ${r.depth?'fin-child':''}">${r.c.name}</td>${r.v.map(x=>`<td class="num">${x? fmtMoney(x) : '—'}</td>`).join('')}<td class="num fin-bt-sum"><b>${fmtMoney(r.v.reduce((a,b)=>a+b, 0))}</b></td></tr>`).join('') || `<tr><td class="fin-bt-name fin-dim">—</td>${'<td></td>'.repeat(13)}</tr>`}
       <tr class="fin-bt-tot"><td class="fin-bt-name">جمع ${title}</td>${tot.map(x=>`<td class="num">${fmtNum(x)}</td>`).join('')}<td class="num fin-bt-sum">${fmtNum(tot.reduce((a,b)=>a+b, 0))}</td></tr>` };
   };
   const inc = block('income', 'درآمدها'), exp = block('expense', 'هزینه‌ها');
@@ -855,7 +855,7 @@ function finChequesHtml(){
     { id:'party', label:'طرف حساب', align:'right', keepDigits:true, filter:true, text:party, cell:t=>t.personId ? customerLinkHtml(t.personId) : '—' },
     { id:'subject', label:'بابت', align:'right', keepDigits:true, filter:true, text:finSubject, cell:finSubject },
     { id:'account', label:'حساب', keepDigits:true, filter:true, text:t=>(finAcc(t.accountId)||{}).name||'', cell:t=>(finAcc(t.accountId)||{}).name||'—' },
-    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtNum(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
+    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtMoney(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'], ...CHQ_STATUS], match:(t,v)=>chqStatusOf(t)===v, sort:t=>chqStatusOf(t), text:t=>chqStatusLabel(t), cell:chqStatusPill },
   ];
   const canAct = t => finTxnCanEdit(t);
@@ -917,7 +917,7 @@ function finSalePayHtml(sale){
   const pct = v => total ? Math.min(100, Math.round(v/total*1000)/10) : 0;
   const st = paid >= total && total ? ['تسویه شده','g'] : paid + open >= total && total ? ['در جریان وصول','a'] : paid ? ['بخشی دریافت شده','a'] : ['دریافت نشده','r'];
   const can = left>0 && perm('receipt.create');
-  const tile = (l, v, cls) => `<div class="sp-tile ${cls||''}"><span>${l}</span><b class="num">${fmtNum(v)}</b></div>`;
+  const tile = (l, v, cls) => `<div class="sp-tile ${cls||''}"><span>${l}</span><b class="num">${fmtMoney(v)}</b></div>`;
   return `<div class="sp-card" data-print="دریافت‌ها">
     <div class="sp-head"><div class="sp-title">${ICO.wallet||''}<span>دریافت‌ها</span>${stPill(st[0], st[1])}</div>
       ${can ? `<button type="button" class="btn small" onclick="${state.saleModalOpen ? `if(state.saleAct!=='receipt')saleAct('receipt')` : `openFinTxn('new','receipt',{personId:${+sale.customerId}, saleId:${+sale.id}, amount:${left}})`}">+ ثبت دریافت <span class="num">${fmtNum(left)}</span></button>` : ''}</div>
@@ -928,7 +928,7 @@ function finSalePayHtml(sale){
         <span class="num fin-dim">${fmtDateShort(t.day, t.month, t.year)}</span>
         <span class="fin-dim">${mkLabel(FIN_METHODS, t.method)||'—'}</span>
         <span>${finDone(t) ? stPill('انجام‌شده','g') : stPill('در جریان','a')}</span>
-        <b class="num">${fmtNum(t.amount)}</b></div>`).join('')}</div>` : `<div class="sp-empty">${paid ? 'دریافت این فاکتور در اسناد نرم‌افزار قبلی ثبت شده است.' : 'هنوز دریافتی برای این فاکتور ثبت نشده است.'}</div>`}
+        <b class="num">${fmtMoney(t.amount)}</b></div>`).join('')}</div>` : `<div class="sp-empty">${paid ? 'دریافت این فاکتور در اسناد نرم‌افزار قبلی ثبت شده است.' : 'هنوز دریافتی برای این فاکتور ثبت نشده است.'}</div>`}
   </div>`;
 }
 

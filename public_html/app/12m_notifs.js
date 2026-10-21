@@ -25,7 +25,7 @@ function notifItems(){
       hrInbox().forEach(x=>out.push({ key:'hr:' + x.type + ':' + x.r.id, kind:x.type==='advance' ? 'مساعده' : 'مرخصی', text:(x.emp && (x.emp.name || x.emp.fullName)) || 'درخواست', sub:typeof hrReqDesc==='function' ? hrReqDesc(x) : '', go:`nav('hr')` }));
     if(typeof FIN!=='undefined' && FIN.loaded && canFin() && typeof finTxnsInScope==='function')
       finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer' && chqStatusOf(t)==='pending').forEach(t=>{ const n = finDueDays(t);
-        if(n!==null && n<=3) out.push({ key:'chq:' + t.id + ':' + n, kind:'چک', urgent:n<=0, text:`چک ${t.kind==='receipt' ? 'دریافتی' : 'پرداختی'} ${fmtNum(t.amount)} تومان`, sub:n<0 ? `${fmtNum(-n)} روز گذشته` : n===0 ? 'سررسید امروز' : `${fmtNum(n)} روز تا سررسید`, go:`nav('finance');setFinTab('cheques')` }); });
+        if(n!==null && n<=3) out.push({ key:'chq:' + t.id + ':' + n, kind:'چک', urgent:n<=0, text:`چک ${t.kind==='receipt' ? 'دریافتی' : 'پرداختی'} ${fmtMoney(t.amount)} تومان`, sub:n<0 ? `${fmtNum(-n)} روز گذشته` : n===0 ? 'سررسید امروز' : `${fmtNum(n)} روز تا سررسید`, go:`nav('finance');setFinTab('cheques')` }); });
   }catch(e){}
   out.sort((a, b)=>(b.urgent?1:0) - (a.urgent?1:0));
   NOTIF.memo = out; NOTIF.memoAt = Date.now();

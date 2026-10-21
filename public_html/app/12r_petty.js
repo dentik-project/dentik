@@ -25,13 +25,13 @@ function pettyHtml(){
     { id:'type', label:'نوع', filter:'select', options:[['all','همه'],['دریافت','دریافت'],['پرداخت','پرداخت'],['شارژ','شارژ']], match:(t,v)=>typ(t)===v, text:typ, cell:t=>stPill(typ(t), t.kind==='payment' ? 'r' : t.kind==='receipt' ? 'g' : 'b') },
     { id:'subject', label:'بابت', align:'right', keepDigits:true, filter:true, text:finSubject, cell:t=>`${t.kind==='transfer' ? `شارژ از «${(finAcc(t.accountId)||{}).name||'—'}»` : finSubject(t)}${t.note ? `<span class="fin-sub">${String(t.note).replace(/</g,'&lt;')}</span>` : ''}` },
     { id:'ref', label:'شمارهٔ رسید', defaultHidden:true, text:t=>t.refNo, cell:t=>t.refNo ? faDigits(t.refNo) : '—' },
-    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:t=>`<span class="num fin-amt fin-a-${t.kind==='payment' ? 'payment' : 'receipt'}">${t.kind==='payment' ? '−' : '+'}${fmtNum(t.amount)}</span>`,
-      total:L=>fmtNum(L.reduce((s,t)=>s+(t.kind==='payment' ? -t.amount : t.amount), 0)) },
+    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:t=>`<span class="num fin-amt fin-a-${t.kind==='payment' ? 'payment' : 'receipt'}">${t.kind==='payment' ? '−' : '+'}${fmtMoney(t.amount)}</span>`,
+      total:L=>fmtMoney(L.reduce((s,t)=>s+(t.kind==='payment' ? -t.amount : t.amount), 0)) },
     docApprovalCol('txn'),
     { id:'by', label:'تأییدکننده', filter:true, text:apprBy, cell:t=>t.kind==='transfer' ? '—' : (apprBy(t) || '<span class="fin-dim">—</span>') },
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:t=>docUserName(t.createdBy), cell:t=>docUserName(t.createdBy)||'—' },
   ];
-  const chips = funds.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+((custById(a.personId)||{}).name||'') : ''}</div><div class="pt-v num">${fmtNum(finAccBalance(a.id))}</div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
+  const chips = funds.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+((custById(a.personId)||{}).name||'') : ''}</div><div class="pt-v num">${fmtMoney(finAccBalance(a.id))}</div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
   const canAdd = perm('petty.create') && pettyUsable().length;
   return pageShell({ title:'تنخواه', tableKey:'pettyTxns', tools:`${dateFilterDropdownHtml('fin')}${dtToolsHtml('pettyTxns', cols)}
       ${canAdd ? `<button class="btn secondary" onclick="openPettyTxn('new','receipt')">+ دریافت</button><button class="btn" onclick="openPettyTxn('new','payment')">+ پرداخت</button>` : ''}`,
@@ -149,7 +149,7 @@ function pettyReportHtml(){
   const pay = rows.filter(t=>t.kind==='payment').reduce((a,t)=>a+t.amount, 0), rec = rows.filter(t=>t.kind==='receipt').reduce((a,t)=>a+t.amount, 0);
   nodes.push({ id:'tot', label:'جمع', vals:[pay, rec + chgSum, rec + chgSum - pay], cls:'rt-net rt-final' });
   const pick = pgSelectHtml('pettyRepFund', [['', funds.length>1 ? 'همهٔ تنخواه‌ها' : 'تنخواه من'], ...funds.map(f=>[String(f.id), `${f.name}${f.personId ? ' — '+((custById(f.personId)||{}).name||'') : ''}`])], one ? String(one.id) : '', "state.pettyRepFund='%V%';render()");
-  const chips = fs.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+((custById(a.personId)||{}).name||'') : ''}</div><div class="pt-v num">${fmtNum(finAccBalance(a.id))}</div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
+  const chips = fs.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+((custById(a.personId)||{}).name||'') : ''}</div><div class="pt-v num">${fmtMoney(finAccBalance(a.id))}</div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
   return rptShell('گزارش تنخواه', `${finNotes()}${fs.length ? `<div class="pt-cards">${chips}</div>` : ''}
     ${rptTreeHtml('ptr', ['پرداخت', 'دریافت', 'خالص'], nodes, { first:'سرفصل' })}
     <div class="tf-note">روی هر سرفصل بزنید تا ریز رسیدهایش باز شود؛ روی هر ریز بزنید تا خود سند باز شود. مدیر همهٔ تنخواه‌ها را می‌بیند و هر تنخواه‌دار فقط تنخواه خودش را. مانده کارت‌ها موجودی دفتری فعلی است.</div>`, pick);

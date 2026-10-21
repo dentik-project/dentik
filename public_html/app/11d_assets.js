@@ -141,7 +141,7 @@ function pageAssetsTab(){
     { id:'acq', label:'تاریخ تحصیل', range:'date', sort:a=>a.acqKey, text:a=>fmtDateShort(a.acqDay, a.acqMonth, a.acqYear), cell:a=>`<span class="num">${fmtDateShort(a.acqDay, a.acqMonth, a.acqYear)}</span>` },
     { id:'method', label:'روش استهلاک', defaultHidden:true, text:a=>ASSET_METHOD[a.method], cell:a=>ASSET_METHOD[a.method] },
     { id:'life', label:'عمر مفید (ماه)', defaultHidden:true, sort:a=>a.lifeMonths, text:a=>String(a.lifeMonths), cell:a=>`<span class="num">${fmtNum(a.lifeMonths)}</span>` },
-    { id:'cost', label:'بهای تمام‌شده', range:'num', sort:a=>N.get(a.id).gross, total:L=>`<b class="num">${fmtNum(L.reduce((t, a)=>t + N.get(a.id).gross, 0))}</b>`, text:a=>String(N.get(a.id).gross), cell:a=>`<span class="num">${fmtNum(N.get(a.id).gross)}</span>` },
+    { id:'cost', label:'بهای تمام‌شده', range:'num', sort:a=>N.get(a.id).gross, total:L=>`<b class="num">${fmtMoney(L.reduce((t, a)=>t + N.get(a.id).gross, 0))}</b>`, text:a=>String(N.get(a.id).gross), cell:a=>`<span class="num">${fmtMoney(N.get(a.id).gross)}</span>` },
     { id:'accdep', label:'استهلاک انباشته', range:'num', sort:a=>N.get(a.id).accDep, total:L=>`<b class="num">${fmtNum(L.reduce((t, a)=>t + N.get(a.id).accDep, 0))}</b>`, text:a=>String(N.get(a.id).accDep), cell:a=>`<span class="num">${fmtNum(N.get(a.id).accDep)}</span>` },
     { id:'imp', label:'کاهش ارزش انباشته', range:'num', defaultHidden:true, sort:a=>N.get(a.id).accImp, total:L=>`<b class="num">${fmtNum(L.reduce((t, a)=>t + N.get(a.id).accImp, 0))}</b>`, text:a=>String(N.get(a.id).accImp), cell:a=>`<span class="num">${fmtNum(N.get(a.id).accImp)}</span>` },
     { id:'nbv', label:'ارزش دفتری', range:'num', sort:a=>N.get(a.id).nbv, total:L=>`<b class="num">${fmtNum(L.reduce((t, a)=>t + N.get(a.id).nbv, 0))}</b>`, text:a=>String(N.get(a.id).nbv), cell:a=>`<b class="num">${fmtNum(N.get(a.id).nbv)}</b>` },
@@ -224,20 +224,20 @@ function assetFormHtml(){
         ${(()=>{ const s = assetSchedule(Object.assign({}, a, { dispKey:finKey(F.dispYear, F.dispMonth, F.dispDay) })).S, c = s.gross - s.accDep - s.accImp, gl = (F.dispAmount||0) - c; return `<div class="tf-note">ارزش دفتری در تاریخ واگذاری حدود <b class="num">${fmtNum(c)}</b> ریال — ${gl>=0 ? `سود واگذاری <b class="num">${fmtNum(gl)}</b>` : `زیان واگذاری <b class="num">${fmtNum(-gl)}</b>`}. بعد از ذخیره، استهلاک متوقف و دارایی از دفاتر برداشته می‌شود.</div>`; })()}` : ''}</div>`;
   }
   const now = isEdit ? assetNow(ASSETS.list.find(x=>x.id===F.id) || F) : null;
-  const summary = now ? `<div class="as-sum"><span>بها <b class="num">${fmtNum(now.gross)}</b></span><span>استهلاک انباشته <b class="num">${fmtNum(now.accDep)}</b></span>${now.accImp ? `<span>کاهش ارزش <b class="num">${fmtNum(now.accImp)}</b></span>` : ''}<span>ارزش دفتری امروز <b class="num">${fmtNum(now.nbv)}</b></span>${now.disposed ? stPill('واگذارشده','n') : ''}</div>` : '';
+  const summary = now ? `<div class="as-sum"><span>بها <b class="num">${fmtMoney(now.gross)}</b></span><span>استهلاک انباشته <b class="num">${fmtNum(now.accDep)}</b></span>${now.accImp ? `<span>کاهش ارزش <b class="num">${fmtNum(now.accImp)}</b></span>` : ''}<span>ارزش دفتری امروز <b class="num">${fmtNum(now.nbv)}</b></span>${now.disposed ? stPill('واگذارشده','n') : ''}</div>` : '';
   return stdFormHtml({ entity:'دارایی', isEdit, name:F.name || '', width:860, stayOpen:true, noPrint:true, formKey:'asset', recordId:F.id, readOnly:!can,
     onSave: can ? 'saveAsset()' : null, onClose:'closeAsset', onDelete: isEdit && can ? `deleteAsset(${F.id})` : null, body:`${summary}
       ${stdTabsHtml(tabs, t, 'assetSetTab')}<div style="margin-top:12px">${body}</div>` });
 }
 function assetScheduleTableHtml(sch, today){
   if(!sch.rows.length) return '<div class="fin-dim">ردیفی نیست.</div>';
-  const evTxt = r => r.events.map(x=>x.e.kind==='impair' ? `کاهش ارزش ${fmtNum(x.e.amount)}` : `تجدید ارزیابی ${x.e.amount>0 ? '+' : '−'}${fmtNum(Math.abs(x.e.amount))}`).join('، ');
+  const evTxt = r => r.events.map(x=>x.e.kind==='impair' ? `کاهش ارزش ${fmtMoney(x.e.amount)}` : `تجدید ارزیابی ${x.e.amount>0 ? '+' : '−'}${fmtMoney(Math.abs(x.e.amount))}`).join('، ');
   /* سال‌به‌سال جمع و ماه‌ها زیرش */
   const years = {}; sch.rows.forEach(r=>{ (years[r.y] = years[r.y] || []).push(r); });
   const ty = assetYM(today)[0];
   return `<div class="ip-wrap" style="max-height:420px;overflow:auto"><table class="fin-jr"><thead><tr><th>دوره</th><th>استهلاک</th><th>استهلاک انباشته</th><th>کاهش ارزش انباشته</th><th>ارزش دفتری پایان دوره</th><th>رویداد</th></tr></thead><tbody>
     ${Object.keys(years).map(y=>{ const R = years[y], last = R[R.length-1], sum = R.reduce((s, r)=>s + r.dep, 0);
-      return `<tr class="as-yr ${+y===ty ? 'cur' : ''}"><td><b>سال ${faDigits(y)}</b></td><td class="num"><b>${fmtNum(sum)}</b></td><td class="num">${fmtNum(last.accDep)}</td><td class="num">${fmtNum(last.accImp)}</td><td class="num"><b>${fmtNum(last.nbv)}</b></td><td></td></tr>`
+      return `<tr class="as-yr ${+y===ty ? 'cur' : ''}"><td><b>سال ${faDigits(y)}</b></td><td class="num"><b>${fmtMoney(sum)}</b></td><td class="num">${fmtNum(last.accDep)}</td><td class="num">${fmtNum(last.accImp)}</td><td class="num"><b>${fmtNum(last.nbv)}</b></td><td></td></tr>`
         + R.map(r=>`<tr class="${r.key>today ? 'fin-dim' : ''}"><td>${MONTHS[r.m-1]}</td><td class="num">${fmtNum(r.dep)}</td><td class="num">${fmtNum(r.accDep)}</td><td class="num">${fmtNum(r.accImp)}</td><td class="num">${fmtNum(r.nbv)}</td><td>${evTxt(r)}</td></tr>`).join(''); }).join('')}
     </tbody></table></div><div class="tf-note">ماه‌های کم‌رنگ هنوز نرسیده‌اند (پیش‌بینی). سند استهلاک هر ماه در پایان همان ماه در دفتر کل می‌آید.</div>`;
 }
@@ -245,7 +245,7 @@ function assetEventsHtml(a, can){
   const evs = ASSETS.events.filter(e=>e.assetId===a.id).sort((x, y)=>x.key-y.key);
   const E = state.assetEv;
   return `<table class="fin-jr"><thead><tr><th>تاریخ</th><th>نوع</th><th>مبلغ</th><th>شرح</th><th></th></tr></thead><tbody>
-    ${evs.map(e=>`<tr><td class="num">${fmtDateShort(e.day, e.month, e.year)}</td><td>${e.kind==='impair' ? stPill('کاهش ارزش','r') : stPill('تجدید ارزیابی','b')}</td><td class="num">${e.amount<0 ? '−' : ''}${fmtNum(Math.abs(e.amount))}</td><td>${assetEsc(e.note)}</td>
+    ${evs.map(e=>`<tr><td class="num">${fmtDateShort(e.day, e.month, e.year)}</td><td>${e.kind==='impair' ? stPill('کاهش ارزش','r') : stPill('تجدید ارزیابی','b')}</td><td class="num">${e.amount<0 ? '−' : ''}${fmtMoney(Math.abs(e.amount))}</td><td>${assetEsc(e.note)}</td>
       <td>${can ? `<button type="button" class="ip-del" title="حذف" onclick="deleteAssetEvent(${e.id})">×</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="fin-dim">رویدادی ثبت نشده</td></tr>'}</tbody></table>
     ${can ? (E ? `<div class="ip-head ip-3" style="margin-top:12px">
         <div class="field"><label>نوع</label><select id="asev-kind"><option value="impair" ${E.kind==='impair' ? 'selected' : ''}>کاهش ارزش (IAS 36)</option><option value="reval" ${E.kind==='reval' ? 'selected' : ''}>تجدید ارزیابی (+ افزایش / − کاهش)</option></select></div>

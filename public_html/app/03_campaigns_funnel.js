@@ -11,12 +11,7 @@ function dateInRange(y,m,d, from, to){
   if(!from || !to) return true;
   return compareYMD(y,m,d, from.year,from.month,from.day) >= 0 && compareYMD(y,m,d, to.year,to.month,to.day) <= 0;
 }
-function fmtTomanShort1(n){
-  n = n||0;
-  if(n>=1e9) return (n/1e9).toLocaleString('fa-IR',{minimumFractionDigits:1,maximumFractionDigits:1})+'م';
-  if(n>=1e6) return (n/1e6).toLocaleString('fa-IR',{minimumFractionDigits:1,maximumFractionDigits:1})+'م';
-  return fmtNum(n);
-}
+/* fmtTomanShort1 / fmtToman / fmtMoney: 12v_currency.js (واحد پول هر کاربر) */
 function funnelStageValues(from, to){
   const acqChannels = MKT_CHANNELS.filter(ch=>ch.isAcquisition);
   let visitors=0, leads=0;
@@ -396,7 +391,8 @@ function settingsGroups(){
     ['general','عمومی', [
       ['company','اطلاعات شرکت', perm('company.view'), settingsCompanyHtml],
       ['units','واحدها', perm('businessUnit.view'), ()=>settingsBusinessHtml(true, false, false)],
-      ['calendar','تقویم‌ها', perm('calendarSettings.view'), settingsCalendarHtml]]],
+      ['calendar','تقویم‌ها', perm('calendarSettings.view'), settingsCalendarHtml],
+      ['currency','واحد پول', true, settingsCurrencyHtml]]],
     ['access','کاربران و دسترسی', [
       ['users','کاربرها', perm('user.view'), ()=>settingsUsersRolesHtml(true, false)],
       ['roles','نقش‌ها', perm('role.view'), ()=>settingsUsersRolesHtml(false, true)],
@@ -998,12 +994,6 @@ function pageLogin(){
 }
 
 function fmtNum(n){ return Math.round(n||0).toLocaleString('fa-IR'); }
-function fmtToman(n){
-  n = n||0;
-  if(n>=1e9) return (n/1e9).toLocaleString('fa-IR',{maximumFractionDigits:2})+' میلیارد تومان';
-  if(n>=1e6) return (n/1e6).toLocaleString('fa-IR',{maximumFractionDigits:1})+' میلیون تومان';
-  return fmtNum(n)+' تومان';
-}
 function rate(a,b){ return b>0 ? Math.round((a/b)*10000)/100 : 0; }
 function fmtPct(n){ return (n||0).toLocaleString('fa-IR',{maximumFractionDigits:2})+'٪'; }
 function faDigits(str){ str = String(str); return /[0-9]/.test(str) ? str.replace(/[0-9]/g, d=>'۰۱۲۳۴۵۶۷۸۹'[d]) : str; }

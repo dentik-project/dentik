@@ -388,7 +388,7 @@ function rptProductProfitHtml(){
   return rptShell('سود و زیان کالا', `<div class="db-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px">
       ${dbKpi('فروش خالص', fmtToman(tot.rev), 'پس از تخفیف، بدون مالیات')}${dbKpi('بهای تمام‌شده', fmtToman(tot.cost), 'میانگین موزون')}${dbKpi('سود ناخالص', fmtToman(tot.rev - tot.cost), tot.rev ? `حاشیهٔ سود ${Math.round((tot.rev-tot.cost)/tot.rev*100).toLocaleString('fa-IR')}٪` : '')}</div>
     ${dentikTable('rptProductProfit', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست' })}
-    ${noCost ? `<div class="tf-note tf-keep">${fmtNum(noCost)} کالا بهای تمام‌شده ندارند: موجودی اول دورهٔ آن‌ها از نرم‌افزار قبلی بدون قیمت منتقل شده و از آن زمان خریدی هم برایشان ثبت نشده، پس قیمت سال قبلشان در داده‌ها نیست.
+    ${noCost ? `<div class="tf-note tf-keep">${fmtMoney(noCost)} کالا بهای تمام‌شده ندارند: موجودی اول دورهٔ آن‌ها از نرم‌افزار قبلی بدون قیمت منتقل شده و از آن زمان خریدی هم برایشان ثبت نشده، پس قیمت سال قبلشان در داده‌ها نیست.
       ${zeroOpen && perm('product.cost') ? `<a href="#" onclick="event.preventDefault();openInvOpeningCost()">ثبت بهای اول دورهٔ ${fmtNum(zeroOpen)} کالا</a>` : ''}</div>` : ''}`);
 }
 /* ۲۰٪ برتر: کالاهایی که بیشترین سهم را دارند (به تعداد ۲۰٪ کالاهای فروش‌رفته) */

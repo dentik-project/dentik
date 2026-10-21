@@ -307,10 +307,10 @@ function pagePersons(type){
     stage: { id:'stage', label:'مرحلهٔ فرصت', filter:true, sort:c=>{ const o = S.opp[c.id]; return o ? MK_STAGES.findIndex(s=>s[0]===o.stage) : -1; }, text:c=>{ const o = S.opp[c.id]; return o ? mkStageText(o) : ''; }, cell:c=>{ const o = S.opp[c.id]; return o ? `<span onclick="event.stopPropagation();openMkLead(${o.id})">${mkStageBadge(o)}</span>` : '<span class="fin-dim">—</span>'; } },
     next: { id:'next', label:'اقدام بعدی', text:c=>{ const o = S.opp[c.id], x = o && oppNextInteraction(o); return x ? `${x.kind} ${intDueLabel(x)}` : ''; }, cell:c=>{ const o = S.opp[c.id], x = o && oppNextInteraction(o); return x ? `<span class="${intOverdue(x)?'opp-late':''}">${x.kind} · ${intDueLabel(x)}</span>` : '—'; } },
     sn: { id:'sn', label:'تعداد خرید', sort:c=>(S.sale[c.id]||{}).n||0, text:c=>(S.sale[c.id]||{}).n||0, cell:c=>fmtNum((S.sale[c.id]||{}).n||0) },
-    ssum: { id:'ssum', label:'جمع خرید (تومان)', sort:c=>(S.sale[c.id]||{}).sum||0, text:c=>(S.sale[c.id]||{}).sum||0, cell:c=>(S.sale[c.id]||{}).sum ? fmtNum(S.sale[c.id].sum) : '—', total:L=>fmtNum(L.reduce((t,c)=>t+((S.sale[c.id]||{}).sum||0), 0)) },
+    ssum: { id:'ssum', label:'جمع خرید (تومان)', sort:c=>(S.sale[c.id]||{}).sum||0, text:c=>(S.sale[c.id]||{}).sum||0, cell:c=>(S.sale[c.id]||{}).sum ? fmtMoney(S.sale[c.id].sum) : '—', total:L=>fmtNum(L.reduce((t,c)=>t+((S.sale[c.id]||{}).sum||0), 0)) },
     slast: { id:'slast', label:'آخرین خرید', sort:c=>(S.sale[c.id]||{}).last||0, text:c=>personDateKey((S.sale[c.id]||{}).last), cell:c=>`<span class="num">${personDateKey((S.sale[c.id]||{}).last)||'—'}</span>` },
     bn: { id:'bn', label:'تعداد خرید از او', sort:c=>(S.buy[c.id]||{}).n||0, text:c=>(S.buy[c.id]||{}).n||0, cell:c=>fmtNum((S.buy[c.id]||{}).n||0) },
-    bsum: { id:'bsum', label:'جمع خرید از او (تومان)', sort:c=>(S.buy[c.id]||{}).sum||0, text:c=>(S.buy[c.id]||{}).sum||0, cell:c=>(S.buy[c.id]||{}).sum ? fmtNum(S.buy[c.id].sum) : '—', total:L=>fmtNum(L.reduce((t,c)=>t+((S.buy[c.id]||{}).sum||0), 0)) },
+    bsum: { id:'bsum', label:'جمع خرید از او (تومان)', sort:c=>(S.buy[c.id]||{}).sum||0, text:c=>(S.buy[c.id]||{}).sum||0, cell:c=>(S.buy[c.id]||{}).sum ? fmtMoney(S.buy[c.id].sum) : '—', total:L=>fmtNum(L.reduce((t,c)=>t+((S.buy[c.id]||{}).sum||0), 0)) },
     blast: { id:'blast', label:'آخرین خرید', sort:c=>(S.buy[c.id]||{}).last||0, text:c=>personDateKey((S.buy[c.id]||{}).last), cell:c=>`<span class="num">${personDateKey((S.buy[c.id]||{}).last)||'—'}</span>` },
     /* مانده‌حساب (فقط برای کسی که مالی را می‌بیند): + بدهکار به ما، − بستانکار */
     balance: { id:'balance', label:'مانده حساب (تومان)', sort:c=>finPersonBalance(c.id), text:c=>finPersonBalance(c.id),
@@ -444,8 +444,8 @@ function customerTransactions(c){
     meta:`${t.status!=='done'? statusBadge3(t.status)+' ' : ''}${finAmountHtml(t)}`, open:`openFinTxn(${t.id})` }));
   if((canFin() || canInv()) && INV.loaded) INV.purchases.filter(p=>p.supplierId===c.id).forEach(p=>out.push({ y:p.year, m:p.month, d:p.day, kind:'خرید',
     title: invItemsOf(p.id).map(i=> i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه')).join('، ') || 'خرید',
-    meta:`<span class="num" style="font-weight:700">${fmtNum(invPurchaseTotal(p.id))}</span>`, open:`openInvPurchase(${p.id})` }));
-  SALES.filter(s=>s.customerId===c.id).forEach(s=>out.push({ y:s.year, m:s.month, d:s.day, kind:'فروش', title: saleItemsFor(s.id).map(i=>i.productName).filter(Boolean).join('، ') || 'فروش', meta:`<span class="num" style="font-weight:700">${fmtNum(saleTotal(s.id))}</span>`, open:`openSaleDetailModal(${s.id})` }));
+    meta:`<span class="num" style="font-weight:700">${fmtMoney(invPurchaseTotal(p.id))}</span>`, open:`openInvPurchase(${p.id})` }));
+  SALES.filter(s=>s.customerId===c.id).forEach(s=>out.push({ y:s.year, m:s.month, d:s.day, kind:'فروش', title: saleItemsFor(s.id).map(i=>i.productName).filter(Boolean).join('، ') || 'فروش', meta:`<span class="num" style="font-weight:700">${fmtMoney(saleTotal(s.id))}</span>`, open:`openSaleDetailModal(${s.id})` }));
   /* پیامک‌های فرستاده‌شده به این شخص (تولد، گروهی، تکی) */
   if(perm('smsMessage.view')){
     const L = PH_SMS[c.id];
@@ -492,7 +492,7 @@ function personHistoryModalHtml(){
     last ? tile('آخرین خرید', fmtDateShort(last.day, last.month, last.year), first && first!==last ? 'اولین: ' + fmtDateShort(first.day, first.month, first.year) : '') : '',
     inv.length > 1 ? tile('میانگین فاکتور', `<span class="num">${fmtNum(Math.round((buy - ret) / inv.length))}</span>`, '') : '',
     openOpp!==null ? tile('فرصت باز', fmtNum(openOpp), '') : '',
-    bal!==null && (bal || inv.length) ? tile('مانده حساب', bal ? `<span class="num ${bal>0?'fin-a-payment':'fin-a-receipt'}">${fmtNum(Math.abs(bal))}</span>` : 'تسویه', bal ? (bal>0 ? 'بدهکار' : 'بستانکار') : '') : '',
+    bal!==null && (bal || inv.length) ? tile('مانده حساب', bal ? `<span class="num ${bal>0?'fin-a-payment':'fin-a-receipt'}">${fmtMoney(Math.abs(bal))}</span>` : 'تسویه', bal ? (bal>0 ? 'بدهکار' : 'بستانکار') : '') : '',
   ].filter(Boolean).join('');
   const kinds = [...new Set(all.map(t=>t.kind))], kf = kinds.includes(state.phKind) ? state.phKind : '';
   const list = kf ? all.filter(t=>t.kind===kf) : all;
@@ -831,7 +831,7 @@ function updateSaleTotal(){
   saleReadAdj();
   const idxs = saleRowEls().map(row=>+row.getAttribute('data-idx'));
   const sp = saleSpread(idxs.map(i=>{ const it = readSaleLine(i); if(it.discount===undefined) it.discount = 0; return it; }));
-  sp.forEach((it, n)=>{ const g = saleGross(it), out = document.getElementById(`sale-item-${idxs[n]}-total`); if(out) out.textContent = g ? fmtNum(g - it.discount) : ''; });
+  sp.forEach((it, n)=>{ const g = saleGross(it), out = document.getElementById(`sale-item-${idxs[n]}-total`); if(out) out.textContent = g ? fmtMoney(g - it.discount) : ''; });
   const sum = saleSums(sp, saleAdjCfg());
   docDiscShow('sale-all-disc', sum.disc, sum.gross);
   const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = fmtNum(v); };
@@ -997,12 +997,12 @@ function saleInvoiceTableHtml(items, head){
       <tbody id="sale-items-wrap">${items.map((it,idx)=>productComboRowHtml(idx, it)).join('')}</tbody></table></div>
       <div class="ip-foot">
         <button type="button" class="inv-add" onclick="addSaleLine()">+ افزودن ردیف</button>
-        <table class="ip-sums"><tr><td>مجموع</td><td class="num" id="sale-sum-gross">${fmtNum(sum.gross)}</td></tr>
+        <table class="ip-sums"><tr><td>مجموع</td><td class="num" id="sale-sum-gross">${fmtMoney(sum.gross)}</td></tr>
           <tr class="${adj.disc?'':'off'}"><td><span class="ip-adj"><span class="ip-adj-l">تخفیف</span>${saleSwitchHtml('disc', adj.disc)}${adj.disc ? docDiscPctHtml('sale-all-disc', sum.disc, sum.gross, '', 'saleDiscAll') : ''}</span></td><td class="num">${adj.disc
             ? docDiscAmtHtml('sale-all-disc', sum.disc, '', 'saleDiscAll') : '۰'}</td></tr>
           <tr class="${adj.tax?'':'off'}"><td><span class="ip-adj"><span class="ip-adj-l">مالیات</span>${saleSwitchHtml('tax', adj.tax)}${adj.tax
             ? `<input id="sale-all-tax" class="ip-adj-in ip-adj-pct num" data-no-value-restore inputmode="decimal" value="${faDigits(saleTaxPct())}" oninput="faDigitsInput(this);updateSaleTotal()"/>٪` : ''}</span></td><td class="num" id="sale-sum-tax">${fmtNum(sum.tax)}</td></tr>
-          <tr class="ip-grand"><td>مبلغ کل (تومان)</td><td class="num" id="sale-sum-payable">${fmtNum(sum.payable)}</td></tr>
+          <tr class="ip-grand"><td>مبلغ کل (تومان)</td><td class="num" id="sale-sum-payable">${fmtMoney(sum.payable)}</td></tr>
           <tr class="ip-words"><td colspan="2" id="sale-sum-words">${sum.payable? `${faNumWords(sum.payable)} تومان` : ''}</td></tr></table>
       </div></div>
     <div class="field ip-note"><label>توضیحات</label><textarea id="sale-note" rows="2">${String(head.note || '').replace(/</g,'&lt;')}</textarea></div>
@@ -1092,7 +1092,7 @@ function saleModalHtml(){
         actions: saleActionsHtml(editSaleObj, dt, items),
       })}
       ${docMetaFieldsHtml('sale', editSaleObj, '', false)}
-      <div data-print="محصولات" style="display:none">${spread.filter(it=>it.productId||it.productName).map((it,n)=>{ const p = PRODUCTS.find(x=>String(x.id)===String(it.productId)); const c = saleLineCalc(it, cfg); return `${faDigits(n+1)}. ${(p&&p.name)||it.productName||'—'}${it.serial? ' — '+it.serial : ''} — ${fmtNum(it.qty||1)} × ${fmtNum(it.price||0)}${c.disc? ' — تخفیف '+fmtNum(c.disc) : ''}${c.tax? ' — مالیات '+fmtNum(c.tax) : ''} = ${fmtNum(c.total)}`; }).join('<br>')}<br>مجموع: ${fmtNum(sum.gross)}${cfg.discOn? '<br>تخفیف: '+fmtNum(sum.disc) : ''}${cfg.taxOn? '<br>مالیات: '+fmtNum(sum.tax) : ''}<br><b>مبلغ نهایی: ${fmtNum(sum.payable)}</b>${(state.saleModalNoteOverride||(editSaleObj&&editSaleObj.note))? '<br>توضیحات: '+String(state.saleModalNoteOverride||editSaleObj.note).replace(/</g,'&lt;') : ''}</div>` });
+      <div data-print="محصولات" style="display:none">${spread.filter(it=>it.productId||it.productName).map((it,n)=>{ const p = PRODUCTS.find(x=>String(x.id)===String(it.productId)); const c = saleLineCalc(it, cfg); return `${faDigits(n+1)}. ${(p&&p.name)||it.productName||'—'}${it.serial? ' — '+it.serial : ''} — ${fmtNum(it.qty||1)} × ${fmtMoney(it.price||0)}${c.disc? ' — تخفیف '+fmtMoney(c.disc) : ''}${c.tax? ' — مالیات '+fmtMoney(c.tax) : ''} = ${fmtMoney(c.total)}`; }).join('<br>')}<br>مجموع: ${fmtMoney(sum.gross)}${cfg.discOn? '<br>تخفیف: '+fmtMoney(sum.disc) : ''}${cfg.taxOn? '<br>مالیات: '+fmtMoney(sum.tax) : ''}<br><b>مبلغ نهایی: ${fmtMoney(sum.payable)}</b>${(state.saleModalNoteOverride||(editSaleObj&&editSaleObj.note))? '<br>توضیحات: '+String(state.saleModalNoteOverride||editSaleObj.note).replace(/</g,'&lt;') : ''}</div>` });
 }
 function setSaleKind(v){ const w = v==='warranty', svc = w || !!v; if(!!state.saleService===svc && !!state.saleWarranty===w) return; state.saleService = svc; state.saleWarranty = w; if(SF_DIRTY) SF_DIRTY.closeSaleModal = true; render(); }
 async function saveSaleModal(asType){
@@ -1514,8 +1514,8 @@ function pageCustomerReports(kind){
         <td class="num">${fmtPct(convRate)}</td>
         <td class="num">${fmtNum(won.length)}</td>
         <td class="num">${purchasesThisMonth.length? fmtNum(avg):'—'}</td>
-        <td class="num">${fmtNum(revenue)}</td>
-        <td class="num">${fmtNum(adCost)}</td>
+        <td class="num">${fmtMoney(revenue)}</td>
+        <td class="num">${fmtMoney(adCost)}</td>
         <td class="num">${leadCount>0?fmtNum(cpl):'—'}</td>
         <td class="num">${won.length>0?fmtNum(cpc):'—'}</td>
       </tr>`;
@@ -1525,9 +1525,9 @@ function pageCustomerReports(kind){
       <td class="num">${fmtNum(totalLeads)}</td>
       <td class="num">${fmtPct(rate(totalWon,totalLeads))}</td>
       <td class="num">${fmtNum(totalWon)}</td>
-      <td class="num">${totalPurchases? fmtNum(Math.round(totalRevenue/totalPurchases)):'—'}</td>
-      <td class="num">${fmtNum(totalRevenue)}</td>
-      <td class="num">${fmtNum(totalAdCost)}</td>
+      <td class="num">${totalPurchases? fmtMoney(Math.round(totalRevenue/totalPurchases)):'—'}</td>
+      <td class="num">${fmtMoney(totalRevenue)}</td>
+      <td class="num">${fmtMoney(totalAdCost)}</td>
       <td class="num">${totalLeads>0?fmtNum(Math.round(totalAdCost/totalLeads)):'—'}</td>
       <td class="num">${totalWon>0?fmtNum(Math.round(totalAdCost/totalWon)):'—'}</td>
     </tr>`;
@@ -1566,7 +1566,7 @@ function pageCustomerReports(kind){
           <td class="num" style="${bs}">${fmtNum(s.visitors)}</td>
           <td class="num" style="${bs}">${fmtNum(s.leads)}</td>
           <td class="num" style="${bs}">${fmtNum(won.length)}</td>
-          <td class="num" style="${bs}">${fmtNum(revenue)}</td>
+          <td class="num" style="${bs}">${fmtMoney(revenue)}</td>
           <td class="num" style="${bs}">${fmtPct(convRate)}</td>
           <td class="num" style="${bs}">${roi===null?'—':fmtPct(roi)}</td>
         </tr>`;
@@ -1583,7 +1583,7 @@ function pageCustomerReports(kind){
         <td class="num">${fmtNum(t.visitors)}</td>
         <td class="num">${fmtNum(t.leads)}</td>
         <td class="num">${fmtNum(t.customers)}</td>
-        <td class="num">${fmtNum(t.revenue)}</td>
+        <td class="num">${fmtMoney(t.revenue)}</td>
         <td class="num">${fmtPct(convRate)}</td>
         <td class="num">${roi===null?'—':fmtPct(roi)}</td>
       </tr>`;
@@ -1613,7 +1613,7 @@ function pageCustomerReports(kind){
       const roi = revenue>0? Math.round((cost/revenue)*1000)/10 : null;
       return `<tr>
         <td style="font-weight:700">${m}</td>
-        <td class="num">${fmtNum(cost)}</td>
+        <td class="num">${fmtMoney(cost)}</td>
         <td class="num">${fmtNum(leadCount)}</td>
         <td class="num">${leadCount>0?fmtNum(cpl):'—'}</td>
         <td class="num">${roi===null?'—':fmtPct(roi)}</td>
@@ -1639,7 +1639,7 @@ function pageCustomerReports(kind){
         return `<tr>
           ${idx===0 ? `<td style="font-weight:700;${bs}" rowspan="${acqChannels.length}">${m}</td>` : ''}
           <td style="font-weight:700;${bs}">${ch.name}</td>
-          <td class="num" style="${bs}">${fmtNum(cost)}</td>
+          <td class="num" style="${bs}">${fmtMoney(cost)}</td>
           <td class="num" style="${bs}">${fmtNum(leadCount)}</td>
           <td class="num" style="${bs}">${leadCount>0?fmtNum(cpl):'—'}</td>
           <td class="num" style="${bs}">${roi===null?'—':fmtPct(roi)}</td>
@@ -1656,7 +1656,7 @@ function pageCustomerReports(kind){
       return `<tr>
         ${idx===0 ? `<td style="${bs}" rowspan="${acqChannels.length}">جمع کل سال</td>` : ''}
         <td style="${bs}">${ch.name}</td>
-        <td class="num" style="${bs}">${fmtNum(t.cost)}</td>
+        <td class="num" style="${bs}">${fmtMoney(t.cost)}</td>
         <td class="num" style="${bs}">${fmtNum(t.leads)}</td>
         <td class="num" style="${bs}">${t.leads>0?fmtNum(cpl):'—'}</td>
         <td class="num" style="${bs}">${roi===null?'—':fmtPct(roi)}</td>
@@ -1719,8 +1719,8 @@ function saleSplitRecHtml(sale){
       ${r.method==='cheque' ? `<input id="srec-${i}-cheque" class="inv-in" placeholder="شمارهٔ چک" value="${mkEsc(r.cheque)}"/><input id="srec-${i}-due" class="inv-in" placeholder="سررسید ۱۴۰۵/۰۷/۲۰" value="${mkEsc(r.due)}"/>`
         : `<input id="srec-${i}-ref" class="inv-in" placeholder="شمارهٔ پیگیری / توضیح" value="${mkEsc(r.ref)}"/>`}
       <button type="button" class="icon-only-btn" title="حذف ردیف" onclick="saleRecDel(${i})">×</button></div>`;
-  return `<div class="sa-h">دریافت از فاکتور — جمع فاکتور ${fmtNum(total)} · دریافت‌شده ${fmtNum(paid)}${open ? ` · چک در جریان ${fmtNum(open)}` : ''} · مانده ${fmtNum(Math.max(0, total - paid - open))}</div>
-    ${prev.length ? `<div class="sa-list">${prev.map(t=>`<div onclick="state.saleAct=null;closeSaleModal&&closeSaleModal();openFinTxn(${t.id})" style="cursor:pointer"><span>${fmtDateShort(t.day, t.month, t.year)} · ${mkLabel(FIN_METHODS, t.method)}${(finAcc(t.accountId)||{}).name ? ' · ' + finAcc(t.accountId).name : ''}</span><b class="num">${fmtNum(t.amount)}</b></div>`).join('')}</div>` : ''}
+  return `<div class="sa-h">دریافت از فاکتور — جمع فاکتور ${fmtMoney(total)} · دریافت‌شده ${fmtMoney(paid)}${open ? ` · چک در جریان ${fmtNum(open)}` : ''} · مانده ${fmtMoney(Math.max(0, total - paid - open))}</div>
+    ${prev.length ? `<div class="sa-list">${prev.map(t=>`<div onclick="state.saleAct=null;closeSaleModal&&closeSaleModal();openFinTxn(${t.id})" style="cursor:pointer"><span>${fmtDateShort(t.day, t.month, t.year)} · ${mkLabel(FIN_METHODS, t.method)}${(finAcc(t.accountId)||{}).name ? ' · ' + finAcc(t.accountId).name : ''}</span><b class="num">${fmtMoney(t.amount)}</b></div>`).join('')}</div>` : ''}
     <div class="srec">${rows.map(row).join('')}</div>
     <div class="srec-foot"><button type="button" class="inv-add" onclick="saleRecAdd()">+ افزودن روش دیگر</button>
       <span class="fin-dim">جمع این دریافت‌ها: <b class="num">${fmtNum(now)}</b>${now > Math.max(0, total - paid - open) ? ' — بیشتر از مانده فاکتور است' : ''}</span>

@@ -195,11 +195,11 @@ function invPurchasesHtml(){
     { id:'type', label:'نوع', filter:'select', options:[['all','همه'],['invoice','خرید'],['return','برگشت از خرید']], match:(p,v)=>p.docType===v, sort:p=>p.docType, text:p=>p.docType==='return' ? 'برگشت از خرید' : 'خرید', cell:p=>p.docType==='return' ? stPill('برگشت از خرید','r') : stPill('خرید','n') },
     ...(invAllUnits() ? [{ id:'unit', label:'واحد', filter:true, text:p=>finUnitName(p.unitId), cell:p=>finUnitName(p.unitId)||'—' }] : []),
     ...(()=>{ const sg = p => (p.docType==='return' ? -1 : 1), sum = (p, f) => sg(p) * invItemsOf(p.id).reduce((t, i)=>t + f(i), 0);
-      const m = (id, label, f, hid) => ({ id, label, range:'num', defaultHidden:!!hid, sort:p=>sum(p, f), text:p=>String(sum(p, f)), cell:p=>{ const v = sum(p, f); return v ? `<span class="num">${fmtNum(v)}</span>` : '<span class="fin-dim">—</span>'; }, total:L=>fmtNum(L.reduce((t, p)=>t + sum(p, f), 0)) });
+      const m = (id, label, f, hid) => ({ id, label, range:'num', defaultHidden:!!hid, sort:p=>sum(p, f), text:p=>String(sum(p, f)), cell:p=>{ const v = sum(p, f); return v ? `<span class="num">${fmtMoney(v)}</span>` : '<span class="fin-dim">—</span>'; }, total:L=>fmtMoney(L.reduce((t, p)=>t + sum(p, f), 0)) });
       return [ m('gross', 'مبلغ قبل از تخفیف', i=>invGross(i)), m('disc', 'تخفیف', i=>+i.discount||0), m('tax', 'مالیات', i=>+i.tax||0), m('net', 'خالص (پس از تخفیف)', i=>invGross(i) - (+i.discount||0), true) ]; })(),
-    { id:'total', label:'مبلغ کل (تومان)', range:'num', sort:p=>invPurchaseTotal(p.id), cell:p=>`<b class="num">${fmtNum(invPurchaseTotal(p.id))}</b>`, total:L=>fmtNum(L.reduce((s,p)=>s+invPurchaseTotal(p.id), 0)) },
+    { id:'total', label:'مبلغ کل (تومان)', range:'num', sort:p=>invPurchaseTotal(p.id), cell:p=>`<b class="num">${fmtMoney(invPurchaseTotal(p.id))}</b>`, total:L=>fmtMoney(L.reduce((s,p)=>s+invPurchaseTotal(p.id), 0)) },
     { id:'left', label:'مانده پرداخت', sort:left, filter:'select', options:[['all','همه'],['due','پرداخت‌نشده'],['paid','تسویه‌شده']], match:(p,v)=> v==='due' ? left(p)>0 : left(p)<=0,
-      cell:p=>{ if(p.docType==='return') return '<span class="fin-dim">—</span>'; const l = left(p); return l>0 ? `<span class="num fin-a-payment">${fmtNum(l)}</span>` : '<span class="fin-a-receipt">تسویه</span>'; }, total:L=>fmtNum(L.reduce((s,p)=>s+Math.max(0, left(p)), 0)) },
+      cell:p=>{ if(p.docType==='return') return '<span class="fin-dim">—</span>'; const l = left(p); return l>0 ? `<span class="num fin-a-payment">${fmtMoney(l)}</span>` : '<span class="fin-a-receipt">تسویه</span>'; }, total:L=>fmtMoney(L.reduce((s,p)=>s+Math.max(0, left(p)), 0)) },
     docApprovalCol('purchase'),
     { id:'note', label:'شرح', align:'right', defaultHidden:true, ellipsis:true, text:p=>p.note||'', cell:p=>p.note||'—' },
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:p=>docUserName(p.createdBy), cell:p=>docUserName(p.createdBy)||'—' },
@@ -353,7 +353,7 @@ function invPurchaseFormHtml(){
   }
   const pay = p && !isRet ? (()=>{ const total = invPurchaseTotal(p.id), pd = invPaid(p.id), left = total - pd.paid - pd.open;
     const txns = FIN.loaded ? FIN.txns.filter(x=>x.purchaseId===p.id) : [];
-    return `<div class="fin-salepay" data-print="پرداخت‌ها"><span>پرداخت‌شده: <b class="num">${fmtNum(pd.paid)}</b></span>${pd.open? `<span>در جریان: <b class="num">${fmtNum(pd.open)}</b></span>` : ''}
+    return `<div class="fin-salepay" data-print="پرداخت‌ها"><span>پرداخت‌شده: <b class="num">${fmtMoney(pd.paid)}</b></span>${pd.open? `<span>در جریان: <b class="num">${fmtNum(pd.open)}</b></span>` : ''}
       <span class="${left>0?'fin-a-payment':'fin-a-receipt'}">${left>0 ? `مانده: <b class="num">${fmtNum(left)}</b>` : 'تسویه شده'}</span>
       ${txns.map(x=>`<a class="cust-link" onclick="openFinTxn(${x.id})">پرداخت ${faDigits(x.docNo)}</a>`).join('')}
       ${left>0 && perm('payment.create') ? `<button type="button" class="btn secondary small" onclick="openFinTxn('new','payment',{personId:${p.supplierId}, purchaseId:${p.id}, amount:${left}, unitId:${p.unitId||0}})">ثبت پرداخت</button>` : ''}</div>`; })() : '';
@@ -374,12 +374,12 @@ function invPurchaseFormHtml(){
       <tbody>${rows.map(rowHtml).join('')}</tbody></table></div>
       <div class="ip-foot">
         ${ro ? '<span></span>' : `<button type="button" class="inv-add" onclick="invRowAdd()">+ افزودن ردیف</button>`}
-        <table class="ip-sums"><tr><td>مجموع</td><td class="num" id="ip-sum-gross">${fmtNum(t.gross)}</td></tr>
+        <table class="ip-sums"><tr><td>مجموع</td><td class="num" id="ip-sum-gross">${fmtMoney(t.gross)}</td></tr>
           <tr class="${adj.disc?'':'off'}"><td><span class="ip-adj"><span class="ip-adj-l">تخفیف</span>${ro ? '' : invTogHtml(adj.disc, `invAdjToggle('disc')`)}${adj.disc ? docDiscPctHtml('ip-all-disc', t.disc, t.gross, dis, 'invDiscAll') : ''}</span></td><td class="num">${adj.disc
             ? docDiscAmtHtml('ip-all-disc', t.disc, dis, 'invDiscAll') : '۰'}</td></tr>
           <tr class="${adj.tax?'':'off'}"><td><span class="ip-adj"><span class="ip-adj-l">مالیات</span>${ro ? '' : invTogHtml(adj.tax, `invAdjToggle('tax')`)}${adj.tax
             ? `<input id="ip-all-tax" class="ip-adj-in ip-adj-pct num" data-no-value-restore inputmode="decimal" ${dis} value="${faDigits(invTaxPct())}" oninput="faDigitsInput(this);invRecalc()"/>٪` : ''}</span></td><td class="num" id="ip-sum-tax">${fmtNum(t.tax)}</td></tr>
-          <tr class="ip-grand"><td>مبلغ کل (تومان)</td><td class="num" id="ip-sum-total">${fmtNum(t.total)}</td></tr></table>
+          <tr class="ip-grand"><td>مبلغ کل (تومان)</td><td class="num" id="ip-sum-total">${fmtMoney(t.total)}</td></tr></table>
       </div></div>
     ${bars}
     ${docMetaFieldsHtml('ip', p, dis)}
@@ -389,7 +389,7 @@ function invPurchaseFormHtml(){
     </div>
     ${pay}
     ${p && canFin() ? `<details class="fin-jr-d" data-print="سند حسابداری"><summary>سند حسابداری</summary><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
-      ${invJournal(p).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtNum(l.debit) : ''}</td><td class="num">${l.credit? fmtNum(l.credit) : ''}</td></tr>`).join('')}</tbody></table></details>` : ''}` });
+      ${invJournal(p).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtMoney(l.debit) : ''}</td><td class="num">${l.credit? fmtMoney(l.credit) : ''}</td></tr>`).join('')}</tbody></table></details>` : ''}` });
 }
 async function saveInvPurchase(){
   invHarvest();
@@ -516,7 +516,7 @@ function invCardexFormHtml(){
   return stdFormHtml({ entity:'کاردکس', isEdit:true, name:p.name, width:820, readOnly:true, onClose:'closeInvCardex', body:`
     <div class="fin-accbal">${first ? `اول دوره: <b class="num">${invQtyFmt(first.qty)}</b> — ` : ''}جمع ورود: <b class="num">${invQtyFmt(tin)}</b>${showCost ? ` (${fmtNum(Math.round(vin))} تومان)` : ''} — جمع خروج: <b class="num">${invQtyFmt(tout)}</b>${showCost ? ` (${fmtNum(Math.round(vout))} تومان)` : ''} — موجودی: <b class="num">${invQtyFmt(s.qty)}</b>${showCost && s.avg ? ` — میانگین بهای واحد: <b class="num">${fmtNum(Math.round(s.avg))}</b> تومان` : ''}${whTxt ? `<div class="de-hint" style="margin:4px 0 0">${whTxt}</div>` : ''}</div>
     <div class="field" data-print="کاردکس">${rows.length ? `<div class="fin-ledger" style="max-height:420px"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>شرح</th>${many ? '<th>انبار</th>' : ''}<th>ورود</th><th>خروج</th><th>مانده</th>${showCost ? '<th>بهای واحد</th>' : ''}</tr></thead><tbody>
-      ${rows.map(e=>`<tr class="fin-ledger-row" onclick="${invEventOpen(e)}"><td class="num">${fmtDateShort(e.ref.day, e.ref.month, e.ref.year)}</td><td>${invEventLabel(e)}</td>${many ? `<td>${whName(e.wh)}</td>` : ''}<td class="num">${e.qty>0 ? invQtyFmt(e.qty) : ''}</td><td class="num">${e.qty<0 ? invQtyFmt(-e.qty) : ''}</td><td class="num">${invQtyFmt(e.balance)}</td>${showCost ? `<td class="num">${e.unitCost ? fmtNum(Math.round(e.unitCost)) : '—'}</td>` : ''}</tr>`).join('')}
+      ${rows.map(e=>`<tr class="fin-ledger-row" onclick="${invEventOpen(e)}"><td class="num">${fmtDateShort(e.ref.day, e.ref.month, e.ref.year)}</td><td>${invEventLabel(e)}</td>${many ? `<td>${whName(e.wh)}</td>` : ''}<td class="num">${e.qty>0 ? invQtyFmt(e.qty) : ''}</td><td class="num">${e.qty<0 ? invQtyFmt(-e.qty) : ''}</td><td class="num">${invQtyFmt(e.balance)}</td>${showCost ? `<td class="num">${e.unitCost ? fmtMoney(Math.round(e.unitCost)) : '—'}</td>` : ''}</tr>`).join('')}
       </tbody></table></div>` : '<div class="de-hint">هنوز گردشی ندارد.</div>'}</div>` });
 }
 
@@ -752,7 +752,7 @@ function pageReturnsTab(only){
     { id:'ref', label:'سند اصلی', keepDigits:true, text:r=>r.ref, cell:r=>r.ref },
     { id:'n', label:'اقلام', sort:r=>r.n, text:r=>r.n, cell:r=>`<span class="num">${fmtNum(r.n)}</span>` },
     { id:'items', label:'کالا', align:'right', keepDigits:true, filter:true, text:r=>r.items, cell:r=>r.items||'—' },
-    { id:'total', label:'مبلغ (تومان)', sort:r=>r.total, text:r=>r.total, cell:r=>`<span class="num">${fmtNum(r.total)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((t,r)=>t+r.total, 0))}</span>` },
+    { id:'total', label:'مبلغ (تومان)', sort:r=>r.total, text:r=>r.total, cell:r=>`<span class="num">${fmtMoney(r.total)}</span>`, total:L=>`<span class="num">${fmtMoney(L.reduce((t,r)=>t+r.total, 0))}</span>` },
   ];
   /* فروش › برگشتی = برگشت از فروش، خرید › برگشتی = برگشت از خرید (ستون «نوع» فقط وقتی هر دو در یک جدول‌اند) */
   const tk = only ? 'returns_' + only : 'returns', C = only ? cols.filter(c=>c.id!=='kind') : cols;
@@ -839,6 +839,6 @@ function retPickHtml(){
     <div class="field"><label>${kind==='sale' ? 'فاکتور فروشی که برمی‌گردد (اختیاری)' : 'فاکتور خریدی که برمی‌گردد (اختیاری)'}</label>
       <input id="retpick-q" autocomplete="off" placeholder="نام ${kind==='sale' ? 'مشتری' : 'تأمین‌کننده'}، شماره یا کالا…" oninput="retPickFilter(this)"/></div>
     <div id="retpick-list" class="retpick-list">${rows.map(r=>`<button type="button" class="retpick-row" data-q="${qa(toLatinDigits((r.party+' '+r.no+' '+r.items).toLowerCase()))}" onclick="retPickGo(${r.id})">
-      <span class="num">${faDigits(r.no)}</span><span class="num">${r.date}</span><b>${qa(r.party||'—')}</b><i>${qa(r.items)}</i><span class="num">${fmtNum(r.total)}</span></button>`).join('') || '<div class="tf-note">فاکتوری نیست</div>'}</div>
+      <span class="num">${faDigits(r.no)}</span><span class="num">${r.date}</span><b>${qa(r.party||'—')}</b><i>${qa(r.items)}</i><span class="num">${fmtMoney(r.total)}</span></button>`).join('') || '<div class="tf-note">فاکتوری نیست</div>'}</div>
     <div class="de-hint">فرم برگشت با همان ${kind==='sale' ? 'مشتری' : 'تأمین‌کننده'} و ردیف‌های فاکتور باز می‌شود؛ تعداد هر ردیف را می‌توانید کم کنید.</div>` });
 }

@@ -59,8 +59,8 @@ function invPlanHtml(){
     { id:'top', label:'سقف موجودی', sort:r=>r.top, text:r=>Math.round(r.top), cell:r=>r.top ? q(r.top) : '—' },
     { id:'qty', label:'مقدار خرید', sort:r=>r.qty, text:r=>r.qty, cell:r=> ed ? `<input class="inv-in num plan-qty" data-no-value-restore inputmode="decimal" value="${r.qty ? faDigits(Math.round(r.qty*100)/100) : ''}" placeholder="—" title="${r.edited ? `پیشنهاد نرم‌افزار: ${q(r.suggest)}` : 'پیشنهاد نرم‌افزار'}" onclick="event.stopPropagation()" onchange="planSetQty(${r.p.id}, this.value)"/>${r.edited ? `<span class="fin-dim plan-sug" title="پیشنهاد نرم‌افزار">${q(r.suggest)}</span>` : ''}` : (r.qty ? `<b>${q(r.qty)}</b>` : '—') },
     { id:'supplier', label:'تأمین‌کننده', filter:true, sort:r=>rptPersonName(r.supId), text:r=>r.supId ? rptPersonName(r.supId) : '', cell:r=>r.supId ? rptPersonName(r.supId) : '—' },
-    ...(perm('product.cost') ? [{ id:'cost', label:'آخرین بهای خرید', sort:r=>r.cost, text:r=>Math.round(r.cost), cell:r=>r.cost ? fmtNum(r.cost) : '—' },
-      { id:'amount', label:'مبلغ تقریبی', sort:r=>r.amount, text:r=>Math.round(r.amount), cell:r=>r.amount ? fmtNum(r.amount) : '—', total:L=>fmtNum(L.reduce((s, r)=>s + r.amount, 0)) }] : []),
+    ...(perm('product.cost') ? [{ id:'cost', label:'آخرین بهای خرید', sort:r=>r.cost, text:r=>Math.round(r.cost), cell:r=>r.cost ? fmtMoney(r.cost) : '—' },
+      { id:'amount', label:'مبلغ تقریبی', sort:r=>r.amount, text:r=>Math.round(r.amount), cell:r=>r.amount ? fmtMoney(r.amount) : '—', total:L=>fmtMoney(L.reduce((s, r)=>s + r.amount, 0)) }] : []),
   ];
   const st = getTableState('invPlan'); if(st.filters.level===undefined) st.filters.level = 'buy';
   const t = getCurrentPersianYMD();

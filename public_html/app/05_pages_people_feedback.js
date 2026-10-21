@@ -505,7 +505,7 @@ function pageProducts(){
     { id:'whs', label:'انبار', text:p=>p.isStock===false ? '' : p.warehouseIds.length ? p.warehouseIds.map(whName).join('، ') : 'همه', cell:p=>p.isStock===false ? '—' : p.warehouseIds.length ? p.warehouseIds.map(whName).join('، ') : 'همه' },
     { id:'name', label:'عنوان', strong:true, sort:p=>p.name, filter:true, text:p=>p.name||'', cell:p=>p.name },
     { id:'priceUsd', label:'قیمت ($)', sort:p=>p.priceUsd||0, cell:p=>`<span class="num">${p.priceUsd!==null? fmtNum(p.priceUsd) : '—'}</span>` },
-    { id:'price', label:'قیمت (تومان)', sort:p=>p.price, filter:true, text:p=>String(p.price), cell:p=>`<span class="num">${fmtNum(p.price)}</span>` },
+    { id:'price', label:'قیمت (تومان)', sort:p=>p.price, filter:true, text:p=>String(p.price), cell:p=>`<span class="num">${fmtMoney(p.price)}</span>` },
   ].filter(c=>!(svc && c.id==='whs'));
   const list = PRODUCTS.filter(p=>(p.isStock===false)===svc);
   return pageShell({ title: svc ? 'خدمات' : 'کالا', tools:`

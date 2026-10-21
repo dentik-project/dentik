@@ -33,7 +33,7 @@ function pageSuppliersTab(){
     { id:'lead', label:'تحویل', sort:c=>+D(c).leadDays||0, text:c=>D(c).leadDays||'', cell:c=>D(c).leadDays ? `${faDigits(D(c).leadDays)} روز` : '—' },
     { id:'rating', label:'امتیاز', sort:c=>+D(c).rating||0, filter:'select', options:[['all','همه'],['5','۵'],['4','۴ و بیشتر'],['low','کمتر از ۳']], match:(c,v)=>{ const r = +D(c).rating||0; return v==='low' ? r && r<3 : r>=+v; }, text:c=>D(c).rating||'', cell:c=>`<span class="supp-stars">${suppStars(+D(c).rating||0)}</span>` },
     { id:'n', label:'خرید', sort:c=>(st[c.id]||{}).n||0, text:c=>(st[c.id]||{}).n||0, cell:c=>fmtNum((st[c.id]||{}).n||0) },
-    { id:'sum', label:'جمع خرید (تومان)', sort:c=>(st[c.id]||{}).sum||0, text:c=>(st[c.id]||{}).sum||0, cell:c=>`<span class="num">${fmtNum((st[c.id]||{}).sum||0)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((s,c)=>s+((st[c.id]||{}).sum||0), 0))}</span>` },
+    { id:'sum', label:'جمع خرید (تومان)', sort:c=>(st[c.id]||{}).sum||0, text:c=>(st[c.id]||{}).sum||0, cell:c=>`<span class="num">${fmtMoney((st[c.id]||{}).sum||0)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((s,c)=>s+((st[c.id]||{}).sum||0), 0))}</span>` },
     { id:'last', label:'آخرین خرید', sort:c=>(st[c.id]||{}).last||0, text:c=>(st[c.id]||{}).last||'', cell:c=>(st[c.id]||{}).last ? `<span class="num">${personDateKey((st[c.id]||{}).last)}</span>` : '—' },
   ];
   return pageShell({ title:'بانک تأمین‌کنندگان', tableKey:'suppliers', tools:`${dtSearchBoxHtml('suppliers', cols)}${canPersons() ? `<button class="btn" onclick="openCustomerModal(false, 'supplier')">+ تأمین‌کننده</button>` : ''}`, body:`
@@ -56,7 +56,7 @@ function supplierProfileHtml(){
     links:`${personActionsBtn(c)}<button type="button" class="sf-ico" title="پروندهٔ شخص" onclick="stdFormClose('closeSupplierProfile').then(()=>openCustomerProfile(${c.id}))">${ICO.user||ICO.form}</button>`, body:`
     <div class="supp-head"><div><b>${mkEsc(personLabel(c))}</b>${c.company && c.name ? ` · ${mkEsc(c.name)}` : ''}</div>
       <div class="fin-dim">${[c.phone ? faDigits(c.phone) : '', c.city||'', c.address||''].filter(Boolean).map(mkEsc).join(' · ') || 'تلفن و نشانی در پروندهٔ شخص'}</div>
-      <div class="supp-kpis"><span>خرید: <b class="num">${fmtNum(st.n)}</b></span><span>جمع: <b class="num">${fmtNum(st.sum)}</b></span><span>آخرین: <b class="num">${st.last ? personDateKey(st.last) : '—'}</b></span></div></div>
+      <div class="supp-kpis"><span>خرید: <b class="num">${fmtNum(st.n)}</b></span><span>جمع: <b class="num">${fmtMoney(st.sum)}</b></span><span>آخرین: <b class="num">${st.last ? personDateKey(st.last) : '—'}</b></span></div></div>
     <div class="field"><label>امتیاز</label><div class="supp-rate">${[1,2,3,4,5].map(n=>`<button type="button" ${dis} class="${(+d.rating||0)>=n?'on':''}" onclick="suppRate(${n})">★</button>`).join('')}<input type="hidden" id="sp-rating" value="${+d.rating||0}"/></div></div>
     <div class="field"><label>دسته‌های کالا</label><div class="mk-checks">${cats.map(x=>`<label><input type="checkbox" name="sp-cat" value="${coEsc(x)}" ${(d.categories||[]).includes(x)?'checked':''} ${dis}/> ${mkEsc(x)}</label>`).join('') || '<span class="fin-dim">دسته‌ای نیست</span>'}</div></div>
     ${SUPP_FIELDS.map(([title, fields])=>`<div class="settings-h" style="margin:10px 0 4px">${title}</div><div class="co-grid">${fields.map(input).join('')}</div>`).join('')}

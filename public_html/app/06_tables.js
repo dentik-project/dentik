@@ -63,7 +63,7 @@ function dtExportExcel(key){
   const plain = (c, r)=>{ try{ return String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim(); }catch(e){ return ''; } };
   /* عددها به‌صورت عدد واقعی (قابل جمع در Excel)؛ مقدار با صفر اول مثل تلفن متن می‌ماند */
   const cellVal = t=>{ const n = toLatinDigits(t).replace(/[٬,]/g,'').trim(); return /^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(n) ? +n : t; };
-  const rows = (DT_FILTERED_LISTS[key]||[]).map(r=>vis.map(c=>cellVal(plain(c, r))));
+  const rows = (DT_FILTERED_LISTS[key]||[]).map(r=>vis.map(c=>c.asText ? plain(c, r) : cellVal(plain(c, r))));
   const title = (TABLE_REGISTRY.find(t=>t[0]===key)||[])[1] || (document.querySelector('.pg-title')||{}).textContent || 'جدول';
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([vis.map(c=>c.label||c.menuLabel), ...rows]), 'Sheet1');

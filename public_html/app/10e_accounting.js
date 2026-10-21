@@ -184,8 +184,8 @@ function finJournalFormHtml(){
     <datalist id="fj-person-list"></datalist>
     <div class="field"><div class="ip-wrap"><table class="ip-table ip-fj"><thead><tr><th>#</th><th>حساب</th><th>شخص (تفصیلی)</th><th>شرح ردیف</th><th>بدهکار</th><th>بستانکار</th><th></th></tr></thead>
       <tbody>${lines.map(row).join('')}</tbody>
-      <tfoot><tr><td></td><td colspan="3"><button type="button" class="inv-add" onclick="fjAdd()">+ افزودن ردیف</button> <span id="fj-diff" style="margin-right:12px">${sumD===sumC ? '<span class="fin-a-receipt">متوازن</span>' : `<span class="fin-a-payment">اختلاف ${fmtNum(Math.abs(sumD-sumC))}</span>`}</span></td>
-        <td class="num ip-total" id="fj-sum-d">${fmtNum(sumD)}</td><td class="num ip-total" id="fj-sum-c">${fmtNum(sumC)}</td><td></td></tr></tfoot></table></div></div>
+      <tfoot><tr><td></td><td colspan="3"><button type="button" class="inv-add" onclick="fjAdd()">+ افزودن ردیف</button> <span id="fj-diff" style="margin-right:12px">${sumD===sumC ? '<span class="fin-a-receipt">متوازن</span>' : `<span class="fin-a-payment">اختلاف ${fmtMoney(Math.abs(sumD-sumC))}</span>`}</span></td>
+        <td class="num ip-total" id="fj-sum-d">${fmtMoney(sumD)}</td><td class="num ip-total" id="fj-sum-c">${fmtMoney(sumC)}</td><td></td></tr></tfoot></table></div></div>
     <div class="tf-note">هر ردیف فقط بدهکار یا بستانکار است و جمع دو ستون باید برابر باشد. برای حساب‌های دریافتنی و پرداختنی، شخص را انتخاب کنید تا در حساب آن شخص بیاید.</div>` });
 }
 async function saveFinJournal(){

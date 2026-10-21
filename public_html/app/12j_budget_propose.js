@@ -88,7 +88,7 @@ function budProposeHtml(){
         <td><input class="fin-bcell num" value="${g.monthly ? fmtNum(g.monthly) : ''}" placeholder="${fmtNum(g.suggest)}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="budPropEdit('${g.key}', this.value)"/></td></tr>`).join('')}
       <tr class="fin-bt-tot"><td class="fin-bt-name">جمع</td><td></td>${tot.m.map(v=>`<td class="num">${n(v)}</td>`).join('')}<td class="num">${n((tot.m[0]+tot.m[1]+tot.m[2])/3)}</td><td class="num"><b>${fmtNum(tot.monthly)}</b></td></tr>
     </tbody></table></div>
-    <div class="tf-note" style="margin-top:8px">ثابت: <b class="num">${fmtNum(fixedSum)}</b> · متغیر: <b class="num">${fmtNum(tot.monthly - fixedSum)}</b> تومان در ماه —
+    <div class="tf-note" style="margin-top:8px">ثابت: <b class="num">${fmtMoney(fixedSum)}</b> · متغیر: <b class="num">${fmtMoney(tot.monthly - fixedSum)}</b> تومان در ماه —
       جمع ${fmtNum(F.list.length)} ماه: <b class="num">${fmtNum(tot.monthly * F.list.length)}</b> تومان.
       با «اعمال»، هر سرفصل بودجه یک سرفصل والد می‌شود، ریزسرفصل‌هایش زیر آن می‌روند و این مبلغ‌ها در جدول بودجهٔ ${F.list.map(m=>MONTHS[m-1]).join('، ')} نوشته می‌شوند.</div>`;
   return stdFormHtml({ entity:'پیشنهاد بودجه', isEdit:true, name:'بر اساس هزینه‌های ۳ ماه گذشته', width:980, noPrint:true, onSave:'applyBudPropose()', saveLabel:'اعمال روی بودجه', onClose:'closeBudPropose', body });

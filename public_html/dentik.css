@@ -3237,3 +3237,6 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .tkf-nin{ align-items:flex-start; }
 .tkf-nin textarea{ min-height:66px; }
 .tkf-nin .tkf-send{ margin-top:4px; }
+.cur-opts{ display:flex; gap:10px; flex-wrap:wrap; }
+.cur-opt{ display:flex; align-items:center; gap:8px; padding:10px 14px; border:1px solid var(--dt-line,#E5E5E5); border-radius:12px; cursor:pointer; font-size:13px; background:var(--field-bg,#F5F5F3); }
+.cur-opt.on{ border-color:var(--ink); background:#fff; font-weight:700; }

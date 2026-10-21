@@ -519,8 +519,8 @@ function saleSumsOf(s){
   return SALE_SUM_MEMO.by[s.id] || (SALE_SUM_MEMO.by[s.id] = saleSums(saleItemsFor(s.id), saleCfgOf(s)));
 }
 function saleMoneyCols(){
-  const m = (id, label, f, hid) => ({ id, label, width:100, range:'num', defaultHidden:!!hid, sort:f, text:s=>String(f(s)), cell:s=>{ const v = f(s); return v ? `<span class="num">${fmtNum(v)}</span>` : '<span class="fin-dim">—</span>'; },
-    total:l=>`<span class="num">${fmtNum(l.reduce((t, s)=>t + (s.docType==='proforma' ? 0 : f(s)), 0))}</span>` });
+  const m = (id, label, f, hid) => ({ id, label, width:100, range:'num', defaultHidden:!!hid, sort:f, text:s=>String(f(s)), cell:s=>{ const v = f(s); return v ? `<span class="num">${fmtMoney(v)}</span>` : '<span class="fin-dim">—</span>'; },
+    total:l=>`<span class="num">${fmtMoney(l.reduce((t, s)=>t + (s.docType==='proforma' ? 0 : f(s)), 0))}</span>` });
   return [ m('gross', 'مبلغ قبل از تخفیف', s=>Math.round(saleSumsOf(s).gross||0)), m('disc', 'تخفیف', s=>Math.round(saleSumsOf(s).disc||0)), m('tax', 'مالیات', s=>Math.round(saleSumsOf(s).tax||0)),
     m('net', 'خالص (پس از تخفیف)', s=>Math.round((saleSumsOf(s).gross||0) - (saleSumsOf(s).disc||0)), true) ];
 }
@@ -557,7 +557,7 @@ function pageSales(docType){
     { id:'products', label:'اقلام', sort:s=>saleItemsFor(s.id).length, text:s=>saleItemsFor(s.id).length, cell:s=>`<span class="num">${fmtNum(saleItemsFor(s.id).length)}</span>` },
     { id:'names', label:'محصولات', align:'right', filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
     ...saleMoneyCols(),
-    { id:'total', label:'مبلغ (تومان)', width:110, range:'num', sort:s=>saleTotal(s.id), text:s=>String(saleTotal(s.id)), cell:s=>s.warranty ? `<span class="num fin-dim" title="هزینهٔ گارانتی (بدهی مشتری نیست)">${fmtNum(saleWarrantyCost(s).total)}</span>` : `<span class="num">${fmtNum(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+(a.docType==='proforma' ? 0 : saleTotal(a.id)),0))}</span>` },
+    { id:'total', label:'مبلغ (تومان)', width:110, range:'num', sort:s=>saleTotal(s.id), text:s=>String(saleTotal(s.id)), cell:s=>s.warranty ? `<span class="num fin-dim" title="هزینهٔ گارانتی (بدهی مشتری نیست)">${fmtMoney(saleWarrantyCost(s).total)}</span>` : `<span class="num">${fmtMoney(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+(a.docType==='proforma' ? 0 : saleTotal(a.id)),0))}</span>` },
     /* وضعیت دریافت (فقط برای کسی که مالی را می‌بیند) */
     ...(canFin() && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده'],['warranty','گارانتی']],
       match:(s,v)=> v==='proforma' || v==='return' ? s.docType===v : s.docType==='invoice' && salePayState(s)===v, sort:s=>s.docType==='proforma' ? -1 : finSalePaid(s.id)/Math.max(1, saleTotal(s.id)),

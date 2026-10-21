@@ -144,7 +144,7 @@ function hrMeHtml(){
   hrSubTabs(tabs, tab, 'setHrMeTab');
   const t = getCurrentPersianYMD(), today = me ? HR.attendance.find(a=>a.employeeId===me.id && a.key===finKey(t.year, t.month, t.day)) : null;
   const bal = me ? hrLeaveBalance(me) : null, slip = me ? HR.payroll.filter(p=>p.employeeId===me.id && p.approved).sort((a,b)=>hrMonthIdx(b.year,b.month)-hrMonthIdx(a.year,a.month))[0] : null;
-  const kpis = me ? `<div class="db-kpis hr-kpis">${dbKpi('مانده مرخصی', hrDurDays(bal.left), `از ${hrDurDays(bal.earned)} استحقاق امسال`)}${dbKpi('ورود امروز', hrTime(today && today.timeIn), today && today.timeOut ? `خروج ${hrTime(today.timeOut)}` : '')}${dbKpi('آخرین فیش', slip ? fmtNum(slip.net) : '—', slip ? `${slip.month} ${slip.year}` : '')}${dbKpi('کارتابل', fmtNum(inbox.length), 'درخواست در انتظار تأیید شما')}</div>` : '';
+  const kpis = me ? `<div class="db-kpis hr-kpis">${dbKpi('مانده مرخصی', hrDurDays(bal.left), `از ${hrDurDays(bal.earned)} استحقاق امسال`)}${dbKpi('ورود امروز', hrTime(today && today.timeIn), today && today.timeOut ? `خروج ${hrTime(today.timeOut)}` : '')}${dbKpi('آخرین فیش', slip ? fmtMoney(slip.net) : '—', slip ? `${slip.month} ${slip.year}` : '')}${dbKpi('کارتابل', fmtNum(inbox.length), 'درخواست در انتظار تأیید شما')}</div>` : '';
   const punch = me ? (!today ? `<button class="btn" onclick="hrPunch()">ثبت ورود</button>` : !today.timeOut ? `<button class="btn" onclick="hrPunch()">ثبت خروج</button>` : '') : '';
   const tools = me && tab!=='inbox' ? `<div class="dt-right">${punch}<button class="btn secondary" onclick="hrOpen('leave','new')">درخواست مرخصی</button><button class="btn secondary" onclick="hrOpen('advance','new')">درخواست مساعده</button></div>` : '';
   let body = '';
@@ -170,7 +170,7 @@ function hrInbox(){
 }
 function hrReqDesc(x){
   const r = x.r;
-  if(x.type==='advance') return `${fmtNum(r.amount)} تومان در ${fmtNum(r.installments)} قسط از ${r.month} ${r.year}`;
+  if(x.type==='advance') return `${fmtMoney(r.amount)} تومان در ${fmtNum(r.installments)} قسط از ${r.month} ${r.year}`;
   const d = fmtDateShort(r.fromDay, r.fromMonth, r.fromYear), d2 = r.toKey!==r.fromKey ? ` تا ${fmtDateShort(r.toDay, r.toMonth, r.toYear)}` : '';
   return `${d}${d2} — ${r.kind==='hourly' ? `${r.fromTime && r.toTime ? `${faDigits(r.fromTime)} تا ${faDigits(r.toTime)} — ` : ''}${hrDurMin(hrLeaveMin(r))}` : `${hrDays(r.days)} روز`}`;
 }
@@ -193,7 +193,7 @@ async function hrDecide(type, id, status){
 }
 function hrPayslipsTable(me){
   const list = HR.payroll.filter(p=>p.employeeId===me.id && p.approved);
-  const money = (id, label, f) => ({ id, label, sort:f, text:f, cell:r=>fmtNum(f(r)), total:L=>fmtNum(L.reduce((s,r)=>s+f(r), 0)) });
+  const money = (id, label, f) => ({ id, label, sort:f, text:f, cell:r=>fmtMoney(f(r)), total:L=>fmtMoney(L.reduce((s,r)=>s+f(r), 0)) });
   return dentikTable('hrSlips', { cols:[
     { id:'month', label:'ماه', strong:true, sort:p=>hrMonthIdx(p.year, p.month), text:p=>`${p.month} ${p.year}`, cell:p=>`${p.month} ${p.year}` },
     money('salary', 'حقوق', p=>p.salary), money('commission', 'پورسانت', p=>p.commission), money('bonus', 'پاداش', p=>p.bonus), money('advance', 'کسر مساعده', p=>p.advance), money('net', 'خالص دریافتی', p=>p.net),
@@ -205,7 +205,7 @@ function hrMyBonusTable(me){
     { id:'title', label:'دوره', strong:true, sort:x=>x.p.title, text:x=>x.p.title, cell:x=>x.p.title },
     { id:'range', label:'بازه', sort:x=>hrMonthIdx(x.p.year, x.p.fromMonth), text:x=>`${x.p.fromMonth} تا ${x.p.toMonth} ${x.p.year}`, cell:x=>`${x.p.fromMonth} تا ${x.p.toMonth} ${x.p.year}` },
     { id:'score', label:'امتیاز', sort:x=>x.b.score, text:x=>x.b.score, cell:x=>hrDays(x.b.score) },
-    { id:'amount', label:'پاداش', sort:x=>x.b.amount, text:x=>x.b.amount, cell:x=>fmtNum(x.b.amount), total:L=>fmtNum(L.reduce((s,x)=>s+x.b.amount, 0)) },
+    { id:'amount', label:'پاداش', sort:x=>x.b.amount, text:x=>x.b.amount, cell:x=>fmtMoney(x.b.amount), total:L=>fmtMoney(L.reduce((s,x)=>s+x.b.amount, 0)) },
   ], list, totals:true, emptyText:'پاداشی ثبت نشده' });
 }
 
@@ -229,7 +229,7 @@ function hrEmployeesHtml(){
     { id:'user', label:'کاربر نرم‌افزار', sort:e=>e.userId, text:e=>(userOf(e)||{}).username||'', cell:e=>userOf(e) ? `<span class="num">${userOf(e).username}</span> <span class="fin-dim">${hrRoleName(userOf(e).roleId)||''}</span>` : '—' },
     { id:'phone', label:'موبایل', defaultHidden:true, sort:e=>e.phone, text:e=>e.phone, cell:e=>e.phone ? faDigits(e.phone) : '—' },
     { id:'leave', label:'مانده مرخصی', defaultHidden:true, sort:e=>hrLeaveBalance(e).left, text:e=>hrDurDays(hrLeaveBalance(e).left), cell:e=>hrDurDays(hrLeaveBalance(e).left) },
-    ...(pay ? [{ id:'salary', label:'حقوق ماهانه', sort:e=>e.salary, text:e=>e.salary, cell:e=>e.salary ? fmtNum(e.salary) : '—', total:L=>fmtNum(L.reduce((s,e)=>s+e.salary, 0)) },
+    ...(pay ? [{ id:'salary', label:'حقوق ماهانه', sort:e=>e.salary, text:e=>e.salary, cell:e=>e.salary ? fmtMoney(e.salary) : '—', total:L=>fmtMoney(L.reduce((s,e)=>s+e.salary, 0)) },
       { id:'pct', label:'پورسانت ٪', defaultHidden:true, sort:e=>e.commissionPct, text:e=>e.commissionPct, cell:e=>e.commissionPct ? faDigits(e.commissionPct) : '—' }] : []),
   ];
   const st = getTableState('hrEmployees'); if(st.filters.status===undefined) st.filters.status = 'current';
@@ -335,7 +335,7 @@ function hrPayrollHtml(){
     { id:'unit', label:'واحد', filter:true, sort:r=>hrEmpUnit(hrEmp(r.employeeId)||{}), text:r=>hrEmpUnit(hrEmp(r.employeeId)||{}), cell:r=>hrEmpUnit(hrEmp(r.employeeId)||{})||'—' },
     { id:'sales', label:'فروش خالص ماه', sort:r=>r.sales, text:r=>r.sales, cell:r=>r.sales ? fmtNum(r.sales) : '—' },
     money('salary', 'حقوق', 'salary'), money('commission', 'پورسانت', 'commission'), money('bonus', 'پاداش', 'bonus'), money('advance', 'کسر مساعده', 'advance'),
-    { id:'net', label:'خالص پرداختی', sort:net, text:net, cell:r=>`<b id="hrp-${r.employeeId}-net" class="num">${fmtNum(net(r))}</b>`, total:L=>`<b id="hrp-sum-net">${fmtNum(L.reduce((s,r)=>s+net(r), 0))}</b>` },
+    { id:'net', label:'خالص پرداختی', sort:net, text:net, cell:r=>`<b id="hrp-${r.employeeId}-net" class="num">${fmtMoney(net(r))}</b>`, total:L=>`<b id="hrp-sum-net">${fmtMoney(L.reduce((s,r)=>s+net(r), 0))}</b>` },
   ];
   state.hrPayIds = P.rows.map(r=>r.employeeId);
   const btns = !HR.pay ? '' : P.approved ? `<div class="dt-right">${stPill('تأیید و در حسابداری ثبت شده','g')}<button class="btn secondary" onclick="hrPayApprove(false)">لغو تأیید</button></div>`
@@ -346,10 +346,10 @@ function hrPayrollHtml(){
 function hrPayRead(id){ const g = f => document.getElementById(`hrp-${id}-${f}`); return g('salary') ? { employeeId:id, salary:parseFa(g('salary').value), commission:parseFa(g('commission').value), bonus:parseFa(g('bonus').value), advance:parseFa(g('advance').value) } : null; }
 function hrPayRecalc(id){
   const r = hrPayRead(id); if(!r) return;
-  const el = document.getElementById(`hrp-${id}-net`); if(el) el.textContent = fmtNum(r.salary + r.commission + r.bonus - r.advance);
+  const el = document.getElementById(`hrp-${id}-net`); if(el) el.textContent = fmtMoney(r.salary + r.commission + r.bonus - r.advance);
   const rows = (state.hrPayIds||[]).map(hrPayRead).filter(Boolean);
   ['salary','commission','bonus','advance'].forEach(f=>{ const s = document.getElementById(`hrp-sum-${f}`); if(s) s.textContent = fmtNum(rows.reduce((t,x)=>t+x[f], 0)); });
-  const sn = document.getElementById('hrp-sum-net'); if(sn) sn.textContent = fmtNum(rows.reduce((t,x)=>t+x.salary+x.commission+x.bonus-x.advance, 0));
+  const sn = document.getElementById('hrp-sum-net'); if(sn) sn.textContent = fmtMoney(rows.reduce((t,x)=>t+x.salary+x.commission+x.bonus-x.advance, 0));
 }
 async function hrPaySave(approved, rows){
   const ym = hrYM('hrPay');
@@ -681,8 +681,8 @@ function hrBonusForm(p){
     <div class="field"><div class="ip-wrap"><table class="ip-table"><thead><tr><th>#</th><th>کارمند</th>${HR_METRICS.map(([,l])=>`<th>${l}</th>`).join('')}<th>امتیاز</th><th>پاداش</th></tr></thead>
       <tbody>${sorted.map((r, i)=>`<tr><td class="num ip-n">${faDigits(i+1)}</td><td>${hrName(r.employeeId)}</td>
         ${HR_METRICS.map(([k])=> k==='manager' ? `<td>${ro ? mv(r.manager) : `<input id="hrb-m-${r.employeeId}" class="inv-in num" data-no-value-restore inputmode="numeric" placeholder="۰ تا ۱۰۰" value="${r.manager===''||r.manager===null||r.manager===undefined ? '' : faDigits(r.manager)}" onchange="hrBonusRefresh()"/>`}</td>` : `<td class="num">${mv((r.metrics||{})[k])}</td>`).join('')}
-        <td class="num"><b>${hrDays(r.score)}</b></td><td class="num">${fmtNum(r.amount)}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td></td><td colspan="${HR_METRICS.length+2}"></td><td class="num ip-total">${fmtNum(rows.reduce((s,r)=>s+r.amount, 0))}</td></tr></tfoot></table></div></div>
+        <td class="num"><b>${hrDays(r.score)}</b></td><td class="num">${fmtMoney(r.amount)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td></td><td colspan="${HR_METRICS.length+2}"></td><td class="num ip-total">${fmtMoney(rows.reduce((s,r)=>s+r.amount, 0))}</td></tr></tfoot></table></div></div>
     <div class="tf-note">شاخص‌ها از تسک‌ها، اهداف، فروش و نظرسنجی‌های همین بازه خودکار محاسبه می‌شوند؛ امتیاز مدیر را وارد کنید. پس از «تأیید نهایی»، پاداش هر نفر در حقوقِ ماه پایان دوره می‌آید.</div>` });
 }
 async function hrSaveBonus(approve, unapprove){
@@ -727,7 +727,7 @@ function hrRptEmpRows(){
       annual:L.filter(l=>['annual','hourly'].includes(l.kind)).reduce((s,l)=>s+hrLeaveDays(l), 0), sick:L.filter(l=>l.kind==='sick').reduce((s,l)=>s+l.days, 0), unpaid:L.filter(l=>l.kind==='unpaid').reduce((s,l)=>s+l.days, 0),
       balance:hrLeaveBalance(e).left }; }).map(r=>Object.assign(r, { cost:r.salary + r.commission + r.bonus }));
 }
-const hrMoneyCol = (id, label, f) => ({ id, label, sort:f, text:r=>Math.round(f(r)||0), cell:r=>f(r) ? fmtNum(f(r)) : '—', total:L=>fmtNum(L.reduce((s,r)=>s+(f(r)||0), 0)) });
+const hrMoneyCol = (id, label, f) => ({ id, label, sort:f, text:r=>Math.round(f(r)||0), cell:r=>f(r) ? fmtMoney(f(r)) : '—', total:L=>fmtMoney(L.reduce((s,r)=>s+(f(r)||0), 0)) });
 const hrNumCol = (id, label, f, fmt) => ({ id, label, sort:f, text:f, cell:r=>f(r) ? (fmt||fmtNum)(f(r)) : '—', total:L=>(fmt||fmtNum)(L.reduce((s,r)=>s+(f(r)||0), 0)) });
 const hrNameCols = () => [{ id:'name', label:'کارمند', align:'right', strong:true, filter:true, sort:r=>r.e.name, text:r=>r.e.name, cell:r=>r.e.name },
   { id:'unit', label:'واحد', filter:true, sort:r=>r.unit, text:r=>r.unit, cell:r=>r.unit }];

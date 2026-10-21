@@ -392,6 +392,7 @@ function renderCore(){
   syncRouteToUrl();
   stdFormAfterRender();
   applyCapVisibility(document.getElementById('app'));
+  curApplyDom();
   calFieldCleanup();
   try{ ['myTasksFilter'].forEach(k=>{ if(state[k]) localStorage.setItem('dentik.tab.'+k, state[k]); }); }catch(e){}
   positionRowMenuPanels();

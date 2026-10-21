@@ -284,7 +284,7 @@ function saleInvoiceHtml(id, m){
     <tbody>${items.map((i, n)=>{ const k = saleLineCalc(i, cfg), w = warrantyById(i.warrantyId);
       const sub = sh.serial ? [i.serial ? `سریال: ${coEsc(i.serial)}` : '', w ? `گارانتی: ${coEsc(w.title)}` : ''].filter(Boolean).join(' · ') : '';
       return `<tr><td ${td}>${faDigits(n+1)}</td><td ${td}><div style="font-weight:600">${coEsc(i.productName)}</div>${sub ? `<div style="color:#777;font-size:11px">${sub}</div>` : ''}</td>
-        <td ${tn}>${fmtNum(Math.abs(i.qty))}</td><td ${tn}>${fmtNum(i.price)}</td>${cfg.discOn?`<td ${tn}>${fmtNum(Math.abs(k.disc))}</td>`:''}${cfg.taxOn?`<td ${tn}>${fmtNum(Math.abs(k.tax))}</td>`:''}<td ${tn}>${fmtNum(Math.abs(k.base - k.disc + k.tax))}</td></tr>`; }).join('')}</tbody></table>`;
+        <td ${tn}>${fmtNum(Math.abs(i.qty))}</td><td ${tn}>${fmtMoney(i.price)}</td>${cfg.discOn?`<td ${tn}>${fmtMoney(Math.abs(k.disc))}</td>`:''}${cfg.taxOn?`<td ${tn}>${fmtMoney(Math.abs(k.tax))}</td>`:''}<td ${tn}>${fmtMoney(Math.abs(k.base - k.disc + k.tax))}</td></tr>`; }).join('')}</tbody></table>`;
   const tr = (l, v, b) => `<tr><td style="padding:4px 8px;color:${b?'#111':'#666'};font-size:12px">${l}</td><td style="padding:4px 8px;text-align:left;font-size:${b?'13.5':'12'}px;${b?'font-weight:800':''}">${fmtNum(Math.abs(v))}</td></tr>`;
   const totals = `<table style="width:44%;margin-right:auto;border-collapse:collapse;margin-top:4px">${tr('جمع', sum.gross)}${cfg0.discOn ? tr('تخفیف', sum.disc) : ''}${cfg0.taxOn ? tr('مالیات بر ارزش افزوده', sum.tax) : ''}
     <tr><td colspan="2" style="border-top:1.5px solid #222;padding:0"></td></tr>${tr('مبلغ قابل پرداخت (تومان)', sum.payable, true)}</table>`;
@@ -300,7 +300,7 @@ function saleInvoiceHtml(id, m){
   const signImgs = sh.sign && (pc.sign || pc.stamp) ? `<div style="height:78px;display:flex;justify-content:center;align-items:center;gap:12px">${pc.stamp ? `<img src="${pc.stamp}" alt="" style="max-height:76px;max-width:110px"/>` : ''}${pc.sign ? `<img src="${pc.sign}" alt="" style="max-height:60px;max-width:130px"/>` : ''}</div>` : '';
   const vals = { 'عنوان': s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : legal ? 'صورتحساب فروش کالا و خدمات' : 'فاکتور فروش',
     'شماره':faDigits(saleNo(s)), 'تاریخ':fmtDateShort(s.day, s.month, s.year), 'فروشنده': sh.seller ? invPartyBox('فروشنده', CO_FIELDS[m.kind], m.seller) : '', 'خریدار': sh.buyer ? invPartyBox('خریدار', BUYER_FIELDS, m.buyer) : '',
-    'جدول اقلام':table, 'جمع‌ها':totals, 'مبلغ نهایی':fmtNum(Math.abs(sum.payable)), 'مبلغ به حروف':faNumWords(Math.abs(sum.payable)), 'توضیحات': sh.note && s.note ? coEsc(s.note) : '',
+    'جدول اقلام':table, 'جمع‌ها':totals, 'مبلغ نهایی':fmtMoney(Math.abs(sum.payable)), 'مبلغ به حروف':faNumWords(Math.abs(sum.payable)), 'توضیحات': sh.note && s.note ? coEsc(s.note) : '',
     'کارشناس': sh.owner ? coEsc(s.ownerName||'') : '', 'پانویس': sh.footer ? coEsc(co.footer||'') : '', 'لوگو': sh.logo ? `<img src="${pc.logo || 'dentik.png'}" alt="" style="max-height:${pc.logo ? 56 : 38}px;max-width:180px"/>` : '',
     'مهر و امضا': signImgs, 'کارشناس فروش': sh.owner && s.ownerName ? `<br>کارشناس فروش: <b>${coEsc(s.ownerName)}</b>` : '',
     'گارانتی': cards ? `<div style="page-break-before:always"></div>${cards}` : '', 'مشتری':coEsc(m.buyer.name), 'تلفن':faDigits(m.buyer.phone||''), 'آدرس':coEsc(m.buyer.address||'') };

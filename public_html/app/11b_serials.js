@@ -85,7 +85,7 @@ function pageSerialsTab(){
   const prod = s => (PRODUCTS.find(p=>+p.id===s.productId)||{}).name || '';
   const first = s => s.moves.find(m=>m.dir==='in'), lastOut = s => [...s.moves].reverse().find(m=>m.dir==='out');
   const cols = [
-    { id:'serial', label:'سریال', strong:true, keepDigits:true, filter:true, sort:s=>s.serial, text:s=>s.serial, cell:s=>`<span class="num">${serEsc(s.serial)}</span>` },
+    { id:'serial', label:'سریال', strong:true, keepDigits:true, asText:true, filter:true, sort:s=>s.serial, text:s=>s.serial, cell:s=>`<span class="num">${serEsc(s.serial)}</span>` },
     { id:'product', label:'کالا', align:'right', keepDigits:true, filter:true, sort:prod, text:prod, cell:s=>serEsc(prod(s)) },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['in','در انبار'],['out','فروخته / خارج']], match:(s,v)=>s.status===v, text:s=>s.status==='in'?'در انبار':'خارج', cell:s=>s.status==='in' ? stPill('در انبار','g') : stPill('فروخته / خارج','n') },
     { id:'note', label:'توضیحات', align:'right', keepDigits:true, filter:true, defaultHidden:false, text:s=>s.note||'', cell:s=>serEsc(s.note)||'—' },
@@ -116,23 +116,37 @@ function serialViewHtml(){
 }
 
 /* ---- سریال کالاهای موجود با اکسل: خروجی = برای هر واحدِ موجودِ بی‌سریال یک ردیف (کالا، کد، انبار) با ستون خالی «سریال» ---- */
-const SER_XL_HEAD = ['شناسه کالا', 'کد کالا', 'نام کالا', 'شناسه انبار', 'انبار', 'سریال'];
+const SER_XL_HEAD = ['شناسه کالا', 'کد کالا', 'نام کالا', 'شناسه انبار', 'انبار', 'سریال', 'وضعیت'];
+/* خروجی: هر کالا با سریال‌های ثبت‌شده‌اش (یک ردیف برای هر سریال) + برای هر واحد موجودِ بی‌سریال یک ردیف با سریال خالی؛
+   وارد کردن همین فایل سریال‌های تکراری را رد می‌کند، پس فایل پرشده را می‌شود دوباره وارد کرد. */
 async function serialExportStock(){
   if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
   invEnsure(); serialsEnsure();
   if(!INV.loaded){ await loadInvData(); }
+  if(!SER.loaded){ await loadSerials(); }
   const whs = WAREHOUSES.length ? WAREHOUSES : [{ id:whMain(), name:'انبار اصلی' }], rows = [];
-  invStockProducts().forEach(p=>{
+  const prodById = new Map(PRODUCTS.map(p=>[+p.id, p])), whById = new Map(whs.map(w=>[+w.id, w])), serBy = new Map();
+  SER.list.forEach(s=>{ (serBy.get(s.productId) || serBy.set(s.productId, []).get(s.productId)).push(s); });
+  const seen = new Set();
+  const stockProds = invStockProducts();
+  stockProds.forEach(p=>{ seen.add(+p.id);
+    const mine = serBy.get(+p.id) || [];
+    mine.forEach(s=>{ const w = whById.get(s.whId); rows.push([p.id, toLatinDigits(p.code||''), p.name, s.whId||'', w ? w.name : '', String(s.serial), s.status==='in' ? 'در انبار' : 'فروخته / خارج']); });
     whs.forEach(w=>{
       const q = Math.floor(invWhQty(p.id, w.id) || 0); if(q <= 0) return;
-      const have = SER.list.filter(s=>s.productId===+p.id && s.status==='in' && (!s.whId || +s.whId===+w.id)).length;
-      for(let n = have; n < q; n++) rows.push([p.id, toLatinDigits(p.code||''), p.name, w.id, w.name, '']);
+      const have = mine.filter(s=>s.status==='in' && (!s.whId || +s.whId===+w.id)).length;
+      for(let n = have; n < q; n++) rows.push([p.id, toLatinDigits(p.code||''), p.name, w.id, w.name, '', 'بی‌سریال']);
     });
   });
-  if(!rows.length){ showToast('کالای موجودِ بی‌سریالی نیست'); return; }
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([SER_XL_HEAD, ...rows]), 'سریال');
+  /* کالایی که سریال دارد ولی در فهرست کالاهای انباری نیامده */
+  serBy.forEach((mine, pid)=>{ if(seen.has(pid)) return; const p = prodById.get(pid) || {};
+    mine.forEach(s=>{ const w = whById.get(s.whId); rows.push([pid, toLatinDigits(p.code||''), p.name||'', s.whId||'', w ? w.name : '', String(s.serial), s.status==='in' ? 'در انبار' : 'فروخته / خارج']); }); });
+  if(!rows.length){ showToast('کالایی با سریال یا موجودی نیست'); return; }
+  const ws = XLSX.utils.aoa_to_sheet([SER_XL_HEAD, ...rows]);
+  rows.forEach((r, i)=>{ const c = ws['F' + (i + 2)]; if(c && r[5]!==''){ c.t = 's'; c.v = String(r[5]); } });   /* سریال همیشه متن (صفر اول و عدد بلند حفظ شود) */
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'سریال');
   wb.Workbook = { Views:[{ RTL:true }] }; XLSX.writeFile(wb, 'dentik-serials.xlsx');
-  showToast(`${fmtNum(rows.length)} ردیف (یک ردیف برای هر واحد موجود)؛ ستون «سریال» را پر کنید و همین‌جا وارد کنید`);
+  showToast(`${fmtNum(rows.length)} ردیف؛ ردیف‌های بی‌سریال را پر کنید و همین‌جا وارد کنید`);
 }
 async function serialImportFile(input){
   const f = input.files && input.files[0]; if(!f) return;

@@ -669,12 +669,12 @@ function mkCampaignsHtml(rpt){
     { id:'status', label:'وضعیت', cell:r=>statusBadge3(r.data.status) },
     { id:'objective', label:'هدف', filter:true, text:r=>mkLabel(MK_OBJECTIVES, r.meta.objective), cell:r=>mkLabel(MK_OBJECTIVES, r.meta.objective)||'—' },
     { id:'period', label:'بازه', cell:period },
-    { id:'budget', label:'بودجه', sort:r=>+r.meta.budget||0, cell:r=>+r.meta.budget? fmtNum(r.meta.budget) : '—' },
-    { id:'cost', label:'هزینه', sort:r=>r.m.cost, cell:r=>fmtNum(Math.round(r.m.cost)) },
+    { id:'budget', label:'بودجه', sort:r=>+r.meta.budget||0, cell:r=>+r.meta.budget? fmtMoney(r.meta.budget) : '—' },
+    { id:'cost', label:'هزینه', sort:r=>r.m.cost, cell:r=>fmtMoney(Math.round(r.m.cost)) },
     { id:'used', label:'مصرف بودجه', sort:r=>+r.meta.budget? r.m.cost/r.meta.budget : 0, cell:r=>+r.meta.budget? mkPct(rate(r.m.cost, +r.meta.budget)) : '—' },
     { id:'leads', label:'لید', sort:r=>r.m.leads, cell:r=>mkInt(r.m.leads) },
     { id:'cust', label:'مشتری جدید', sort:r=>r.m.newCustomers, cell:r=>mkInt(r.m.newCustomers) },
-    { id:'revenue', label:'فروش', sort:r=>r.m.revenue, cell:r=>fmtNum(Math.round(r.m.revenue)) },
+    { id:'revenue', label:'فروش', sort:r=>r.m.revenue, cell:r=>fmtMoney(Math.round(r.m.revenue)) },
     { id:'cpl', label:'CPL', sort:r=>r.m.cpl||0, cell:r=>r.m.cpl===null? '—' : fmtNum(Math.round(r.m.cpl)) },
     { id:'cac', label:'CAC', sort:r=>r.m.cac||0, cell:r=>r.m.cac===null? '—' : fmtNum(Math.round(r.m.cac)) },
     { id:'roas', label:'ROAS', sort:r=>r.m.roas||0, cell:r=>mkRoas(r.m.roas) },
@@ -729,10 +729,10 @@ function mkCampaignFormHtml(){
     onDelete: perm('campaign.delete') ? `deleteMkCampaign(${c.id})` : null,
     links:`<button type="button" class="sf-ico" title="فرم اجرای فرایند کمپین" onclick="stdFormClose('closeMkCampaign').then(()=>openActivityRunLog(${c.id}))">${ICO.activity}</button>`, body:`
     <div class="mk-results" data-print="نتایج">
-      <div><span>هزینه</span><b class="num">${fmtNum(Math.round(m.cost))}</b>${+meta.budget? `<i>${mkPct(rate(m.cost, +meta.budget))} از بودجه</i>` : ''}</div>
+      <div><span>هزینه</span><b class="num">${fmtMoney(Math.round(m.cost))}</b>${+meta.budget? `<i>${mkPct(rate(m.cost, +meta.budget))} از بودجه</i>` : ''}</div>
       <div><span>لید</span><b class="num">${mkInt(m.leads)}</b>${tgtL? `<i>هدف: ${fmtNum(tgtL)}</i>` : ''}</div>
       <div><span>مشتری جدید</span><b class="num">${mkInt(m.newCustomers)}</b><i>${statusBadge3(c.data.status)}</i></div>
-      <div><span>فروش</span><b class="num">${fmtNum(Math.round(m.revenue))}</b>${tgtR? `<i>${mkPct(rate(m.revenue, tgtR))} از هدف</i>` : ''}</div>
+      <div><span>فروش</span><b class="num">${fmtMoney(Math.round(m.revenue))}</b>${tgtR? `<i>${mkPct(rate(m.revenue, tgtR))} از هدف</i>` : ''}</div>
       <div><span>CPL</span><b class="num">${m.cpl===null?'—':fmtNum(Math.round(m.cpl))}</b></div>
       <div><span>ROAS</span><b class="num">${mkRoas(m.roas)}</b></div>
     </div>
@@ -780,7 +780,7 @@ function mkAdsHtml(rpt){
     { id:'campaign', label:'کمپین', keepDigits:true, filter:true, text:r=>campaignName(r.campaignId), cell:r=>campaignName(r.campaignId)||'—' },
     { id:'cat', label:'دستهٔ هزینه', filter:true, text:r=>mkCostCatName(mkAdTypeCat(r.ad.type)), cell:r=>mkCostCatName(mkAdTypeCat(r.ad.type))||'—' },
     { id:'type', label:'روش', filter:true, text:r=>r.ad.type||'', cell:r=>r.ad.type||'—' },
-    { id:'cost', label:'هزینه در بازه', sort:r=>r.cost, cell:r=>`${fmtNum(Math.round(r.cost))}${r.fr<0.999 ? ` <span class="fin-dim" title="سهم روزهای داخل بازه از کل ${fmtNum(r.days)} روز اجرای تبلیغ">(${fmtNum(Math.round(r.fr*100))}٪)</span>` : ''}`, total:l=>fmtNum(Math.round(l.reduce((s,r)=>s+r.cost,0))) },
+    { id:'cost', label:'هزینه در بازه', sort:r=>r.cost, cell:r=>`${fmtMoney(Math.round(r.cost))}${r.fr<0.999 ? ` <span class="fin-dim" title="سهم روزهای داخل بازه از کل ${fmtNum(r.days)} روز اجرای تبلیغ">(${fmtNum(Math.round(r.fr*100))}٪)</span>` : ''}`, total:l=>fmtNum(Math.round(l.reduce((s,r)=>s+r.cost,0))) },
     { id:'full', label:'کل هزینهٔ تبلیغ', defaultHidden:true, sort:r=>r.full, cell:r=>fmtNum(r.full) },
     { id:'imp', label:'نمایش', sort:r=>r.n.impressions, cell:r=>r.n.impressions? fmtNum(Math.round(r.n.impressions)) : '—' },
     { id:'clicks', label:'کلیک', sort:r=>r.n.clicks, cell:r=>r.n.clicks? fmtNum(Math.round(r.n.clicks)) : '—' },
@@ -788,7 +788,7 @@ function mkAdsHtml(rpt){
     { id:'cpc', label:'CPC', cell:r=>r.n.clicks? fmtNum(Math.round(r.cost/r.n.clicks)) : '—' },
     { id:'cpm', label:'CPM', cell:r=>r.n.impressions? fmtNum(Math.round(r.cost/r.n.impressions*1000)) : '—' },
     { id:'leads', label:'لید', sort:r=>r.leads, cell:r=>fmtNum(r.leads) },
-    { id:'cpl', label:'CPL', cell:r=>r.leads? fmtNum(Math.round(r.cost/r.leads)) : '—' },
+    { id:'cpl', label:'CPL', cell:r=>r.leads? fmtMoney(Math.round(r.cost/r.leads)) : '—' },
   ];
   if(rpt) return pageShell({ title:'تبلیغات', tools:`${mkPeriodTool()}${dtSearchBoxHtml('rptMkAds', cols)}`, body:`${mkNotReadyHtml()}${dentikTable('rptMkAds', { cols, list, totals:true, emptyText:'تبلیغی در این دوره ثبت نشده' })}
     <div class="tf-note">تبلیغ‌های بازهٔ انتخاب‌شده با هزینه، نمایش، کلیک و لید. هزینه، نمایش و کلیکِ تبلیغ چندروزه به نسبت روزهای داخل همین بازه حساب می‌شود (درصد کنار هزینه). CTR = کلیک ÷ نمایش، CPC = هزینه ÷ کلیک، CPM = هزینهٔ هزار نمایش، CPL = هزینه ÷ لید.</div>` });
@@ -860,8 +860,8 @@ function mkChannelsHtml(){
     { id:'visitors', label:'بازدیدکننده', sort:r=>r.m.visitors, cell:r=>mkInt(r.m.visitors) },
     { id:'leads', label:'لید', sort:r=>r.m.leads, cell:r=>`${mkInt(r.m.leads)}${r.m.leadsManual? `<span class="mk-sub"> (دستی ${mkInt(r.m.leadsManual)})</span>` : ''}` },
     { id:'cust', label:'مشتری جدید', sort:r=>r.m.newCustomers, cell:r=>mkInt(r.m.newCustomers) },
-    { id:'revenue', label:'فروش منتسب', sort:r=>r.m.revenue, cell:r=>fmtNum(Math.round(r.m.revenue)), total:l=>fmtNum(Math.round(l.reduce((s,r)=>s+r.m.revenue,0))) },
-    { id:'cost', label:'هزینه', sort:r=>r.m.cost, cell:r=>fmtNum(Math.round(r.m.cost)), total:l=>fmtNum(Math.round(l.reduce((s,r)=>s+r.m.cost,0))) },
+    { id:'revenue', label:'فروش منتسب', sort:r=>r.m.revenue, cell:r=>fmtMoney(Math.round(r.m.revenue)), total:l=>fmtNum(Math.round(l.reduce((s,r)=>s+r.m.revenue,0))) },
+    { id:'cost', label:'هزینه', sort:r=>r.m.cost, cell:r=>fmtMoney(Math.round(r.m.cost)), total:l=>fmtNum(Math.round(l.reduce((s,r)=>s+r.m.cost,0))) },
     { id:'cpl', label:'CPL', cell:r=>r.m.cpl===null? '—' : fmtNum(Math.round(r.m.cpl)) },
     { id:'cac', label:'CAC', cell:r=>r.m.cac===null? '—' : fmtNum(Math.round(r.m.cac)) },
     { id:'roas', label:'ROAS', sort:r=>r.m.roas||0, cell:r=>mkRoas(r.m.roas) },
@@ -931,8 +931,8 @@ function mkReportsHtml(){
   const months = MONTHS.map(mo=>{ const sp = mkMonthSpan(y, mo); return { mo, m: sp ? mkMetrics(sp[0], sp[1], null, ctx) : mkMetrics(1, 0, null, ctx) }; });
   const ys = mkMonthSpan(y, MONTHS[0]), ye = mkMonthSpan(y, MONTHS[11]);
   const tot = ys && ye ? mkMetrics(ys[0], ye[1], null, ctx) : null;
-  const tr = (label, m, bold) => `<tr${bold?' style="font-weight:800"':''}><td style="font-weight:700">${label}</td><td class="num">${fmtNum(Math.round(m.cost))}</td><td class="num">${mkInt(m.leads)}</td><td class="num">${m.cpl===null?'—':fmtNum(Math.round(m.cpl))}</td>
-    <td class="num">${mkInt(m.newCustomers)}</td><td class="num">${mkPct(m.conv)}</td><td class="num">${m.cac===null?'—':fmtNum(Math.round(m.cac))}</td><td class="num">${fmtNum(Math.round(m.revenue))}</td><td class="num">${mkRoas(m.roas)}</td></tr>`;
+  const tr = (label, m, bold) => `<tr${bold?' style="font-weight:800"':''}><td style="font-weight:700">${label}</td><td class="num">${fmtMoney(Math.round(m.cost))}</td><td class="num">${mkInt(m.leads)}</td><td class="num">${m.cpl===null?'—':fmtNum(Math.round(m.cpl))}</td>
+    <td class="num">${mkInt(m.newCustomers)}</td><td class="num">${mkPct(m.conv)}</td><td class="num">${m.cac===null?'—':fmtNum(Math.round(m.cac))}</td><td class="num">${fmtMoney(Math.round(m.revenue))}</td><td class="num">${mkRoas(m.roas)}</td></tr>`;
   const head = `<thead><tr><th>__</th><th>هزینه</th><th>لید</th><th>CPL</th><th>مشتری جدید</th><th>نرخ تبدیل</th><th>CAC</th><th>فروش</th><th>ROAS</th></tr></thead>`;
   const groups = MK_CHANNEL_GROUPS.concat([['', 'تعیین‌نشده']]).map(([g, label])=>{
     const chs = MKT_CHANNELS.filter(ch=>((MK.channelMeta[String(ch.id)]||{}).grp||'')===g);

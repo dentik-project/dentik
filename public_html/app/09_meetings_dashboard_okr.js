@@ -1202,7 +1202,7 @@ function refreshChannelFooter(channel){
   set('fv-'+channel, fmtNum(t.visitors));
   set('fl-'+channel, fmtNum(t.leads));
   set('fs-'+channel, fmtNum(t.salesCount));
-  set('fm-'+channel, fmtNum(t.salesAmount));
+  set('fm-'+channel, fmtMoney(t.salesAmount));
 }
 async function saveSheetData(){
   try{ await saveFunnelData(); showToast('اطلاعات ذخیره شد'); }

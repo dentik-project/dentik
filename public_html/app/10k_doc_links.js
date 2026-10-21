@@ -61,7 +61,7 @@ function docLinksHtml(type, o){
       <div class="dl-h">سندهای مرتبط</div>
       ${list.length ? Object.entries(groups).map(([g, L])=>`<div class="dl-g">${g}</div>${L.map(r=>`<button type="button" class="dl-row" onclick="docLinkGo('${key}', &quot;${r.open.replace(/"/g,'&amp;quot;')}&quot;)">
         <span class="dl-l">${r.label}${r.note ? ` <span class="dl-note">${r.note}</span>` : ''}</span>
-        <span class="dl-d num">${r.date}</span><span class="dl-a num">${r.amount!==null && r.amount!==undefined ? fmtNum(Math.abs(r.amount)) : ''}</span></button>`).join('')}`).join('')
+        <span class="dl-d num">${r.date}</span><span class="dl-a num">${r.amount!==null && r.amount!==undefined ? fmtMoney(Math.abs(r.amount)) : ''}</span></button>`).join('')}`).join('')
         : '<div class="dl-empty">سند مرتبطی نیست</div>'}</div>` : ''}`;
 }
 function docLinksToggle(key){ state.docLinks = state.docLinks===key ? null : key; render(); }
@@ -172,7 +172,7 @@ function partyLedgerHtml(){
       <span class="fin-dim" style="margin-inline-start:12px">جمع بدهکار <b class="num">${fmtNum(d)}</b> — جمع بستانکار <b class="num">${fmtNum(c)}</b></span></div>
     <div class="field" data-print="دفتر حساب">${rows.length ? `<div class="fin-ledger" style="max-height:480px"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>سند</th><th>شرح</th><th>بدهکار</th><th>بستانکار</th><th>مانده</th></tr></thead><tbody>
       ${rows.map(r=>{ const o = rptEntryOpen(r.l.entry); return `<tr class="${o ? 'fin-ledger-row' : ''}" ${o ? `onclick="docLinkGo('closePartyLedger', &quot;${o}&quot;)"` : ''}><td class="num">${rptDate(r.l.entry.key)}</td><td>${r.l.entry.doc}</td><td>${r.l.name}</td>
-        <td class="num">${r.l.debit ? fmtNum(r.l.debit) : ''}</td><td class="num">${r.l.credit ? fmtNum(r.l.credit) : ''}</td><td class="num">${fmtNum(Math.abs(r.bal))} ${r.bal>0 ? 'بد' : r.bal<0 ? 'بس' : ''}</td></tr>`; }).join('')}
+        <td class="num">${r.l.debit ? fmtNum(r.l.debit) : ''}</td><td class="num">${r.l.credit ? fmtNum(r.l.credit) : ''}</td><td class="num">${fmtMoney(Math.abs(r.bal))} ${r.bal>0 ? 'بد' : r.bal<0 ? 'بس' : ''}</td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="de-hint">این شخص گردش حسابداری ندارد.</div>'}</div>` });
 }
 
@@ -208,7 +208,7 @@ function finLockDocsHtml(tabs){
     { id:'type', label:'نوع سند', filter:'select', options:[['all','همه'], ...Object.entries(DOC_TYPE_LABEL)], match:(r, v)=>r.type===v, sort:r=>r.label, text:r=>r.label, cell:r=>r.label },
     { id:'no', label:'شماره', sort:r=>+r.no||0, text:r=>r.no, cell:r=>`<span class="num">${faDigits(r.no)}</span>` },
     { id:'party', label:'طرف حساب / شرح', align:'right', keepDigits:true, filter:true, text:r=>r.party, cell:r=>r.party||'—' },
-    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:r=>r.amount||0, text:r=>r.amount||'', cell:r=>r.amount===null ? '—' : `<span class="num">${fmtNum(r.amount)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((t, r)=>t + (r.amount||0), 0))}</span>` },
+    { id:'amount', label:'مبلغ (تومان)', range:'num', sort:r=>r.amount||0, text:r=>r.amount||'', cell:r=>r.amount===null ? '—' : `<span class="num">${fmtMoney(r.amount)}</span>`, total:L=>`<span class="num">${fmtMoney(L.reduce((t, r)=>t + (r.amount||0), 0))}</span>` },
     { id:'rec', label:'تأیید', filter:'select', options:[['all','همه'],['yes','تأییدشده'],['no','تأییدنشده']], match:(r, v)=>r.rec===v, sort:r=>r.rec, text:r=>r.rec==='yes' ? 'تأییدشده' : r.rec==='no' ? 'تأییدنشده' : '', cell:r=>r.rec==='yes' ? stPill('تأییدشده', 'g') : r.rec==='no' ? stPill('تأییدنشده', 'a') : '<span class="fin-dim">—</span>' },
     { id:'lock', label:'قفل', sort:r=>r.lockedAt ? 1 : 0, text:r=>r.lockedAt ? 'قفل' : 'باز', cell:r=>r.lockedAt ? `${stPill('قفل', 'g')}` : stPill('باز', '') },
   ];
