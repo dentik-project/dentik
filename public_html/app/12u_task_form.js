@@ -98,7 +98,7 @@ document.addEventListener('click', e=>{
   if(!t.closest('.tkf-body button, .tkf-head button, .tkf-foot')){ e.stopPropagation(); e.preventDefault(); }
   render();
 }, true);
-function tkfGrow(el){ el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight, 42) + 'px'; }
+function tkfGrow(el){ el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight, el.id==='ma2-desc' ? 68 : 42) + 'px'; }
 /* بعد از هر رندر: عنوان به اندازهٔ متن فعلی، و فیلد پروتکل به اندازهٔ محتوایش (بدون اسکرول) */
 function tkfAfterRender(){
   const t = document.getElementById('ma2-title'); if(t && t.parentNode && t.parentNode.dataset) t.parentNode.dataset.v = t.value || 'عنوان تسک';
@@ -169,7 +169,7 @@ function meetingActionModalHtml(){
   if(!state.tkfSchedSnap) state.tkfSchedSnap = JSON.stringify(readScheduleField('ma2-sched'));
   /* پروتکل: هنگام ثبت یک فیلد ساده است؛ هنگام اجرا (تسک ثبت‌شده) فقط آیکونِ کنار نام تسک است — بدون پروتکل غیرفعال، با پروتکل با کلیک نمایش می‌دهد */
   const protoText = a && def ? String(def.protocol||'') : '', hasProto = !!protoText.replace(/<[^>]*>/g, '').trim();
-  const protoBox = a ? '' : `<textarea id="ma2-desc" class="tkf-fld tkf-desc-t" rows="1" placeholder="پروتکل" onfocus="tkfGrow(this)" oninput="tkfGrow(this)"></textarea>`;
+  const protoBox = a ? '' : `<textarea id="ma2-desc" class="tkf-fld tkf-desc-t" rows="2" placeholder="پروتکل، شرح، نحوه انجام و …" onfocus="tkfGrow(this)" oninput="tkfGrow(this)"></textarea>`;
   const protoBtn = a ? `<button type="button" class="tkf-pic ${state.tkfProto ? 'on' : ''}" ${hasProto ? 'onclick="tkfShowProto()" title="پروتکل"' : 'disabled title="این تسک پروتکل ندارد"'}>${ICO.protocol}</button>` : '';
   /* در اجرا پروتکل زیر همان عنوان باز می‌شود (نه فرم جدا) تا کاربر هم‌زمان ببیند و کار را انجام دهد */
   const protoView = a && state.tkfProto && hasProto ? `<div class="tk-proto tkf-protoview">${protocolHtml(protoText)}</div>` : '';
@@ -187,7 +187,7 @@ function meetingActionModalHtml(){
   const ib = (cls, title, onclick, svg) => `<button type="button" class="sf-ico ${cls}" title="${title}" aria-label="${title}" onclick="${onclick}">${svg}</button>`;
   const ownerDefault = a ? String(a.ownerId) : '';
   return `<div class="modal-bg" onclick="if(event.target===this)tkfClose()">
-    <div class="modal tf-clean tkf ${a ? '' : 'tkf-new'}" data-sf="closeMeetingActionModal" onclick="event.stopPropagation()">
+    <div class="modal tf-clean tkf tkf-new ${a ? 'tkf-edit' : ''}" data-sf="closeMeetingActionModal" onclick="event.stopPropagation()">
       <input type="hidden" id="ma2-origintype" value="${originType}"/><input type="hidden" id="ma2-origintarget" value="${originId||''}"/>
       <div class="sf-head"><div class="sf-row1">
         <div class="sf-titlewrap tkf-tw">
