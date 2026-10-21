@@ -399,12 +399,10 @@ function settingsGroups(){
       ['perms','دسترسی', perm('role.view'), ()=>{ const rs = (ROLES||[]).filter(r=>r.id!=='admin' || (state.authUser && state.authUser.roleId==='admin')); const rid = state.permsTabRoleId && roleById(state.permsTabRoleId) ? state.permsTabRoleId : (rs[0] || {}).id; if(!rid) return '<div class="tf-note">نقشی تعریف نشده</div>'; if(!PERM_REGISTRY){ loadPermRegistry().then(render); } return pagePermsEditor(rid, true); }],
       ['audit','تاریخچه', perm('audit.view'), settingsActivityAuditHtml],
       ['login','ورود', perm('role.permissions'), settingsLoginHtml]]],
-    ['goods','انبار', [
-      ['warehouses','انبارها', perm('warehouse.view'), ()=>{ invEnsure(); return invReady(settingsWarehousesHtml); }]]],
-    ['crm','ارتباط مشتری و بازاریابی', [
+    ['crm','بازاریابی و فرصت', [
       ['channels','کانال‌ها', perm('channel.view'), ()=>settingsBusinessHtml(false, true, false)],
       ['adTypes','روش‌های تبلیغات', perm('mktSettings.view'), ()=>settingsBusinessHtml(false, false, true)]]],
-    ['comm','ارتباطات', [
+    ['comm','ارتباط', [
       ['sms','پیامک', perm('smsSettings.view'), ()=>smsSettingsHtml()],
       ['site','سایت', perm('siteSettings.view'), ()=>pageSiteInstall()],
       ['builder','فرم‌ساز', perm('siteSettings.view') || perm('siteForm.view'), ()=>pageFormBuilder()]]],
@@ -413,6 +411,8 @@ function settingsGroups(){
       ['costCenters','مرکز هزینه', perm('finCategory.view'), ()=>{ finEnsure(); return finReady(settingsCostCentersHtml); }]]],
     ['hr','منابع انسانی', [
       ['hr','منابع انسانی', perm('hrSettings.view'), ()=>{ hrPre(); return hrReady(hrSettingsHtml); }]]],
+    ['goods','انبار', [
+      ['warehouses','انبارها', perm('warehouse.view'), ()=>{ invEnsure(); return invReady(settingsWarehousesHtml); }]]],
     ['system','سیستم', [
       ['menus','منوها', perm('system.view'), settingsMenusHtml],
       ['tables','جدول‌ها', perm('system.view'), settingsTablesHtml],

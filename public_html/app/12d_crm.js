@@ -78,9 +78,9 @@ function commSub(id){
   return tabs.find(x=>x[0]===t)[4]();
 }
 function setCommTab(t){ state.commTab = t; render(); }
-DOMAINS.comm = { title:'ارتباطات', key:'commTab', setter:'setCommTab', tabs:[
+DOMAINS.comm = { title:'ارتباط', key:'commTab', setter:'setCommTab', tabs:[
   ['site','سایت', ()=>domainVisible('site'), 'site', ()=>commSub('site')],
   ['sms','پیامک', ()=>domainVisible('sms'), 'sms', ()=>commSub('sms')],
 ]};
 HUB_TAB_KEY.comm = 'commTab'; HUB_TAB_KEY.crm = 'crmTab';
-NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='mkt') + 1, 0, ['comm','ارتباطات',ICO.globe, ()=>domainVisible('comm')]);
+NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='mkt') + 1, 0, ['comm','ارتباط',ICO.globe, ()=>domainVisible('comm')]);

@@ -60,7 +60,7 @@ const DOMAINS = {
     ['warranties','گارانتی', ()=>perm('warranty.view'), 'sales', ()=>pageWarrantiesTab()],
   ]},
   /* CRM: فرصت ← اقدام ← یادداشت ← نظرسنجی (بعد از فروش) */
-  crm: { title:'ارتباط مشتری', key:'crmTab', setter:'setCrmTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
+  crm: { title:'فرصت', key:'crmTab', setter:'setCrmTab', pre:()=>{ if(!MK.loaded) loadMkData().then(render); }, tabs:[
     ['leads','فرصت', ()=>seeAny('opportunity'), 'marketingLab', ()=>mkLeadsHtml() + mkFormsHtml()],
     ['actions','اقدام', ()=>seeAny('crmAction'), 'marketingLab', ()=>crmActionsHtml('rest') + mkFormsHtml()],
     ['notes','یادداشت', ()=>seeAny('note'), 'marketingLab', ()=>crmNotesHtml() + mkFormsHtml()],

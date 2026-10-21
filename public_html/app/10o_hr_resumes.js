@@ -146,7 +146,7 @@ function hrResumesHtml(){
     { id:'note', label:'یادداشت', defaultHidden:true, ellipsis:true, text:r=>r.note, cell:r=>hrrEsc(r.note)||'—' },
   ];
   const can = hrrCan();
-  return pageShell({ title:'بانک رزومه', tableKey:'hrResumes', tools:`${dtToolsHtml('hrResumes', cols)}${can && HRR.ready ? `<button class="btn" onclick="openResume('new')">+ رزومه</button>` : ''}`, body:`
+  return pageShell({ title:'بانک رزومه‌ها', tableKey:'hrResumes', tools:`${dtToolsHtml('hrResumes', cols)}${can && HRR.ready ? `<button class="btn" onclick="openResume('new')">+ رزومه</button>` : ''}`, body:`
     ${!HRR.ready ? '<div class="tf-note tf-keep">جدول بانک رزومه هنوز ساخته نشده — migration 0041 را اجرا کنید.</div>' : ''}
     ${dentikTable('hrResumes', { cols, list:HRR.list, emptyText: HRR.loaded ? 'هنوز رزومه‌ای نیست — در فرایند «ارزیابی داوطلب»، مرحلهٔ «نتیجهٔ نهایی» با «استخدام نشد — ثبت در بانک رزومه» داوطلب این‌جا می‌آید.' : 'در حال دریافت…', rowClick:r=>`openResume(${r.id})` })}
     <div class="tf-note">برای موقعیت تازه، از همین فهرست داوطلب را باز کنید و «ارزیابی برای موقعیت» را بزنید؛ اجرای تازهٔ «ارزیابی داوطلب» با نام، موبایل و رزومه‌اش شروع می‌شود.</div>` });
@@ -219,9 +219,9 @@ async function resumeEvaluate(id){
   render();
 }
 
-/* ثبت در منوی منابع انسانی: بعد از «چارت سازمانی» */
+/* ثبت در منوی منابع انسانی: بعد از «کارمند» (عنوان تب «رزومه»، عنوان جدول «بانک رزومه‌ها») */
 (function(){
   const T = DOMAINS.hr && DOMAINS.hr.tabs; if(!T) return;
-  const i = T.findIndex(t=>t[0]==='chart');
-  T.splice(i>=0 ? i+1 : T.length, 0, ['resumes','بانک رزومه', ()=>perm('resume.view'), 'hr', ()=>hrResumesHtml()]);
+  const i = T.findIndex(t=>t[0]==='employees');
+  T.splice(i>=0 ? i+1 : T.length, 0, ['resumes','رزومه', ()=>perm('resume.view'), 'hr', ()=>hrResumesHtml()]);
 })();

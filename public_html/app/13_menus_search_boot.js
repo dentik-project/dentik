@@ -4,7 +4,7 @@
    دسترسی‌ها همچنان معتبرند: موردی که کاربر دسترسی‌اش را ندارد در منوی او نمی‌آید. */
 const MENU_KEY = 'menu:main';
 /* با هر تغییر ترتیب پیش‌فرض منو بالا می‌رود: ترتیب ذخیره‌شدهٔ قدیمی کنار گذاشته می‌شود (نام‌ها و پنهان‌بودن می‌مانند) */
-const MENU_ORDER_VER = 8;
+const MENU_ORDER_VER = 9;
 /* فرم‌هایی که می‌شود به منو اضافه کرد (باز کردن فرم ثبتِ رکورد جدید) */
 const MENU_FORMS = {
   sale:     { label:'ثبت فروش', ok:()=>perm('saleInvoice.create'), load:()=>Promise.all([loadCustomers(), loadProducts(), loadSales(), loadUsersAndRoles()]), open:()=>openSaleModal() },
@@ -22,10 +22,13 @@ const MENU_FORMS = {
 /* تب‌های هر بخش (برای تنظیم ترتیب/نام/پنهان‌بودن): حوزه‌ها از DOMAINS، به‌علاوهٔ تنظیمات */
 const MENU_HUB_TABS = [
   ...Object.entries(DOMAINS).map(([page, d])=>({ page, setter:d.setter, tabs:d.tabs.map(t=>[t[0], t[1]]) })),
-  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['general','عمومی'],['access','کاربران و دسترسی'],['goods','انبار'],['crm','ارتباط مشتری و بازاریابی'],['comm','ارتباطات'],['acct','حسابداری'],['hr','منابع انسانی'],['system','سیستم']] },
+  { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['general','عمومی'],['access','کاربران و دسترسی'],['crm','بازاریابی و فرصت'],['comm','ارتباط'],['acct','حسابداری'],['hr','منابع انسانی'],['goods','انبار'],['system','سیستم']] },
 ];
+/* ترتیب منوی اصلی (بعد از لود همهٔ بخش‌ها): داشبورد / عملیات / بازاریابی / ارتباط / فرصت / خرید / فروش / خدمات / مالی / حسابداری / منابع انسانی / شخص / انبار / محصول؛ پایین: تیکت، گزارش، تنظیمات */
+{ const ORD = ['myMeetingActions','perf','mkt','comm','crm','product','sale','svc','finance','acct','hr','person','goods','prod','feedbackAdmin','reports','settingsHub'], ix = id => { const i = ORD.indexOf(id); return i<0 ? 99 : i; };
+  NAV_MAIN.sort((a, b)=>ix(a[0]) - ix(b[0])); }
 /* نام‌هایی که قبلاً در تنظیمات منو ذخیره شده و دیگر نباید نشان داده شوند (نام تازه جایشان را می‌گیرد) */
-const MENU_LABEL_FIX = { 'CRM':'ارتباط مشتری', 'crm':'ارتباط مشتری', 'Crm':'ارتباط مشتری', 'کارها':'عملیات', 'کار ها':'عملیات' };
+const MENU_LABEL_FIX = { 'CRM':'فرصت', 'crm':'فرصت', 'Crm':'فرصت', 'ارتباط مشتری':'فرصت', 'ارتباطات':'ارتباط', 'کارها':'عملیات', 'کار ها':'عملیات' };
 const menuFixLabel = l => (l && MENU_LABEL_FIX[String(l).trim()]) || l;
 function menuCfg(){ const c = TABLE_SETTINGS[MENU_KEY]; return c && typeof c==='object' ? c : {}; }
 /* فهرست کامل منو به ترتیب تنظیم‌شده؛ صفحه‌های تازه‌ای که در تنظیمات نیستند ته فهرست می‌آیند */

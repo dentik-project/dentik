@@ -211,7 +211,7 @@ function rptJournalHtml(inAcct){
   const man = inAcct && perm('journal.create');
   return rptShell(inAcct ? 'سند حسابداری' : 'دفتر روزنامه', `<span data-nokpi hidden></span>${dentikTable('rptJournal', { cols, list, totals:true, emptyText:'در این بازه سندی نیست', rowClick: l=>rptEntryOpen(l.entry) })}
     ${rptNote('همهٔ اسناد این بازه، دوطرفه: فروش، بهای تمام‌شده، خرید، دریافت و پرداخت انجام‌شده، موجودی و اصلاح انبار، و سندهای دستی. جمع بدهکار و بستانکار همیشه برابر است.' + (man ? ' سندهای خودکار از روی فاکتورها و تراکنش‌ها ساخته می‌شوند؛ برای اصلاح یا ثبت‌های دیگر (استهلاک، اصلاحی، افتتاحیه) «سند دستی» بزنید.' : ''))}`,
-    man ? `<button class="btn" onclick="openFinJournal('new')">+ سند دستی</button>` : '');
+    man ? `<button class="btn" onclick="openFinJournal('new')">+ سند</button>` : '');
 }
 function rptTrialHtml(){
   const P = rptPeriod(), list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);

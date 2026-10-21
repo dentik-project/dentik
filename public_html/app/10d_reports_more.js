@@ -408,7 +408,7 @@ const RPT_LABELS = {
 const RPT_TABS = [
   ['perf','عملیات', ['tasks','okr','runs','bottleneck'], null, 'meetingActionsAdmin'],
   ['stock','انبار', ['stockAt','stock','dead','countDiff','abc']],
-  ['crm','ارتباط مشتری', ['funnel','newRepeat','surveys'], null, 'marketingLab'],
+  ['crm','فرصت', ['funnel','newRepeat','surveys'], null, 'marketingLab'],
   ['mkt','بازاریابی', ['mkDash','mkOverall','mkCampaigns','mkAds','mkChannels'], null, 'marketingLab'],
   ['purchase','خرید', ['purInvoice','purProduct','purSupplier']],
   ['sales','فروش', ['byInvoice','byProduct','byCustomer','seller','discounts']],

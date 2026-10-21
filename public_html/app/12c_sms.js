@@ -90,9 +90,8 @@ function smsSettingsHtml(){ return pageShell({ title:'تنظیمات پیامک'
 
 function setSmsTab(t){ state.smsTab = t; render(); }
 DOMAINS.sms = { title:'پیامک', key:'smsTab', setter:'setSmsTab', pre:smsPre, tabs:[
-  ['group','ارسال گروهی', ()=>perm('smsMessage.send'), 'sms', ()=>smsGroupHtml()],
-  ['birthday','تبریک تولد', ()=>perm('smsMessage.view'), 'sms', ()=>mkBirthdayHtml()],
-  ['log','گزارش ارسال‌ها', ()=>perm('smsMessage.view'), 'sms', ()=>smsLogHtml()],
-  ['settings','تنظیمات', ()=>perm('smsSettings.view'), 'sms', ()=>smsSettingsHtml()],
+  ['group','گروهی', ()=>perm('smsMessage.send'), 'sms', ()=>smsGroupHtml()],
+  ['birthday','تولد', ()=>perm('smsMessage.view'), 'sms', ()=>mkBirthdayHtml()],
+  ['log','گزارش ارسال', ()=>perm('smsMessage.view'), 'sms', ()=>smsLogHtml()],
 ]};
 HUB_TAB_KEY.sms = 'smsTab';

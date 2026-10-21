@@ -287,8 +287,8 @@ ICO.globe = ICO.globe || '<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 function setSiteTab(t){ state.siteTab = t; render(); }
 /* ======================= ثبت در منو: بعد از منابع انسانی ======================= */
 DOMAINS.site = { title:'سایت', key:'siteTab', setter:'setSiteTab', pre:()=>{ if(!MK.loaded && canMk()) loadMkData().then(render); }, tabs:[
-  ['chats','گفتگوها', ()=>perm('siteChat.view'), 'site', ()=>pageSiteChats()],
-  ['forms','فرم‌ها', ()=>perm('siteForm.view'), 'site', ()=>pageSiteForms()],
+  ['chats','گفتگو', ()=>perm('siteChat.view'), 'site', ()=>pageSiteChats()],
+  ['forms','فرم', ()=>perm('siteForm.view'), 'site', ()=>pageSiteForms()],
 ]};
 HUB_TAB_KEY.site = 'siteTab';
-DOMAINS.reports.tabs.splice(Math.max(0, DOMAINS.reports.tabs.findIndex(t=>t[0]==='crm') + 1), 0, ['site','ارتباطات', ()=>perm('report.site'), 'site', ()=>pageSiteReport()]);
+DOMAINS.reports.tabs.splice(Math.max(0, DOMAINS.reports.tabs.findIndex(t=>t[0]==='crm') + 1), 0, ['site','ارتباط', ()=>perm('report.site'), 'site', ()=>pageSiteReport()]);
