@@ -1618,7 +1618,10 @@ function unifiedRunStepBlockHtml(idx, s, opts){
   const def = runStepDef(s);
   const items = defChecklist(def);
   const task = opts.isHeader ? null : referredTask(s);
-  const fieldsHtml = task
+  const appF = !opts.isHeader && s && ACTIVITIES.find(x=>x.id===s.id), appForm = appF && appF.appForm ? APP_STEP_FORMS.find(f=>f.key===appF.appForm) : null;
+  const fieldsHtml = appForm
+    ? `<div class="run-appform"><button type="button" class="btn" onclick="${appForm.open}">${ICO.plus}<span>${appForm.title}</span></button></div>`
+    : task
     ? (def.fields.length ? formGridHtml('task', task.id, def.fields, taskFormData(task).fieldValues, true) : '')
     : def.fields.length
     ? formGridHtml('run', idx, def.fields, s.fieldValues||{}, false)

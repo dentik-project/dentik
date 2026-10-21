@@ -133,7 +133,7 @@ async function loadActivities(){
       processStartCondition:a.process_start_condition||'',
       ownerRoleId:a.owner_role_id||'', protocol:a.protocol||'', protocolId: a.protocol_id? String(a.protocol_id) : '', kpi:a.kpi||'', active: !!Number(a.active),
       stepOrder: a.step_order!==null && a.step_order!==undefined? +a.step_order : null, checklist:a.checklist||'', formFields:a.form_fields||'',
-      checklistId: a.checklist_id? String(a.checklist_id) : '', systemKey: a.system_key||'', formId: a.form_id? String(a.form_id) : '', positionId: a.position_id ? +a.position_id : 0, parallelPrev: +a.parallel_prev===1, dueDays: a.due_days===null||a.due_days===undefined ? '' : +a.due_days,
+      checklistId: a.checklist_id? String(a.checklist_id) : '', systemKey: a.system_key||'', formId: a.form_id? String(a.form_id) : '', appForm: a.app_form || '', positionId: a.position_id ? +a.position_id : 0, parallelPrev: +a.parallel_prev===1, dueDays: a.due_days===null||a.due_days===undefined ? '' : +a.due_days,
     }));
     PROTOCOLS = protoRows.map(p=>({ id:String(p.id), title:p.title||'', body:p.body||'', createdAt:p.created_at||'', updatedAt:p.updated_at||'', updatedBy:p.updated_by? String(p.updated_by) : '' }));
     CHECKLISTS = (chkRows||[]).map(c=>{ let items=[]; try{ const v = JSON.parse(c.items||'[]'); if(Array.isArray(v)) items = v; }catch(e){} return { id:String(c.id), title:c.title||'', items }; });

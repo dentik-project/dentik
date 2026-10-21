@@ -413,6 +413,11 @@ function save_activity_checklist($pdo, $id, $in) {
         try { $pdo->prepare("UPDATE activities SET advance_mode=? WHERE id=?")->execute([$in['advanceMode'] === 'auto' ? 'auto' : 'manual', $id]); }
         catch (PDOException $e) {}
     }
+    // activities.app_form (0073): a form of the software itself (e.g. 'meeting') opened by this step
+    if (array_key_exists('appForm', $in)) {
+        try { $pdo->prepare("UPDATE activities SET app_form=? WHERE id=?")->execute([preg_match('/^[a-zA-Z]{1,30}$/', (string)$in['appForm']) ? $in['appForm'] : null, $id]); }
+        catch (PDOException $e) {}
+    }
     // activities.form_id is optional (forms_everywhere_and_feedback.sql)
     if (array_key_exists('formId', $in)) {
         try { $pdo->prepare("UPDATE activities SET form_id=? WHERE id=?")->execute([!empty($in['formId']) ? (int)$in['formId'] : null, $id]); }

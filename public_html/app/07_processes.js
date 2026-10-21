@@ -50,12 +50,14 @@ function openChecklistFor(t){ t = normTarget(t); openChecklistForm(targetLinkId(
    یک فیلد عنوان + شرح: هنگام تایپ، موارد هم‌نام بانک زیرش باز می‌شود؛ انتخاب = اتصال به همان مورد و آوردن متن/محتوایش.
    اگر فرم به موردی وصل است، عنوانش یک دکمهٔ مینیمال است؛ با کلیک دوباره قابل جست‌وجو، تغییر نام یا ساخت مورد جدید است.
    بدون انتخاب، ذخیره یعنی: مورد جدید ← ساخت در بانک (و اتصال به فعالیت/فرم)، مورد موجود ← تغییر عنوان همان. */
+/* فرم‌های خود نرم‌افزار که یک مرحلهٔ فرایند می‌تواند مستقیم باز کند (علاوه بر فرم‌های ساخته‌شده در فرایندها) */
+const APP_STEP_FORMS = [{ key:'meeting', title:'جلسه (فرم ثبت جلسه)', open:'openMeetingModal()' }];
 const SMART_KINDS = {
   protocol: { label:'پروتکل', list:()=>PROTOCOLS, cur:()=> state.protocolBankModal && state.protocolBankModal!=='new' ? String(state.protocolBankModal) : '',
     ctx:()=>state.protocolBankCtx, unlink:()=>unlinkCtx('protocol') },
   checklist: { label:'چک‌لیست', list:()=>CHECKLISTS, cur:()=> state.checklistForm && state.checklistForm.id ? String(state.checklistForm.id) : '',
     ctx:()=>state.checklistForm && state.checklistForm.ctx, unlink:()=>unlinkCtx('checklist') },
-  form: { label:'فرم', list:()=>CUSTOM_FORMS, cur:()=> state.fieldBuilderDraft && state.fieldBuilderDraft.formId ? String(state.fieldBuilderDraft.formId) : '',
+  form: { label:'فرم', list:()=>[...APP_STEP_FORMS.map(f=>({ id:'app:'+f.key, title:f.title })), ...CUSTOM_FORMS], cur:()=> state.fieldBuilderDraft && state.fieldBuilderDraft.formId ? String(state.fieldBuilderDraft.formId) : '',
     ctx:()=>state.fieldBuilderDraft && state.fieldBuilderDraft.ctx ? {type:'activity', id:state.fieldBuilderDraft.ctx.activityId} : null, unlink:()=>unlinkFormFromActivity() },
 };
 /* وقتی یک فرم باز به رکورد دیگری می‌رود، مقدارهای خانه‌های رکورد قبلی نباید بعد از رندر برگردانده شوند */
@@ -96,6 +98,7 @@ async function smartPick(kind, id){
   try{
     if(kind==='protocol'){ if(ctx) await setTargetLink(ctx, 'protocol', id); openProtocolBankModal(id, state.protocolBankCtx); }
     else if(kind==='checklist'){ const c = state.checklistForm && state.checklistForm.ctx; if(c) await setTargetLink(c, 'checklist', id); openChecklistForm(id, c); }
+    else if(String(id).startsWith('app:')){ const d = state.fieldBuilderDraft; if(d && d.ctx) await setActivityAppForm(d.ctx.activityId, String(id).slice(4)); closeFieldBuilder(); showToast('فرم جلسه به این مرحله وصل شد'); return; }
     else { const d = state.fieldBuilderDraft; if(d && d.ctx) await setActivityForm(d.ctx.activityId, id); openCustomFormBuilder(id, d && d.ctx); }
     if(ctx) showToast(`${K.label} متصل شد`);
   }catch(e){ alert(e.message||'خطا در اتصال'); }
@@ -157,9 +160,14 @@ function openAppFormBuilder(key){
   state.fieldBuilderDraft = { titled:false, appKey:key, sections:[{ id:'app', title:'', isSelf:true, fields:(APP_FORM_EXTRA[key]||[]).map(mapBuilderField) }] };
   render();
 }
+async function setActivityAppForm(activityId, key){
+  const a = ACTIVITIES.find(x=>x.id===activityId); if(!a) return;
+  await saveActivityApi(activityToSaveBody(a, { appForm: key||'', formId:'' }));
+  await loadActivities();
+}
 async function setActivityForm(activityId, formId){
   const a = ACTIVITIES.find(x=>x.id===activityId); if(!a) return;
-  await saveActivityApi(activityToSaveBody(a, { formId: formId||'' }));
+  await saveActivityApi(activityToSaveBody(a, { formId: formId||'', appForm:'' }));
   await loadActivities();
 }
 async function unlinkFormFromActivity(){
@@ -501,7 +509,7 @@ function activityToSaveBody(a, overrides){
     id:a.id, parentId:a.parentId, type:a.type, runMode:a.runMode||'staged', advanceMode:a.advanceMode||'manual', runPlace:a.runPlace||'tasks', execMode:a.execMode||'parallel', department:a.department, title:a.title, purpose:a.purpose, protocol:a.protocol, protocolId:a.protocolId||'',
     scheduleType:a.scheduleType, schYear:a.schYear, schMonth:a.schMonth, schDay:a.schDay, weekday:a.weekday, monthDay:a.monthDay,
     timeFrom:a.timeFrom, timeTo:a.timeTo, processStartCondition:a.processStartCondition, stepOrder:a.stepOrder,
-    ownerRoleId:a.ownerRoleId, kpi:a.kpi, active:a.active, checklist:a.checklist, formFields:a.formFields, checklistId:a.checklistId||'', formId:a.formId||'', positionId:a.positionId||'', parallelPrev:!!a.parallelPrev, dueDays:a.dueDays===undefined ? '' : a.dueDays,
+    ownerRoleId:a.ownerRoleId, kpi:a.kpi, active:a.active, checklist:a.checklist, formFields:a.formFields, checklistId:a.checklistId||'', formId:a.formId||'', appForm:a.appForm||'', positionId:a.positionId||'', parallelPrev:!!a.parallelPrev, dueDays:a.dueDays===undefined ? '' : a.dueDays,
   }, overrides||{});
 }
 function saveActStepOrder(a){ return saveActivityApi(activityToSaveBody(a)); }
