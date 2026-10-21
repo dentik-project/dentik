@@ -25,9 +25,9 @@ function sidebar(){
   return `<div class="sidebar">
     <a href="#/${HOME_PAGE}" onclick="event.preventDefault();goHome()" class="sb-logo-a"><img src="dentik.png" alt="dentik" class="logo-img"/></a>
     <div class="sb-top">
-      <button type="button" id="sb-user-btn" class="sb-ico" title="${formEsc(fullName)}" onclick="event.stopPropagation();toggleSidebarUserMenu()">${SB_ICO.user}</button>${userMenu}
-      <button type="button" class="sb-ico" title="حالت تیره / روشن" onclick="toggleTheme();render()">${dark ? SB_ICO.sun : SB_ICO.moon}</button>
-      <button type="button" class="sb-ico" title="ثبت تیکت" onclick="openFeedbackModal()">${SB_ICO.ticket}</button>
+      <button type="button" id="sb-user-btn" class="sb-ico" title="${formEsc(fullName)}" onclick="event.stopPropagation();toggleSidebarUserMenu()">${ICO.user}</button>${userMenu}
+      <button type="button" class="sb-ico" title="حالت تیره / روشن" onclick="toggleTheme();render()">${ICO.moon}</button>
+      <button type="button" class="sb-ico" title="ثبت تیکت" onclick="openFeedbackModal()">${ICO.support}</button>
       ${notifBellHtml('sb-ico') || ''}
     </div>
     <div class="logo-divider"></div>

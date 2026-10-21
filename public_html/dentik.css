@@ -3329,8 +3329,9 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 @media (max-width:560px){ .hrr-grid{ grid-template-columns:1fr; } }
 /* نوار کناری: لوگوی جمع، ردیف چهار آیکون، ردیف جست‌وجو و سال مالی */
 .sidebar .sb-logo-a{ display:block; cursor:pointer; padding:2px 24px 0; }
-.sidebar .logo-img{ max-height:26px; width:auto; max-width:100%; }
-.sb-top{ display:flex; align-items:center; justify-content:space-between; gap:4px; margin:10px 0 8px; position:relative; }
+.sidebar{ padding-top:16px; } .sidebar .sb-logo-a{ padding:0; }
+.sb-top{ display:flex; align-items:center; justify-content:center; gap:2px; margin:8px 0 4px; position:relative; }
+.sidebar .logo-divider{ margin:6px 0 4px; }
 .sb-top .sb-ico, .sb-sub .sb-ico{ width:34px; height:34px; border:0; border-radius:10px; background:transparent; }
 .sb-top .sb-ico:hover, .sb-sub .sb-ico:hover{ background:rgba(0,0,0,.06); }
 .sb-sub{ display:flex; align-items:center; justify-content:space-between; gap:6px; margin:8px 0 10px; }

@@ -8,8 +8,8 @@
 let MK = { ready:true, loaded:false, leads:[], interactions:[], hist:{}, custHist:{}, nextByOpp:{}, channelMeta:{}, adMeta:{}, campaignMeta:{}, attribution:{}, settings:{} };
 /* مرحله‌های فرصت (0025) و وضعیت جدا از آن: باز / موفق / ازدست‌رفته. فروش، نظرسنجی و هپی‌کال = بعد از خرید (موفق).
    «پیگیری» یک مرحله است با شمارنده (هر تماس/پیام/پیگیریِ انجام‌شده در این مرحله یکی) و نشان «بلندمدت». */
-const MK_STAGES = [['consult','مشاوره'],['follow','پیگیری'],['visit','مراجعه'],['inform','اطلاع‌رسانی'],['sale','فروش'],['survey','نظرسنجی'],['happy','هپی‌کال']];
-const MK_AFTER = new Set(['sale','survey','happy']);
+const MK_STAGES = [['consult','مشاوره'],['follow','پیگیری'],['visit','مراجعه'],['sale','فروش'],['survey','نظرسنجی'],['happy','هپی‌کال'],['inform','اطلاع‌رسانی']];
+const MK_AFTER = new Set(['sale','survey','happy','inform']);
 const MK_STATUSES = [['open','باز'],['won','موفق'],['lost','ازدست‌رفته']];
 const MK_OLD_STAGE = { new:'consult', contacted:'follow', qualified:'follow', proposal:'visit', won:'sale', lost:'consult' };
 const mkQualified = o => o.status==='won' || MK_STAGES.findIndex(s=>s[0]===o.stage) >= 2;

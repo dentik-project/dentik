@@ -531,7 +531,7 @@ switch ($action) {
         }
         if ($name === '') fail('شخص فرصت مشخص نیست');
         // مرحله و وضعیت (0025): فروش، نظرسنجی و هپی‌کال = موفق؛ ازدست‌رفته مرحله‌اش را نگه می‌دارد
-        $stages = ['consult', 'follow', 'visit', 'inform', 'sale', 'survey', 'happy']; $after = ['sale', 'survey', 'happy'];
+        $stages = ['consult', 'follow', 'visit', 'sale', 'survey', 'happy', 'inform']; $after = ['sale', 'survey', 'happy', 'inform'];
         $stage = in_array($in['stage'] ?? '', $stages, true) ? $in['stage'] : 'consult';
         $status = in_array($in['status'] ?? '', ['open', 'won', 'lost'], true) ? $in['status'] : 'open';
         if ($status !== 'lost') $status = in_array($stage, $after, true) ? 'won' : ($status === 'won' ? 'won' : 'open');
