@@ -486,6 +486,27 @@ switch ($action) {
         task_referral_add($pdo, $id, (int)$a['owner_user_id'], $to, $me, 'change', $note);
         reply(['ok' => true, 'note' => $text]);
     }
+    // «اجرا» برای فرایند تک‌مرحله‌ای = همان تسک کارتابل: همین حالا برای مسئول فرایند تسک ساخته می‌شود (اگر امروز برای همین فعالیت تسک باز هست همان برمی‌گردد)
+    case 'activity_task_now': {
+        require_login();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        need($pdo, ['run.create', 'task.create']);
+        $in = input(); $aid = (int)($in['activityId'] ?? 0);
+        $st = $pdo->prepare("SELECT * FROM activities WHERE id=?"); $st->execute([$aid]); $a = $st->fetch();
+        if (!$a) fail('فرایند پیدا نشد', 404);
+        $ch = $pdo->prepare("SELECT COUNT(*) FROM activities WHERE parent_id=?"); $ch->execute([$aid]);
+        if ((int)$ch->fetchColumn() > 0 || !empty($a['parent_id'])) fail('این فرایند چند مرحله‌ای است');
+        [$y, $m, $d] = getCurrentPersianYMD_server();
+        $ex = $pdo->prepare("SELECT id FROM meeting_actions WHERE source_activity_id=? AND origin_type='activity_process' AND status<>'done' AND sch_year=? AND sch_month=? AND sch_day=? ORDER BY id DESC LIMIT 1");
+        $ex->execute([$aid, $y, $m, $d]); $eid = (int)$ex->fetchColumn();
+        if ($eid) reply(['ok' => true, 'id' => $eid, 'existing' => true]);
+        [$owner, $queue, $queued] = routine_owner($pdo, $a);
+        if (!$owner) $owner = (int)$_SESSION['user_id'];
+        $pdo->prepare("INSERT INTO meeting_actions (source_activity_id, origin_type, department, title, description, protocol, kpi, owner_user_id, queue_position_id, queued, schedule_type, sch_year, sch_month, sch_day, sch_time, status, created_by_user_id)
+            VALUES (?, 'activity_process', ?, ?, ?, '', ?, ?, ?, ?, 'on', ?, ?, ?, ?, 'pending', ?)")
+            ->execute([$aid, $a['department'], $a['title'], $a['title'], $a['kpi'] ?? '', $owner, $queue, $queued, $y, $m, $d, $a['time_from'] ?: null, (int)$_SESSION['user_id']]);
+        reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+    }
     // فهرست ارجاع‌ها: کسی که «همهٔ تسک‌ها» را می‌بیند همه را، بقیه فقط ارجاع‌هایی که خودشان در آن‌اند
     case 'task_referrals_list': {
         need($pdo, ['task.view', 'report.perf']);

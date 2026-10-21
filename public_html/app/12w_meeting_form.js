@@ -4,7 +4,7 @@
 function mtInit(m){ state.mtAtt = m ? (m.attendees||[]).map(String) : []; state.mtTasks = []; state.mtPop = false; state.mtQ = ''; }
 function openMeetingModal(){ mtInit(null); state.meetingModal = 'new'; render(); }
 function editMeeting(id){ mtInit(MEETINGS.find(x=>x.id===id)); state.meetingModal = id; render(); }
-function closeMeetingModal(){ state.meetingModal = null; state.mtPop = false; state.mtAtt = null; state.mtTasks = []; render(); }
+function closeMeetingModal(){ state.mtPrefill = null; state.mtFromTask = null; state.meetingModal = null; state.mtPop = false; state.mtAtt = null; state.mtTasks = []; render(); }
 const mtEsc = s => String(s==null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 function mtPopToggle(){ state.mtPop = !state.mtPop; state.mtQ = ''; render(); if(state.mtPop) setTimeout(()=>{ const i = document.getElementById('mt-q'); if(i) i.focus(); }, 0); }
 function mtToggleUser(id){ id = String(id); const a = state.mtAtt || (state.mtAtt = []), i = a.indexOf(id); if(i>=0) a.splice(i, 1); else a.push(id); mtRefreshAtt(); }
@@ -37,9 +37,9 @@ function meetingModalHtml(){
   const done = m ? MEETING_ACTIONS.filter(a=>a.meetingId===m.id) : [];
   const nt = state.mtTasks || [];
   return stdFormHtml({ recordId: m? m.id : null, entity:'جلسه', isEdit:isEdit, name:m? (m.title||'') : '', formKey:'meeting', width:560, onSave:`saveMeetingModal()`, onClose:'closeMeetingModal', onDelete:m? `deleteMeeting(${m.id})` : null, body:`
-      <div class="field"><label>عنوان جلسه</label><input id="mt-title" value="${m?mtEsc(m.title):''}" placeholder="مثلاً: جلسهٔ هفتگی بازاریابی"/></div>
+      <div class="field"><label>عنوان جلسه</label><input id="mt-title" value="${m?mtEsc(m.title):mtEsc((state.mtPrefill||{}).title)}" placeholder="مثلاً: جلسهٔ هفتگی بازاریابی"/></div>
       <div class="sf-row"><div class="field"><label>تاریخ جلسه</label>${calendarPopupHtml('mt-date', mYear, mMonth, mDay)}</div>
-      <div class="field"><label>واحد</label><select id="mt-dept">${DEPARTMENTS.map(d=>`<option ${m&&m.department===d?'selected':''}>${d}</option>`).join('')}</select></div></div>
+      <div class="field"><label>واحد</label><select id="mt-dept">${DEPARTMENTS.map(d=>`<option ${(m ? m.department : (state.mtPrefill||{}).dept)===d?'selected':''}>${d}</option>`).join('')}</select></div></div>
       <div class="field"><label>حاضرین</label>
         <button type="button" id="mt-att-btn" class="mt-att" onclick="event.stopPropagation();mtPopToggle()"><span id="mt-chips" class="mt-chips">${mtChipsHtml() || '<span class="mt-hint">کسی انتخاب نشده</span>'}</span><span class="mt-caret">▾</span></button>
         ${state.mtPop ? `<div class="row-menu-panel mt-pop" data-down="1" data-btn-id="mt-att-btn" style="visibility:hidden" onclick="event.stopPropagation()"><input id="mt-q" class="tkf-oq" placeholder="جست‌وجوی نام…" autocomplete="off" value="${mtEsc(state.mtQ)}" oninput="mtSearch(this.value)"/><div id="mt-list" class="tkf-ol">${mtListHtml()}</div></div>` : ''}
@@ -79,7 +79,10 @@ async function saveMeetingModal(){
       await saveMeetingActionApi({ originType:'meeting', meetingId:mid, processId:null, krId:null, sourceActivityId:null, department:(ou && ou.department) || body.department, title:t.title.trim(), description:'', protocol:'', checklist:'', kpi:'', ownerId:String(t.ownerId), observerId:'', stepOrder:null, status:'pending', scheduleType:'', schYear:'', schMonth:'', schDay:'', weekday:'', monthDay:'', schTime:'' });
     }
     showToast(isEdit? 'جلسه به‌روزرسانی شد' : 'جلسه ثبت شد');
+    const fromTask = state.mtFromTask; state.mtFromTask = null; state.mtPrefill = null;
     state.meetingModal = null; state.mtAtt = null; state.mtTasks = []; state.mtPop = false;
+    /* جلسه‌ای که از روی تسکِ یک فرایند ثبت شد، همان تسک را انجام‌شده می‌کند */
+    if(fromTask && !isEdit){ try{ await setTaskStatus(fromTask, 'done'); }catch(e){} }
     await Promise.all([loadMeetings(), tasks.length ? loadMeetingActions() : null]);
     if(!isEdit && res && res.id) state.meetingExpandedId = res.id;
     render();

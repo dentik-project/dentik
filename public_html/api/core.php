@@ -598,6 +598,17 @@ function my_position_ids($pdo) {
     try { $st = $pdo->prepare("SELECT position_id FROM hr_employees WHERE user_id=? AND active=1 AND position_id IS NOT NULL"); $st->execute([(int)($_SESSION['user_id'] ?? 0)]); return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); }
     catch (PDOException $e) { return []; }
 }
+// مسئول تسکِ یک فعالیت: سمت (یک نفر = خودش، چند نفر = صف مشترک)؛ وگرنه شخص تعیین‌شده؛ وگرنه کاربر فعلی
+function routine_owner($pdo, $a) {
+    $owner = 0; $queue = null; $queued = 0;
+    $fallback = (int)($a['owner_user_id'] ?: (ctype_digit((string)$a['owner_role_id']) ? $a['owner_role_id'] : 0));
+    if (!empty($a['position_id'])) {
+        $u = position_users($pdo, $a['position_id']); $queue = (int)$a['position_id'];
+        if (count($u) === 1) $owner = $u[0];
+        else { $queued = 1; $owner = $u[0] ?? ($fallback ?: (int)($_SESSION['user_id'] ?? 0)); }   // صف: owner فقط به‌خاطر قید ستون
+    } else $owner = $fallback;
+    return [$owner, $queue, $queued];
+}
 // برای هر کار دوره‌ای که موعدش رسیده و تسکش ساخته نشده، یک تسک بساز (فقط آخرین موعد؛ موعدهای پیش از فعال‌شدن ساخته نمی‌شوند)
 function routines_materialize($pdo) {
     try {
@@ -615,14 +626,7 @@ function routines_materialize($pdo) {
             if (!$from) { $pdo->prepare("UPDATE activities SET routine_from_key=? WHERE id=?")->execute([$tk, $a['id']]); $from = $tk; }
             $due = routine_last_due($a, $now); if (!$due || $due[3] < $from) continue;
             $ex->execute([$a['id'], $due[0], $due[1], $due[2]]); if ($ex->fetchColumn()) continue;
-            // مسئول: سمت (یک نفر = خودش، چند نفر = صف مشترک)؛ وگرنه شخص تعیین‌شده
-            $owner = 0; $queue = null; $queued = 0;
-            $fallback = (int)($a['owner_user_id'] ?: (ctype_digit((string)$a['owner_role_id']) ? $a['owner_role_id'] : 0));
-            if (!empty($a['position_id'])) {
-                $u = position_users($pdo, $a['position_id']); $queue = (int)$a['position_id'];
-                if (count($u) === 1) $owner = $u[0];
-                else { $queued = 1; $owner = $u[0] ?? ($fallback ?: (int)($_SESSION['user_id'] ?? 0)); }   // صف: owner فقط به‌خاطر قید ستون
-            } else $owner = $fallback;
+            [$owner, $queue, $queued] = routine_owner($pdo, $a);
             if (!$owner) continue;
             $ins->execute([$a['id'], $a['department'], $a['title'], $a['title'], $a['kpi'] ?? '', $owner, $queue, $queued, $due[0], $due[1], $due[2], $a['time_from'] ?: null]);
         } catch (PDOException $e) { /* ستون‌های 0017 هنوز نیستند */ return; }
