@@ -134,6 +134,18 @@ function user_permissions($pdo, $roleId) {
     foreach (perm_inherit_rows($pdo, $roleId) as $r) {
         if (in_array($r['parent_key'], $allowed, true)) $allowed[] = $r['perm_key'];
     }
+    return perm_report_sections($allowed);
+}
+// گزارش‌ها (0072): دسترسی هر گزارش «rep<بخش>.<گزارش>» است. کلید قدیمی «report.<بخش>» (که داده‌های همان بخش را می‌خواند) از روی آن‌ها ساخته می‌شود:
+// نقشی که حتی یک کلید rep* دارد، فقط بخش‌هایی را می‌بیند که حداقل یک گزارششان تیک دارد؛ نقش بدون هیچ کلید rep* (قبل از مایگریشن) مثل قبل با کلید قدیمی کار می‌کند.
+function perm_report_sections($allowed) {
+    $sec = ['perf', 'person', 'crm', 'mkt', 'site', 'sales', 'services', 'purchase', 'stock', 'product', 'treasury', 'statements', 'hr'];
+    $has = false; $on = [];
+    foreach ($allowed as $k) if (preg_match('/^rep([A-Z][A-Za-z]*)\.[A-Za-z0-9_]+$/', $k, $m)) { $has = true; $on[lcfirst($m[1])] = true; }
+    if (!$has) return $allowed;
+    $legacy = array_map(fn($g) => 'report.' . $g, $sec);
+    $allowed = array_values(array_filter($allowed, fn($k) => !in_array($k, $legacy, true)));
+    foreach ($sec as $g) if (!empty($on[$g])) $allowed[] = 'report.' . $g;
     return $allowed;
 }
 function perm_inherit_rows($pdo, $roleId) {

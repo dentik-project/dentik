@@ -3240,3 +3240,7 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .cur-opts{ display:flex; gap:10px; flex-wrap:wrap; }
 .cur-opt{ display:flex; align-items:center; gap:8px; padding:10px 14px; border:1px solid var(--dt-line,#E5E5E5); border-radius:12px; cursor:pointer; font-size:13px; background:var(--field-bg,#F5F5F3); }
 .cur-opt.on{ border-color:var(--ink); background:#fff; font-weight:700; }
+.pm-reptabs{ display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px; border-bottom:1px solid var(--dt-line,#EEE); }
+.pm-reptabs button{ border:1px solid var(--dt-line,#E5E5E5); background:#fff; border-radius:999px; padding:3px 12px; font:inherit; font-size:12px; cursor:pointer; color:var(--ink-soft); }
+.pm-reptabs button.on{ background:var(--ink); color:#fff; border-color:var(--ink); }
+.pm-usw{ font:inherit; font-size:12.5px; padding:5px 10px; border:1px solid var(--dt-line,#E5E5E5); border-radius:10px; background:var(--field-bg,#F5F5F3); max-width:240px; }

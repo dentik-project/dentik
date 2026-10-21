@@ -196,15 +196,45 @@ function permCatalog(){
   const groups = [];
   ents.forEach(e=>{
     let g = groups.find(x=>x.group===e.grp); if(!g){ g = { group:e.grp, items:[] }; groups.push(g); }
-    const A = acts[e.perm_key] || [];
+    let A = acts[e.perm_key] || [];
+    if(e.perm_key==='report') A = A.filter(a=>/^report\.(excel|pdf)$/.test(a.perm_key));   /* دسترسی هر گزارش جدا (rep*) است؛ کلید کلی هر بخش دیگر دستی داده نمی‌شود */
     g.items.push({ key:e.perm_key, label:e.label, note:e.note || '',
       std:Object.fromEntries(A.filter(a=>PERM_STD_KEYS.includes(a.perm_key.slice(e.perm_key.length + 1))).map(a=>[a.perm_key.slice(e.perm_key.length + 1), a])),
       special:A.filter(a=>!PERM_STD_KEYS.includes(a.perm_key.slice(e.perm_key.length + 1))), all:A.map(a=>a.perm_key) });
   });
-  PERM_CATALOG = { src:PERM_REGISTRY, groups };
-  return groups;
+  PERM_CATALOG = { src:PERM_REGISTRY, groups:permLayout(groups) };
+  return PERM_CATALOG.groups;
 }
 let PERM_CATALOG = null;
+/* ترتیب و گروه‌بندی ردیف‌ها دقیقاً مثل منو و تب‌ها: گروه = منو، ردیف‌ها = ترتیب تب‌ها (بخش جدید که اینجا نیست آخر گروه خودش می‌آید) */
+const PERM_LAYOUT = [
+  ['داشبورد', ['dash']],
+  ['کارها', ['task', 'objective', 'meeting', 'process', 'protocol', 'form', 'checklist', 'run']],
+  ['شخص', ['lead', 'customer', 'supplier', 'personEmployee']],
+  ['ارتباط مشتری', ['opportunity', 'crmAction', 'survey', 'note']],
+  ['بازاریابی', ['campaign', 'ad', 'channel', 'brand', 'mktSettings']],
+  ['ارتباطات', ['siteChat', 'siteForm', 'siteSettings', 'smsMessage', 'smsSettings']],
+  ['فروش', ['proforma', 'saleInvoice', 'saleReturn', 'invoiceTemplate']],
+  ['خدمات', ['serviceForm', 'serviceInvoice', 'warranty']],
+  ['خرید', ['purchaseInvoice', 'purchaseReturn', 'purchasePlan']],
+  ['انبار', ['stockIn', 'stockOut', 'stockOpening', 'stockCount', 'stockTransfer', 'warehouse', 'stock', 'asset']],
+  ['محصول', ['product', 'productCategory', 'serial']],
+  ['مالی', ['receipt', 'payment', 'transfer', 'cheque', 'petty', 'finAccount', 'finCategory', 'budget', 'finScope']],
+  ['حسابداری', ['journal', 'payroll', 'coa', 'approval', 'finSettings']],
+  ['منابع انسانی', ['attendance', 'shift', 'leave', 'advance', 'bonus', 'employee', 'position', 'resume', 'hrSettings']],
+  ['تیکت', ['ticket']],
+  ['گزارش', ['report', 'repPerf', 'repPerson', 'repCrm', 'repMkt', 'repSite', 'repSales', 'repServices', 'repPurchase', 'repStock', 'repProduct', 'repTreasury', 'repStatements', 'repHr']],
+  ['تنظیمات', ['company', 'businessUnit', 'calendarSettings', 'user', 'role', 'audit', 'system']],
+];
+const PERM_RELABEL = { personEmployee:'کارمند (تب «شخص»)', employee:'پروندهٔ کارمند (منابع انسانی)', report:'خروجی گزارش‌ها (اکسل و PDF)' };
+function permLayout(groups){
+  const all = groups.flatMap(g=>g.items.map(r=>Object.assign(r, PERM_RELABEL[r.key] ? { label:PERM_RELABEL[r.key] } : {})));
+  const by = new Map(all.map(r=>[r.key, r])), used = new Set(), out = [];
+  PERM_LAYOUT.forEach(([name, keys])=>{ const items = keys.map(k=>by.get(k)).filter(Boolean); items.forEach(r=>used.add(r.key)); if(items.length) out.push({ group:name, items }); });
+  groups.forEach(g=>{ const rest = g.items.filter(r=>!used.has(r.key)); if(!rest.length) return;
+    const t = out.find(x=>x.group===g.group); if(t) t.items.push(...rest); else out.push({ group:g.group, items:rest }); });
+  return out;
+}
 function openPermsEditor(roleId, userId){ state.permsEditorRoleId = roleId; state.permsEditorUserId = userId || null; render(); loadPermRegistry().then(render); }
 /* دسترسی‌های یک کاربر = دسترسی‌های نقش او؛ برای دادن همان دسترسی به دیگران یا همان نقش را به آن‌ها بدهید یا از این نقش یک نقش تازه بسازید */
 async function copyRolePerms(roleId){
@@ -218,6 +248,7 @@ async function copyRolePerms(roleId){
     showToast('نقش تازه با همین دسترسی‌ها ساخته شد'); if(r.id) openPermsEditor(r.id); else render();
   }catch(e){ alert(e.message || 'خطا در کپی دسترسی‌ها'); }
 }
+function permsSwitchTo(uid){ const u = APP_USERS.find(x=>String(x.id)===String(uid)); if(u && u.roleId) openPermsEditor(u.roleId, u.id); }
 function closePermsEditor(){ state.permsEditorRoleId = null; state.permsEditorUserId = null; render(); }
 function permKeyChecked(role, key){ if(role.id === 'admin') return true; const v = role.permissions[key]; return v===true || v===1; }
 /* ذخیرهٔ چند تیک با هم. روشن کردن «تیم»، «همه» یا هر فعالیت دیگری، «مشاهده»ی همان بخش را هم روشن می‌کند (بی مشاهده تب دیده نمی‌شود)؛
@@ -268,7 +299,14 @@ function pagePermsEditor(roleId){
   const box = (key, checked, onchange, title) => `<input type="checkbox" class="pm-cb" ${checked?'checked':''} ${dis || (!checked && !mayGive(key) ? 'disabled title="این دسترسی را خودتان ندارید"' : '')} onchange="${onchange}" title="${esc(title)}"/>`;
   const q = (state.permQ || '').trim();
   const sections = groups.map((g, groupIdx)=>{
-    const items = q ? g.items.filter(r=>r.label.includes(q) || r.note.includes(q) || g.group.includes(q)) : g.items;
+    let items = q ? g.items.filter(r=>r.label.includes(q) || r.note.includes(q) || g.group.includes(q)) : g.items;
+    /* گروه گزارش: بالایش تب هر بخش؛ زدن روی تب فقط ردیف‌های همان بخش را نشان می‌دهد */
+    let repTabs = '';
+    if(g.group==='گزارش' && !q){
+      const secs = g.items.filter(r=>/^rep[A-Z]/.test(r.key)), cur = state.permRepTab && secs.some(r=>r.key===state.permRepTab) ? state.permRepTab : '';
+      repTabs = `<div class="pm-reptabs"><button type="button" class="${cur==='' ? 'on' : ''}" onclick="state.permRepTab='';render()">همه</button>${secs.map(r=>`<button type="button" class="${cur===r.key ? 'on' : ''}" onclick="state.permRepTab='${r.key}';render()">${esc(r.label.replace(/^گزارش‌های\s+/, ''))}</button>`).join('')}</div>`;
+      if(cur) items = g.items.filter(r=>r.key===cur || r.key==='report');
+    }
     if(!items.length) return '';
     /* ستون‌ها: فقط فعالیت‌های استانداردی که در این گروه هست؛ گروه تک‌بخشی امکان‌های خاصش را هم ستون‌به‌ستون نشان می‌دهد */
     const stdCols = PERM_STD.filter(([k])=>items.some(r=>r.std[k]));
@@ -286,6 +324,7 @@ function pagePermsEditor(roleId){
     const groupAll = items.every(r=>r.all.every(k=>permKeyChecked(role, k)));
     return `<div class="card pm-card">
       <div class="pm-gh"><label>${box('@grp', groupAll, `toggleGroupPerms('${roleId}',${groupIdx},this.checked)`, 'همهٔ دسترسی‌های این گروه')}<span>${esc(g.group)}</span></label></div>
+      ${repTabs}
       <div class="pm-wrap"><table class="pm-table pm-v3"><thead><tr><th class="pm-name">بخش</th>${stdCols.map(([, l])=>`<th class="pm-ch">${l}</th>`).join('')}${spCols.map(a=>`<th class="pm-ch">${esc(spLabel(a.label))}</th>`).join('')}${hasOther ? '<th class="pm-oh">سایر</th>' : ''}</tr></thead>
         <tbody>${rows}</tbody></table></div></div>`;
   }).join('');
@@ -293,7 +332,9 @@ function pagePermsEditor(roleId){
   <a class="back-link" href="#" onclick="event.preventDefault();closePermsEditor()">‹ بازگشت به نقش‌ها</a>
   ${(()=>{ const pu = state.permsEditorUserId ? APP_USERS.find(u=>String(u.id)===String(state.permsEditorUserId)) : null;
     const same = APP_USERS.filter(u=>u.roleId===role.id && u.active!==false);
+    const swUsers = APP_USERS.filter(u=>u.active!==false).sort((a, b)=>String(a.fullName).localeCompare(String(b.fullName), 'fa'));
     return `<div class="page-title-top" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${pu ? `دسترسی‌های کاربر «${esc(pu.fullName)}» <span style="font-weight:500;color:var(--ink-faint);font-size:14px">(نقش «${esc(role.name)}»)</span>` : `دسترسی‌های نقش «${esc(role.name)}»`}
+    <select class="pm-usw" title="کاربر دیگر" onchange="permsSwitchTo(this.value)"><option value="">انتخاب کاربر دیگر…</option>${swUsers.map(u=>`<option value="${u.id}" ${String(u.id)===String(state.permsEditorUserId) ? 'selected' : ''}>${esc(u.fullName)}${u.roleId ? ' — ' + esc((roleById(u.roleId)||{}).name || '') : ''}</option>`).join('')}</select>
     ${perm('role.preview') ? `<button class="btn small secondary pm-pv" onclick="openRolePreview('${role.id}')">${ICO.eye}<span>پیش‌نمایش با نمای این نقش</span></button>` : ''}
     ${perm('role.create') ? `<button class="btn small secondary" onclick="copyRolePerms('${role.id}')">کپی این دسترسی‌ها به نقش تازه</button>` : ''}</div>
     <div class="de-hint" style="margin:4px 0 8px">کاربرانی که همین دسترسی‌ها را دارند (نقش «${esc(role.name)}»): ${same.length ? same.map(u=>esc(u.fullName)).join('، ') : '—'}.</div>`; })()}
