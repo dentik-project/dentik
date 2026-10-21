@@ -1,7 +1,7 @@
 /* ======================= فرایند (آزمایشی) — سیستم مینیمال و جدا از فرایندهای قبلی =======================
    الگو: Process Street (فرایند = چک‌لیست مرحله‌ها؛ هر اجرا مرحله به مرحله جلو می‌رود) + Pipefy (کانبان اجراها بر اساس مرحله)
    + دروازهٔ تصمیم ساده‌شدهٔ BPMN (هر مرحله چند «نتیجه» دارد: مرحلهٔ بعد، برگشت به یک مرحله، پایان، توقف).
-   هر مرحله فقط چهار چیز دارد: چه کسی، دستورالعمل (پروتکل)، چک‌لیست، فرم. کاربر می‌خواند، انجام می‌دهد، ثبت می‌کند، نتیجه را می‌زند.
+   هر مرحله فقط چهار چیز دارد: چه کسی، پروتکل (پروتکل)، چک‌لیست، فرم. کاربر می‌خواند، انجام می‌دهد، ثبت می‌کند، نتیجه را می‌زند.
    داده: bpm_templates (فرایند یا «اصول») و bpm_runs (اجرا)، هر کدام یک JSON (migration 0038، api/bpm.php). */
 const BPM = { loaded:false, loading:false, ready:true, templates:[], runs:[], canEdit:false };
 const BPM_TYPES = { text:'متن کوتاه', long:'متن بلند', number:'عدد', date:'تاریخ', select:'انتخاب یکی', multi:'انتخاب چندتایی', rating:'امتیاز ۱ تا ۵', yesno:'بله / خیر', person:'همکار' };
@@ -24,7 +24,7 @@ const bpmSteps = t => (t && t.body && Array.isArray(t.body.steps)) ? t.body.step
 const bpmUser = id => (APP_USERS.find(u=>+u.id===+id)||{}).fullName || '';
 function bpmFmtDate(s){ if(!s) return ''; const d = new Date(String(s).replace(' ', 'T')); if(isNaN(d)) return ''; try{ return d.toLocaleDateString('fa-IR', { month:'short', day:'numeric' }); }catch(e){ return ''; } }
 
-/* ---- متن دستورالعمل: «## » تیتر، «- » بند، «۱. » شماره، «> » نکته، **پررنگ**، جدول با «|» ---- */
+/* ---- متن پروتکل: «## » تیتر، «- » بند، «۱. » شماره، «> » نکته، **پررنگ**، جدول با «|» ---- */
 function bpmMd(text){
   const inl = s => bpmEsc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
   const lines = String(text||'').split('\n'); let out = '', list = null, table = null;
@@ -173,7 +173,7 @@ function bpmRunModalHtml(){
   const panel = !s ? '<div class="fin-dim">این فرایند مرحله ندارد.</div>' : `
     <div class="bp-sh"><div><div class="bp-st">${bpmEsc(s.title)}</div><div class="bp-sm">${s.who ? `مسئول: ${bpmEsc(s.who)}` : ''}${s.days ? ` · مهلت ${fmtNum(s.days)} روز` : ''}</div></div>
       ${!isCur && r.status==='active' ? '<span class="bp-badge">مشاهدهٔ مرحله</span>' : ''}</div>
-    ${s.protocol ? `<details class="bp-proto" ${isCur || !d.values || !Object.keys(d.values).length ? 'open' : ''}><summary>دستورالعمل</summary><div class="bp-md">${bpmMd(s.protocol)}</div></details>` : ''}
+    ${s.protocol ? `<details class="bp-proto" ${isCur || !d.values || !Object.keys(d.values).length ? 'open' : ''}><summary>پروتکل</summary><div class="bp-md">${bpmMd(s.protocol)}</div></details>` : ''}
     ${(s.checklist||[]).length ? `<div class="bp-block"><div class="bp-bh">چک‌لیست <span class="num">${fmtNum(d.checks.length)}/${fmtNum(s.checklist.length)}</span></div>${s.checklist.map((c, i)=>`<label class="bp-ck ${d.checks.includes(i)?'on':''}"><input type="checkbox" ${d.checks.includes(i)?'checked':''} ${r.status!=='active'?'disabled':''} onchange="bpmCheck(${r.id},'${s.id}',${i})"/><span>${bpmEsc(c)}</span></label>`).join('')}</div>` : ''}
     ${(s.fields||[]).length ? `<div class="bp-block"><div class="bp-bh">ثبت نتیجه</div><div class="bp-form tf-clean">${s.fields.map(f=>bpmFieldHtml(r, s, f, r.status!=='active')).join('')}</div></div>` : ''}
     ${isCur ? `<div class="bp-outs">${outs.map((o, i)=>`<button type="button" class="btn ${o.tone==='bad' ? 'bp-bad' : o.tone==='warn' ? 'secondary' : ''}" onclick="bpmOutcome(${r.id},${i})">${bpmEsc(o.label)}</button>`).join('')}</div>` : ''}`;
@@ -295,7 +295,7 @@ function bpmTplEditorHtml(){
     <div class="sf-row"><div class="field" style="flex:2"><label>عنوان مرحله</label><input value="${bpmEsc(s.title)}" oninput="bpmESet('title',this.value)" onchange="render()"/></div>
       <div class="field"><label>چه کسی</label><input value="${bpmEsc(s.who||'')}" placeholder="مثلاً: مدیر واحد" oninput="bpmESet('who',this.value)"/></div>
       <div class="field" style="max-width:110px"><label>مهلت (روز)</label><input inputmode="numeric" value="${bpmEsc(s.days||'')}" oninput="bpmESet('days',this.value)"/></div></div>
-    <div class="field"><label style="display:flex;align-items:center">دستورالعمل<span style="flex:1"></span><button type="button" class="pd-link" onclick="state.bpmEdit.preview=!state.bpmEdit.preview;render()">${e.preview ? 'ویرایش' : 'پیش‌نمایش'}</button></label>
+    <div class="field"><label style="display:flex;align-items:center">پروتکل<span style="flex:1"></span><button type="button" class="pd-link" onclick="state.bpmEdit.preview=!state.bpmEdit.preview;render()">${e.preview ? 'ویرایش' : 'پیش‌نمایش'}</button></label>
       ${e.preview ? `<div class="bp-md bp-prev">${bpmMd(s.protocol||'')}</div>` : `<textarea rows="9" placeholder="## تیتر&#10;- بند&#10;۱. مرحله&#10;> نکته&#10;| ستون | ستون |" oninput="bpmESet('protocol',this.value)">${bpmEsc(s.protocol||'')}</textarea>`}</div>
     <div class="field"><label>چک‌لیست (هر خط یک مورد)</label><textarea rows="3" oninput="bpmESet('checklist',this.value.split('\\n').map(x=>x.trim()).filter(Boolean))">${bpmEsc((s.checklist||[]).join('\n'))}</textarea></div>
     <div class="field"><label>فرم ثبت نتیجه</label>

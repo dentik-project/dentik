@@ -38,6 +38,7 @@ function sfHistBarHtml(formKey, recordId){
   const text = !rows.length ? 'تغییری ثبت نشده' : rows.length===1 ? `ثبت: ${who(rows[0])}` : `ثبت: ${who(rows[rows.length-1])}  ←  آخرین ویرایش: ${who(rows[0])} · ${fmtNum(rows.length)} تغییر`;
   return `<div class="sf-histbar" onclick="openRecordHistory('${entity}','${String(recordId).replace(/'/g, '')}')" title="تاریخچهٔ تغییرات"><button type="button" class="tkf-hbtn">${HIST_ICO}</button><span class="tkf-meta">${text}</span></div>`;
 }
+function sfToggleProto(key){ state.sfProtoKey = state.sfProtoKey===key ? null : key; render(); }
 function stdFormHtml(o){
   const key = o.onClose;
   const auto = stdFormAutoSave(o);
@@ -47,12 +48,14 @@ function stdFormHtml(o){
   const close = `stdFormClose('${key}')`;
   const hasProto = o.formKey && formProtocols(o.formKey).length;
   const canDesign = o.formKey && typeof formCanDesign==='function' && formCanDesign() && formByKey(o.formKey);
-  /* راهنما بار اول که هر کاربر این فرم را باز می‌کند خودش باز می‌شود */
-  if(hasProto && !o.readOnly){ const gk = 'dentik.guide.'+o.formKey+'.'+(state.authUser ? state.authUser.id : ''); try{ if(!localStorage.getItem(gk)){ localStorage.setItem(gk, '1'); setTimeout(()=>{ if(!state.formGuideKey) openFormGuide(o.formKey); }, 0); } }catch(e){} }
+  /* پروتکل فرم بار اول که هر کاربر آن را باز می‌کند خودش زیر عنوان باز می‌شود؛ بعد از آن با آیکون پروتکلِ جلوی نام فرم */
+  if(hasProto && !o.readOnly){ const gk = 'dentik.guide.'+o.formKey+'.'+(state.authUser ? state.authUser.id : ''); try{ if(!localStorage.getItem(gk)){ localStorage.setItem(gk, '1'); state.sfProtoKey = key; } }catch(e){} }
+  const protoOpen = hasProto && state.sfProtoKey===key;
+  const protoBtn = hasProto ? `<button type="button" class="sf-pico ${protoOpen ? 'on' : ''}" title="پروتکل" data-tip-fast="1" onclick="event.stopPropagation();sfToggleProto('${key}')">${ICO.protocol}</button>` : '';
+  const protoBox = protoOpen ? `<div class="sf-protobox"><div class="tk-proto">${formProtocols(o.formKey).map((p, i, L)=>`${L.length>1 ? `<div class="sf-pt">${formEsc(p.title)}</div>` : ''}${p.body ? protocolHtml(p.body) : '<span class="fin-dim">متنی ثبت نشده</span>'}`).join('<hr class="sf-phr">')}</div>${typeof formCanDesign==='function' && formCanDesign() ? `<button type="button" class="sf-pedit" title="ویرایش پروتکل" onclick="openProtocolFor({type:'form', key:'${o.formKey}'})">${ICO.edit}</button>` : ''}</div>` : '';
   const width = o.width ? `width:${o.width}px;` : '';
   const row2 = [
-    hasProto? `<button type="button" class="sf-guide" title="راهنمای انجام این کار" onclick="openFormGuide('${o.formKey}')">${ICO.protocol}<span>راهنما</span></button>` : '',
-    canDesign? `<button type="button" class="sf-ico" title="ویرایش فرم: راهنما، چک‌لیست و فیلدها" onclick="openFormDesigner('${o.formKey}')">${ICO.settings}</button>` : '',
+    canDesign? `<button type="button" class="sf-ico" title="ویرایش فرم: پروتکل، چک‌لیست و فیلدها" onclick="openFormDesigner('${o.formKey}')">${ICO.settings}</button>` : '',
     o.links||'',
     o.onEdit? `<button type="button" class="sf-ico" title="ویرایش" onclick="${o.onEdit}">${ICO.edit}</button>` : '',
     o.isEdit && o.onDelete? `<button type="button" class="sf-ico sf-del" title="حذف" onclick="${o.onDelete}">${ICO.trash}</button>` : '',
@@ -95,10 +98,11 @@ function stdFormHtml(o){
     <div class="modal tf-clean sf" data-sf="${key}" style="${width}max-width:94vw" onclick="event.stopPropagation()">
       <div class="sf-head">
         <div class="sf-row1">
-          <div class="sf-titlewrap"><span class="sf-title">${title}</span>${status}</div>
+          <div class="sf-titlewrap"><span class="sf-title">${title}</span>${protoBtn}${status}</div>
           <div class="sf-row2">${row2}</div>
         </div>
       </div>
+      ${protoBox}
       <div class="sf-body">${o.body}${extraHtml}</div>
       <div class="sf-foot"><span class="sf-foot-hint"></span>
         <button type="button" class="btn secondary" title="بستن بدون ذخیره" onclick="stdFormDismiss('${key}')">بستن</button>${o.footExtra||''}
@@ -333,8 +337,8 @@ function formGuideModalHtml(){
   if(!state.formGuideKey) return '';
   const list = formProtocols(state.formGuideKey);
   const f = formByKey(state.formGuideKey);
-  return stdFormHtml({ entity:'راهنما', isEdit:true, name:f? f.label : '', width:640, z:1200, readOnly:true, onClose:'closeFormGuide',
-    tools: typeof formCanDesign==='function' && formCanDesign() ? `<button type="button" class="sf-ico" title="ویرایش راهنما" onclick="closeFormGuide();openProtocolFor({type:'form', key:'${state.formGuideKey}'})">${ICO.edit}</button>` : '', body:`
+  return stdFormHtml({ entity:'پروتکل', isEdit:true, name:f? f.label : '', width:640, z:1200, readOnly:true, onClose:'closeFormGuide',
+    tools: typeof formCanDesign==='function' && formCanDesign() ? `<button type="button" class="sf-ico" title="ویرایش پروتکل" onclick="closeFormGuide();openProtocolFor({type:'form', key:'${state.formGuideKey}'})">${ICO.edit}</button>` : '', body:`
       
       <div style="max-height:58vh;overflow-y:auto">${list.map((p,i)=>`<div style="${i>0?'border-top:1px solid var(--border);padding-top:14px;':''}margin-bottom:14px">
         ${list.length>1? `<div style="font-weight:800;font-size:13.5px;margin-bottom:8px">${p.title}</div>` : ''}
@@ -1111,7 +1115,7 @@ const CAP_GUARDS = {
   openKrModal: ()=> perm('objective.create'),
   editKrProgress: ()=> perm('objective.edit'),
   deleteKr: ()=> perm('objective.delete'),
-  // فرایند، دستورالعمل، فرم، چک‌لیست، اجرا
+  // فرایند، پروتکل، فرم، چک‌لیست، اجرا
   openActivityModal: ()=> perm('process.create'),
   editActivity: ()=> perm('process.edit') || perm('process.view'),
   deleteActivity: ()=> perm('process.delete'),

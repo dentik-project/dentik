@@ -1,9 +1,9 @@
 /* ======================= جزئیات فرایند / مرحله: چهار باکس زیر هم =======================
-   مشخصات (فرم خود فعالیت) ← دستورالعمل (پروتکل) ← فرم (فیلدها) ← چک‌لیست.
+   مشخصات (فرم خود فعالیت) ← پروتکل ← فرم (فیلدها) ← چک‌لیست.
    هر باکس پایینی دو گزینهٔ کنار هم دارد: جست‌وجو و اتصال به یک مورد موجود بانک، یا عنوان (پیش‌فرض = عنوان فعالیت) و ذخیره به‌عنوان مورد جدید بانک.
    فرایند چندمرحله‌ای: باکس‌های پایینی فهرست مراحل را با مورد متصل هر مرحله نشان می‌دهند (کلیک = جزئیات همان مرحله). */
 const PD_KINDS = {
-  protocol: { label:'دستورالعمل', bank:'پروتکل', icon:()=>ICO.protocol, list:()=>PROTOCOLS, cur:a=>protocolById(a.protocolId) },
+  protocol: { label:'پروتکل', bank:'بانک پروتکل', icon:()=>ICO.protocol, list:()=>PROTOCOLS, cur:a=>protocolById(a.protocolId) },
   form: { label:'فرم', bank:'فرم', icon:()=>ICO.form, list:()=>CUSTOM_FORMS, cur:a=> a.formId ? CUSTOM_FORMS.find(f=>f.id===String(a.formId)) : null },
   checklist: { label:'چک‌لیست', bank:'چک‌لیست', icon:()=>ICO.checklist, list:()=>CHECKLISTS, cur:a=>checklistById(a.checklistId) },
 };
@@ -26,9 +26,9 @@ function pdSection(key, ico, title, tools, body, defOpen, sub){
 /* هر باکس: بالا دو فیلد — راست «بانک» (جست‌وجو و انتخاب مورد موجود؛ ✕ ظریف برای جدا کردن)، چپ عنوان مورد جدید
    (خودکار «پروتکل/فرم/چک‌لیست + عنوان فعالیت»؛ با انتخاب از بانک غیرفعال). اگر از بانک چیزی انتخاب نشده باشد،
    با اولین محتوایی که اینجا نوشته شود (متن، فیلد، مورد) مورد جدید با همین عنوان در بانک ساخته و وصل می‌شود؛ دکمهٔ ذخیره ندارد. */
-const PD_PREFIX = { protocol:'دستورالعمل', form:'فرم', checklist:'چک‌لیست' };
+const PD_PREFIX = { protocol:'پروتکل', form:'فرم', checklist:'چک‌لیست' };
 function pdNewTitle(a, kind){ const p = a.parentId ? pdAct(a.parentId) : null; return `${PD_PREFIX[kind]} ${p ? p.title + ' — ' : ''}${a.title}`.trim(); }
-/* باکس دستورالعمل / فرم / چک‌لیست: دو دکمهٔ مینیمال «انتخاب» (از بانک) و «افزودن» (نوشتن همین‌جا)؛ مورد تازه با عنوان خودکار در بانک ذخیره می‌شود */
+/* باکس پروتکل / فرم / چک‌لیست: دو دکمهٔ مینیمال «انتخاب» (از بانک) و «افزودن» (نوشتن همین‌جا)؛ مورد تازه با عنوان خودکار در بانک ذخیره می‌شود */
 const PD_MODE = {};
 function pdMode(kind, id, m){ const k = kind+'-'+id; PD_MODE[k] = PD_MODE[k]===m ? null : m; PD_OPEN['box-'+k] = true; render();
   if(PD_MODE[k]==='add') setTimeout(()=>{ const el = document.getElementById(kind==='protocol' ? 'pd-pe-'+id : kind==='form' ? 'pd-fl-'+id : 'pd-ck-'+id); if(el) el.focus(); }, 40); }
@@ -51,7 +51,7 @@ function pdBoxHtml(a, kind){
 function pdContentHtml(a, kind, cur){
   if(kind==='protocol'){
     const body = cur ? cur.body : (a.protocol||'');
-    return `${pdEdToolbar('pd-pe-'+a.id)}<div class="pd-proto-ed" id="pd-pe-${a.id}" contenteditable="true" dir="rtl" data-ph="متن دستورالعمل…" onblur="pdSaveProtocolText(${a.id})">${body||''}</div>`;
+    return `${pdEdToolbar('pd-pe-'+a.id)}<div class="pd-proto-ed" id="pd-pe-${a.id}" contenteditable="true" dir="rtl" data-ph="متن پروتکل…" onblur="pdSaveProtocolText(${a.id})">${body||''}</div>`;
   }
   if(kind==='form'){
     /* هر فیلد همین‌جا کامل ویرایش می‌شود (مثل بخش آزمایشی): عنوان، نوع، گزینه‌ها یا منبع گزینه‌ها، چندانتخابی، اجباری؛ جابه‌جایی با کشیدن */
@@ -131,8 +131,8 @@ async function pdSaveProtocolText(id){
   try{
     if(cur) await saveProtocolApi({ id:cur.id, title:cur.title, body });
     else{ const res = await saveProtocolApi({ title:pdNewTitle(a, 'protocol'), body }); if(res && res.id) await pdLink('protocol', a, String(res.id)); }
-    await loadActivities(); showToast(cur ? 'دستورالعمل ذخیره شد' : 'دستورالعمل در بانک پروتکل‌ها ذخیره شد'); render();
-  }catch(e){ alert(e.message||'خطا در ذخیرهٔ دستورالعمل'); }
+    await loadActivities(); showToast(cur ? 'پروتکل ذخیره شد' : 'پروتکل در بانک پروتکل‌ها ذخیره شد'); render();
+  }catch(e){ alert(e.message||'خطا در ذخیرهٔ پروتکل'); }
 }
 async function pdSaveFields(a, fields){
   const cf = PD_KINDS.form.cur(a);
@@ -255,7 +255,7 @@ async function pdStepMore(id){
   };
 })();
 
-/* ---- تب‌های دستورالعمل / فرم / چک‌لیست: فهرست بانک با فرایندهایی که از هر مورد استفاده می‌کنند (افزودن فقط از داخل فرایند) ---- */
+/* ---- تب‌های پروتکل / فرم / چک‌لیست: فهرست بانک با فرایندهایی که از هر مورد استفاده می‌کنند (افزودن فقط از داخل فرایند) ---- */
 function pdBankTab(kind){
   const K = PD_KINDS[kind], idKey = kind==='protocol' ? 'protocolId' : kind==='form' ? 'formId' : 'checklistId';
   const usedBy = x => ACTIVITIES.filter(a=>String(a[idKey]||'')===String(x.id));

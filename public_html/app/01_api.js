@@ -149,7 +149,7 @@ function activityProtocol(a){
   if(a.protocolId){ const p = protocolById(a.protocolId); if(p) return p.body; }
   return a.protocol||'';
 }
-/* ---- فرم‌های نرم‌افزار: هر پروتکل بانک می‌تواند به یک فرم وصل شود و در همان فرم به‌صورت «راهنمای انجام» (؟) بیاید ---- */
+/* ---- فرم‌های نرم‌افزار: هر پروتکل بانک می‌تواند به یک فرم وصل شود و در همان فرم به‌صورت «پروتکل» (؟) بیاید ---- */
 const APP_FORMS = [
   { key:'task', label:'ثبت تسک', section:'تسک‌ها' },
   { key:'meeting', label:'ثبت جلسه', section:'جلسات' },

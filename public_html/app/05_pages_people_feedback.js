@@ -226,7 +226,7 @@ const PERM_LAYOUT = [
   ['گزارش', ['report', 'repPerf', 'repPerson', 'repCrm', 'repMkt', 'repSite', 'repSales', 'repServices', 'repPurchase', 'repStock', 'repProduct', 'repTreasury', 'repStatements', 'repHr']],
   ['تنظیمات', ['company', 'businessUnit', 'calendarSettings', 'user', 'role', 'audit', 'system']],
 ];
-const PERM_RELABEL = { personEmployee:'کارمند (تب «شخص»)', employee:'پروندهٔ کارمند (منابع انسانی)', report:'خروجی گزارش‌ها (اکسل و PDF)' };
+const PERM_RELABEL = { protocol:'پروتکل', personEmployee:'کارمند (تب «شخص»)', employee:'پروندهٔ کارمند (منابع انسانی)', report:'خروجی گزارش‌ها (اکسل و PDF)' };
 function permLayout(groups){
   const all = groups.flatMap(g=>g.items.map(r=>Object.assign(r, PERM_RELABEL[r.key] ? { label:PERM_RELABEL[r.key] } : {})));
   const by = new Map(all.map(r=>[r.key, r])), used = new Set(), out = [];

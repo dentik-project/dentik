@@ -178,8 +178,8 @@ function finReady(fn){ return !FIN.loaded ? pageShell({ body:`<div class="tf-not
 /* مدیریت › فرایند: زیرتب‌های فرایند، پروتکل، فرم، چک‌لیست */
 function pageDocsTab(){
   /* فاز ۱ فرم یکپارچه: پروتکل و چک‌لیست داخل هر فرم‌اند؛ همه در «بانک فرم‌ها» */
-  /* فرایند / دستورالعمل / فرم / چک‌لیست / اجرا؛ دستورالعمل، فرم و چک‌لیست فقط از داخل خود فرایند ساخته می‌شوند (این تب‌ها فهرست و ویرایش‌اند) */
-  const tabs = [['list','فرایند'], ['protocols','دستورالعمل'], ['forms','فرم'], ['checklists','چک‌لیست'], ['runs','اجرا']];
+  /* فرایند / پروتکل / فرم / چک‌لیست / اجرا؛ پروتکل، فرم و چک‌لیست فقط از داخل خود فرایند ساخته می‌شوند (این تب‌ها فهرست و ویرایش‌اند) */
+  const tabs = [['list','فرایند'], ['protocols','پروتکل'], ['forms','فرم'], ['checklists','چک‌لیست'], ['runs','اجرا']];
   let tab = state.docsTab==='bank' ? 'forms' : state.docsTab; if(!tabs.find(t=>t[0]===tab)) tab = 'list';
   if(HUB_CTX) HUB_CTX.subTabs = stdTabsHtml(tabs, tab, 'setDocsTab');
   return ({ list:pageActivitiesTab, protocols:()=>pdBankTab('protocol'), forms:()=>pdBankTab('form'), checklists:()=>pdBankTab('checklist'), runs:pageRunsTab })[tab]();

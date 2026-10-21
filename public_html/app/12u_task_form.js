@@ -3,7 +3,7 @@
    • ردیف اول: عنوان (راست) و آیکون‌های اشتراک‌گذاری (پرینت/PDF)، تاریخچه، حذف و بستن (چپ)
    • مسئول، زمان (در تاریخ/تا تاریخ/در بازه) و تکرار (روزانه/ماهانه/سالیانه)؛ دو ردیف آخر از تقویم پیش‌فرض دنتیک (00c_schedule_parts.js)
    • تسک جدید: بدون یادداشت؛ مسئول و زمان خالی؛ مسئولِ انتخاب‌نشده با ذخیره = خود ثبت‌کننده
-   • دستورالعمل: فیلدِ بسته با راهنما؛ با کلیک همان فیلد باز می‌شود (بدون برچسب جدا)
+   • پروتکل: فیلدِ بسته با راهنما؛ با کلیک همان فیلد باز می‌شود (بدون برچسب جدا)
    • یادداشت: فیلد با آیکون ارسال، و زیرش فهرست یادداشت‌ها (نویسنده و تاریخ جلوی متن)
    • دکمهٔ ذخیره ندارد: «بستن» (و Esc و کلیک بیرون) ذخیره هم می‌کند
    • متن ریز پایین فرم فقط زنجیرهٔ «نفر تاریخ ← نفر تاریخ»؛ با کلیک روی آن تاریخچهٔ کامل باز می‌شود */
@@ -71,7 +71,7 @@ function tkfPrint(id, mode){
   const hist = tkfHistoryRows(a).map(r=>`<li>${tkfEsc(r.d)} — ${tkfEsc(r.t)}</li>`).join('');
   const html = (`<div dir="rtl" style="font-family:inherit"><h2 style="margin:0 0 8px">${tkfEsc(a.title)}</h2>
     <p>مسئول: ${tkfEsc(owner ? owner.fullName : '—')} · وضعیت: ${(TASK_ST.find(x=>x[0]===taskSt(a))||[])[1]||''}${a.scheduleType ? ' · زمان: ' + tkfEsc(scheduleLabel(a)) : ''}</p>
-    ${def.protocol ? `<h4>دستورالعمل</h4><div>${protocolHtml(def.protocol)}</div>` : ''}
+    ${def.protocol ? `<h4>پروتکل</h4><div>${protocolHtml(def.protocol)}</div>` : ''}
     ${notes ? `<h4>یادداشت‌ها</h4><ul>${notes}</ul>` : ''}<h4>تاریخچه</h4><ul>${hist}</ul></div>`);
   render();
   if(mode==='pdf') renderPdfFromHtml(html, `dentik-task-${a.id}.pdf`, 'portrait'); else printHtmlInPage(html);
@@ -99,7 +99,7 @@ document.addEventListener('click', e=>{
   render();
 }, true);
 function tkfGrow(el){ el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight, 42) + 'px'; }
-/* بعد از هر رندر: عنوان به اندازهٔ متن فعلی، و فیلد دستورالعمل به اندازهٔ محتوایش (بدون اسکرول) */
+/* بعد از هر رندر: عنوان به اندازهٔ متن فعلی، و فیلد پروتکل به اندازهٔ محتوایش (بدون اسکرول) */
 function tkfAfterRender(){
   const t = document.getElementById('ma2-title'); if(t && t.parentNode && t.parentNode.dataset) t.parentNode.dataset.v = t.value || 'عنوان تسک';
   const d = document.getElementById('ma2-desc'); if(d) tkfGrow(d);
@@ -167,13 +167,13 @@ function meetingActionModalHtml(){
   const schedOpts = { readOnly:ro, compact:true };
   const dateHtml = scheduleWhenHtml('ma2-sched', a, schedOpts), repeatHtml = scheduleRepeatHtml('ma2-sched', a, schedOpts);
   if(!state.tkfSchedSnap) state.tkfSchedSnap = JSON.stringify(readScheduleField('ma2-sched'));
-  /* دستورالعمل: هنگام ثبت یک فیلد ساده است؛ هنگام اجرا (تسک ثبت‌شده) فقط آیکونِ کنار نام تسک است — بدون دستورالعمل غیرفعال، با دستورالعمل با کلیک نمایش می‌دهد */
+  /* پروتکل: هنگام ثبت یک فیلد ساده است؛ هنگام اجرا (تسک ثبت‌شده) فقط آیکونِ کنار نام تسک است — بدون پروتکل غیرفعال، با پروتکل با کلیک نمایش می‌دهد */
   const protoText = a && def ? String(def.protocol||'') : '', hasProto = !!protoText.replace(/<[^>]*>/g, '').trim();
-  const protoBox = a ? '' : `<textarea id="ma2-desc" class="tkf-fld tkf-desc-t" rows="1" placeholder="دستورالعمل" onfocus="tkfGrow(this)" oninput="tkfGrow(this)"></textarea>`;
-  const protoBtn = a ? `<button type="button" class="tkf-pic ${state.tkfProto ? 'on' : ''}" ${hasProto ? 'onclick="tkfShowProto()" title="دستورالعمل"' : 'disabled title="این تسک دستورالعمل ندارد"'}>${ICO.protocol}</button>` : '';
-  /* در اجرا دستورالعمل زیر همان عنوان باز می‌شود (نه فرم جدا) تا کاربر هم‌زمان ببیند و کار را انجام دهد */
+  const protoBox = a ? '' : `<textarea id="ma2-desc" class="tkf-fld tkf-desc-t" rows="1" placeholder="پروتکل" onfocus="tkfGrow(this)" oninput="tkfGrow(this)"></textarea>`;
+  const protoBtn = a ? `<button type="button" class="tkf-pic ${state.tkfProto ? 'on' : ''}" ${hasProto ? 'onclick="tkfShowProto()" title="پروتکل"' : 'disabled title="این تسک پروتکل ندارد"'}>${ICO.protocol}</button>` : '';
+  /* در اجرا پروتکل زیر همان عنوان باز می‌شود (نه فرم جدا) تا کاربر هم‌زمان ببیند و کار را انجام دهد */
   const protoView = a && state.tkfProto && hasProto ? `<div class="tk-proto tkf-protoview">${protocolHtml(protoText)}</div>` : '';
-  /* برای تسک فرایندی: زیر دستورالعمل، فیلدها و بعد چک‌لیست (همان سبک مینیمال) */
+  /* برای تسک فرایندی: زیر پروتکل، فیلدها و بعد چک‌لیست (همان سبک مینیمال) */
   const fields = a && def && def.fields.length ? `<div class="tk-formfull tkf-blk">${formGridHtml('task', a.id, def.fields, fd.fieldValues, lockedWork)}</div>` : '';
   const checks = a && def && def.checklist.length ? `<div class="tkf-blk tkf-chk"><div class="tkf-sh">چک‌لیست <span class="num">${fmtNum(def.checklist.filter((_, i)=>fd.checklistDone[i]).length)}/${fmtNum(def.checklist.length)}</span></div>${checklistBlockHtml('task', a.id, def.checklist, fd.checklistDone, lockedWork)}</div>` : '';
   const noteRows = a ? tkfNoteListHtml(a) : '';
@@ -242,7 +242,7 @@ async function saveMeetingActionModal(){
   const ownerChanged = !existing || String(existing.ownerId)!==String(ownerId);
   const department = ownerChanged ? ((ownerUser && ownerUser.department) || (existing && existing.department) || DEPARTMENTS[0]) : (existing.department || DEPARTMENTS[0]);
   const sched = readScheduleField('ma2-sched');
-  const descEl = document.getElementById('ma2-desc');   /* فقط هنگام ثبت؛ در اجرا دستورالعمل قابل ویرایش نیست */
+  const descEl = document.getElementById('ma2-desc');   /* فقط هنگام ثبت؛ در اجرا پروتکل قابل ویرایش نیست */
   const descVal = descEl ? descEl.value.trim() : null;
   const noteEl = document.getElementById('tkf-note'), noteText = noteEl ? noteEl.value.trim() : '';
   const wantRefer = !!existing && String(wantOwner)!==String(existing.ownerId) && +wantOwner;

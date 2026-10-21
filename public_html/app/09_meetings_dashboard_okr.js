@@ -267,7 +267,7 @@ function actionDetailModalHtml(){
   const fd = taskFormData(a);
   const readOnly = a.status==='done' || !taskCap('report');
   const doneChecks = def.checklist.filter((_,i)=>fd.checklistDone[i]).length;
-  const links = def.protocol? `<button type="button" class="sf-guide" title="راهنمای انجام این کار" onclick="${def.formKey ? `openFormGuide('${def.formKey}')` : 'openTaskProtocol()'}">${ICO.protocol}<span>راهنما</span></button>` : '';
+  const links = def.protocol? `<button type="button" class="sf-pico" title="پروتکل" onclick="${def.formKey ? `state.sfProtoKey=state.sfProtoKey==='closeActionDetail'?null:'closeActionDetail';render()` : 'openTaskProtocol()'}">${ICO.protocol}</button>` : '';
   return stdFormHtml({ entity:'تسک', isEdit:true, name:a.title||a.description, width:600, links, stayOpen:true, tools:taskReferBtn(a),
     status:{ value:a.status, onchange:`setTaskStatus(${a.id}, this.value)` }, onEdit:`closeActionDetail();editMeetingAction(${a.id})`, onClose:'closeActionDetail',
     onSave:`saveActionDetailForm(${a.id})`, onDelete:`deleteMeetingAction(${a.id})`, footExtra:taskRejectBtnHtml(a),

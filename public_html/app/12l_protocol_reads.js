@@ -1,7 +1,7 @@
-/* ======================= دستورالعمل به‌روز شده (0046) =======================
-   هر کاربر آخرین نسخه‌ای از دستورالعمل هر مرحله را که باز کرده نگه می‌دارد (هش متن). اگر دستورالعمل بعد از آن عوض شده
-   یا مرحله تازه است، کنار برچسب «دستورالعمل» در فرم اجرا یک نقطهٔ سبز می‌آید؛ با باز کردنش «خوانده» می‌شود.
-   کاربری که هنوز هیچ سابقه‌ای ندارد، بار اول همهٔ دستورالعمل‌های فعلی را خوانده‌شده می‌گیرد تا فقط تغییرهای بعدی نشان داده شوند. */
+/* ======================= پروتکل به‌روز شده (0046) =======================
+   هر کاربر آخرین نسخه‌ای از پروتکل هر مرحله را که باز کرده نگه می‌دارد (هش متن). اگر پروتکل بعد از آن عوض شده
+   یا مرحله تازه است، کنار برچسب «پروتکل» در فرم اجرا یک نقطهٔ سبز می‌آید؛ با باز کردنش «خوانده» می‌شود.
+   کاربری که هنوز هیچ سابقه‌ای ندارد، بار اول همهٔ پروتکل‌های فعلی را خوانده‌شده می‌گیرد تا فقط تغییرهای بعدی نشان داده شوند. */
 const PROTO_READS = { loaded:false, loading:false, ready:false, map:{}, baseline:{}, timer:null };
 function protoHash(html){
   const t = String(html||'').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -18,7 +18,7 @@ function protoReadsFlush(){
   const items = Object.entries(PROTO_READS.baseline).map(([ref, hash])=>({ ref, hash })); PROTO_READS.baseline = {};
   if(items.length) api('protocol_reads_mark', {method:'POST', body:{ items }}).catch(()=>{});
 }
-/* نشانهٔ «جدید» برای دستورالعمل مرحلهٔ ref */
+/* نشانهٔ «جدید» برای پروتکل مرحلهٔ ref */
 function protoNewDot(ref, html){
   protoReadsEnsure();
   if(!PROTO_READS.loaded || !PROTO_READS.ready) return '';
@@ -32,7 +32,7 @@ function protoNewDot(ref, html){
     clearTimeout(PROTO_READS.timer); PROTO_READS.timer = setTimeout(()=>{ protoReadsFlush(); delete PROTO_READS.map.__base; }, 800);
     return '';
   }
-  return PROTO_READS.map[ref]===h ? '' : `<span class="proto-new" title="دستورالعمل تازه یا به‌روز شده — دوباره بخوانید"></span>`;
+  return PROTO_READS.map[ref]===h ? '' : `<span class="proto-new" title="پروتکل تازه یا به‌روز شده — دوباره بخوانید"></span>`;
 }
 function protoMarkRead(ref, html){
   const h = protoHash(html); if(PROTO_READS.map[ref]===h) return;
@@ -40,11 +40,11 @@ function protoMarkRead(ref, html){
   api('protocol_reads_mark', {method:'POST', body:{ items:[{ ref, hash:h }] }}).catch(()=>{});
   document.querySelectorAll(`[data-proto-ref="${ref}"] .proto-new`).forEach(n=>n.remove());
 }
-/* بلوک جمع‌شدهٔ دستورالعمل در فرم اجرا با نشانهٔ به‌روز شده */
+/* بلوک جمع‌شدهٔ پروتکل در فرم اجرا با نشانهٔ به‌روز شده */
 function runProtoBlock(stepId, protocol){
   if(!String(protocol||'').replace(/<[^>]*>/g,'').trim()) return '';
   const ref = 'act:' + stepId;
   RUN_PROTO_SRC[ref] = protocol;
-  return `<details class="bp-proto" data-proto-ref="${ref}" ontoggle="if(this.open) protoMarkRead('${ref}', RUN_PROTO_SRC['${ref}'])"><summary>دستورالعمل${protoNewDot(ref, protocol)}</summary><div class="run-proto">${protocol}</div></details>`;
+  return `<details class="bp-proto" data-proto-ref="${ref}" ontoggle="if(this.open) protoMarkRead('${ref}', RUN_PROTO_SRC['${ref}'])"><summary>پروتکل${protoNewDot(ref, protocol)}</summary><div class="run-proto">${protocol}</div></details>`;
 }
 const RUN_PROTO_SRC = {};

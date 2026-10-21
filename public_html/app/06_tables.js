@@ -1627,7 +1627,7 @@ function unifiedRunStepBlockHtml(idx, s, opts){
     ? formGridHtml('run', idx, def.fields, s.fieldValues||{}, false)
     : (opts.showNoteFallback ? `<textarea class="run-note" onblur="setActivityRunStepNote(${idx},this.value)" placeholder="یادداشت این اجرا…">${s.note||''}</textarea>` : '');
   const checklistHtml = task ? checklistBlockHtml('task', task.id, items, taskFormData(task).checklistDone, true) : checklistBlockHtml('run', idx, items, s.checklistDone||[], false);
-  /* مثل فرم آزمایشی: دستورالعمل جمع‌شده، بعد فرم با نام «فرم + نام فرایند/مرحله» (بی فرم = یادداشت)، چک‌لیست فقط اگر دارد */
+  /* مثل فرم آزمایشی: پروتکل جمع‌شده، بعد فرم با نام «فرم + نام فرایند/مرحله» (بی فرم = یادداشت)، چک‌لیست فقط اگر دارد */
   const checks = task ? taskFormData(task).checklistDone : (s.checklistDone||[]), nDone = items.filter((x, i)=>checks[i]).length;
   const formTitle = def.fields.length ? `فرم ${opts.isHeader ? runShortLabel(state.activityRunModal) : s.title}` : 'یادداشت';
   const blocks = `${runProtoBlock(s.id, def.protocol)}
@@ -1646,7 +1646,7 @@ function unifiedRunStepBlockHtml(idx, s, opts){
     ? `<button type="button" class="icon-only-btn" title="ارجاع‌شده — ${ACTION_STATUS_LABEL[task.status]||''} (مشاهدهٔ تسک)" style="width:24px;height:24px;border-radius:50%;flex:none;background:#111;color:#fff;border-color:#111" onclick="referRunStep(${idx})">${ICO.refer}</button>`
     : (canRefer && !s.manualDone ? `<button type="button" class="icon-only-btn" title="ارجاع این مرحله به‌صورت تسک" style="width:24px;height:24px;border-radius:50%;flex:none" onclick="referRunStep(${idx})">${ICO.refer}</button>` : '');
   const iconsHtml = `<div style="display:flex;align-items:center;gap:6px">
-    ${def.protocol? `<button type="button" class="icon-only-btn" title="راهنمای انجام" style="width:24px;height:24px;border-radius:50%;flex:none" onclick="openActRunStepProtocol(${idx})">${ICO.protocol}</button>` : ''}
+    ${def.protocol? `<button type="button" class="icon-only-btn" title="پروتکل" style="width:24px;height:24px;border-radius:50%;flex:none" onclick="openActRunStepProtocol(${idx})">${ICO.protocol}</button>` : ''}
     ${dateFilterDropdownHtml(`rundue_${idx}`, { single:true, compact:true, title:'زمان انجام', label:dueLabel, labelHasValue:!!s.dueDay, onPick:(from)=>{ setRunStepDueDate(idx, from); } })}
     ${runStepAssigneeHtml(idx, s)}
     ${referHtml}
