@@ -10,15 +10,18 @@ const SB_ICO = {
   cal:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>',
 };
 const sbLookIs = () => document.documentElement.getAttribute('data-look')==='glass' ? 'glass' : 'classic';
+async function sbSaveProfile(){ await saveProfileModal(); if(!state.profileModal) { state.sidebarUserMenuOpen=false; render(); } }
 function sbSetLook(v){ if(sbLookIs()!==v) toggleLook(); render(); }
 function sidebar(){
   const fullName = state.authUser ? state.authUser.fullName : '', dark = document.documentElement.getAttribute('data-theme')==='dark';
   const mainItems = menuVisibleItems(), look = sbLookIs();
   const userMenu = state.sidebarUserMenuOpen ? `<div class="row-menu-panel sb-umenu" data-down="1" data-align-start="1" data-btn-id="sb-user-btn" style="visibility:hidden" onclick="event.stopPropagation()">
-      <div class="sb-un">${formEsc(fullName)}</div>
       <div class="sb-lk"><span>ظاهر</span><div class="sb-seg"><button type="button" class="${look==='classic' ? 'on' : ''}" onclick="sbSetLook('classic')">ساده</button><button type="button" class="${look==='glass' ? 'on' : ''}" onclick="sbSetLook('glass')">شیشه‌ای</button></div></div>
-      <button type="button" class="sb-mi" onclick="openProfileModal()">پروفایل و رمز عبور</button>
-      <button type="button" class="sb-mi red" onclick="doLogout()">خروج</button></div>` : '';
+      <div class="sb-f"><label>نام کامل</label><input id="profile-fullname" value="${formEsc(fullName)}"/></div>
+      <div class="sb-f"><label>رمز فعلی <i>(برای تغییر رمز)</i></label><input id="cp-current" type="password" autocomplete="current-password"/></div>
+      <div class="sb-f"><label>رمز جدید</label><input id="cp-new" type="password" autocomplete="new-password"/></div>
+      <div class="sb-f"><label>تکرار رمز جدید</label><input id="cp-confirm" type="password" autocomplete="new-password"/></div>
+      <div class="sb-act"><button type="button" class="sb-mi red" onclick="doLogout()">خروج</button><button type="button" class="sb-save" onclick="sbSaveProfile()">ثبت</button></div></div>` : '';
   return `<div class="sidebar">
     <a href="#/${HOME_PAGE}" onclick="event.preventDefault();goHome()" class="sb-logo-a"><img src="dentik.png" alt="dentik" class="logo-img"/></a>
     <div class="sb-top">
