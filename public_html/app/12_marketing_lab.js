@@ -457,7 +457,7 @@ function prodChipsHtml(ids){
 }
 function prodChipsSearch(el){
   const q = el.value.trim().toLowerCase(), sel = state.mkOppProducts||[];
-  const items = PRODUCTS.filter(p=>!sel.includes(String(p.id)) && (!q || srchMatch([p.name, p.category], q) || (p.category||'').toLowerCase().includes(q)));
+  const items = PRODUCTS.filter(p=>p.active!==false && !sel.includes(String(p.id)) && (!q || srchMatch([p.name, p.category], q) || (p.category||'').toLowerCase().includes(q)));
   const list = document.getElementById('pc-list');
   list.innerHTML = items.map(p=>`<button type="button" class="st-item" onmousedown="event.preventDefault()" onclick="prodChipAdd('${p.id}')"><span>${p.name}</span><i>${p.category||''}</i></button>`).join('') || '<div class="st-head">محصولی پیدا نشد</div>';
   list.style.display = 'block';

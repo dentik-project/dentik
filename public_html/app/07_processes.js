@@ -496,7 +496,7 @@ function actHistoryModalHtml(runHistoryHtml){
 }
 function changeActDeptTab(d){ state.actDeptTab = d; render(); }
 function sortedSteps(parentId){
-  return ACTIVITIES.filter(a=>a.parentId===parentId).sort((a,b)=>{
+  return ACTIVITIES.filter(a=>a.parentId===parentId && a.active!==false)   /* مرحلهٔ غیرفعال (مثلاً ادغام‌شده) نشان داده نمی‌شود */.sort((a,b)=>{
     const ao=a.stepOrder, bo=b.stepOrder;
     if(ao==null && bo==null) return a.id-b.id;
     if(ao==null) return 1;

@@ -512,6 +512,16 @@ async function deleteFinTxn(id){
 }
 
 /* ---- حساب‌ها ---- */
+/* تنخواه‌دار فقط از کارمندان «فعال» (پرونده‌های منابع انسانی که ترک کار نکرده‌اند)؛ تنخواه‌دار فعلیِ حساب هم همیشه در فهرست می‌ماند */
+function pettyHolderOptions(a){
+  if(typeof hrEnsure==='function') hrEnsure();
+  const keep = a ? +a.personId : 0;
+  if(typeof HR!=='undefined' && HR.loaded && HR.employees && HR.employees.length){
+    const act = new Set(HR.employees.filter(e=>e.active!==false && e.status!=='terminated' && e.personId).map(e=>+e.personId));
+    return CUSTOMERS.filter(c=>!c.mergedInto && (act.has(+c.id) || +c.id===keep)).map(c=>[c.id, personLabel(c)]);
+  }
+  return CUSTOMERS.filter(c=>!c.mergedInto && (c.personType==='employee' || +c.id===keep)).map(c=>[c.id, personLabel(c)]);
+}
 function finAccountsHtml(){
   const list = finAccountsInScope();   /* همهٔ حساب‌ها (بانک، صندوق، تنخواه) با هم؛ فقط نوعشان فرق دارد */
   const cols = [
@@ -561,7 +571,7 @@ function finAccountFormHtml(){
     </div>
     <div id="fa-petty" style="${a && a.kind==='petty' ? '' : 'display:none'}">
       <div class="sf-row">
-        <div class="field"><label>تنخواه‌دار (شخص)</label>${mkSelectHtml('fa-person', CUSTOMERS.filter(c=>!c.mergedInto && (c.personType==='employee' || (a && c.id===a.personId))).map(c=>[c.id, personLabel(c)]), a ? a.personId : '', 'انتخاب شخص', dis)}</div>
+        <div class="field"><label>تنخواه‌دار (شخص)</label>${mkSelectHtml('fa-person', pettyHolderOptions(a), a ? a.personId : '', 'انتخاب شخص', dis)}</div>
         <div class="field"><label>سقف تنخواه (تومان)</label><input id="fa-limit" class="num" inputmode="numeric" ${dis} value="${a && a.limit ? fmtNum(a.limit) : ''}" placeholder="۰" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
       </div>
       <div class="field"><label>حساب معین دفتر کل</label>${mkSelectHtml('fa-coa', coaLeaves().filter(x=>/^11/.test(x.code)).map(x=>[x.code, `${faDigits(x.code)} — ${x.name}`]), a ? a.coaCode : '', 'پیش‌فرض: موجودی نقد و بانک (۱۱۱۰)', dis)}</div>

@@ -26,6 +26,7 @@ switch ($action) {
             save_product_stock_flag($pdo, (int)$in['id'], $in);
             save_product_planning($pdo, (int)$in['id'], $in);
             save_product_serial_flag($pdo, (int)$in['id'], $in);
+            if (array_key_exists('active', $in)) { try { $pdo->prepare("UPDATE products SET active=? WHERE id=?")->execute([!empty($in['active']) ? 1 : 0, (int)$in['id']]); } catch (PDOException $e) {} }   // 0079
             reply(['ok' => true, 'id' => (int)$in['id']]);
         } else {
             // کد محصول خالی = کد دسته + شمارهٔ چهاررقمی بعدی (0012)
@@ -37,6 +38,7 @@ switch ($action) {
             save_product_stock_flag($pdo, $pid, $in, false);   // کد همین الان با نوع درست ساخته شد
             save_product_planning($pdo, $pid, $in);
             save_product_serial_flag($pdo, $pid, $in);
+            if (array_key_exists('active', $in)) { try { $pdo->prepare("UPDATE products SET active=? WHERE id=?")->execute([!empty($in['active']) ? 1 : 0, $pid]); } catch (PDOException $e) {} }
             reply(['ok' => true, 'id' => $pid]);
         }
     }

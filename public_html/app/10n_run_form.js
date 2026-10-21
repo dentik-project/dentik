@@ -37,6 +37,12 @@ function unifiedRunFormHtml(a){
       ${typeof svcActionsHtml==='function' ? svcActionsHtml() : ''}</div>` });
 }
 const runEsc = x => String(x===undefined||x===null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+function runToggleProto(stepId, el){
+  state.runProtoOpen = state.runProtoOpen===stepId ? null : stepId;
+  const d = ACTIVITY_RUN_STEPS.find(x=>x.id===stepId); const def = d ? runStepDef(d) : null;
+  if(state.runProtoOpen && def && def.protocol && typeof protoMarkRead==='function') protoMarkRead('act:' + stepId, def.protocol);
+  render();
+}
 function runPanelHtml(idx, a, multi){
   const s = ACTIVITY_RUN_STEPS[idx]; if(!s) return '<div class="fin-dim">این فرایند مرحله ندارد.</div>';
   const isDraft = !!state.activityRunIsDraft, def = runStepDef(s), items = defChecklist(def), task = idx===0 ? null : referredTask(s);
@@ -56,13 +62,15 @@ function runPanelHtml(idx, a, multi){
       ${task ? `<button type="button" class="icon-only-btn bp-refer on" title="ارجاع‌شده — ${ACTION_STATUS_LABEL[task.status]||''} (مشاهدهٔ تسک)" onclick="referRunStep(${idx})">${ICO.refer}</button>`
         : canRefer && !s.manualDone ? `<button type="button" class="icon-only-btn bp-refer" title="ارجاع این مرحله به‌صورت تسک" onclick="referRunStep(${idx})">${ICO.refer}</button>` : ''}</div>`;
   const formTitle = svcK ? (svcK==='invoice' ? 'فاکتور خدمات' : 'دریافت') : def.fields.length ? `فرم ${idx===0 ? runShortLabel(state.activityRunModal) : s.title}` : 'یادداشت';
-  const proto = runProtoBlock(s.id, def.protocol);
+  const hasProto = !!String(def.protocol||'').replace(/<[^>]*>/g,'').trim(), protoOpen = hasProto && state.runProtoOpen===s.id;
+  const protoBtn = hasProto ? `<button type="button" class="sf-pico ${protoOpen ? 'on' : ''}" title="پروتکل" onclick="runToggleProto(${s.id}, this)">${ICO.protocol}</button>` : '';
+  const proto = protoOpen ? `<div class="sf-protobox" style="margin:0 0 10px"><div class="tk-proto">${protocolHtml(def.protocol)}</div></div>` : '';
   const next = ACTIVITY_RUN_STEPS.findIndex((x, i)=>i>idx && !computeStepDone(x));
   const outs = idx===0 || isDraft || runReadOnly() ? (idx===0 && multi && !isDraft && runRailIdx().length>1 ? `<div class="bp-outs"><button type="button" class="btn secondary" onclick="runPick(${runRailIdx()[1]})">مرحلهٔ اول ›</button></div>` : '')
     : `<div class="bp-outs">${done ? `<button type="button" class="btn secondary" onclick="toggleUnifiedRunStep(${idx})">برگرداندن به انجام‌نشده</button>${next>0 ? `<button type="button" class="btn" onclick="runPick(${next})">مرحلهٔ بعد ›</button>` : ''}`
       : `<button type="button" class="btn" onclick="runDoneNext(${idx})">${next>0 ? 'انجام شد و مرحلهٔ بعد' : 'انجام شد'}</button>`}${typeof hrRunOutsHtml==='function' ? hrRunOutsHtml(idx, a) : ''}</div>`;
-  return `<div class="bp-sh"><div><div class="bp-st">${idx===0 ? runEsc(multi ? 'اطلاعات اولیه' : a.title) : runEsc(s.title)}${done ? ` ${stPill('انجام شد','g')}` : ''}</div>
-      <div class="bp-sm">${idx>0 && s.assignedUserId ? `مسئول: ${runEsc((APP_USERS.find(u=>String(u.id)===String(s.assignedUserId))||{}).fullName||'')}` : ''}${dueLabel ? ` · مهلت ${dueLabel}` : ''}</div></div>${tools}</div>
+  return `<div class="bp-sh"><div><div class="bp-st">${idx===0 ? runEsc(multi ? 'اطلاعات اولیه' : a.title) : runEsc(s.title)}${protoBtn}${done ? ` ${stPill('انجام شد','g')}` : ''}</div>
+      ${dueLabel ? `<div class="bp-sm">مهلت ${dueLabel}</div>` : ''}</div>${tools}</div>
     ${s.blocked && s.rejected ? `<div class="tf-note tf-keep">دلیل رد: ${runEsc(s.rejected)} — مسئول دیگری انتخاب و دوباره ارجاع دهید.</div>` : ''}
     ${s.returnedNote && !s.manualDone ? `<div class="tf-note tf-keep">برگشت از گام بعد: ${runEsc(s.returnedNote)}</div>` : ''}
     ${proto}

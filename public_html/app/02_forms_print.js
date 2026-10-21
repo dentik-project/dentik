@@ -21,6 +21,7 @@ function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o
    o.status = { value, onchange }  ·  o.onEdit = 'code'  ·  o.noPrint = true برای پنجره‌های کمکی */
 /* فرم درون‌فرمی (مثلاً دریافت داخل فرم فروش): همان فرم و همان فیلدها، بدون پنجرهٔ جدا */
 let SF_INLINE = false;
+function sfStatusToggle(key){ state.sfStatusOpen = state.sfStatusOpen===key ? null : key; render(); }
 function sfToggleShare(key){ state.sfShare = state.sfShare===key ? null : key; render(); }
 /* تاریخچهٔ تغییرات هر فرم: زیر فرم، یک خط خلاصه («ثبت: نفر تاریخ ← آخرین ویرایش: نفر تاریخ») با آیکون کوچک؛ با کلیک تاریخچهٔ کامل باز می‌شود.
    خلاصه از همان لاگ تغییرات (record_history) یک‌بار برای هر رکورد گرفته می‌شود؛ کسی که دسترسی تاریخچه ندارد این خط را نمی‌بیند. */
@@ -46,13 +47,14 @@ function stdFormHtml(o){
   const canPrint = !o.noPrint && (o.isEdit || o.readOnly);
   SF_REG[key] = { onSave:o.onSave, onClose:o.onClose, auto, stayOpen:!!o.stayOpen, title:title.replace(/<[^>]*>/g,''), printKey: 'form:'+(o.formKey||key) };
   const close = `stdFormClose('${key}')`;
-  const hasProto = o.formKey && formProtocols(o.formKey).length;
+  /* فرم فروش برای پیش‌فاکتور هم باز می‌شود؛ پروتکل «ثبت فاکتور فروش» فقط برای فاکتور است، پیش‌فاکتور فعلاً پروتکل ندارد */
+  const hasProto = o.formKey && !(o.formKey==='sale' && state.saleDocType==='proforma') && formProtocols(o.formKey).length;
   const canDesign = o.formKey && typeof formCanDesign==='function' && formCanDesign() && formByKey(o.formKey);
   /* پروتکل فرم بار اول که هر کاربر آن را باز می‌کند خودش زیر عنوان باز می‌شود؛ بعد از آن با آیکون پروتکلِ جلوی نام فرم */
   if(hasProto && !o.readOnly){ const gk = 'dentik.guide.'+o.formKey+'.'+(state.authUser ? state.authUser.id : ''); try{ if(!localStorage.getItem(gk)){ localStorage.setItem(gk, '1'); state.sfProtoKey = key; } }catch(e){} }
   const protoOpen = hasProto && state.sfProtoKey===key;
   const protoBtn = hasProto ? `<button type="button" class="sf-pico ${protoOpen ? 'on' : ''}" title="پروتکل" data-tip-fast="1" onclick="event.stopPropagation();sfToggleProto('${key}')">${ICO.protocol}</button>` : '';
-  const protoBox = protoOpen ? `<div class="sf-protobox"><div class="tk-proto">${formProtocols(o.formKey).map((p, i, L)=>`${L.length>1 ? `<div class="sf-pt">${formEsc(p.title)}</div>` : ''}${p.body ? protocolHtml(p.body) : '<span class="fin-dim">متنی ثبت نشده</span>'}`).join('<hr class="sf-phr">')}</div>${typeof formCanDesign==='function' && formCanDesign() ? `<button type="button" class="sf-pedit" title="ویرایش پروتکل" onclick="openProtocolFor({type:'form', key:'${o.formKey}'})">${ICO.edit}</button>` : ''}</div>` : '';
+  const protoBox = protoOpen ? `<div class="sf-protobox"><div class="tk-proto">${(hasProto ? formProtocols(o.formKey) : []).map((p, i, L)=>`${L.length>1 ? `<div class="sf-pt">${formEsc(p.title)}</div>` : ''}${p.body ? protocolHtml(p.body) : '<span class="fin-dim">متنی ثبت نشده</span>'}`).join('<hr class="sf-phr">')}</div>${typeof formCanDesign==='function' && formCanDesign() ? `<button type="button" class="sf-pedit" title="ویرایش پروتکل" onclick="openProtocolFor({type:'form', key:'${o.formKey}'})">${ICO.edit}</button>` : ''}</div>` : '';
   const width = o.width ? `width:${o.width}px;` : '';
   const row2 = [
     canDesign? `<button type="button" class="sf-ico" title="ویرایش فرم: پروتکل، چک‌لیست و فیلدها" onclick="openFormDesigner('${o.formKey}')">${ICO.settings}</button>` : '',
@@ -88,7 +90,9 @@ function stdFormHtml(o){
       ${hasRec ? '' : '<div class="de-hint">پس از ثبت، موارد چک‌لیست قابل تیک‌زدن‌اند.</div>'}</div>`;
   }
   /* وضعیت سه‌حالته در سربرگ: سه دکمهٔ کنار هم (بدون منوی بازشو) */
-  const status = o.status ? `<div class="tk-seg sf-tk-seg">${Object.entries(ACTION_STATUS_LABEL).map(([k,l])=>`<button type="button" class="tk-s-${k} ${status3(o.status.value)===k?'on':''}" ${status3(o.status.value)===k ? '' : `onclick="${String(o.status.onchange).replace(/this\.value/g, `'${k}'`)}"`}>${l}</button>`).join('')}</div>` : '';
+  /* وضعیت: یک دکمهٔ مینیمال که با کلیک سه گزینه (انجام‌نشده / در حال انجام / انجام‌شده) را باز می‌کند */
+  const status = o.status ? (()=>{ const cur = status3(o.status.value), bid = 'sf-st-' + key;
+    return `<button type="button" id="${bid}" class="sf-stbtn tk-s-${cur}" title="وضعیت" onclick="event.stopPropagation();sfStatusToggle('${key}')">${ACTION_STATUS_LABEL[cur]}<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>${state.sfStatusOpen===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-start="1" data-btn-id="${bid}" style="visibility:hidden;z-index:${Math.max(2000, (o.z||0)+10)}" onclick="event.stopPropagation()">${Object.entries(ACTION_STATUS_LABEL).map(([k, l])=>`<button type="button" class="pg-select-item ${cur===k ? 'on' : ''}" onclick="state.sfStatusOpen=null;${String(o.status.onchange).replace(/this\.value/g, `'${k}'`).replace(/"/g, '&quot;')}">${l}</button>`).join('')}</div>` : ''}`; })() : '';
   if(SF_INLINE) return `<div class="sf sf-inline" data-sf="${key}">
       <div class="sf-ihead"><span class="sf-title">${title}</span>${status}<button type="button" class="sf-close" title="بستن" onclick="stdFormCancel('${key}')">${ICO.close}</button></div>
       <div class="sf-body">${o.body}${extraHtml}</div>
@@ -212,7 +216,11 @@ function printDocHtml(d){
     const cols = tablePrintCols(d.key).filter(c=>!hidden.includes(c.key));
     const list = DT_FILTERED_LISTS[d.key]||[];
     const cellOf = (c,r) => { if(c.col.exportCell) return c.col.exportCell(r); const t = stripTagsForExport(c.col.cell(r)); return (t && t.trim()) ? t : (c.col.text ? String(c.col.text(r)).replace(/</g,'&lt;') : ''); };
-    body = `<table class="pf-table"><thead><tr>${cols.map(c=>`<th>${c.shown}</th>`).join('')}</tr></thead><tbody>${list.map(r=>`<tr>${cols.map(c=>`<td>${dtDigits(c.col, cellOf(c,r))}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    /* ستون عددی (پول، تعداد، تاریخ): چپ‌چین و چپ‌به‌راست، تا علامت منفی و ارقام زیر هم و سمت چپ بنشینند */
+    const isNum = t => /^[\s\-−+]*[\d۰-۹٠-٩][\d۰-۹٠-٩٬,٫.\s\/:٪%]*$/.test(String(t).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim());
+    const cells = list.map(r=>cols.map(c=>cellOf(c, r)));
+    const numCol = cols.map((c, i)=>{ const v = cells.map(row=>String(row[i]).replace(/<[^>]*>/g, '').trim()).filter(x=>x && x!=='—'); return v.length>0 && v.every(isNum); });
+    body = `<table class="pf-table"><thead><tr>${cols.map((c, i)=>`<th ${numCol[i] ? 'class="pf-n"' : ''}>${c.shown}</th>`).join('')}</tr></thead><tbody>${list.map((r, ri)=>`<tr>${cols.map((c, i)=>`<td ${numCol[i] ? 'class="pf-n"' : ''}>${dtDigits(c.col, cells[ri][i])}</td>`).join('')}</tr>`).join('')}</tbody></table>
       <div class="pf-count">${fmtNum(list.length)} ردیف</div>`;
   }
   return `<div class="pf"><div class="pf-head"><div class="pf-title">${d.title}</div><div class="pf-meta">DENTIK · ${fmtDateShort(today.day, today.month, today.year)}</div></div>${body}</div>`;
@@ -224,7 +232,7 @@ const PRINT_CSS = `.pf{font-family:'Vazirmatn',Tahoma,sans-serif;direction:rtl;c
 .pf-form td{text-align:right;vertical-align:top;padding:9px 16px 9px 0;border-bottom:1px solid #ecece8;line-height:1.9}
 .pf-table{width:100%;border-collapse:collapse;font-size:11px}.pf-table th{text-align:right;font-weight:700;color:#6b6b66;border-bottom:1.5px solid #1d1c1a;padding:6px}
 .pf-table td{text-align:right;padding:6px;border-bottom:1px solid #ecece8}
-.pf-form td table{width:100%;min-width:0!important;border-collapse:collapse;font-size:11px;table-layout:auto}.pf-form td table th{text-align:right;font-weight:700;color:#6b6b66;border-bottom:1.5px solid #1d1c1a;padding:5px 6px;width:auto;background:none}.pf-form td table td{padding:5px 6px;border-bottom:1px solid #ecece8;white-space:normal;word-break:break-word}.pf-form .ip-wrap{overflow:visible!important}.pf-val{white-space:normal;word-break:break-word}.pf-form td.pf-wide{padding:10px 0}.pf-sec{font-weight:700;color:#6b6b66;font-size:11px;margin-bottom:6px}.pf-form td table td:first-child,.pf-form td table th:first-child{white-space:nowrap}.pf-count{margin-top:8px;font-size:10.5px;color:#8a8a85}`;
+.pf-form td table{width:100%;min-width:0!important;border-collapse:collapse;font-size:11px;table-layout:auto}.pf-form td table th{text-align:right;font-weight:700;color:#6b6b66;border-bottom:1.5px solid #1d1c1a;padding:5px 6px;width:auto;background:none}.pf-form td table td{padding:5px 6px;border-bottom:1px solid #ecece8;white-space:normal;word-break:break-word}.pf-form .ip-wrap{overflow:visible!important}.pf-val{white-space:normal;word-break:break-word}.pf-form td.pf-wide{padding:10px 0}.pf-sec{font-weight:700;color:#6b6b66;font-size:11px;margin-bottom:6px}.pf-form td table td:first-child,.pf-form td table th:first-child{white-space:nowrap}.pf-table th.pf-n,.pf-table td.pf-n{text-align:left;direction:ltr;white-space:nowrap}.pf-count{margin-top:8px;font-size:10.5px;color:#8a8a85}`;
 function runPrint(){
   const d = state.printDlg; if(!d) return;
   const html = `<style>${PRINT_CSS}</style>${printDocHtml(d)}`;
@@ -473,7 +481,7 @@ async function saveCustomerApi(body){ return api('customers_save', {method:'POST
 async function deleteCustomerApi(id){ return api('customers_delete', {method:'POST', body:{id}}); }
 let PRODUCTS = [];
 async function loadProducts(){
-  try{ PRODUCTS = (await api('products_list')).map(p=>({ id:p.id, category:p.category, code:p.code||'', name:p.name, price:+p.price||0, priceUsd: p.price_usd!==null&&p.price_usd!==undefined? +p.price_usd : null, isStock: p.is_stock===undefined || p.is_stock===null ? true : +p.is_stock===1, isSerial: +p.is_serial===1,
+  try{ PRODUCTS = (await api('products_list')).map(p=>({ id:p.id, category:p.category, code:p.code||'', name:p.name, price:+p.price||0, priceUsd: p.price_usd!==null&&p.price_usd!==undefined? +p.price_usd : null, isStock: p.is_stock===undefined || p.is_stock===null ? true : +p.is_stock===1, isSerial: +p.is_serial===1, active: p.active===undefined || p.active===null ? true : +p.active===1,
     warehouseIds: String(p.warehouse_ids||'').split(',').map(Number).filter(Boolean),
     minStock: p.min_stock===null || p.min_stock===undefined ? null : +p.min_stock, leadDays: p.lead_days===null || p.lead_days===undefined ? null : +p.lead_days,
     minOrder: p.min_order===null || p.min_order===undefined ? null : +p.min_order, supplierId: p.supplier_id ? +p.supplier_id : 0 })); }
@@ -660,8 +668,13 @@ function dtBuildFullTableHtml(key){
   const vis = dtVisibleCols(key);
   const list = DT_FILTERED_LISTS[key]||[];
   const align = c => c.align==='right' ? 'dt-right' : '';
-  const head = vis.map(c=>`<th class="${align(c)}">${c.label||''}</th>`).join('');
-  const rows = list.map(r=>`<tr>${vis.map(c=>`<td class="${align(c)}">${c.exportCell ? c.exportCell(r) : c.cell(r)}</td>`).join('')}</tr>`).join('')
+  /* ستون عددی: چپ‌چین و چپ‌به‌راست (علامت منفی سمت چپ) */
+  const isNum = t => /^[\s\-−+]*[\d۰-۹٠-٩][\d۰-۹٠-٩٬,٫.\s\/:٪%]*$/.test(String(t).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim());
+  const cells = list.map(r=>vis.map(c=>c.exportCell ? c.exportCell(r) : c.cell(r)));
+  const numCol = vis.map((c, i)=>{ const v = cells.map(row=>String(row[i]).replace(/<[^>]*>/g, '').trim()).filter(x=>x && x!=='—'); return v.length>0 && v.every(isNum); });
+  const cls = (c, i) => `${align(c)} ${numCol[i] ? 'pf-n' : ''}`.trim();
+  const head = vis.map((c, i)=>`<th class="${cls(c, i)}">${c.label||''}</th>`).join('');
+  const rows = list.map((r, ri)=>`<tr>${vis.map((c, i)=>`<td class="${cls(c, i)}">${cells[ri][i]}</td>`).join('')}</tr>`).join('')
     || `<tr><td colspan="${vis.length}" class="dt-empty">موردی برای این فیلتر نیست</td></tr>`;
   return `<table class="dt"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 }

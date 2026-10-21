@@ -77,6 +77,7 @@ async function api(action, opts={}) {
     throw new Error('نشست شما پایان یافته است');
   }
   if (!res.ok) throw new Error((data && data.error) || ('خطای سرور ('+res.status+')'));
+  if(!keep && typeof afterWriteRefresh==='function') afterWriteRefresh(action);   /* فهرست مربوط خودش تازه می‌شود */
   return digitsIn(data);
 }
 function handleSessionExpired(){

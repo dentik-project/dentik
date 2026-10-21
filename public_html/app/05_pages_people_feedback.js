@@ -573,6 +573,7 @@ function pageProducts(){
     { id:'category', label:'دسته', sort:p=>p.category, filter:true, text:p=>p.category||'', cell:p=>p.category||'—' },
     { id:'whs', label:'انبار', text:p=>p.isStock===false ? '' : p.warehouseIds.length ? p.warehouseIds.map(whName).join('، ') : 'همه', cell:p=>p.isStock===false ? '—' : p.warehouseIds.length ? p.warehouseIds.map(whName).join('، ') : 'همه' },
     { id:'name', label:'عنوان', strong:true, sort:p=>p.name, filter:true, text:p=>p.name||'', cell:p=>p.name },
+    { id:'active', label:'وضعیت', width:80, filter:'select', options:[['all','همه'], ['on','فعال'], ['off','غیرفعال']], match:(p, v)=>(p.active!==false)===(v==='on'), sort:p=>p.active===false ? 0 : 1, text:p=>p.active===false ? 'غیرفعال' : 'فعال', cell:p=>p.active===false ? stPill('غیرفعال', 'n') : stPill('فعال', 'g') },
     { id:'priceUsd', label:'قیمت ($)', sort:p=>p.priceUsd||0, cell:p=>`<span class="num">${p.priceUsd!==null? fmtNum(p.priceUsd) : '—'}</span>` },
     { id:'price', label:'قیمت (تومان)', sort:p=>p.price, filter:true, text:p=>String(p.price), cell:p=>`<span class="num">${fmtMoney(p.price)}</span>` },
   ].filter(c=>!(svc && c.id==='whs'));
@@ -696,7 +697,8 @@ function productModalHtml(){
         <div class="field"><label>قیمت (تومان)</label><input id="pr-price" type="text" inputmode="numeric" value="${p&&p.price?fmtNum(p.price):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
       </div>
       <div class="field" id="pr-wh-field" style="${(p ? p.isStock===false : state.productNewKind==='service') ? 'display:none' : ''}"><label>انبار</label><div class="pr-whs">${WAREHOUSES.filter(w=>w.active || (p && p.warehouseIds.includes(w.id))).map(w=>`<label class="fin-check"><input type="checkbox" name="pr-wh" value="${w.id}" ${!p || !p.warehouseIds.length || p.warehouseIds.includes(w.id) ? 'checked' : ''}/> ${w.name}</label>`).join('') || '<div class="tf-static">انبار اصلی</div>'}</div></div>
-      <label class="ts-row" id="pr-serial-field" style="${p && p.isStock===false ? 'display:none' : ''}"><input type="checkbox" id="pr-serial" ${p && p.isSerial ? 'checked' : ''}/> سریال‌دار (هر عدد هنگام ورود به انبار یک سریال می‌گیرد و هنگام فروش انتخاب می‌شود)</label>
+      <label class="ts-row" id="pr-serial-field" style="${p && p.isStock===false ? 'display:none' : ''}" title="هر عدد هنگام ورود به انبار یک سریال می‌گیرد و هنگام فروش انتخاب می‌شود"><input type="checkbox" id="pr-serial" ${p && p.isSerial ? 'checked' : ''}/> سریال‌دار</label>
+      <label class="ts-row" title="کالای غیرفعال در فهرست کالاهای فرم‌های دیگر (فروش، خرید، حواله…) نمی‌آید"><input type="checkbox" id="pr-active" ${!p || p.active!==false ? 'checked' : ''}/> فعال</label>
       <div id="pr-plan-field" style="${p && p.isStock===false ? 'display:none' : ''}">
         <div class="sf-row">
           <div class="field"><label>حداقل موجودی</label><input id="pr-min" class="num" inputmode="decimal" value="${p && p.minStock!==null ? faDigits(p.minStock) : ''}" placeholder="—" oninput="faDigitsInput(this)"/></div>
@@ -735,7 +737,7 @@ async function saveProductModal(){
   const isEdit = state.productModal!=='new';
   const isStock = (document.getElementById('pr-type')||{}).value!=='service';
   const warehouseIds = [...document.querySelectorAll('input[name="pr-wh"]:checked')].map(x=>+x.value);
-  const body = { category, name, price: parseFa(document.getElementById('pr-price').value||'0'), priceUsd: document.getElementById('pr-price-usd').value? parseFa(document.getElementById('pr-price-usd').value) : '', isStock, warehouseIds, isSerial: isStock && !!(document.getElementById('pr-serial')||{}).checked };
+  const body = { category, name, price: parseFa(document.getElementById('pr-price').value||'0'), priceUsd: document.getElementById('pr-price-usd').value? parseFa(document.getElementById('pr-price-usd').value) : '', isStock, warehouseIds, isSerial: isStock && !!(document.getElementById('pr-serial')||{}).checked, active: (document.getElementById('pr-active')||{checked:true}).checked };
   /* برنامهٔ خرید (0015) */
   const pv = id => toLatinDigits((document.getElementById(id)||{}).value||'').trim();
   if(isStock && document.getElementById('pr-min')) Object.assign(body, { minStock:pv('pr-min'), leadDays:pv('pr-lead'), minOrder:pv('pr-moq'), supplierId:pv('pr-supplier') });

@@ -299,12 +299,18 @@ switch ($action) {
         if (!empty($_GET['userId'])) { $where[] = 'l.user_id=?'; $params[] = $_GET['userId']; }
         if (!empty($_GET['from'])) { $where[] = 'l.created_at >= ?'; $params[] = $_GET['from'] . ' 00:00:00'; }
         if (!empty($_GET['to'])) { $where[] = 'l.created_at <= ?'; $params[] = $_GET['to'] . ' 23:59:59'; }
-        $sql = "SELECT l.*, u.full_name AS user_name FROM activity_audit_log l LEFT JOIN users u ON u.id=l.user_id";
+        $sql = "SELECT l.*, u.full_name AS user_name, (SELECT p.snapshot FROM activity_audit_log p WHERE p.record_id IS NOT NULL AND p.entity=l.entity AND p.record_id=l.record_id AND p.id<l.id ORDER BY p.id DESC LIMIT 1) AS prev_snapshot FROM activity_audit_log l LEFT JOIN users u ON u.id=l.user_id";
         if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
         $sql .= ' ORDER BY l.id DESC LIMIT 500';
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
-        reply($stmt->fetchAll());
+        try { $stmt = $pdo->prepare($sql); $stmt->execute($params); }
+        catch (PDOException $e) {   // before 0019 (no record_id / snapshot): plain list
+            $stmt = $pdo->prepare(str_replace(', (SELECT p.snapshot FROM activity_audit_log p WHERE p.record_id IS NOT NULL AND p.entity=l.entity AND p.record_id=l.record_id AND p.id<l.id ORDER BY p.id DESC LIMIT 1) AS prev_snapshot', '', $sql)); $stmt->execute($params);
+        }
+        $rows = $stmt->fetchAll();
+        // snapshot سنگین (فاکتور بزرگ) در فهرست نمی‌آید؛ تاریخچهٔ همان رکورد کامل است
+        foreach ($rows as &$r) { if (strlen((string)($r['snapshot'] ?? '')) > 20000 || strlen((string)($r['prev_snapshot'] ?? '')) > 20000) { $r['snapshot'] = null; $r['prev_snapshot'] = null; } }
+        unset($r);
+        reply($rows);
     }
 
     // تیک‌های دسترسی یک نقش (یکی یا چند تا با هم، در یک تراکنش). کسی که «تنظیم دسترسی‌ها» دارد ولی مدیر سیستم نیست:

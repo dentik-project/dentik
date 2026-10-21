@@ -256,6 +256,7 @@ async function pdStepMore(id){
 })();
 
 /* ---- تب‌های پروتکل / فرم / چک‌لیست: فهرست بانک با فرایندهایی که از هر مورد استفاده می‌کنند (افزودن فقط از داخل فرایند) ---- */
+function pdBankDelete(kind, id){ return kind==='protocol' ? deleteProtocolBankRow(id) : kind==='form' ? deleteCustomForm(id) : deleteChecklist(id); }
 function pdBankTab(kind){
   const K = PD_KINDS[kind], idKey = kind==='protocol' ? 'protocolId' : kind==='form' ? 'formId' : 'checklistId';
   const usedBy = x => ACTIVITIES.filter(a=>String(a[idKey]||'')===String(x.id));
@@ -269,6 +270,7 @@ function pdBankTab(kind){
   const open = x => kind==='protocol' ? `openProtocolBankModal('${x.id}')` : kind==='form' ? `openCustomFormBuilder('${x.id}')` : `openChecklistForm('${x.id}')`;
   const tk = 'pdBank_' + kind;
   return pageShell({ title:K.label, tableKey:tk, tools:dtToolsHtml(tk, cols), body:`
-    ${dentikTable(tk, { cols, list:K.list(), emptyText:`هنوز ${K.label}ی ساخته نشده` })}
+    ${dentikTable(tk, { cols, list:K.list(), emptyText:`هنوز ${K.label}ی ساخته نشده`, rowClick:x=>open(x), actionsWidth:44,
+      rowActions: perm('process.delete') ? (x=>`<td class="dt-actions" onclick="event.stopPropagation()"><button type="button" class="tk-del" title="حذف" onclick="pdBankDelete('${kind}','${x.id}')">${ICO.trash}</button></td>`) : undefined })}
     <div class="tf-note">${K.label} فقط از داخل خود فرایند (باکس «${K.label}» در فرم فرایند، دکمهٔ «افزودن» یا «انتخاب») ساخته یا وصل می‌شود؛ اینجا فقط فهرست است؛ برای ویرایش یا حذف، همان فرایند را باز کنید.</div>` });
 }

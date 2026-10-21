@@ -27,7 +27,7 @@ function serialRefInfo(ref){
   if(t==='s' || t==='sr'){ const s = saleById(id); return { label: `${t==='sr' ? 'برگشت از فروش' : 'فروش'} ${s ? faDigits(saleNo(s)) : ''}`, open:`openSaleDetailModal(${+id})` }; }
   if(t==='p' || t==='pr'){ const p = invPurchase(+id); return { label: `${t==='pr' ? 'برگشت از خرید' : 'خرید'} ${p ? faDigits(p.docNo) : ''}`, open:`openInvPurchase(${+id})` }; }
   if(t==='m'){ const [y, n] = id.split('-'); const d = invDocs().find(x=>x.key===`${parseFa(y)}-${parseFa(n)}`); return { label: `${d ? INV_KINDS[d.kind] : 'حواله'} ${faDigits(n)}`, open: d ? `openInvMove('${d.key}')` : '' }; }
-  if(t==='si') return { label:'ثبت سریال (ورود از اکسل)', open:'' };
+  if(t==='si') return { label:'', open:'' };
   return { label:ref, open:'' };
 }
 const serKeyDate = k => k ? faDigits(`${Math.floor(k/10000)}/${Math.floor(k/100)%100}/${k%100}`) : '';

@@ -84,7 +84,8 @@ function invProductForItem(si){
   let k = INV_ITEM_KEY.get(si.productName); if(k===undefined){ k = invNameKey(si.productName); INV_ITEM_KEY.set(si.productName, k); }
   return k ? INV_NAME_MAP.get(k) || null : null;
 }
-const invStockProducts = () => PRODUCTS.filter(p=>p.isStock!==false);
+const invStockProducts = () => PRODUCTS.filter(p=>p.isStock!==false);   /* همهٔ کالاهای انباری (گزارش‌ها و موجودی) */
+const invPickProducts = () => { const keep = new Set([...(state.invRows||[]), ...((state.invMove||{}).rows||[])].map(r=>String(r.productId||''))); return PRODUCTS.filter(p=>p.isStock!==false && (p.active!==false || keep.has(String(p.id)))); };   /* کالای غیرفعالی که همین الان در ردیف‌های فرمِ باز هست می‌ماند تا ویرایش سند قدیمی خالی نشود */   /* فهرست انتخاب در فرم‌ها: فقط کالای فعال */
 function invQtyFmt(q){ return (Math.round(q*100)/100).toLocaleString('fa-IR'); }
 
 /* موجودی، میانگین و بهای تمام‌شده — یک بار در هر رندر */
@@ -323,7 +324,7 @@ function invPurchaseFormHtml(){
   const pre = state.invPrefill, isRet = state.invDocType==='return', ref = state.invRefId ? invPurchase(state.invRefId) : null;
   const curUnit = invAllUnits() ? (v('ip-unit')!==undefined ? +v('ip-unit') : (p ? p.unitId : pre ? pre.unitId : (invMyUnit() || +state.finUnit))) : invMyUnit();
   const curYear = v('cal-date-year-invp') || d.year, curMonth = v('cal-date-month-invp') || d.month;
-  const products = invStockProducts();
+  const products = invPickProducts();
   const expCats = finCatTree(['expense'], true);
   const t = invTotals(invSpread(rows)), adj = state.invAdj || {};
   const money = (i, f, val) => `<input id="ip-${i}-${f}" class="inv-in num" data-no-value-restore inputmode="numeric" ${dis} value="${val? fmtNum(val) : ''}" placeholder="—" oninput="invMoneyInput(this)"/>`;
@@ -474,7 +475,7 @@ function openInvCardex(pid){ state.invCardex = +pid; render(); }
 /* انبار › کاردکس کالا: گردش یک کالا (یا همهٔ کالاها) در بازه با ماندهٔ جاری؛ کلیک روی ردیف = سند منبع */
 function invCardexPageHtml(){
   /* هر کالا یک رکورد: اول دوره، ورود، خروج و موجودی پایان دوره (تعداد و مبلغ)؛ با کلیک، همهٔ گردش همان کالا باز می‌شود */
-  const P = invPeriod(), { st } = invCompute(), cost = perm('product.cost'), many = whMany(), fw = many && state.invWh ? +state.invWh : 0;
+  const P = invPeriod(), { st } = invCompute(), cost = false /* کاردکس فقط تعداد؛ مبلغ ندارد */, many = whMany(), fw = many && state.invWh ? +state.invWh : 0;
   const list = invStockProducts().filter(p=>st[p.id] && st[p.id].rows.length).sort((a, b)=>a.name.localeCompare(b.name, 'fa')).map(p=>Object.assign({ p, id:p.id, s:st[p.id] }, invStockFlow(p.id, fw, P.a, P.b)));
   const q = (id, label, f, extra) => Object.assign({ id, label, sort:f, text:f, cell:r=>{ const v = f(r); return `<span class="num ${v<0?'fin-a-payment':v===0?'fin-dim':''}">${invQtyFmt(v)}</span>`; }, total:L=>invQtyFmt(L.reduce((t, r)=>t + f(r), 0)) }, extra||{});
   const m = (id, label, f) => ({ id, label, sort:f, text:r=>Math.round(f(r)), cell:r=>f(r) ? `<span class="num">${fmtNum(Math.round(f(r)))}</span>` : '<span class="fin-dim">—</span>', total:L=>`<span class="num">${fmtNum(Math.round(L.reduce((t, r)=>t + f(r), 0)))}</span>` });
@@ -491,7 +492,7 @@ function invCardexPageHtml(){
   const whPick = many ? pgSelectHtml('invWh', [['','همهٔ انبارها'], ...WAREHOUSES.map(w=>[String(w.id), w.name])], fw ? String(fw) : '', "state.invWh='%V%';render()") : '';
   return pageShell({ title:'کاردکس کالا', tableKey:'invCardexPage', tools:`${dateFilterDropdownHtml('inv')}${whPick}${dtToolsHtml('invCardexPage', cols)}`,
     body:`${dentikTable('invCardexPage', { cols, list, totals:true, select:true, emptyText:'کالایی گردش نداشته', rowClick:r=>`openInvCardex(${r.p.id})` })}
-    <div class="tf-note">اول دوره، جمع ورود و خروج و موجودی پایان هر کالا در بازهٔ انتخابی (تعداد و مبلغ)؛ روی هر کالا بزنید تا همهٔ گردش آن به ترتیب تاریخ باز شود و هر ردیفِ آن سند منبعش را باز کند.</div>` });
+    <div class="tf-note">اول دوره، جمع ورود و خروج و موجودی پایان هر کالا در بازهٔ انتخابی (فقط تعداد)؛ روی هر کالا بزنید تا همهٔ گردش آن به ترتیب تاریخ باز شود و هر ردیفِ آن سند منبعش را باز کند.</div>` });
 }
 function closeInvCardex(){ state.invCardex = null; render(); }
 /* شرح یک ردیف گردش (کاردکس و گزارش گردش کالا) */
@@ -612,7 +613,7 @@ function imRowDel(i){ imReadDom(); state.invMove.rows.splice(i, 1); if(!state.in
 function imAddAll(){
   imReadDom(); const m = state.invMove, have = new Set(m.rows.map(r=>String(r.productId)).filter(Boolean));
   m.rows = m.rows.filter(r=>r.productId);
-  invStockProducts().forEach(p=>{ if(!have.has(String(p.id))) m.rows.push({ productId:String(p.id), qty:'', unitCost:0, counted:'' }); });
+  invPickProducts().forEach(p=>{ if(!have.has(String(p.id))) m.rows.push({ productId:String(p.id), qty:'', unitCost:0, counted:'' }); });
   if(!m.rows.length) m.rows.push(imEmptyRow());
   SF_DIRTY.closeInvMove = true; render();
 }
@@ -636,7 +637,7 @@ function invMoveFormHtml(){
   const toWh = imVal('im-towh') || (d && d.toWhId ? d.toWhId : (WAREHOUSES.find(w=>w.active && w.id!==+wh)||{}).id || '');
   const reason = imVal('im-reason') || (d ? d.reason : '') || 'internal';
   const key = imKeyNow(), mine = r => d && d.rows.includes(r);
-  const products = invStockProducts();
+  const products = invPickProducts();
   /* بهای واحد در فرم نیست (بهای اول دوره از «بهای اول دوره» در گزارش‌ها؛ ورود بدون خرید = بهای میانگین)؛ جایش ستون سریال */
   const serCol = ['opening','in','out'].includes(kind), count = kind==='count';
   const kindOpts = (isEdit && !kinds.includes(d.kind) ? [d.kind, ...kinds] : kinds);

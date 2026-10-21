@@ -141,7 +141,7 @@ function hrResumesHtml(){
     { id:'source', label:'منبع', filter:true, text:r=>r.source, cell:r=>hrrEsc(r.source)||'—' },
     { id:'score', label:'امتیاز مصاحبه', sort:r=>+r.score||0, text:r=>r.score, cell:r=>r.score ? `<span class="num">${hrrNum(r.score)}</span> <span class="fin-dim">از ۵</span>` : '—' },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'], ...Object.entries(HRR_STATUS).map(([k, v])=>[k, v[0]])], match:(r, v)=>r.status===v, text:r=>HRR_STATUS[r.status][0], cell:r=>stPill(...HRR_STATUS[r.status]) },
-    { id:'file', label:'رزومه', cell:r=>r.filePath ? `<a class="cust-link" href="${hrrEsc(r.filePath)}" target="_blank" onclick="event.stopPropagation()">${ICO.download||'فایل'}</a>` : '—' },
+    { id:'file', label:'رزومه', cell:r=>r.filePath ? `<a class="hrr-file" title="دانلود رزومه" href="${hrrEsc(r.filePath)}" target="_blank" onclick="event.stopPropagation()">${ICO.download||'فایل'}</a>` : '—' },
     { id:'date', label:'تاریخ ثبت', sort:r=>r.createdAt, text:r=>hrrDate(r.createdAt), cell:r=>`<span class="num">${hrrDate(r.createdAt)}</span>` },
     { id:'note', label:'یادداشت', defaultHidden:true, ellipsis:true, text:r=>r.note, cell:r=>hrrEsc(r.note)||'—' },
   ];

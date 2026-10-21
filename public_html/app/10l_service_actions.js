@@ -68,7 +68,7 @@ async function svcAfterSale(saleId){
 function svcStepKind(s){
   if(!s || !svcIsServiceRun()) return '';
   const t = String(s.title||'').trim();
-  return t==='صدور فاکتور' ? 'invoice' : t==='تسویه مالی' ? 'settle' : '';
+  return t==='فاکتور و تسویه' ? 'both' : t==='صدور فاکتور' ? 'invoice' : t==='تسویه مالی' ? 'settle' : '';
 }
 function svcPick(k){ state.svcPickKind = state.svcPickKind===k ? null : k; render(); }
 async function svcSaveSaleIds(ids){
@@ -98,6 +98,7 @@ async function svcLinkReceipt(txnId){
   catch(e){ alert(e.message||'وصل نشد'); }
 }
 function svcStepDocsHtml(kind){
+  if(kind==='both') return svcStepDocsHtml('invoice') + svcStepDocsHtml('settle');
   finEnsure(); const saved = !state.activityRunIsDraft && state.activityRunLogId, ro = runReadOnly && runReadOnly();
   const cid = runCustomerId(), sales = svcSales(), last = sales[sales.length-1], fin = perm('receipt.create'), pick = state.svcPickKind;
   const btn = (label, js, dis, tip) => `<button type="button" class="sa-btn" ${dis ? `disabled title="${tip||''}" style="opacity:.45;cursor:default"` : `onclick="${js}"`}>${ICO.plus}<span>${label}</span></button>`;

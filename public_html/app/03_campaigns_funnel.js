@@ -919,6 +919,7 @@ function settingsActivityAuditHtml(){
     { id:'user', label:'کاربر', strong:true, filter:true, sort:l=>l.user_name||'', text:l=>l.user_name||'', cell:l=>l.user_name||'—' },
     { id:'action', label:'رویداد', align:'right', filter:true, sort:l=>l.label||l.action, text:l=>l.label||l.action, cell:l=>l.label||l.action },
     { id:'entity', label:'مورد', align:'right', keepDigits:true, text:l=>l.entity_label||'', cell:l=>l.entity_label||'—' },
+    { id:'changes', label:'تغییرات', align:'right', keepDigits:true, text:l=>histAuditChanges(l).replace(/<[^>]*>/g, ' '), cell:l=>histAuditChanges(l) || '<span class="fin-dim">—</span>' },
     { id:'when', label:'زمان', sort:l=>l.created_at||'', text:l=>`${when(l).date} ${when(l).time||''}`, cell:l=>{ const t = when(l); return `<span class="num">${t.date}</span>${t.time ? ` <span class="fin-dim num">${t.time}</span>` : ''}`; } },
   ];
   return { tools:`

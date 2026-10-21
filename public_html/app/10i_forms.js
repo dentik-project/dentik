@@ -313,9 +313,9 @@ function recordHistoryHtml(){
     const snaps = rows.map(r=>{ try{ return JSON.parse(r.snapshot||'{}') || {}; }catch(e){ return {}; } });
     body = `<div class="hist-list">${rows.map((r, i)=>{
       const cur = snaps[i], prev = snaps[i+1];
-      const keys = prev ? Object.keys(cur).filter(k=>!['id','date'].includes(k) && JSON.stringify(cur[k])!==JSON.stringify(prev[k])) : [];
-      const ch = keys.slice(0, 12).map(k=>`<div class="hist-ch"><span class="hist-k">${HIST_LABELS[k]||k}</span> <span class="fin-dim">${histValue(k, prev[k])}</span> ← <b>${histValue(k, cur[k])}</b></div>`).join('');
-      return `<div class="hist-row"><div class="hist-h"><b>${formEsc(r.label||r.action)}</b><span class="fin-dim">${formEsc(r.full_name||'—')} · <span class="num">${histDate(r.created_at)}</span></span></div>${ch}${keys.length>12 ? `<div class="fin-dim">و ${fmtNum(keys.length-12)} تغییر دیگر</div>` : ''}</div>`; }).join('')}</div>`;
+      const L = histDiffLines(cur, prev), keys = L;
+      const ch = L.slice(0, 14).map(x=>`<div class="hist-ch">${x}</div>`).join('');
+      return `<div class="hist-row"><div class="hist-h"><b>${formEsc(r.label||r.action)}</b><span class="fin-dim">${formEsc(r.full_name||'—')} · <span class="num">${histDate(r.created_at)}</span></span></div>${ch}${keys.length>14 ? `<div class="fin-dim">و ${fmtNum(keys.length-12)} تغییر دیگر</div>` : ''}</div>`; }).join('')}</div>`;
   }
   return stdFormHtml({ entity:'تاریخچهٔ تغییرات', isEdit:true, name:'', width:560, z:1300, readOnly:true, noPrint:true, onClose:'closeRecordHistory', body });
 }
