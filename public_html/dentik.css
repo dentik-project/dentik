@@ -2671,7 +2671,7 @@ input, select, textarea, button{ font-family:inherit; }
 .notif-btn{ position:relative; }
 .notif-badge{ position:absolute; top:-5px; left:-5px; min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:#e5484d; color:#fff; font-size:10px; font-weight:800; line-height:17px; text-align:center; box-shadow:0 0 0 2px var(--surface); }
 .notif-bg{ position:fixed; inset:0; z-index:900; }
-.notif-panel{ position:fixed; top:70px; right:300px; z-index:901; width:360px; max-width:calc(100vw - 32px); max-height:70vh; display:flex; flex-direction:column; background:var(--surface); color:var(--ink); border:1px solid var(--border); border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.18); overflow:hidden; }
+.notif-panel{ position:fixed; top:56px; right:240px; z-index:901; width:360px; max-width:calc(100vw - 32px); max-height:70vh; display:flex; flex-direction:column; background:var(--surface); color:var(--ink); border:1px solid var(--border); border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.18); overflow:hidden; }
 .notif-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px; border-bottom:1px solid var(--border); font-size:13px; }
 .notif-list{ overflow-y:auto; }
 .notif-row{ display:flex; align-items:flex-start; gap:10px; width:100%; padding:10px 14px; border:none; border-bottom:1px solid var(--border); background:none; text-align:right; font-family:inherit; color:inherit; cursor:pointer; }
