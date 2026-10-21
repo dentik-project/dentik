@@ -17,6 +17,18 @@ function task_sub_users(PDO $pdo) {
     } catch (PDOException $e) { return []; }
 }
 // یادداشت‌های تسک (0067): ستون‌های نویسنده و زمان اگر هنوز نیستند همین‌جا ساخته می‌شوند
+// ارجاع تسک (0075): رکورد ساخت‌یافتهٔ «چه کسی، از چه کسی، به چه کسی»؛ برای ارجاع هنگام تعریف تسک متن سوابق هم همین‌جا ثبت می‌شود
+function task_referral_add($pdo, $actionId, $from, $to, $by, $kind, $note = '', $logIt = false) {
+    try {
+        $pdo->prepare("INSERT INTO task_referrals (action_id, from_user_id, to_user_id, by_user_id, kind, note) VALUES (?,?,?,?,?,?)")->execute([(int)$actionId, $from ? (int)$from : null, (int)$to, $by ? (int)$by : null, $kind, $note !== '' ? mb_substr($note, 0, 500) : null]);
+        if ($logIt) {
+            $nm = function ($uid) use ($pdo) { $q = $pdo->prepare("SELECT full_name FROM users WHERE id=?"); $q->execute([(int)$uid]); return (string)($q->fetchColumn() ?: '—'); };
+            [$y, $m, $d] = getCurrentPersianYMD_server(); ma_logs_ensure($pdo);
+            $pdo->prepare("INSERT INTO meeting_action_logs (action_id, year, month, day, note, user_id, created_at) VALUES (?,?,?,?,?,?,NOW())")
+                ->execute([(int)$actionId, $y, $m, $d, 'ارجاع از ' . $nm($from) . ' به ' . $nm($to) . ' (هنگام تعریف تسک)', $by ? (int)$by : null]);
+        }
+    } catch (PDOException $e) {}   // before migration 0075: nothing recorded
+}
 function ma_logs_ensure($pdo) {
     static $done = false; if ($done) return; $done = true;
     try { if ($pdo->query("SHOW COLUMNS FROM meeting_action_logs LIKE 'deleted_at'")->fetch()) return;
@@ -471,7 +483,17 @@ switch ($action) {
         $text = 'ارجاع از ' . $nm($a['owner_user_id']) . ' به ' . $target['full_name'] . ' (توسط ' . $nm($me) . ')' . ($note !== '' ? ' — ' . $note : '');
         ma_logs_ensure($pdo);
         $pdo->prepare("INSERT INTO meeting_action_logs (action_id, year, month, day, note, user_id, created_at) VALUES (?,?,?,?,?,?,NOW())")->execute([$id, $y, $m, $d, $text, $me]);
+        task_referral_add($pdo, $id, (int)$a['owner_user_id'], $to, $me, 'change', $note);
         reply(['ok' => true, 'note' => $text]);
+    }
+    // فهرست ارجاع‌ها: کسی که «همهٔ تسک‌ها» را می‌بیند همه را، بقیه فقط ارجاع‌هایی که خودشان در آن‌اند
+    case 'task_referrals_list': {
+        need($pdo, ['task.view', 'report.perf']);
+        $all = has_cap($pdo, 'task.all') || has_cap($pdo, 'report.perf'); $me = (int)$_SESSION['user_id'];
+        try {
+            $sql = "SELECT r.id, r.action_id, r.from_user_id, r.to_user_id, r.by_user_id, r.kind, r.note, r.created_at FROM task_referrals r" . ($all ? '' : " WHERE r.from_user_id=? OR r.to_user_id=? OR r.by_user_id=?") . " ORDER BY r.id DESC LIMIT 5000";
+            $st = $pdo->prepare($sql); $st->execute($all ? [] : [$me, $me, $me]); reply($st->fetchAll());
+        } catch (PDOException $e) { reply([]); }
     }
     // یادداشت تسک: متن با نام نویسنده و زمان؛ فهرست همراه ارجاع‌ها از meeting_action_logs_list می‌آید
     case 'task_note_add': {
@@ -535,6 +557,9 @@ switch ($action) {
         // created_by_user_id is optional (needs add_created_by_to_meeting_actions.sql); set once, on insert only.
         if (empty($in['id'])) {
             try { $pdo->prepare("UPDATE meeting_actions SET created_by_user_id=? WHERE id=?")->execute([(int)$_SESSION['user_id'], $savedId]); } catch (Exception $e) {}
+            // تسکی که کاربر برای نفر دیگری تعریف کرده، ارجاع است (تسک‌های ساخته‌شدهٔ سیستم از مرحلهٔ فرایند ارجاع حساب نمی‌شوند)
+            $ownerNew = (int)($in['ownerId'] ?? 0);
+            if ($ownerNew && $ownerNew !== (int)$_SESSION['user_id'] && empty($in['sourceActivityId'])) task_referral_add($pdo, $savedId, (int)$_SESSION['user_id'], $ownerNew, (int)$_SESSION['user_id'], 'create', '', true);
         }
         // done_at is optional (needs add_done_at_to_meeting_actions.sql); never let it break saving.
         try {

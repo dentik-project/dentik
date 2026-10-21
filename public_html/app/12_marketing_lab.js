@@ -153,7 +153,7 @@ function mkMetrics(a, b, f, ctx){
   f = f || {};
   ctx = ctx || mkCtx();
   const inR = d => d!==null && d>=a && d<=b;
-  const m = { cost:0, impressions:0, clicks:0, visitors:0, leadsRec:0, leadsAgain:0, leadsManual:0, qualified:0, newCustomers:0, revenue:0, invoices:0, buyers:0, repeatBuyers:0 };
+  const m = { cost:0, impressions:0, clicks:0, visitors:0, leadsRec:0, leadsAgain:0, leadsRepeat:0, leadsManual:0, qualified:0, newCustomers:0, revenue:0, invoices:0, buyers:0, repeatBuyers:0 };
   MKT_ADS.forEach(ad=>{
     if(f.channelId && String(ad.channelId)!==String(f.channelId)) return;
     if(f.campaignId && mkAdCampaign(ad)!==String(f.campaignId)) return;
@@ -176,10 +176,10 @@ function mkMetrics(a, b, f, ctx){
     }
   }
   MK.leads.forEach(l=>{
-    if(l.kind==='repeat') return;
     if(f.channelId && oppChannel(l)!==String(f.channelId)) return;
     if(f.campaignId && l.campaignId!==String(f.campaignId)) return;
     if(!inR(mkDayNum(l.year, l.month, l.day))) return;
+    if(l.kind==='repeat'){ m.leadsRepeat++; return; }
     const lf = l.customerId ? ctx.leadFirst[l.customerId] : null;
     if(lf && lf.id!==l.id){ m.leadsAgain++; return; }
     m.leadsRec++; if(mkQualified(l)) m.qualified++;
@@ -253,7 +253,7 @@ function mkOverviewHtml(){
   const prev = 'دورهٔ قبل';
   const tiles = [
     dbKpi('هزینهٔ تبلیغات', mkMoney(m.cost), dbDelta(m.cost, pv.cost, prev), 'هزینهٔ تبلیغ‌های بازه‌ای به نسبت روزها تقسیم شده'),
-    dbKpi('لید', mkInt(m.leads), dbDelta(m.leads, pv.leads, prev), `ثبت‌شده: ${mkInt(m.leadsRec)} — دستی: ${mkInt(m.leadsManual)}${m.leadsAgain ? ` — فرصت تازهٔ افراد قبلی (لید نیست): ${mkInt(m.leadsAgain)}` : ''}`),
+    dbKpi('لید', mkInt(m.leads), dbDelta(m.leads, pv.leads, prev), `ثبت‌شده: ${mkInt(m.leadsRec)} — دستی: ${mkInt(m.leadsManual)}${m.leadsAgain ? ` — فرصت تازهٔ افراد قبلی (لید نیست): ${mkInt(m.leadsAgain)}` : ''}${m.leadsRepeat ? ` — خرید مجدد (لید نیست): ${mkInt(m.leadsRepeat)}` : ''}`),
     dbKpi('هزینهٔ هر لید (CPL)', mkMoney(m.cpl), mkDelta(m.cpl||0, pv.cpl||0, prev, true), 'هزینه ÷ لید'),
     dbKpi('نرخ تبدیل لید', mkPct(m.conv), dbDelta(m.conv||0, pv.conv||0, prev), 'مشتری جدید ÷ لید'),
     dbKpi('مشتری جدید', mkInt(m.newCustomers), dbDelta(m.newCustomers, pv.newCustomers, prev), 'اولین فاکتورشان در این دوره است'),
