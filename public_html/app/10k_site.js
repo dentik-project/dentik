@@ -68,9 +68,11 @@ function siteListHtml(list, sel){
       <div class="sc-sub"><span>${siteEsc(String(c.last_text||'').slice(0, 60))}</span>${c.unread ? `<i class="num">${fmtNum(c.unread)}</i>` : ''}</div></button>`).join('') || '<div class="tf-note" style="padding:14px">گفتگویی نیست</div>';
 }
 function siteBubblesHtml(id){
-  const ms = SITE.msgs[id] || [], chat = SITE.chats.find(c=>c.id===id), cname = chat ? siteChatName(chat) : '', who = uid => (userById(String(uid))||{}).fullName || 'کارشناس';
+  const ms = SITE.msgs[id] || [];
+  /* نام‌ها داخل حباب نمی‌آیند؛ ساعت کوچک بیرون حباب، سمت داخلی (حباب چپ: ساعتش راست؛ حباب راست: ساعتش چپ) */
   const b = ms.map(m=> m.kind==='form' ? `<div class="sc-sys">✓ اطلاعات تماس: ${siteEsc(m.text)}</div>`
-    : `<div class="sc-b ${m.sender==='visitor' ? 'v' : 'a'}">${siteEsc(m.text)}<span class="sc-t">${m.sender==='visitor' ? (cname ? siteEsc(cname) + ' · ' : '') : String(m.user_id)!==String((state.authUser||{}).id) ? who(m.user_id)+' · ' : ''}<span class="num">${siteTime(m.created_at)}</span></span></div>`).join('');
+    : m.sender==='visitor' ? `<div class="sc-r v"><span class="sc-tm num">${siteTime(m.created_at)}</span><div class="sc-b v">${siteEsc(m.text)}</div></div>`
+    : `<div class="sc-r a"><div class="sc-b a">${siteEsc(m.text)}</div><span class="sc-tm num">${siteTime(m.created_at)}</span></div>`).join('');
   return (b || '<div class="sc-sys">پیامی نیست</div>') + (SITE.typing[id] ? '<div class="sc-b v sc-typing"><i></i><i></i><i></i></div>' : '');
 }
 /* به‌روزرسانی بی‌دست‌زدن به کادر پاسخ */

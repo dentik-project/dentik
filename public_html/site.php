@@ -71,7 +71,7 @@ $hosted = ($action === 'hosted_submit');   // صفحهٔ فرم روی خود د
 if ($hosted) $action = 'form_submit';
 if (!$hosted) {
 if (empty($cfg['enabled']) || $cfg['key'] === '' || !hash_equals((string)$cfg['key'], (string)($_GET['k'] ?? ''))) { dk_error_log($pdo, 'site', 'درخواست سایت رد شد: ' . (empty($cfg['enabled']) ? 'اتصال سایت خاموش است' : 'کلید سایت اشتباه است'), 'دامنه: ' . $origin); fail('سایت متصل نیست', 403); }
-if (!$okOrigin) { dk_error_log($pdo, 'site', 'درخواست سایت رد شد: دامنه در «دامنه‌های سایت» نیست', 'دامنهٔ درخواست: ' . ($origin ?: '(خالی)')); fail('دامنه مجاز نیست', 403); }
+if (!$okOrigin) { dk_error_log($pdo, 'site', 'درخواست سایت رد شد: دامنه در «دامنه‌های سایت» نیست', 'دامنهٔ درخواست: ' . ($origin ?: '(خالی)') . ' · Referer: ' . (substr((string)($_SERVER['HTTP_REFERER'] ?? ''), 0, 120) ?: '(خالی)')); fail('دامنه مجاز نیست', 403); }
 }
 
 $in = input();

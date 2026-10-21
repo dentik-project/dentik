@@ -33,9 +33,10 @@ function sidebar(){
     <div class="logo-divider"></div>
     ${state.globalSearchOpen && gsInline() ? sbSearchHtml() : `<div class="sb-sub">
       <button type="button" class="sb-ico sb-ico-s" title="جست‌وجوی هوشمند (Ctrl+K)" onclick="openGlobalSearch()">${SB_ICO.search}</button>
-      <label class="sb-fy2" title="سال مالی — پیش‌فاکتور گزارش‌ها و بازه‌های تاریخ">${SB_ICO.cal}<select onchange="setFiscalYear(this.value)">${fiscalYears().reverse().map(y=>`<option ${y===fiscalYear()?'selected':''} value="${y}">${faDigits(y)}</option>`).join('')}</select></label>
+
     </div>`}
     ${mainItems.filter(x=>!NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}
     ${mainItems.some(x=>NAV_BOTTOM.includes(x.page)) ? `<div class="nav-bottom">${mainItems.filter(x=>NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}</div>` : ''}
+    <label class="sb-fyfoot" title="سال مالی — پیش‌فرض گزارش‌ها و بازه‌های تاریخ"><span>سال مالی</span><select onchange="setFiscalYear(this.value)">${fiscalYears().reverse().map(y=>`<option ${y===fiscalYear()?'selected':''} value="${y}">${faDigits(y)}</option>`).join('')}</select></label>
   </div>`;
 }

@@ -69,8 +69,7 @@ function runPanelHtml(idx, a, multi){
   const outs = idx===0 || isDraft || runReadOnly() ? (idx===0 && multi && !isDraft && runRailIdx().length>1 ? `<div class="bp-outs"><button type="button" class="btn secondary" onclick="runPick(${runRailIdx()[1]})">مرحلهٔ اول ›</button></div>` : '')
     : `<div class="bp-outs">${done ? `<button type="button" class="btn secondary" onclick="toggleUnifiedRunStep(${idx})">برگرداندن به انجام‌نشده</button>${next>0 ? `<button type="button" class="btn" onclick="runPick(${next})">مرحلهٔ بعد ›</button>` : ''}`
       : `<button type="button" class="btn" onclick="runDoneNext(${idx})">${next>0 ? 'انجام شد و مرحلهٔ بعد' : 'انجام شد'}</button>`}${typeof hrRunOutsHtml==='function' ? hrRunOutsHtml(idx, a) : ''}</div>`;
-  return `<div class="bp-sh"><div><div class="bp-st">${idx===0 ? runEsc(multi ? 'اطلاعات اولیه' : a.title) : runEsc(s.title)}${protoBtn}${done ? ` ${stPill('انجام شد','g')}` : ''}</div>
-      ${dueLabel ? `<div class="bp-sm">مهلت ${dueLabel}</div>` : ''}</div>${tools}</div>
+  return `<div class="bp-sh"><div><div class="bp-st">${idx===0 ? runEsc(multi ? 'اطلاعات اولیه' : a.title) : runEsc(s.title)}${protoBtn}${done ? ` ${stPill('انجام شد','g')}` : ''}</div></div>${tools}</div>
     ${s.blocked && s.rejected ? `<div class="tf-note tf-keep">دلیل رد: ${runEsc(s.rejected)} — مسئول دیگری انتخاب و دوباره ارجاع دهید.</div>` : ''}
     ${s.returnedNote && !s.manualDone ? `<div class="tf-note tf-keep">برگشت از گام بعد: ${runEsc(s.returnedNote)}</div>` : ''}
     ${proto}

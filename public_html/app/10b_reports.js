@@ -587,7 +587,7 @@ function pageRptGroup(g){
   if(state.rptDrillGroup!==g+':'+cur[0]){ state.rptDrill = null; state.rptDrillGroup = g+':'+cur[0]; }
   RPT_MEMO = null;
   if(HUB_CTX){ const gl = (typeof RPT_LAYOUT!=='undefined' && RPT_LAYOUT.find(x=>x[0]===g)||[])[1]; HUB_CTX.crumb = [gl||'', cur[1]].filter(Boolean); }
-  if(HUB_CTX) HUB_CTX.subTabs = `<div class="rpt-seg-tabs">${items.map(([id, label])=>`<button class="chip-filter ${cur[0]===id?'active':''}" onclick="setRptSub('${g}','${id}')">${label}</button>`).join('')}</div>`;
+  if(HUB_CTX) HUB_CTX.subTabs = items.map(([id, label])=>`<button class="chip-filter ${cur[0]===id?'active':''}" onclick="setRptSub('${g}','${id}')">${label}</button>`).join('');
   return cur[3]();
 }
 
