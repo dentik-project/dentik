@@ -9,7 +9,7 @@ const RPT_LAYOUT = [
   ['mkt', 'بازاریابی', [['mkDash','داشبورد'], ['mkOverall','گزارش جامع بازاریابی'], ['mkCampaigns','بازده کمپین‌ها'], ['mkAds','بازده تبلیغات'], ['mkChannels','مشتری به تفکیک کانال جذب'], ['mkCostCat','هزینه به تفکیک دسته']]],
   ['site', 'ارتباطات', [['site','بازدید و فرم‌های سایت'], ['chat','عملکرد گفتگوی آنلاین'], ['siteLeads','فرصت‌ها و فروش سایت']]],
   ['sales', 'فروش', [['dash','داشبورد'], ['byProduct','به تفکیک کالا'], ['byExpert','به تفکیک کارشناس'], ['byCustomer','به تفکیک مشتری'], ['byInvoice','به تفکیک فاکتور'], ['discounts','تخفیف‌ها']]],
-  ['services', 'خدمات', [['dash','داشبورد'], ['byProduct','به تفکیک خدمت'], ['byExpert','به تفکیک کارشناس'], ['byCustomer','به تفکیک مشتری'], ['byInvoice','به تفکیک فاکتور'], ['stageChart','فرم‌ها به تفکیک مرحله (نمودار)']]],
+  ['services', 'خدمات', [['dash','داشبورد'], ['byProduct','به تفکیک خدمت'], ['byExpert','به تفکیک کارشناس'], ['byCustomer','به تفکیک مشتری'], ['byInvoice','به تفکیک فاکتور'], ['stageChart','به تفکیک مراحل']]],
   ['purchase', 'خرید', [['dash','داشبورد'], ['purProduct','به تفکیک کالا'], ['purSupplier','به تفکیک تأمین‌کننده'], ['purInvoice','به تفکیک فاکتور'], ['purPrice','روند قیمت خرید']]],
   ['stock', 'انبار', [['dash','داشبورد'], ['stockAt','موجودی تعدادی'], ['stockValue','موجودی مبلغی'], ['stock','گردش کالا'], ['dio','سرعت گردش کالا'], ['reorder','نقطهٔ سفارش کالا'], ['dead','کالای راکد'], ['countDiff','مغایرت انبارگردانی'], ['stockWh','موجودی به تفکیک انبار']]],
   ['product', 'محصول', [['dash','داشبورد'], ['profit','سود به تفکیک کالا'], ['marginCat','سود به تفکیک دسته'], ['svcProfit','سود خدمات'], ['abc','تحلیل ABC کالا']]],
@@ -43,32 +43,58 @@ function rptPerm(g, id){
   return RPT_HAS_REP ? perm(rptKey(g, id)) : true;
 }
 let RPT_HAS_REP = false;
-/* خدمات › فرم‌ها به تفکیک مرحله: سهم هر مرحلهٔ جاری از کل فرم‌های خدمات (نمودار میله‌ای + جدول) */
+/* خدمات › فرم‌ها به تفکیک مراحل: سهم هر مرحلهٔ جاری از کل فرم‌های خدمات (دونات + ستونی + جدول) */
+const STAGE_PAL = ['#3b5bdb', '#4c6ef5', '#7048e8', '#9c36b5', '#d6336c', '#f76707', '#f59f00', '#1098ad'];
+function rptStageCharts(rows, total){
+  const col = (r, i) => r.done ? '#2f9e44' : r.other ? '#adb5bd' : STAGE_PAL[i % STAGE_PAL.length];
+  const pc = v => faDigits((Math.round(v*10)/10).toString()) + '٪';
+  const live = rows.filter(r=>r.n > 0);
+  /* دونات */
+  const R = 78, r = 50, cx = 90, cy = 90; let a0 = -Math.PI/2;
+  const pt = (ang, rad) => `${(cx + rad*Math.cos(ang)).toFixed(2)},${(cy + rad*Math.sin(ang)).toFixed(2)}`;
+  const arcs = live.map(x=>{ const i = rows.indexOf(x), f = x.n/total, a1 = a0 + f*2*Math.PI, lg = f>0.5 ? 1 : 0;
+    const d = f>=0.9999 ? `M${cx},${cy-R} A${R},${R} 0 1,1 ${cx-0.01},${cy-R} L${cx-0.01},${cy-r} A${r},${r} 0 1,0 ${cx},${cy-r} Z` : `M${pt(a0,R)} A${R},${R} 0 ${lg},1 ${pt(a1,R)} L${pt(a1,r)} A${r},${r} 0 ${lg},0 ${pt(a0,r)} Z`;
+    a0 = a1; return `<path d="${d}" fill="${col(x, i)}" stroke="#fff" stroke-width="2.5" data-hint="${formEsc(x.label)}: ${fmtNum(x.n)} فرم (${pc(x.pct)})"/>`; }).join('');
+  const donut = `<svg viewBox="0 0 180 180" class="stc-donut">${arcs}<text x="90" y="86" text-anchor="middle" class="stc-dc">${fmtNum(total)}</text><text x="90" y="105" text-anchor="middle" class="stc-ds">فرم خدمات</text></svg>`;
+  const legend = `<div class="stc-legend">${rows.map((x, i)=>`<div class="stc-lg ${x.n ? '' : 'z'}"><span class="stc-sw" style="background:${col(x, i)}"></span><span class="stc-ln">${formEsc(x.label)}</span><b class="num">${fmtNum(x.n)}</b><span class="stc-lp num">${pc(x.pct)}</span></div>`).join('')}</div>`;
+  /* ستونی */
+  const W = 640, H = 270, L = 34, T = 26, B = 62, n = rows.length, mx = Math.max(1, ...rows.map(x=>x.n));
+  const nice = (() => { const e = Math.pow(10, Math.floor(Math.log10(mx))), m = mx/e; return (m<=1 ? 1 : m<=2 ? 2 : m<=5 ? 5 : 10) * e; })();
+  const bw = Math.min(46, (W - L - 10) / n * 0.58), gap = (W - L - 10) / n, ph = H - T - B;
+  const grid = [0, 0.25, 0.5, 0.75, 1].map(g=>{ const y = T + ph*(1-g); return `<line x1="${L}" x2="${W-6}" y1="${y}" y2="${y}" stroke="#ececE8" stroke-width="1" ${g? 'stroke-dasharray="3 4"' : ''}/><text x="${L-6}" y="${y+3.5}" text-anchor="end" class="stc-ax">${fmtNum(Math.round(nice*g))}</text>`; }).join('');
+  const bars = rows.map((x, i)=>{ const h = Math.max(x.n ? 3 : 0, ph * x.n / nice), bx = L + gap*i + (gap - bw)/2, by = T + ph - h, cxm = bx + bw/2;
+    const words = String(x.label).split(/\s+/), lines = []; words.forEach(w=>{ const l = lines[lines.length-1]; if(l!==undefined && (l + ' ' + w).length <= 11) lines[lines.length-1] = l + ' ' + w; else lines.push(w); });
+    return `<g data-hint="${formEsc(x.label)}: ${fmtNum(x.n)} فرم (${pc(x.pct)})"><rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="${col(x, i)}" opacity="${x.n ? 1 : 0.25}"/>
+      ${x.n ? `<text x="${cxm.toFixed(1)}" y="${(by - 7).toFixed(1)}" text-anchor="middle" class="stc-v">${fmtNum(x.n)}</text>` : ''}
+      ${lines.slice(0, 3).map((ln, k)=>`<text x="${cxm.toFixed(1)}" y="${(T + ph + 16 + k*12).toFixed(1)}" text-anchor="middle" class="stc-lb">${formEsc(ln)}</text>`).join('')}</g>`; }).join('');
+  const cols = `<svg viewBox="0 0 ${W} ${H}" class="stc-cols" preserveAspectRatio="xMidYMid meet">${grid}${bars}</svg>`;
+  return `<div class="stc-grid"><div class="card card-pad stc-card"><div class="settings-h">سهم هر مرحله</div><div class="stc-dwrap">${donut}${legend}</div></div>
+    <div class="card card-pad stc-card"><div class="settings-h">تعداد فرم در هر مرحله</div>${cols}</div></div>`;
+}
 function rptSvcStageHtml(){
   const proc = servicesProcess();
-  if(!proc) return rptShell('فرم‌ها به تفکیک مرحله', dbEmpty('فرایند «خدمات» تعریف نشده'));
+  if(!proc) return rptShell('فرم‌ها به تفکیک مراحل', dbEmpty('فرایند «خدمات» تعریف نشده'));
   const items = ACTIVITY_LOGS.filter(l=>l.activityId===proc.id && l.result && inScope(l)).map(l=>{ let d={}; try{ d=JSON.parse(l.result); }catch(e){} return {log:l, data:d}; })
     .filter(x=>x.data && !Array.isArray(x.data) && x.data.status);
   const cnt = new Map(); let other = 0;
   items.forEach(it=>{ const k = runCurKey(proc, it); if(!k){ other++; return; } cnt.set(k, (cnt.get(k)||0) + 1); });
   const rows = sortedSteps(proc.id).map(st=>({ label:st.title, n:cnt.get('s'+st.id)||0 }));
-  rows.push({ label:'پایان‌یافته', n:cnt.get('done')||0 });
-  if(other) rows.push({ label:'نامشخص', n:other });
-  const total = items.length, mx = Math.max(1, ...rows.map(r=>r.n));
+  rows.push({ label:'پایان‌یافته', n:cnt.get('done')||0, done:true });
+  if(other) rows.push({ label:'نامشخص', n:other, other:true });
+  const total = items.length;
   rows.forEach(r=>{ r.pct = total ? r.n / total * 100 : 0; });
   const pc = v => faDigits((Math.round(v*10)/10).toString()) + '٪';
-  const bars = rows.map(r=>`<div class="rd-row"><span class="rd-l">${formEsc(r.label)}</span><span class="rpt-bar"><i style="width:${Math.round(r.n/mx*100)}%"></i></span><b>${pc(r.pct)} <span class="fin-dim">(${fmtNum(r.n)})</span></b></div>`).join('');
   const cols = [
     { id:'label', label:'مرحله', align:'right', strong:true, sort:r=>r.label, text:r=>r.label, cell:r=>formEsc(r.label) },
     { id:'n', label:'تعداد فرم', sort:r=>r.n, text:r=>r.n, cell:r=>fmtNum(r.n), total:L=>fmtNum(L.reduce((s,r)=>s+r.n, 0)) },
     { id:'pct', label:'درصد از کل', sort:r=>r.pct, text:r=>Math.round(r.pct*10)/10, cell:r=>pc(r.pct) },
   ];
-  return rptShell('فرم‌ها به تفکیک مرحله', total ? `${rptKpis([dbKpi('کل فرم‌های خدمات', fmtNum(total), ''), dbKpi('در جریان', fmtNum(total - (cnt.get('done')||0)), ''), dbKpi('پایان‌یافته', fmtNum(cnt.get('done')||0), '')])}
-    <div class="card card-pad rd-panel" style="margin-bottom:14px">${bars}</div>
+  return rptShell('فرم‌ها به تفکیک مراحل', total ? `${rptKpis([dbKpi('کل فرم‌های خدمات', fmtNum(total), ''), dbKpi('در جریان', fmtNum(total - (cnt.get('done')||0)), ''), dbKpi('پایان‌یافته', fmtNum(cnt.get('done')||0), '')])}
+    ${rptStageCharts(rows, total)}
     ${dentikTable('rptSvcStage', { cols, list:rows, totals:true, emptyText:'فرمی نیست' })}
     ${rptNote('هر فرم خدمات در مرحلهٔ جاری‌اش شمرده می‌شود؛ درصدها نسبت به کل فرم‌های خدماتی است که به آن‌ها دسترسی دارید.')}` : dbEmpty('هنوز فرم خدماتی ثبت نشده'));
 }
-RPT_ITEM.stageChart = ['stageChart', 'فرم‌ها به تفکیک مرحله (نمودار)', ()=>true, rptSvcStageHtml];
+RPT_ITEM.stageChart = ['stageChart', 'فرم‌ها به تفکیک مراحل', ()=>true, rptSvcStageHtml];
 (function(){
   /* همهٔ گزارش‌های فعلی با شرط تب قبلی‌شان (فقط شرط داده، مثل «همهٔ واحدها» در مالی — نه دسترسی تب) */
   const tabGate = {}; (typeof RPT_TABS!=='undefined' ? RPT_TABS : []).forEach(([id, , , gate])=>{ if(gate) tabGate[id] = gate; });
