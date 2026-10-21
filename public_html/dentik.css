@@ -3381,3 +3381,6 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sc-r.v{ align-self:flex-end; } .sc-r.a{ align-self:flex-start; }
 .sc-r .sc-b{ max-width:none; align-self:auto; min-width:0; }
 .sc-tm{ flex:none; font-size:11px; color:var(--ink-faint); white-space:nowrap; padding-bottom:3px; }
+.sb-fyfoot{ justify-content:flex-start; gap:4px; }
+.sb-top{ gap:0; }
+.pg-backico{ margin:0 6px 0 0; }

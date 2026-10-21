@@ -25,18 +25,16 @@ function sidebar(){
   return `<div class="sidebar">
     <a href="#/${HOME_PAGE}" onclick="event.preventDefault();goHome()" class="sb-logo-a"><img src="dentik.png" alt="dentik" class="logo-img"/></a>
     <div class="sb-top">
+      <button type="button" class="sb-ico" title="جست‌وجوی هوشمند (Ctrl+K)" onclick="openGlobalSearch()">${SB_ICO.search}</button>
       <button type="button" id="sb-user-btn" class="sb-ico" title="${formEsc(fullName)}" onclick="event.stopPropagation();toggleSidebarUserMenu()">${ICO.user}</button>${userMenu}
       <button type="button" class="sb-ico" title="حالت تیره / روشن" onclick="toggleTheme();render()">${ICO.moon}</button>
       <button type="button" class="sb-ico" title="ثبت تیکت" onclick="openFeedbackModal()">${ICO.support}</button>
       ${notifBellHtml('sb-ico') || ''}
     </div>
     <div class="logo-divider"></div>
-    ${state.globalSearchOpen && gsInline() ? sbSearchHtml() : `<div class="sb-sub">
-      <button type="button" class="sb-ico sb-ico-s" title="جست‌وجوی هوشمند (Ctrl+K)" onclick="openGlobalSearch()">${SB_ICO.search}</button>
-
-    </div>`}
+    ${state.globalSearchOpen && gsInline() ? sbSearchHtml() : ''}
     ${mainItems.filter(x=>!NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}
     ${mainItems.some(x=>NAV_BOTTOM.includes(x.page)) ? `<div class="nav-bottom">${mainItems.filter(x=>NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}</div>` : ''}
-    <label class="sb-fyfoot" title="سال مالی — پیش‌فرض گزارش‌ها و بازه‌های تاریخ"><span>سال مالی</span><select onchange="setFiscalYear(this.value)">${fiscalYears().reverse().map(y=>`<option ${y===fiscalYear()?'selected':''} value="${y}">${faDigits(y)}</option>`).join('')}</select></label>
+    <label class="sb-fyfoot"><span>سال مالی</span><select onchange="setFiscalYear(this.value)">${fiscalYears().reverse().map(y=>`<option ${y===fiscalYear()?'selected':''} value="${y}">${faDigits(y)}</option>`).join('')}</select></label>
   </div>`;
 }
