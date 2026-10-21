@@ -232,7 +232,7 @@ function channelMgmtModalHtml(){ return state.channelMgmtOpen ? listManagerHtml(
 async function toggleChannelAcquisition(id, checked){
   const c = MKT_CHANNELS.find(x=>x.id===id); if(!c) return;
   try{ await saveMktChannelApi({id, name:c.name, isAcquisition:checked}); c.isAcquisition = checked; render(); }
-  catch(e){ showToast('خطا در ذخیره'); }
+  catch(e){ showToast('خطا در ثبت'); }
 }
 async function deleteMktChannel(id){
   if(!await dkConfirm('این کانال حذف شود؟ (آمار ثبت‌شدهٔ آن هم حذف می‌شود)')) return;
@@ -645,7 +645,7 @@ async function saveCustomerModal(){
     } else {
       render();
     }
-  }catch(e){ alert(e.message || 'خطا در ذخیره مشتری'); }
+  }catch(e){ alert(e.message || 'خطا در ثبت مشتری'); }
 }
 async function deleteCustomer(id){
   const c = custById(id);
@@ -716,10 +716,10 @@ function openSaleDetailModal(id){ state.salesMenuOpenId = null; openSaleModal(nu
    خود قالب و پر کردنش در app/10j_company_warranty.js است. */
 function canEditInvoiceTpl(){ return perm('invoiceTemplate.edit') || (state.authUser && state.authUser.roleId==='admin'); }
 function printSale(id){ openSalePrint(id, 'print'); }
-/* از داخل فرم: اگر تغییری ذخیره نشده، اول ذخیره و بعد پرینت/PDF */
+/* از داخل فرم: اگر تغییری ثبت نشده، اول ذخیره و بعد پرینت/PDF */
 async function saleFormPrint(mode){
   const cur = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
-  /* سند نرم‌افزار قبلی ذخیره نمی‌شود (فقط مشاهده)؛ پرینتش بدون ذخیره */
+  /* سند نرم‌افزار قبلی ذخیره نمی‌شود (فقط مشاهده)؛ پرینتش بدون ثبت */
   if(SF_DIRTY['closeSaleModal']){ const ok = await saveSaleModal(); if(ok!==true) return; }
   SF_DIRTY['closeSaleModal'] = false;
   const id = state.saleModalEditId; if(!id) return;
@@ -733,7 +733,7 @@ function invoiceTplInsert(k){
 }
 function invoiceTplFormHtml(){
   if(!state.invoiceTplOpen) return '';
-  return stdFormHtml({ entity:'قالب پرینت فاکتور', isEdit:true, name:'', width:760, z:1250, noPrint:true, saveLabel:'ذخیره', onSave:'saveInvoiceTpl()', onClose:'closeInvoiceTpl',
+  return stdFormHtml({ entity:'قالب پرینت فاکتور', isEdit:true, name:'', width:760, z:1250, noPrint:true, saveLabel:'ثبت', onSave:'saveInvoiceTpl()', onClose:'closeInvoiceTpl',
     tools:`<button type="button" class="sf-ico" title="برگرداندن قالب پیش‌فرض" onclick="resetInvoiceTpl()">${ICO.refresh||'↺'}</button>`, body:`
     <div class="tf-note">متن، جدول‌ها و چیدمان را آزادانه ویرایش کنید؛ هر جای‌نگهدار مثل <b>{{شماره}}</b> هنگام پرینت با اطلاعات همان فاکتور پر می‌شود.</div>
     <div class="field"><label>درج اطلاعات فاکتور</label><div class="inv-tpl-chips">${INVOICE_TPL2_PLACEHOLDERS.map(([k,l])=>`<button type="button" class="chip-filter" title="${l}" onmousedown="event.preventDefault()" onclick="invoiceTplInsert('${k}')">${k}</button>`).join('')}</div></div>
@@ -742,11 +742,11 @@ function invoiceTplFormHtml(){
 async function saveInvoiceTpl(){
   const ed = document.getElementById('inv-tpl-ed'); if(!ed) return;
   const html = ed.innerHTML;
-  try{ await api('invoice_template_save', {method:'POST', body:{ html, version:'2' }}); TABLE_SETTINGS[INVOICE_TPL2_KEY] = { html }; showToast('قالب فاکتور ذخیره شد'); closeInvoiceTpl(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیرهٔ قالب'); }
+  try{ await api('invoice_template_save', {method:'POST', body:{ html, version:'2' }}); TABLE_SETTINGS[INVOICE_TPL2_KEY] = { html }; showToast('قالب فاکتور ثبت شد'); closeInvoiceTpl(); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت قالب'); }
 }
 async function resetInvoiceTpl(){
-  if(!await dkConfirm('قالب به حالت پیش‌فرض برگردد؟ (تا «ذخیره» نزنید ذخیره نمی‌شود)')) return;
+  if(!await dkConfirm('قالب به حالت پیش‌فرض برگردد؟ (تا «ثبت» نزنید ذخیره نمی‌شود)')) return;
   const ed = document.getElementById('inv-tpl-ed'); if(ed) ed.innerHTML = INVOICE_TPL2_DEFAULT;
 }
 function downloadSalePdf(id){ openSalePrint(id, 'pdf'); }
@@ -943,7 +943,7 @@ function saleSwitchHtml(kind, on){ return invTogHtml(on, `toggleSaleAdj('${kind}
 /* فرم فروش با همان چیدمان فرم خرید: سربرگ (مشتری، تاریخ، کارشناس، انبار)، جدول اقلام، «+ افزودن ردیف» و جمع‌ها با
    تخفیف (مبلغ) و مالیات (درصد) کلی، سپس توضیحات و دلایل خرید */
 /* ردیف کارهای فاکتور (زیر توضیحات): دریافت، حواله، گارانتی، بازخورد — هر کدام همین‌جا پایین فرم باز می‌شود.
-   دریافت = همان فرم دریافت مالی (با فیلدهای خودش) به‌صورت درون‌فرمی؛ بقیه بخش‌هایی از خود فاکتورند و با «ذخیره»ی فاکتور ثبت می‌شوند. */
+   دریافت = همان فرم دریافت مالی (با فیلدهای خودش) به‌صورت درون‌فرمی؛ بقیه بخش‌هایی از خود فاکتورند و با «ثبت»ی فاکتور ثبت می‌شوند. */
 function saleAct(k){
   const cur = state.saleAct===k ? null : k;
   if(k==='receipt'){ state.saleAct = cur; const s = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
@@ -981,7 +981,7 @@ function saleActionsHtml(sale, dt, items){
     <div class="sa-panel ${a==='warranty'?'open':''}" data-k="warranty"><div class="sa-h">گارانتی کالاها</div>${war}</div>
     <div class="sa-panel ${a==='feedback'?'open':''}" data-k="feedback"><div class="sa-h">بازخورد مشتری</div>${saleFeedbackFieldsHtml(sale)}</div>`;
 }
-/* بازخورد = دلیل انتخاب محصول و دلیل انتخاب ما (Purchase drivers)؛ همیشه در DOM تا ذخیرهٔ فاکتور آن‌ها را بخواند */
+/* بازخورد = دلیل انتخاب محصول و دلیل انتخاب ما (Purchase drivers)؛ همیشه در DOM تا ثبت فاکتور آن‌ها را بخواند */
 function saleFeedbackFieldsHtml(sale){
   const v = (ov, f) => String(ov!==null && ov!==undefined ? ov : (sale ? sale[f]||'' : '')).replace(/</g,'&lt;');
   return `<div class="sa-fb"><div class="field"><label>چرا این محصول را انتخاب کرد؟</label><textarea id="sale-product-reason" class="inv-in inv-ta" rows="2">${v(state.saleModalProductReasonOverride, 'productReason')}</textarea></div>
@@ -1101,7 +1101,7 @@ async function saveSaleModal(asType){
     /* فاکتور نرم‌افزار قبلی: مبلغ و اقلامش همان سند حسابداری قبلی است؛ فروشنده، توضیحات و دلایل ذخیره می‌شود */
     if(false){
       try{ await api('sale_meta_save', {method:'POST', body:{ id:cur.id, ownerId:(document.getElementById('sale-owner')||{}).value||'', note:(document.getElementById('sale-note')||{}).value||'',
-        productReason:(document.getElementById('sale-product-reason')||{}).value||'', whyUsReason:(document.getElementById('sale-why-us')||{}).value||'' }}); showToast('ذخیره شد (اقلام و مبلغ فاکتور نرم‌افزار قبلی تغییر نمی‌کند)'); }
+        productReason:(document.getElementById('sale-product-reason')||{}).value||'', whyUsReason:(document.getElementById('sale-why-us')||{}).value||'' }}); showToast('ثبت شد (اقلام و مبلغ فاکتور نرم‌افزار قبلی تغییر نمی‌کند)'); }
       catch(e){ alert(e.message||'خطا'); return; }
       SF_DIRTY.closeSaleModal = false; await loadSales(); return true; } }
   const docType = asType || state.saleDocType || 'invoice';
@@ -1156,7 +1156,7 @@ async function saveSaleModal(asType){
     if(SER.loaded) loadSerials();
     const isEdit = !!state.saleModalEditId, conv = isEdit && state.saleDocType==='proforma' && docType==='invoice';
     state.saleDocType = docType;
-    showToast(conv ? 'پیش‌فاکتور به فاکتور تبدیل شد' : docType==='proforma' ? 'پیش‌فاکتور ذخیره شد' : docType==='return' ? 'برگشت از فروش ثبت شد' : isEdit? 'فروش به‌روزرسانی شد' : 'فروش ثبت شد');
+    showToast(conv ? 'پیش‌فاکتور به فاکتور تبدیل شد' : docType==='proforma' ? 'پیش‌فاکتور ثبت شد' : docType==='return' ? 'برگشت از فروش ثبت شد' : isEdit? 'فروش به‌روزرسانی شد' : 'فروش ثبت شد');
     await Promise.all([loadCustomers(), loadSales(), INV.loaded ? null : loadStockLevels()]);
     INV_MEMO = null;
     state.saleModalEditId = isEdit ? state.saleModalEditId : res.id;

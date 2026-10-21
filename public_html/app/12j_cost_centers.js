@@ -75,8 +75,8 @@ async function saveCostCenter(){
   if(!v('cc-name').trim()){ alert('نام را وارد کنید.'); return; }
   const body = { name:v('cc-name').trim(), code:v('cc-code').trim(), parentId:v('cc-parent'), pettyAccountId:v('cc-fund') };
   if(state.ccForm!=='new'){ body.id = state.ccForm; body.active = !!(document.getElementById('cc-active')||{}).checked; }
-  try{ await api('cost_center_save', {method:'POST', body}); await loadFinData(); closeCostCenter(); showToast('ذخیره شد'); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('cost_center_save', {method:'POST', body}); await loadFinData(); closeCostCenter(); showToast('ثبت شد'); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteCostCenter(id){
   if(!await dkConfirm('این مرکز هزینه حذف شود؟')) return;

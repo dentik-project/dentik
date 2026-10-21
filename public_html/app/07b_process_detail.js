@@ -91,7 +91,7 @@ async function pdFieldSet(id, i, k, v){
   else if(k==='label'){ v = String(v).trim(); if(!v) return render(); f[i].label = v; }
   else f[i][k] = v;
   if(k==='type' && !(v==='select' || v==='checklist')){ f[i].optionsSource = ''; }
-  try{ await pdSaveFields(a, f); }catch(e){ alert(e.message||'خطا در ذخیرهٔ فیلد'); }
+  try{ await pdSaveFields(a, f); }catch(e){ alert(e.message||'خطا در ثبت فیلد'); }
 }
 async function pdCheckSet(id, i, v){
   const a = pdAct(id); if(!a) return; v = String(v).trim();
@@ -131,8 +131,8 @@ async function pdSaveProtocolText(id){
   try{
     if(cur) await saveProtocolApi({ id:cur.id, title:cur.title, body });
     else{ const res = await saveProtocolApi({ title:pdNewTitle(a, 'protocol'), body }); if(res && res.id) await pdLink('protocol', a, String(res.id)); }
-    await loadActivities(); showToast(cur ? 'پروتکل ذخیره شد' : 'پروتکل در بانک پروتکل‌ها ذخیره شد'); render();
-  }catch(e){ alert(e.message||'خطا در ذخیرهٔ پروتکل'); }
+    await loadActivities(); showToast(cur ? 'پروتکل ثبت شد' : 'پروتکل در بانک پروتکل‌ها ثبت شد'); render();
+  }catch(e){ alert(e.message||'خطا در ثبت پروتکل'); }
 }
 async function pdSaveFields(a, fields){
   const cf = PD_KINDS.form.cur(a);
@@ -200,7 +200,7 @@ async function pdSaveStep(id){
   const parallelPrev = !!(document.getElementById('pd-st-par-'+id)||{}).checked;
   const dueEl = document.getElementById('pd-st-due-'+id), dueDays = dueEl ? toLatinDigits(dueEl.value.trim()) : st.dueDays;
   try{ await saveActivityApi(activityToSaveBody(st, { title, ownerRoleId, parallelPrev, dueDays })); await loadActivities(); render(); }
-  catch(e){ alert(e.message||'خطا در ذخیرهٔ مرحله'); }
+  catch(e){ alert(e.message||'خطا در ثبت مرحله'); }
 }
 async function pdAddStep(pid){
   const a = pdAct(pid); if(!a) return;

@@ -1,6 +1,6 @@
 /* ======================= فرم جلسه (نسخهٔ جدید) =======================
    حاضرین: کادر کوچک با نام‌های انتخاب‌شده کنار هم؛ کلیک = لیست قابل جست‌وجو (پنل سطح‌بدنه) و تیک هر نام آن را اضافه/کم می‌کند.
-   تسک‌ها: بعد از خلاصهٔ جلسه همان‌جا تعریف می‌شوند (عنوان + مسئول)؛ با ذخیرهٔ جلسه ساخته و به همین جلسه وصل می‌شوند. */
+   تسک‌ها: بعد از خلاصهٔ جلسه همان‌جا تعریف می‌شوند (عنوان + مسئول)؛ با ثبت جلسه ساخته و به همین جلسه وصل می‌شوند. */
 function mtInit(m){ state.mtAtt = m ? (m.attendees||[]).map(String) : []; state.mtTasks = []; state.mtPop = false; state.mtQ = ''; }
 function openMeetingModal(){ mtInit(null); state.meetingModal = 'new'; render(); }
 function editMeeting(id){ mtInit(MEETINGS.find(x=>x.id===id)); state.meetingModal = id; render(); }

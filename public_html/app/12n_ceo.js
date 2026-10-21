@@ -83,14 +83,14 @@ function ceoWeeklySettingsHtml(ro){
         <select id="ceo-hour" ${ro?'disabled':''}>${Array.from({length:15}, (_, i)=>i + 7).map(h=>`<option value="${h}" ${(+c.hour||9)===h?'selected':''}>ساعت ${fmtNum(h)}</option>`).join('')}</select></div></div>
     </div>
     <label class="st-check" style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px"><input type="checkbox" id="ceo-on" ${c.enabled?'checked':''} ${ro?'disabled':''}/> فعال</label>
-    ${ro ? '' : `<div class="st-actions"><button class="btn" onclick="saveCeoWeekly()">ذخیره</button><button class="btn secondary" onclick="ceoWeeklyTest()">ارسال آزمایشی همین حالا</button></div>`}
+    ${ro ? '' : `<div class="st-actions"><button class="btn" onclick="saveCeoWeekly()">ثبت</button><button class="btn secondary" onclick="ceoWeeklyTest()">ارسال آزمایشی همین حالا</button></div>`}
   </div>`;
 }
 async function saveCeoWeekly(){
   const v = id => (document.getElementById(id)||{}).value || '';
   try{ await api('app_settings_save', {method:'POST', body:{ key:'ceoWeekly', value:{ enabled:!!(document.getElementById('ceo-on')||{}).checked, mobiles:toLatinDigits(v('ceo-mobs')).trim(), weekday:+v('ceo-wd')||0, hour:+v('ceo-hour')||9 } }});
-    APP_SET.loaded = false; appSettings(); showToast('خلاصهٔ هفتگی ذخیره شد'); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+    APP_SET.loaded = false; appSettings(); showToast('خلاصهٔ هفتگی ثبت شد'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function ceoWeeklyTest(){
   try{

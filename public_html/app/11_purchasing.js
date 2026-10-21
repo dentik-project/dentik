@@ -72,7 +72,7 @@ const personLabel = c => c ? (c.company || c.name || '') : '';
 function invAllUnits(){ return INV.allUnits || FIN.allUnits; }
 function invMyUnit(){ return INV.myUnit || finMyUnitId(); }
 function invPurchasesInScope(){ if(invAllUnits()) return INV.purchases; const u = invMyUnit(); return INV.purchases.filter(p=>p.unitId===u); }
-let INV_PROD_IDX = null;   /* کالا با شناسه: نمایهٔ Map (با تغییر آرایه، طول یا ذخیرهٔ تازه دوباره ساخته می‌شود) */
+let INV_PROD_IDX = null;   /* کالا با شناسه: نمایهٔ Map (با تغییر آرایه، طول یا ثبت تازه دوباره ساخته می‌شود) */
 const invProduct = id => { const X = INV_PROD_IDX; if(!X || X.a!==PRODUCTS || X.n!==PRODUCTS.length || X.e!==LOADER_EPOCH){ const m = new Map(); PRODUCTS.forEach(p=>{ if(!m.has(+p.id)) m.set(+p.id, p); }); INV_PROD_IDX = { a:PRODUCTS, n:PRODUCTS.length, e:LOADER_EPOCH, m }; } return INV_PROD_IDX.m.get(+id); };
 /* ردیف فروشی که کالایش حذف یا ادغام شده: با نام (بدون فاصله و حروف کوچک/بزرگ) به کالای موجود وصل می‌شود */
 const invNameKey = n => toLatinDigits(String(n||'')).toLowerCase().replace(/[\s\u200c\-_]+/g, '');
@@ -418,11 +418,11 @@ async function saveInvPurchase(){
     const res = await api('inv_purchase_save', {method:'POST', body});
     whRemember(body.warehouseId);
     await Promise.all([loadInvData(), loadSerials()]);
-    showToast(isEdit ? 'ذخیره شد' : state.invDocType==='return' ? 'برگشت از خرید ثبت شد' : 'خرید ثبت شد');
+    showToast(isEdit ? 'ثبت شد' : state.invDocType==='return' ? 'برگشت از خرید ثبت شد' : 'خرید ثبت شد');
     if(!isEdit){ state.invPurForm = res.id; sfForgetInputs('closeInvPurchase'); }
     render();
     return true;
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteInvPurchase(id){
   if(!await dkConfirm('این خرید حذف شود؟ پرداخت‌های آن به‌صورت پیش‌پرداخت به تأمین‌کننده باقی می‌مانند.')) return;
@@ -698,13 +698,13 @@ async function saveInvMove(){
     whRemember(wh);
     await Promise.all([loadInvData(), loadSerials()]);
     const key = `${parseFa(String(res.year))}-${parseFa(String(res.docNo))}`;
-    showToast(m.doc ? 'ذخیره شد' : 'سند ثبت شد');
+    showToast(m.doc ? 'ثبت شد' : 'سند ثبت شد');
     sfForgetInputs('closeInvMove'); SF_DIRTY.closeInvMove = false;
     const nd = invDocs().find(x=>x.key===key);
     state.invMove = nd ? { doc:nd, kind:nd.kind, rows:nd.rows.map(r=>({ productId:r.productId, qty:Math.abs(r.qty), unitCost:r.unitCost, counted: r.counted===null ? '' : r.counted, systemQty:r.systemQty })) } : null;
     render();
     return true;
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteInvMove(){
   const d = state.invMove && state.invMove.doc; if(!d) return;

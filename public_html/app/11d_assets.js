@@ -284,8 +284,8 @@ async function saveAsset(){
     await assetReload();
     const a = ASSETS.list.find(x=>x.id===+r.id);
     if(a) state.assetForm = Object.assign({}, a, { disposed:!!a.dispKey });
-    sfForgetInputs('closeAsset'); showToast('دارایی ذخیره شد'); render(); return true;
-  }catch(e){ alert(e.message || 'خطا در ذخیره'); }
+    sfForgetInputs('closeAsset'); showToast('دارایی ثبت شد'); render(); return true;
+  }catch(e){ alert(e.message || 'خطا در ثبت'); }
 }
 async function deleteAsset(id){
   if(!await dkConfirm('این دارایی و همهٔ سندهای حسابداری‌اش حذف شود؟ (اگر فروخته یا اسقاط شده، به‌جای حذف «واگذاری» را ثبت کنید)')) return;

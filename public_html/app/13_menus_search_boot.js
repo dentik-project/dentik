@@ -27,7 +27,7 @@ const MENU_HUB_TABS = [
 /* ترتیب منوی اصلی (بعد از لود همهٔ بخش‌ها): داشبورد / عملیات / بازاریابی / ارتباط / فرصت / خرید / فروش / خدمات / مالی / حسابداری / منابع انسانی / شخص / انبار / محصول؛ پایین: تیکت، گزارش، تنظیمات */
 { const ORD = ['myMeetingActions','perf','mkt','comm','crm','product','sale','svc','finance','acct','hr','person','goods','prod','feedbackAdmin','reports','settingsHub'], ix = id => { const i = ORD.indexOf(id); return i<0 ? 99 : i; };
   NAV_MAIN.sort((a, b)=>ix(a[0]) - ix(b[0])); }
-/* نام‌هایی که قبلاً در تنظیمات منو ذخیره شده و دیگر نباید نشان داده شوند (نام تازه جایشان را می‌گیرد) */
+/* نام‌هایی که قبلاً در تنظیمات منو ثبت شده و دیگر نباید نشان داده شوند (نام تازه جایشان را می‌گیرد) */
 const MENU_LABEL_FIX = { 'CRM':'فرصت', 'crm':'فرصت', 'Crm':'فرصت', 'ارتباط مشتری':'فرصت', 'ارتباطات':'ارتباط', 'کارها':'عملیات', 'کار ها':'عملیات' };
 const menuFixLabel = l => (l && MENU_LABEL_FIX[String(l).trim()]) || l;
 function menuCfg(){ const c = TABLE_SETTINGS[MENU_KEY]; return c && typeof c==='object' ? c : {}; }
@@ -68,7 +68,7 @@ async function openMenuForm(k){
 function menuApplyTabs(tabs, setter){
   const cfg = menuCfg(), conf = (cfg.tabs||{})[setter];
   if(!Array.isArray(conf) || !conf.length) return tabs;
-  /* ترتیبی که پیش از آخرین تغییر ترتیب نرم‌افزار ذخیره شده کنار گذاشته می‌شود (فقط نام و پنهان‌بودن می‌ماند) */
+  /* ترتیبی که پیش از آخرین تغییر ترتیب نرم‌افزار ثبت شده کنار گذاشته می‌شود (فقط نام و پنهان‌بودن می‌ماند) */
   /* نام‌ها هم کنار گذاشته می‌شوند: نام‌های ذخیره‌شدهٔ قدیمی (مثل «برنامه تأمین») جای نام تازهٔ تب را نمی‌گیرند */
   if((cfg.orderVer||0) < MENU_ORDER_VER){ const out = tabs.filter(t=>{ const c = conf.find(x=>x.id===t[0]); return !c || !c.hidden; }); return out.length ? out : tabs; }
   /* تنظیمِ ذخیره‌شدهٔ قدیمی (تبی دارد که دیگر وجود ندارد) کنار گذاشته می‌شود تا ترتیب تازهٔ نرم‌افزار دیده شود */
@@ -87,7 +87,7 @@ function menuDraftInit(){
   state.menuDraft = {
     items: menuAllItems(cfg).map(x=>({ id:x.key, label: x.label!==x.base ? x.label : '', base:x.base, hidden:!!x.hidden, isForm:!!x.form })),
     tabs: Object.fromEntries(MENU_HUB_TABS.map(h=>{
-      /* تنظیم تب‌های قدیمی‌تر از ترتیب فعلی نرم‌افزار: پیش‌نویس از ترتیب و نام‌های فعلی ساخته می‌شود تا ذخیرهٔ دوباره آن را زنده نکند */
+      /* تنظیم تب‌های قدیمی‌تر از ترتیب فعلی نرم‌افزار: پیش‌نویس از ترتیب و نام‌های فعلی ساخته می‌شود تا ثبت دوباره آن را زنده نکند */
       const conf = (cfg.orderVer||0) < MENU_ORDER_VER ? ((cfg.tabs||{})[h.setter] || []).filter(c=>c.hidden).map(c=>({ id:c.id, hidden:true })).concat(h.tabs.map(t=>({ id:t[0] }))).filter((c, i, A)=>A.findIndex(x=>x.id===c.id)===i) : ((cfg.tabs||{})[h.setter] || []);
       const list = conf.map(c=>{ const t = h.tabs.find(x=>x[0]===c.id); return t ? { id:t[0], base:t[1], label:c.label||'', hidden:!!c.hidden } : null; }).filter(Boolean);
       h.tabs.forEach(t=>{ if(!list.some(x=>x.id===t[0])) list.push({ id:t[0], base:t[1], label:'', hidden:false }); });
@@ -113,7 +113,7 @@ function menuAddForm(k){
 }
 function menuToggleTabs(setter){ menuHarvest(); state.menuDraft.open = state.menuDraft.open===setter ? null : setter; render(); }
 function menuTabToggle(setter, i){ menuHarvest(); const t = state.menuDraft.tabs[setter][i]; t.hidden = !t.hidden; state.menuDraft.dirty = true; render(); }
-async function menuReset(){ if(!await dkConfirm('منو و تب‌ها به حالت پیش‌فرض برگردند؟ (تا «ذخیره» نزنید ذخیره نمی‌شود)')) return; const saved = TABLE_SETTINGS[MENU_KEY]; TABLE_SETTINGS[MENU_KEY] = {}; state.menuDraft = null; menuDraftInit(); TABLE_SETTINGS[MENU_KEY] = saved; state.menuDraft.dirty = true; render(); }
+async function menuReset(){ if(!await dkConfirm('منو و تب‌ها به حالت پیش‌فرض برگردند؟ (تا «ثبت» نزنید ذخیره نمی‌شود)')) return; const saved = TABLE_SETTINGS[MENU_KEY]; TABLE_SETTINGS[MENU_KEY] = {}; state.menuDraft = null; menuDraftInit(); TABLE_SETTINGS[MENU_KEY] = saved; state.menuDraft.dirty = true; render(); }
 /* تایپ نام تازه دکمهٔ ذخیره را همان لحظه فعال می‌کند (قبلاً تا رندر بعدی غیرفعال می‌ماند و ذخیره کار نمی‌کرد) */
 function menuDirty(){ state.menuDraft.dirty = true; document.querySelectorAll('.mn-save').forEach(b=>{ b.disabled = false; }); }
 async function menuSave(){
@@ -123,8 +123,8 @@ async function menuSave(){
     items: d.items.map(x=>({ id:x.id, ...(x.label? {label:x.label} : {}), ...(x.hidden? {hidden:true} : {}) })),
     tabs: Object.fromEntries(Object.entries(d.tabs).map(([s, list])=>[s, list.map(t=>({ id:t.id, ...(t.label? {label:t.label} : {}), ...(t.hidden? {hidden:true} : {}) }))])),
   };
-  try{ await api('menu_settings_save', {method:'POST', body:{ config }}); TABLE_SETTINGS[MENU_KEY] = config; d.dirty = false; showToast('منو ذخیره شد'); render(); }
-  catch(e){ alert(e.message||'خطا در ذخیرهٔ منو'); }
+  try{ await api('menu_settings_save', {method:'POST', body:{ config }}); TABLE_SETTINGS[MENU_KEY] = config; d.dirty = false; showToast('منو ثبت شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ثبت منو'); }
 }
 function settingsMenusHtml(){
   menuDraftInit();
@@ -161,7 +161,7 @@ function settingsMenusHtml(){
       ${addable.length? `<select class="mn-add" onchange="menuAddForm(this.value)"><option value="">+ افزودن فرم ثبت به منو…</option>${addable.map(([k,f])=>`<option value="${k}">${f.label}</option>`).join('')}</select>` : ''}
       <span style="flex:1"></span>
       <button type="button" class="btn secondary small" onclick="menuReset()">پیش‌فرض</button>
-      <button type="button" class="btn small mn-save" ${d.dirty?'':'disabled'} onclick="menuSave()">ذخیره</button>
+      <button type="button" class="btn small mn-save" ${d.dirty?'':'disabled'} onclick="menuSave()">ثبت</button>
     </div>
   </div>`;
 }

@@ -39,7 +39,7 @@ async function planSetQty(pid, v){
   const e = Object.assign({}, planEdits()), x = toLatinDigits(String(v||'')).replace(/[^0-9.]/g, '');
   if(x==='') delete e[pid]; else e[pid] = +x;
   try{ await api('purchase_plan_save', {method:'POST', body:{ period:planPeriod(), qty:e }}); TABLE_SETTINGS['plan:'+planPeriod()] = e; render(); }
-  catch(err){ alert(err.message||'خطا در ذخیره'); }
+  catch(err){ alert(err.message||'خطا در ثبت'); }
 }
 async function planReset(){ if(!await dkConfirm('مقدارهای اصلاح‌شدهٔ این ماه پاک شود و پیشنهاد نرم‌افزار برگردد؟')) return;
   try{ await api('purchase_plan_save', {method:'POST', body:{ period:planPeriod(), qty:{} }}); TABLE_SETTINGS['plan:'+planPeriod()] = {}; render(); }catch(err){ alert(err.message||'خطا'); } }

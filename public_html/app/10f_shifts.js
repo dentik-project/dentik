@@ -51,7 +51,7 @@ function hrShiftFor(empId, key){
   return { id:0, start:HR.settings.workStart||'08:00', end:HR.settings.workEnd||'17:00', grace:0, off:false, title:'', src:'general' };
 }
 async function hrAddMyIp(){
-  try{ const r = await api('hr_my_ip'); const el = document.getElementById('hrs-ips'); if(el && r.ip){ const list = el.value.split(/[\s,،]+/).filter(Boolean); if(!list.includes(r.ip)) list.push(r.ip); el.value = list.join('\n'); showToast(`آی‌پی ${r.ip} اضافه شد — «ذخیره» را بزنید`); } }
+  try{ const r = await api('hr_my_ip'); const el = document.getElementById('hrs-ips'); if(el && r.ip){ const list = el.value.split(/[\s,،]+/).filter(Boolean); if(!list.includes(r.ip)) list.push(r.ip); el.value = list.join('\n'); showToast(`آی‌پی ${r.ip} اضافه شد — «ثبت» را بزنید`); } }
   catch(e){ alert(e.message||'خطا'); }
 }
 
@@ -152,7 +152,7 @@ function hrShDayModalHtml(){
 }
 async function hrShDaySet(emp, key, shiftId){
   try{ await api('hr_emp_days_save', {method:'POST', body:{ employeeId:emp, keys:[key], shiftId }}); await hrReload(); showToast('ثبت شد'); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function hrShHolSet(key){
   const v = hrV('shd-hol'), [y, m, d] = hrKeyYMD(key);
@@ -160,7 +160,7 @@ async function hrShHolSet(key){
     if(!v) await api('hr_holiday_delete', {method:'POST', body:{ key }});
     else await api('hr_holiday_save', {method:'POST', body:{ year:String(y), month:MONTHS[m-1], day:String(d), title:hrV('shd-hol-title').trim(), open: v==='open' }});
     await hrReload(); showToast('ثبت شد');
-  } catch(e){ alert(e.message||'خطا در ذخیره'); }
+  } catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 /* الگوی هفتگی: هر نفر یک ردیف، هر روز هفته یک شیفت (یک هفته در میان = دو شیفت) */
 function hrShWeekCell(e, wd){
@@ -213,8 +213,8 @@ async function hrWeekSave(){
     if(alt && !k){ alert(`${HR_WD_FULL[wd]}: هفتهٔ شروع شیفت اول را انتخاب کنید.`); return false; }
     if(!s) continue;
     days.push({ wd, shiftId:s, altShiftId:b, anchorKey:k }); }
-  try{ await api('hr_emp_week_save', {method:'POST', body:{ employeeId:f.id, days }}); SF_DIRTY.hrWeekClose = false; state.hrWeekForm = null; await hrReload(); showToast('ذخیره شد'); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('hr_emp_week_save', {method:'POST', body:{ employeeId:f.id, days }}); SF_DIRTY.hrWeekClose = false; state.hrWeekForm = null; await hrReload(); showToast('ثبت شد'); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 /* تعطیلات رسمی */
 function hrShHolidaysHtml(){
@@ -240,7 +240,7 @@ async function hrHolAdd(){
   const c = hrCal('hrhol'); if(!c.day) return alert('تاریخ را انتخاب کنید');
   try{ await api('hr_holiday_save', {method:'POST', body:{ year:c.year, month:c.month, day:c.day, title:hrV('hrhol-title').trim(), open:(document.getElementById('hrhol-open')||{}).checked }});
     state.hrholCalPick = null; state.hrHolForm = false; SF_DIRTY.hrHolClose = false; await hrReload(); showToast('ثبت شد'); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function hrHolDelete(key){
   if(!await dkConfirm('این تعطیل رسمی حذف شود؟')) return;
@@ -268,7 +268,7 @@ async function hrShApply(){
   Object.keys(sel).forEach(x=>{ const [u, k] = x.split(':'); (by[u] = by[u] || []).push(+k); });
   try{ for(const u of Object.keys(by)) await api('hr_shift_days_save', {method:'POST', body:{ unitId:+u, shiftId, keys:by[u] }});
     state.hrShSel = null; await hrReload(); showToast('شیفت‌ها ثبت شد'); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 /* فرم نوع شیفت (+ پنجره‌های روز، الگوی هفتگی و ورود از اکسل که همین‌جا رندر می‌شوند) */
 function hrShiftOpen(id){ state.hrShiftForm = { id }; sfForgetInputs('hrShiftClose'); render(); }
@@ -313,8 +313,8 @@ async function hrShiftSave(){
   if(!off && !week.some(Boolean)){ alert('دست‌کم یک روز کاری انتخاب کنید (یا «شیفت تعطیل» را بزنید).'); return false; }
   try{ await api('hr_shift_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, title:hrV('hrsh-title').trim(), start:first.s, end:first.e, week, grace:v('hrsh-grace'), off,
       color:hrV('hrsh-color'), onHoliday:holOn, holiday: holOn ? { s:v('hrsh-hs'), e:v('hrsh-he') } : null, altAnchor }});
-    SF_DIRTY.hrShiftClose = false; state.hrShiftForm = null; await hrReload(); showToast('ذخیره شد'); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+    SF_DIRTY.hrShiftClose = false; state.hrShiftForm = null; await hrReload(); showToast('ثبت شد'); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function hrShiftDelete(id){
   if(!await dkConfirm('این شیفت حذف شود؟ روزها و الگوهایی که این شیفت را دارند خالی می‌شوند.')) return;

@@ -434,12 +434,12 @@ async function mkSetStage(id, v){
   try{
     await api('mk_leads_save', {method:'POST', body:{ ...mkLeadBody(l), stage, status, lostReason }}); await mkReload(state.mkLeadForm ? l.id : null); render();
     if(status==='won' && !wasWon && l.customerId){ await Promise.all([loadProducts(), loadSales()]); openSaleModal(l.customerId); showToast('فرصت موفق شد — فاکتور را ثبت کنید؛ هپی‌کال ۶ ماه بعد گذاشته شد'); }
-  }catch(err){ [l.stage, l.status] = prev; render(); alert(err.message||'خطا در ذخیره'); }
+  }catch(err){ [l.stage, l.status] = prev; render(); alert(err.message||'خطا در ثبت'); }
 }
 async function mkSetFollowLong(id, on){
   const l = MK.leads.find(x=>x.id===+id); if(!l) return;
   mkHarvestOpp();
-  try{ await api('mk_leads_save', {method:'POST', body:{ ...mkLeadBody(l), followLong:on }}); await mkReload(l.id); render(); }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('mk_leads_save', {method:'POST', body:{ ...mkLeadBody(l), followLong:on }}); await mkReload(l.id); render(); }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 
 /* ---- فرم فرصت ---- */
@@ -579,7 +579,7 @@ async function saveMkLead(){
   try{
     if(isEdit){
       await api('mk_leads_save', {method:'POST', body:{ ...mkLeadBody(o), productIds, ownerId:v('mko-owner') || o.ownerId }});
-      await refreshMkLead(o.id); showToast('فرصت ذخیره شد'); closeMkLead(); return true;
+      await refreshMkLead(o.id); showToast('فرصت ثبت شد'); closeMkLead(); return true;
     }
     let cid = +v('cc-opp-id') || null;
     if(!cid){
@@ -637,7 +637,7 @@ async function saveMkInteraction(){
       dueYear: day? v('cal-date-year-mkintdue') : '', dueMonth: day? v('cal-date-month-mkintdue') : '', dueDay: day, dueTime: day? readCalendarPopupTime('mkintdue') : '',
       done: !!(document.getElementById('mki-done')||{}).checked }});
     await mkReload(x.oppId); closeMkInteraction(); return true;
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteMkInteraction(id){
   if(!await dkConfirm('این اقدام حذف شود؟')) return;
@@ -649,13 +649,13 @@ function openMkLostReasons(){ state.mkLostForm = true; render(); }
 function closeMkLostReasons(){ state.mkLostForm = false; render(); }
 function mkLostReasonsFormHtml(){
   if(!state.mkLostForm) return '';
-  return stdFormHtml({ entity:'دلایل ازدست‌رفتن لید', isEdit:true, name:'', width:420, noPrint:true, saveLabel:'ذخیره', onSave:'saveMkLostReasons()', onClose:'closeMkLostReasons', body:`
+  return stdFormHtml({ entity:'دلایل ازدست‌رفتن لید', isEdit:true, name:'', width:420, noPrint:true, saveLabel:'ثبت', onSave:'saveMkLostReasons()', onClose:'closeMkLostReasons', body:`
     <div class="field"><label>هر دلیل در یک خط</label><textarea id="mk-lost-list" style="min-height:180px">${mkLostReasons().join('\n')}</textarea></div>` });
 }
 async function saveMkLostReasons(){
   const list = (document.getElementById('mk-lost-list').value||'').split('\n').map(s=>s.trim()).filter(Boolean);
   try{ await api('mk_settings_save', {method:'POST', body:{ key:'lostReasons', value:list }}); await loadMkData(); closeMkLostReasons(); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 
 /* ---- کمپین‌ها (نتایج کلِ عمر کمپین) ---- */
@@ -760,7 +760,7 @@ async function saveMkCampaign(){
     budget:parseFa(v('mkc-budget')), segmentId:v('mkc-segment'), targetLeads:parseFa(v('mkc-tleads')), targetRevenue:parseFa(v('mkc-trevenue')),
     manualLeads:parseFa(v('mkc-mleads')), channelIds:checked('mkc-ch'), productIds:checked('mkc-pr') };
   try{ await api('mk_campaign_meta_save', {method:'POST', body}); await loadMkData(); closeMkCampaign(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیرهٔ کمپین'); }
+  catch(e){ alert(e.message||'خطا در ثبت کمپین'); }
 }
 
 /* ---- تبلیغات ---- */
@@ -846,8 +846,8 @@ async function saveMkAd(){
     const adId = isEdit ? ad.id : (res && res.id);
     if(adId && MK.ready) await api('mk_ad_meta_save', {method:'POST', body:{ adId, campaignId:v('mka-campaign'), impressions:imp, clicks }});
     await Promise.all([loadMktAds(), loadMkData()]);
-    showToast(isEdit? 'تبلیغ ذخیره شد' : 'تبلیغ ثبت شد'); closeMkAd(); return true;
-  }catch(e){ alert(e.message||'خطا در ذخیرهٔ تبلیغ'); }
+    showToast(isEdit? 'تبلیغ ثبت شد' : 'تبلیغ ثبت شد'); closeMkAd(); return true;
+  }catch(e){ alert(e.message||'خطا در ثبت تبلیغ'); }
 }
 
 /* ---- کانال‌ها ---- */
@@ -896,13 +896,13 @@ function mkChannelFormHtml(){
 async function saveMkChannelStat(channelId, month, field, val){
   const y = state.mkChannelYear, s = channelStatFor(channelId, y, month);
   const body = { channelId, year:y, month, visitors:s.visitors||0, leads:s.leads||0 }; body[field] = parseFa(val);
-  try{ await saveChannelStatApi(body); await loadChannelStats(); showToast('ذخیره شد'); }
-  catch(e){ showToast(e.message||'خطا در ذخیره'); }
+  try{ await saveChannelStatApi(body); await loadChannelStats(); showToast('ثبت شد'); }
+  catch(e){ showToast(e.message||'خطا در ثبت'); }
 }
 async function saveMkChannel(){
   const id = state.mkChannelForm; if(!id) return true;
   try{ await api('mk_channel_meta_save', {method:'POST', body:{ channelId:id, grp:(document.getElementById('mkch-grp')||{}).value||'', isPaid:(document.getElementById('mkch-paid')||{}).value==='1' }}); await loadMkData(); closeMkChannel(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 
 /* ---- منبع مشتریان (انتساب) ---- */
@@ -922,7 +922,7 @@ function mkAttrFormHtml(){
 async function saveMkAttr(){
   const id = state.mkAttrForm; if(!id) return true;
   try{ await api('mk_attribution_save', {method:'POST', body:{ customerId:id, channelId:(document.getElementById('mkat-channel')||{}).value||'', campaignId:(document.getElementById('mkat-campaign')||{}).value||'' }}); await loadMkData(); closeMkAttr(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 
 /* ---- گزارش‌ها: روند ماهانه + گروه‌های کانال ---- */

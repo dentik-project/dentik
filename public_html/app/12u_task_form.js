@@ -187,7 +187,7 @@ function meetingActionModalHtml(){
   const ib = (cls, title, onclick, svg) => `<button type="button" class="sf-ico ${cls}" title="${title}" aria-label="${title}" onclick="${onclick}">${svg}</button>`;
   const ownerDefault = a ? String(a.ownerId) : '';
   return `<div class="modal-bg" onclick="if(event.target===this)tkfClose()">
-    <div class="modal tf-clean tkf" data-sf="closeMeetingActionModal" onclick="event.stopPropagation()">
+    <div class="modal tf-clean tkf ${a ? '' : 'tkf-new'}" data-sf="closeMeetingActionModal" onclick="event.stopPropagation()">
       <input type="hidden" id="ma2-origintype" value="${originType}"/><input type="hidden" id="ma2-origintarget" value="${originId||''}"/>
       <div class="sf-head"><div class="sf-row1">
         <div class="sf-titlewrap tkf-tw">
@@ -197,7 +197,8 @@ function meetingActionModalHtml(){
         </div>
         <div class="sf-row2">
           ${a ? shareBtn : ''}
-          ${ib('', 'بستن (ذخیره می‌شود)', 'tkfClose()', TKF_ICO.x)}
+          ${a && canDeleteTask(a.id) ? ib('sf-del', 'حذف تسک', `deleteMeetingAction(${a.id})`, ICO.trash) : ''}
+          ${ib('', 'بستن (ثبت می‌شود)', 'tkfClose()', TKF_ICO.x)}
         </div>
       </div>${protoBox || protoView ? `<div class="tkf-hdesc">${protoBox || protoView}</div>` : ''}</div>
       <div class="sf-body tkf-body">
@@ -274,7 +275,7 @@ async function saveMeetingActionModal(){
       noteText && id ? api('task_note_add', {method:'POST', body:{ id, text:noteText }}).catch(e=>{ alert(e.message||'یادداشت ثبت نشد'); }) : null,
     ]);
     const dirty = changed || wantRefer || noteText;
-    if(dirty) showToast(isEdit ? 'ذخیره شد' : 'تسک اضافه شد');
+    if(dirty) showToast(isEdit ? 'ثبت شد' : 'تسک اضافه شد');
     resetScheduleField('ma2-sched');
     state.meetingActionModal = null; state.actionOriginType = null; state.actionOriginId = null; state.tkfPop = null; state.tkfHist = false;
     render();

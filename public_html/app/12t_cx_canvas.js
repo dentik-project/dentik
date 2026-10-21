@@ -14,11 +14,11 @@ function pageCxCanvas(tabs){
   const body = `<div class="cx-wrap"><table class="cx"><thead><tr><th class="cx-ph"></th><th>نقطهٔ تماس</th><th>درد</th><th>تجربهٔ پیشنهادی</th></tr></thead><tbody>
     ${CX_PHASES.map(([ph, l, sub])=>`<tr><th class="cx-ph"><b>${l}</b><span>${sub}</span></th><td>${cell(ph, 'touchpoint', 'مثلاً سایت، چت، تماس، پیامک…')}</td><td>${cell(ph, 'pain', 'مشتری در این مرحله با چه مشکلی روبه‌رو می‌شود؟')}</td><td>${cell(ph, 'proposal', 'چه تجربه‌ای باید بسازیم؟')}</td></tr>`).join('')}
     </tbody></table>
-    ${ed ? `<div class="cx-save"><button class="btn" onclick="cxSave()">ذخیره</button></div>` : ''}
+    ${ed ? `<div class="cx-save"><button class="btn" onclick="cxSave()">ثبت</button></div>` : ''}
     ${last ? `<div class="dt-updated">آخرین ذخیره ${isoToFaDateTime(last).date}</div>` : ''}</div>`;
   return pageShell({ title:'برندینگ', tabs, body: CX.rows ? body : '<div class="tf-note">در حال خواندن…</div>' });
 }
 async function cxSave(){
   const rows = {}; CX_PHASES.forEach(([ph])=>{ rows[ph] = {}; ['touchpoint', 'pain', 'proposal'].forEach(f=>{ rows[ph][f] = (document.getElementById(`cx-${ph}-${f}`)||{}).value || ''; }); });
-  try{ await api('cx_canvas_save', {method:'POST', body:{ rows }}); CX.rows = null; showToast('ذخیره شد'); render(); }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('cx_canvas_save', {method:'POST', body:{ rows }}); CX.rows = null; showToast('ثبت شد'); render(); }catch(e){ alert(e.message||'خطا در ثبت'); }
 }

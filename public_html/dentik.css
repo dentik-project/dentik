@@ -3348,3 +3348,14 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sb-f input{ width:100%; box-sizing:border-box; border:0; background:var(--field-bg,#f3f3f3); border-radius:8px; padding:7px 10px; font:inherit; font-size:12.5px; }
 .sb-act{ display:flex; align-items:center; justify-content:space-between; padding:2px 4px 0; }
 .sb-act .sb-mi{ width:auto; } .sb-save{ border:0; background:#111; color:#fff; border-radius:8px; padding:7px 18px; font:inherit; font-size:12.5px; font-weight:700; cursor:pointer; }
+.pg-crumb{ margin-right:10px; font-size:12px; font-weight:600; color:var(--ink-faint); letter-spacing:0; }
+.pg-backico{ width:26px; height:26px; margin-left:6px; border:0; border-radius:8px; background:transparent; color:var(--ink-faint); cursor:pointer; vertical-align:middle; display:inline-flex; align-items:center; justify-content:center; padding:0; } .pg-backico:hover{ background:rgba(0,0,0,.06); color:var(--ink); }
+.pg-headtools{ display:flex; align-items:center; gap:8px; }
+/* فرم ثبت تسک: عنوان «ثبت تسک» مشکی مثل بقیهٔ فرم‌ها؛ عنوان و پروتکل زیرش، فیلدهای مینیمال و کم‌رنگ */
+.modal.tkf.tkf-new .tkf-tw{ flex-wrap:wrap; gap:10px; }
+.modal.tkf.tkf-new .tkf-cap{ flex:0 0 100%; background:none; padding:0; border-radius:0; font-size:17px; font-weight:800; color:#000; }
+@media (max-width:640px){ .modal.tkf.tkf-new .tkf-cap{ display:block; } }
+.modal.tkf.tkf-new .tkf-tsz{ flex:1 0 100%; background:var(--field-bg,#f3f3f3); border-radius:10px; padding:2px 10px; }
+.modal.tkf.tkf-new .tkf-tsz .tkf-title{ font-size:13.5px; font-weight:600; }
+.modal.tkf.tkf-new .tkf-hdesc .tkf-desc-t{ background:var(--field-bg,#f3f3f3) !important; border:0 !important; border-radius:10px; }
+.modal.tkf.tkf-new .sf-row1{ align-items:flex-start; }

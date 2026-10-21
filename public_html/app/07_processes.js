@@ -143,7 +143,7 @@ function usageListHtml(){
 
 /* ---- هاب فرایندها: چهار تب ---- */
 /* فرم ساخته‌شده: عنوان + فیلدها (همان سازندهٔ فیلد فعالیت‌ها) + اتصال اختیاری به پروتکل */
-/* فرم = عنوان + فیلدها. از روی یک فعالیت هم باز می‌شود (ctx.activityId): ذخیرهٔ فرم جدید آن را به فعالیت وصل می‌کند؛
+/* فرم = عنوان + فیلدها. از روی یک فعالیت هم باز می‌شود (ctx.activityId): ثبت فرم جدید آن را به فعالیت وصل می‌کند؛
    فرم موجود را هم می‌شود انتخاب کرد، و هر فرم به چند فعالیت و به پروتکل قابل اتصال است. */
 const mapBuilderField = x=>({ id:x.id||('f'+Math.random().toString(36).slice(2,9)), label:x.label||'', type:x.type||'short_text', required:!!x.required, options:x.options||[], size:x.size==='half'?'half':'full', optionsSource:x.optionsSource||'', selectAll:!!x.selectAll, multi:!!x.multi });
 function openCustomFormBuilder(id, ctx, prefill){
@@ -239,10 +239,10 @@ async function saveProtocolBankModal(){
     const res = await saveProtocolApi(req);
     if(!isEdit && ctx && res && res.id) await setTargetLink(ctx, 'protocol', String(res.id));
     else await loadActivities();
-    showToast(isEdit? 'پروتکل ذخیره شد' : 'پروتکل ثبت شد');
+    showToast(isEdit? 'پروتکل ثبت شد' : 'پروتکل ثبت شد');
     if(res && res.id) openProtocolBankModal(String(res.id), ctx); else closeProtocolBankModal();
     return true;
-  }catch(e){ alert(e.message||'خطا در ذخیره پروتکل'); }
+  }catch(e){ alert(e.message||'خطا در ثبت پروتکل'); }
 }
 async function deleteProtocolBankRow(id){
   const p = protocolById(id);
@@ -306,10 +306,10 @@ async function saveChecklistForm(){
     const res = await api('checklists_save', {method:'POST', body: Object.assign(f.id? {id:f.id} : {}, { title, items })});
     if(!f.id && f.ctx && res && res.id) await setTargetLink(f.ctx, 'checklist', String(res.id));
     else await loadActivities();
-    showToast(f.id? 'چک‌لیست ذخیره شد' : 'چک‌لیست ثبت شد');
+    showToast(f.id? 'چک‌لیست ثبت شد' : 'چک‌لیست ثبت شد');
     if(res && res.id) openChecklistForm(String(res.id), f.ctx); else closeChecklistForm();
     return true;
-  }catch(e){ alert(e.message||'خطا در ذخیرهٔ چک‌لیست'); }
+  }catch(e){ alert(e.message||'خطا در ثبت چک‌لیست'); }
 }
 async function deleteChecklist(id){
   const c = checklistById(id); if(!c) return;
@@ -385,18 +385,18 @@ async function saveProtocolImport(){
   im.saving = true; im.done = 0; render();
   try{
     for(const it of list){ await saveProtocolApi({ title:it.title, body:it.body }); im.done++; render(); }
-    showToast(`${fmtNum(list.length)} پروتکل جدید ذخیره شد`);
+    showToast(`${fmtNum(list.length)} پروتکل جدید ثبت شد`);
     state.protocolImport = null; state.protocolBankModal = null; state.protocolBankDraft = null;
     await loadActivities();
     render();
-  }catch(e){ im.saving = false; alert((e.message||'خطا در ذخیره') + ` — ${fmtNum(im.done)} پروتکل ذخیره شد.`); await loadActivities(); render(); }
+  }catch(e){ im.saving = false; alert((e.message||'خطا در ثبت') + ` — ${fmtNum(im.done)} پروتکل ثبت شد.`); await loadActivities(); render(); }
 }
 function protocolImportModalHtml(){
   const im = state.protocolImport;
   if(!im) return '';
   const n = im.items.filter(x=>x.on).length;
   const allOn = im.items.every(x=>x.on);
-  return stdFormHtml({ entity:'پروتکل‌های پیدا‌شده در فایل', isEdit:true, name:'', width:600, z:1100, onSave:`saveProtocolImport()`, saveLabel:im.saving? `در حال ذخیره… ${fmtNum(im.done||0)}/${fmtNum(n)}` : `ذخیرهٔ ${fmtNum(n)} پروتکل`, onClose:'closeProtocolImport', readOnly:(im.saving||!n), body:`
+  return stdFormHtml({ entity:'پروتکل‌های پیدا‌شده در فایل', isEdit:true, name:'', width:600, z:1100, onSave:`saveProtocolImport()`, saveLabel:im.saving? `در حال ثبت… ${fmtNum(im.done||0)}/${fmtNum(n)}` : `ثبت ${fmtNum(n)} پروتکل`, onClose:'closeProtocolImport', readOnly:(im.saving||!n), body:`
       <div class="tf-note">${fmtNum(im.items.length)} پروتکل در «${im.fileName}» پیدا شد. هرکدام به‌صورت یک پروتکل جدید ذخیره می‌شود.</div>
       <div class="fm-row fm-all" onclick="toggleProtocolImportAll()">${checkDotHtml(allOn,18)}<span>همه</span></div>
       <div style="max-height:46vh;overflow-y:auto">
@@ -549,7 +549,7 @@ function checklistEditorModalHtml(){
 async function persistChecklist(a, items){
   a.checklist = JSON.stringify(items.map(it=>({text:it.text})));
   try{ await saveActivityApi(activityToSaveBody(a)); render(); }
-  catch(e){ showToast('خطا در ذخیرهٔ چک‌لیست'); }
+  catch(e){ showToast('خطا در ثبت چک‌لیست'); }
 }
 function addChecklistItem(sid){
   const input = document.getElementById('checklist-new-'+sid);
@@ -734,8 +734,8 @@ async function saveFieldBuilder(){
   const d = state.fieldBuilderDraft;
   if(d.appKey){
     const fields = d.sections[0].fields.filter(f=>f.label.trim()).map(f=>({...f, options:(f.options||[]).map(x=>x.trim()).filter(Boolean)}));
-    try{ await api('app_form_fields_save', {method:'POST', body:{ formKey:d.appKey, fields }}); await loadActivities(); showToast('فیلدهای فرم ذخیره شد'); closeFieldBuilder(); }
-    catch(e){ alert(e.message||'خطا در ذخیره'); }
+    try{ await api('app_form_fields_save', {method:'POST', body:{ formKey:d.appKey, fields }}); await loadActivities(); showToast('فیلدهای فرم ثبت شد'); closeFieldBuilder(); }
+    catch(e){ alert(e.message||'خطا در ثبت'); }
     return;
   }
   if(d.custom){
@@ -746,10 +746,10 @@ async function saveFieldBuilder(){
       const res = await api('custom_forms_save', {method:'POST', body: Object.assign(d.formId? {id:d.formId} : {}, { title, fields })});
       if(!d.formId && d.ctx && res && res.id) await setActivityForm(d.ctx.activityId, String(res.id));
       else await loadActivities();
-      showToast(d.formId? 'فرم ذخیره شد' : 'فرم ثبت شد');
+      showToast(d.formId? 'فرم ثبت شد' : 'فرم ثبت شد');
       if(res && res.id) openCustomFormBuilder(res.id, d.ctx); else closeFieldBuilder();
       return true;
-    }catch(e){ alert(e.message||'خطا در ذخیرهٔ فرم'); return; }
+    }catch(e){ alert(e.message||'خطا در ثبت فرم'); return; }
   }
   try{
     for(const sec of d.sections){
@@ -759,9 +759,9 @@ async function saveFieldBuilder(){
       a.formFields = JSON.stringify(fields);
       await saveActivityApi(activityToSaveBody(a));
     }
-    showToast('فرم ذخیره شد');
+    showToast('فرم ثبت شد');
     closeFieldBuilder();
-  }catch(e){ showToast('خطا در ذخیرهٔ فرم'); }
+  }catch(e){ showToast('خطا در ثبت فرم'); }
 }
 function fieldBuilderModalHtml(){
   if(!state.fieldBuilderId || !state.fieldBuilderDraft) return '';
@@ -874,7 +874,7 @@ function activityLinkToolsHtml(a){
 }
 function processAddEditModalHtml(a, isEdit){
   const mode = state.acTimingMode || ((a && a.scheduleType) ? 'date' : 'process');
-  /* «نوع» همان چیزی است که انتخاب یا ذخیره شده؛ فقط فرایندی که بیش از یک مرحله دارد (و نوع انتخاب‌نشده) چندمرحله‌ای حساب می‌شود، وگرنه تک‌مرحله‌ای‌کردن (مثل نظرسنجی مشتری) با باز شدن دوباره فرم لغو می‌شد */
+  /* «نوع» همان چیزی است که انتخاب یا ثبت شده؛ فقط فرایندی که بیش از یک مرحله دارد (و نوع انتخاب‌نشده) چندمرحله‌ای حساب می‌شود، وگرنه تک‌مرحله‌ای‌کردن (مثل نظرسنجی مشتری) با باز شدن دوباره فرم لغو می‌شد */
   const staged = (state.acStageMode || (a && a.runMode) || 'unified')==='staged' || (!state.acStageMode && a && sortedSteps(a.id).length>1);
   const sel = (v, cur) => String(v)===String(cur) ? 'selected' : '';
   /* چیدمان: عنوان ← واحد و مسئول ← نوع و زمان انجام ← (چندمرحله‌ای) رفتن به مرحلهٔ بعد */
@@ -1006,7 +1006,7 @@ async function saveActivityModal(){
       }
     }
     render();
-  }catch(e){ alert(e.message || 'خطا در ذخیره'); }
+  }catch(e){ alert(e.message || 'خطا در ثبت'); }
 }
 function processHasActiveRun(id){
   return ACTIVITY_LOGS.some(l=>{

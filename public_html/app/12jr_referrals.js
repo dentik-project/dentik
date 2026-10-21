@@ -76,3 +76,5 @@ RPT_ITEM.referrals = ['referrals', 'ارجاع', ()=>true, rptReferralsHtml];
 
 /* تب «ارجاع» بعد از «تسک» در منوی عملیات */
 (function(){ const T = DOMAINS.perf.tabs, i = T.findIndex(t=>t[0]==='tasks'); T.splice(i + 1, 0, ['referrals', 'ارجاع', ()=>perm('task.view'), 'meetingActionsAdmin', ()=>pageReferralsTab(), 'hide']); })();
+/* ورود به تب «ارجاع» همیشه فهرست را تازه می‌خواند */
+{ const _sp = setPerfTab; setPerfTab = function(t){ if(t==='referrals') REFS.loaded = false; return _sp(t); }; }

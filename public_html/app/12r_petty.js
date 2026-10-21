@@ -80,7 +80,7 @@ async function savePettyTxn(){
   const body = { kind:state.pettyKind, accountId:v('pt-acc'), amount, year:v('cal-date-year-pettytx'), month:v('cal-date-month-pettytx'), day:v('cal-date-day-pettytx'), categoryId:v('pt-cat'), costCenterId:v('pt-cc'), refNo:readLatinNum('pt-ref'), note:v('pt-note') };
   if(state.pettyTxn!=='new') body.id = state.pettyTxn;
   try{ await api('petty_txn_save', {method:'POST', body}); await loadFinData(); closePettyTxn(); showToast('ثبت شد'); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deletePettyTxn(id){
   if(!await dkConfirm('این سند حذف شود؟')) return;

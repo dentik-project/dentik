@@ -8,9 +8,9 @@ function settingsSmsHtml(){
   return `<div class="card card-pad" style="max-width:680px">
     <div class="st-sec"><div class="st-h">اتصال به پنل sms.ir</div>
       <div class="st-d">کلید API را در پنل sms.ir از «برنامه‌نویسان › کلید API» بسازید. کلید پس از ذخیره نمایش داده نمی‌شود.</div>
-      <div class="st-grid"><div class="field"><label>کلید API</label><input id="sms-key" type="password" autocomplete="new-password" ${ro?'disabled':''} placeholder="${c.hasKey ? '•••••••• ذخیره شده' : 'کلید API'}"/></div>
+      <div class="st-grid"><div class="field"><label>کلید API</label><input id="sms-key" type="password" autocomplete="new-password" ${ro?'disabled':''} placeholder="${c.hasKey ? '•••••••• ثبت شده' : 'کلید API'}"/></div>
         <div class="field"><label>شمارهٔ خط ارسال</label><input id="sms-line" class="num" ${ro?'disabled':''} value="${coEsc(c.lineNumber||'')}" placeholder="مثلاً 30007732000000" style="direction:ltr;text-align:left"/></div></div>
-      ${ro ? '' : `<div class="st-actions"><button class="btn" onclick="saveSmsSettings()">ذخیره</button>${c.hasKey ? '<span class="fin-dim">برای تغییر کلید، کلید تازه را بنویسید.</span>' : ''}</div>`}</div>
+      ${ro ? '' : `<div class="st-actions"><button class="btn" onclick="saveSmsSettings()">ثبت</button>${c.hasKey ? '<span class="fin-dim">برای تغییر کلید، کلید تازه را بنویسید.</span>' : ''}</div>`}</div>
     ${ro ? '' : `<div class="st-sec"><div class="st-h">بررسی اتصال</div>
       <div class="st-d">اعتبار باقی‌مانده را ببینید یا یک پیام آزمایشی بفرستید.</div>
       <div class="st-grid"><div class="field"><label>اعتبار پنل</label><button class="btn secondary" style="width:100%" onclick="smsCredit()">نمایش اعتبار باقی‌مانده</button></div>
@@ -21,8 +21,8 @@ function settingsSmsHtml(){
 async function saveSmsSettings(){
   const v = id => (document.getElementById(id)||{}).value || '';
   try{ await api('app_settings_save', {method:'POST', body:{ key:'sms', value:{ provider:'smsir', apiKey:v('sms-key').trim(), lineNumber:toLatinDigits(v('sms-line')).trim() } }});
-    APP_SET.loaded = false; appSettings(); showToast('تنظیمات پیامک ذخیره شد'); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+    APP_SET.loaded = false; appSettings(); showToast('تنظیمات پیامک ثبت شد'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 /* نتیجهٔ آخرین کار پیامک (ارسال، آزمایش، اعتبار) در state می‌ماند تا با رندر دوباره پاک نشود؛ خطا اگر جایش نبود با پیغام دیده می‌شود */
 const smsOut = (t, ok) => { state.smsMsg = { t, ok }; const el = document.getElementById('sms-result'); if(el){ el.textContent = t; el.style.color = ok ? 'var(--green)' : 'var(--red)'; } else if(!ok) alert(t); };
@@ -78,7 +78,7 @@ function mkBirthdayHtml(){
       ${sms.hasKey ? '<span class="de-hint" style="margin:0;color:var(--green)">پنل پیامک وصل است</span>' : `<span class="de-hint" style="margin:0;color:var(--red)">کلید پنل پیامک ثبت نشده — تنظیمات › پنل پیامک</span>`}
     </div>
     <div class="field" style="margin-top:10px"><label>متن پیام (به‌جای {نام} نام شخص می‌آید)</label><textarea id="bd-text" ${ed?'':'disabled'} placeholder="{نام} عزیز، تولدتان مبارک! …">${mkEsc(b.text||'')}</textarea></div>
-    ${ed ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="saveBirthdaySettings()">ذخیره</button>
+    ${ed ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="saveBirthdaySettings()">ثبت</button>
       <input id="sms-test-mobile" class="num" placeholder="موبایل برای آزمایش" style="max-width:180px;direction:ltr"/><button class="btn secondary" onclick="smsTest(document.getElementById('bd-text').value)">ارسال آزمایشی همین متن</button>
       <button class="btn secondary" onclick="birthdaySendNow()">ارسال تبریک امروز همین الان</button></div><div id="sms-result" class="de-hint"${smsMsgAttr()}</div>` : ''}
   </div>`;
@@ -91,8 +91,8 @@ async function saveBirthdaySettings(){
   const v = id => (document.getElementById(id)||{}).value || '';
   const val = { enabled: !!(document.getElementById('bd-on')||{}).checked, hour: +v('bd-hour') || 10, text: v('bd-text').trim() };
   if(val.enabled && !val.text){ alert('متن پیام تبریک را بنویسید.'); return; }
-  try{ await api('app_settings_save', {method:'POST', body:{ key:'birthday', value:val }}); APP_SET.birthday = val; showToast('ذخیره شد'); render(); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('app_settings_save', {method:'POST', body:{ key:'birthday', value:val }}); APP_SET.birthday = val; showToast('ثبت شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function birthdaySendNow(){
   if(!await dkConfirm('تبریک تولد امروز (به کسانی که امسال پیام نگرفته‌اند) همین الان ارسال شود؟')) return;

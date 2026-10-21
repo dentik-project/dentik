@@ -7,7 +7,7 @@
 /* چک‌لیست هر فرم (form_links) — داخل خود فرم نمایش داده می‌شود */
 function formChecklists(key){ const l = key && FORM_LINKS[key]; const c = l && l.checklist ? checklistById(l.checklist) : null; return c ? [c] : []; }
 function stdFormTitle(o){ return o.isEdit ? `${o.entity}${o.name? ` — ${String(o.name).replace(/</g,'&lt;')}` : ''}` : `ثبت ${o.entity}`; }
-/* ذخیره فقط با دکمهٔ «ذخیره»؛ «بستن» (دکمه، کلیک بیرون، Esc، Back) ذخیره نمی‌کند و اگر تغییری هست اول تأیید می‌گیرد (stdFormDismiss).
+/* ذخیره فقط با دکمهٔ «ثبت»؛ «بستن» (دکمه، کلیک بیرون، Esc، Back) ذخیره نمی‌کند و اگر تغییری هست اول تأیید می‌گیرد (stdFormDismiss).
    فقط فرم‌هایی که دکمهٔ «اقدام» دارند (saveLabel، مثل «محاسبه» یا «ثبت فروش») دکمه را نگه می‌دارند.
    فرم‌هایی که بعد از ذخیره باز می‌مانند (stayOpen) باید در صورت موفقیت true برگردانند. */
 const SF_REG = {}, SF_SNAP = {}, SF_STRUCT = {};
@@ -45,7 +45,7 @@ function stdFormHtml(o){
   const auto = stdFormAutoSave(o);
   const title = stdFormTitle(o);
   const canPrint = !o.noPrint && (o.isEdit || o.readOnly);
-  SF_REG[key] = { onSave:o.onSave, onClose:o.onClose, auto, stayOpen:!!o.stayOpen, title:title.replace(/<[^>]*>/g,''), printKey: 'form:'+(o.formKey||key) };
+  SF_REG[key] = { onSave:o.onSave, onSaveStay:o.onSaveStay, onClose:o.onClose, auto, stayOpen:!!o.stayOpen, title:title.replace(/<[^>]*>/g,''), printKey: 'form:'+(o.formKey||key) };
   const close = `stdFormClose('${key}')`;
   /* فرم فروش برای پیش‌فاکتور هم باز می‌شود؛ پروتکل «ثبت فاکتور فروش» فقط برای فاکتور است، پیش‌فاکتور فعلاً پروتکل ندارد */
   const hasProto = o.formKey && !(o.formKey==='sale' && state.saleDocType==='proforma') && formProtocols(o.formKey).length;
@@ -104,13 +104,14 @@ function stdFormHtml(o){
         <div class="sf-row1">
           <div class="sf-titlewrap"><span class="sf-title">${title}</span>${protoBtn}${status}</div>
           <div class="sf-row2">${row2}</div>
+          <button type="button" class="sf-close sf-x" title="بستن" onclick="stdFormDismiss('${key}')">${ICO.close}</button>
         </div>
       </div>
       ${protoBox}
       <div class="sf-body">${o.body}${extraHtml}</div>
       <div class="sf-foot"><span class="sf-foot-hint"></span>
-        <button type="button" class="btn secondary" title="بستن بدون ذخیره" onclick="stdFormDismiss('${key}')">بستن</button>${o.footExtra||''}
-        ${o.readOnly || !o.onSave ? '' : `<button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ذخیره' : (o.saveLabel||'ثبت')}</button>`}
+        ${o.footExtra||''}
+        ${o.readOnly || !o.onSave ? '' : `${o.onSaveStay ? `<button type="button" class="btn secondary" onclick="${o.onSaveStay}">ثبت</button>` : ''}<button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ثبت' : (o.saveLabel||'ثبت')}</button>`}
       </div>
       ${o.isEdit && o.formKey && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? sfHistBarHtml(o.formKey, o.recordId) : ''}
     </div>
@@ -193,7 +194,7 @@ async function togglePrintField(fkey){
   const i = hidden.indexOf(fkey); if(i>=0) hidden.splice(i,1); else hidden.push(fkey);
   TABLE_SETTINGS[k] = { hidden };
   render();
-  try{ await api('print_settings_save', {method:'POST', body:{key:k, config:{hidden}}}); }catch(e){ showToast('خطا در ذخیرهٔ تنظیمات پرینت'); }
+  try{ await api('print_settings_save', {method:'POST', body:{key:k, config:{hidden}}}); }catch(e){ showToast('خطا در ثبت تنظیمات پرینت'); }
 }
 function printDialogHtml(){
   const d = state.printDlg; if(!d) return '';
@@ -262,26 +263,26 @@ async function commitXf(ref){
   XF_BUF[ref] = null;
   if(!b.dirty) return;
   try{ await api('form_values_save', {method:'POST', body:{ formKey:b.formKey, recordId:b.rid, data:b.values }}); (FORM_VALUES[b.formKey] = FORM_VALUES[b.formKey]||{})[b.rid] = b.values; }
-  catch(e){ showToast('خطا در ذخیرهٔ فیلدهای اضافه'); }
+  catch(e){ showToast('خطا در ثبت فیلدهای اضافه'); }
 }
 function sfChkToggle(ref, i, on, key, n){
   const b = XF_BUF[ref]; if(!b) return;
   const d = (b.values.__chk || []).filter(x=>x!==i); if(on) d.push(i); b.values.__chk = d.sort((x,y)=>x-y); b.dirty = true;
   const el = document.getElementById('sf-chk-n-'+key); if(el) el.textContent = `${fmtNum(d.length)} از ${fmtNum(n)}`;
 }
-/* «انصراف»: بستن بدون ذخیرهٔ تغییرات */
+/* «انصراف»: بستن بدون ثبت تغییرات */
 function stdFormCancel(key){ const r = SF_REG[key]; if(!r) return; SF_DIRTY[key] = false; window[r.onClose](); }
 /* بستن: اگر فرم تغییر کرده اول ذخیره می‌شود. در همان مدت فرم «در حال ذخیره» نشان داده می‌شود و کلیک دوباره نادیده گرفته می‌شود؛
-   اگر ذخیره انجام نشد (خطا یا فیلد ناقص) می‌پرسد که بدون ذخیره بسته شود یا نه — فرم هیچ‌وقت بی‌جواب نمی‌ماند. */
+   اگر ذخیره انجام نشد (خطا یا فیلد ناقص) می‌پرسد که بدون ثبت بسته شود یا نه — فرم هیچ‌وقت بی‌جواب نمی‌ماند. */
 const SF_CLOSING = {};
 function sfBusy(key, on){ const el = document.querySelector(`.sf[data-sf="${key}"]`); if(el) el.classList.toggle('sf-busy', !!on); }
-/* «بستن» (دکمه، Esc، Back): بدون ذخیره؛ اگر تغییری هست اول تأیید می‌گیرد. ذخیره فقط با دکمهٔ ذخیره */
+/* «بستن» (دکمه، Esc، Back): بدون ثبت؛ اگر تغییری هست اول تأیید می‌گیرد. ذخیره فقط با دکمهٔ ذخیره */
 async function stdFormDismiss(key){
   const r = SF_REG[key]; if(!r || SF_CLOSING[key]) return false;
   const b = r.xfRef!==undefined ? XF_BUF[r.xfRef] : null;
   if(SF_DIRTY[key] || (b && b.dirty)){
     SF_CLOSING[key] = true;
-    const ok = await dkConfirm('تغییرات این فرم ذخیره نشده است. بدون ذخیره بسته شود؟', { yes:'بستن بدون ذخیره', no:'ادامهٔ ویرایش' });
+    const ok = await dkConfirm('تغییرات این فرم ثبت نشده است. بدون ثبت بسته شود؟', { yes:'بستن بدون ثبت', no:'ادامهٔ ویرایش' });
     SF_CLOSING[key] = false; if(!ok) return false;
   }
   if(b){ XF_BUF[r.xfRef] = null; }
@@ -297,14 +298,14 @@ async function stdFormClose(key){
     if(r.xfRef!==undefined) await commitXf(r.xfRef);
     if(!r.auto || !SF_DIRTY[key]){ closeFn(); return; }
     let ok, err = '';
-    try{ ok = await (new Function(`return (${r.onSave})`))(); }catch(e){ err = e.message || 'خطا در ذخیره'; }
+    try{ ok = await (new Function(`return (${r.onSave})`))(); }catch(e){ err = e.message || 'خطا در ثبت'; }
     if(!isOpen()){ SF_DIRTY[key] = false; return; }
     if(!err && r.stayOpen && ok===true){ SF_DIRTY[key] = false; closeFn(); return; }
     /* ذخیره فرم را نبست (خطا یا فیلد ناقص): تغییرها ثبت نشده‌اند */
-    if(await dkConfirm(`${err ? err + '\n' : ''}تغییرات این فرم ذخیره نشد. بدون ذخیره بسته شود؟`)){ SF_DIRTY[key] = false; closeFn(); }
+    if(await dkConfirm(`${err ? err + '\n' : ''}تغییرات این فرم ثبت نشد. بدون ثبت بسته شود؟`)){ SF_DIRTY[key] = false; closeFn(); }
   } finally { SF_CLOSING[key] = false; sfBusy(key, false); }
 }
-/* تغییر در فرم = «کثیف»: هشدار «بدون ذخیره بسته شود؟» فقط وقتی می‌آید که مقدار یک فیلد واقعاً با حالت اول فرق کرده باشد
+/* تغییر در فرم = «کثیف»: هشدار «بدون ثبت بسته شود؟» فقط وقتی می‌آید که مقدار یک فیلد واقعاً با حالت اول فرق کرده باشد
    (نمای فیلدها هنگام اولین لمس گرفته می‌شود) یا ردیف/کلید ساختاری (افزودن و حذف ردیف، کلیدهای روشن/خاموش) عوض شده باشد. کلیک ساده کثیف نمی‌کند. */
 const sfSer = sf => [...sf.querySelectorAll('.sf-body input, .sf-body textarea, .sf-body select')].filter(el=>el.type!=='file' && el.type!=='button' && el.type!=='submit' && !el.closest('[data-no-dirty]'))
   .map(el=>(el.type==='checkbox' || el.type==='radio') ? (el.checked ? '1' : '0') : el.value).join('\u0001');
@@ -326,6 +327,13 @@ function stdFormAfterRender(){
   open.forEach(k=>{ if(!SF_OPEN.includes(k)){ SF_DIRTY[k] = false; delete SF_SNAP[k]; } });
   SF_OPEN = open;
 }
+/* Enter در فیلدهای تک‌خطیِ فرمی که «ثبت و ادامه» دارد = ثبت و ادامه */
+document.addEventListener('keydown', e=>{
+  if(e.key!=='Enter' || e.defaultPrevented || e.isComposing) return;
+  const t = e.target, sf = t && t.tagName==='INPUT' && t.type!=='checkbox' && t.type!=='radio' && t.closest && t.closest('.sf[data-sf]');
+  const r = sf && SF_REG[sf.dataset.sf]; if(!r || !r.onSaveStay) return;
+  e.preventDefault(); (new Function(r.onSaveStay))();
+});
 document.addEventListener('keydown', e=>{
   if(e.key!=='Escape' || e.defaultPrevented) return;
   const all = document.querySelectorAll('.sf[data-sf]'); if(!all.length) return;
@@ -1265,8 +1273,17 @@ function pageShell(o){
   const tabTools = dates || adds ? `<div class="pg-tabtools">${dates}${adds}</div>` : '';
   /* موبایل: فیلتر تاریخ و دکمهٔ «+» بالای صفحه، چپِ عنوان، می‌روند (زیر تب‌ها جا نمی‌شدند و به خط بعد می‌افتادند) */
   const mob = window.innerWidth <= 700;
-  return `<div class="pg-head"><div class="pg-title">${title}</div>${mob ? tabTools : ''}</div>
-  ${tabs || (tabTools && !mob) ? `<div class="pg-tabsbar ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div>${mob ? '' : tabTools}</div>` : ''}
+  /* گزارش‌ها: مسیر کوچک کنار عنوان («گزارش / فروش / به تفکیک کالا»)، آیکون بازگشت برای ریز گزارش، و تقویم بازه در ردیف عنوان (چپ) */
+  const crumbOn = !!(h && h.crumb);
+  let titleHtml = title;
+  if(crumbOn){
+    const parts = h.crumb.concat(h.crumbLast ? [h.crumbLast] : []);
+    titleHtml = `${h.crumbBack ? `<button type="button" class="pg-backico" title="بازگشت" onclick="state.rptDrill=null;render()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>` : ''}${title}<span class="pg-crumb">${parts.map(x=>formEsc(x)).join(' / ')}</span>`;
+  }
+  const headTools = crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : (mob ? tabTools : '');
+  const barTools = crumbOn || mob ? '' : tabTools;
+  return `<div class="pg-head"><div class="pg-title">${titleHtml}</div>${headTools}</div>
+  ${tabs || barTools ? `<div class="pg-tabsbar ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div>${barTools}</div>` : ''}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
   ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;

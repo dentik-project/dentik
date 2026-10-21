@@ -345,7 +345,7 @@ function hrPayrollHtml(){
   ];
   state.hrPayIds = P.rows.map(r=>r.employeeId);
   const btns = !HR.pay ? '' : P.approved ? `<div class="dt-right">${stPill('تأیید و در حسابداری ثبت شده','g')}<button class="btn secondary" onclick="hrPayApprove(false)">لغو تأیید</button></div>`
-    : `<div class="dt-right">${P.saved ? stPill('پیش‌نویس','a') : ''}<button class="btn secondary" onclick="hrPayRecompute()">محاسبهٔ دوباره</button><button class="btn secondary" onclick="hrPaySave(false)">ذخیره</button><button class="btn" onclick="hrPayApprove(true)">تأیید ماه</button></div>`;
+    : `<div class="dt-right">${P.saved ? stPill('پیش‌نویس','a') : ''}<button class="btn secondary" onclick="hrPayRecompute()">محاسبهٔ دوباره</button><button class="btn secondary" onclick="hrPaySave(false)">ثبت</button><button class="btn" onclick="hrPayApprove(true)">تأیید ماه</button></div>`;
   return pageShell({ title:'حقوق', tools:`${hrYMTools('hrPay')}${btns}`, body: dentikTable('hrPayroll', { cols, list:P.rows, totals:true, paging:false, emptyText:'کارمند فعالی ثبت نشده' }) +
     `<div class="tf-note">پورسانت = فروش خالص کارشناس در ماه (پس از تخفیف، بدون مالیات، منهای برگشت) × درصد پورسانت پرونده. پاداشِ دوره‌های تأییدشده در ماه پایان دوره و قسط مساعده‌های تأییدشده خودکار می‌آیند و قابل اصلاح‌اند. با «تأیید ماه» سند حقوق (هزینهٔ حقوق، پورسانت و پاداش در برابر حقوق پرداختنی هر نفر) در دفتر کل ثبت می‌شود؛ پرداخت را از «مالی › پرداخت» به نام کارمند و بدون سرفصل ثبت کنید تا حقوق پرداختنی‌اش تسویه شود.</div>` });
 }
@@ -361,8 +361,8 @@ async function hrPaySave(approved, rows){
   const ym = hrYM('hrPay');
   rows = rows || (state.hrPayIds||[]).map(hrPayRead).filter(Boolean);
   if(!rows.length){ const P = hrPayRows(ym); rows = P.rows; }
-  try{ await api('hr_payroll_save', {method:'POST', body:{ year:ym.year, month:ym.month, approved, rows }}); await hrReload(); showToast(approved ? 'حقوق ماه تأیید و در حسابداری ثبت شد' : 'ذخیره شد'); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('hr_payroll_save', {method:'POST', body:{ year:ym.year, month:ym.month, approved, rows }}); await hrReload(); showToast(approved ? 'حقوق ماه تأیید و در حسابداری ثبت شد' : 'ثبت شد'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function hrPayApprove(on){
   const ym = hrYM('hrPay');
@@ -426,7 +426,7 @@ function hrSettingsHtml(){
       <div class="st-sec"><div class="st-h">وزن شاخص‌های پاداش</div>
         <div class="st-d">پیش‌فرض دوره‌های تازهٔ پاداش؛ جمعشان لازم نیست ۱۰۰ باشد.</div>
         <div class="st-grid st-5">${HR_METRICS.map(([k,l])=>`<div class="field"><label>${l}</label><input id="hrs-w-${k}" class="num" inputmode="numeric" value="${faDigits(w[k]||0)}" oninput="faDigitsInput(this)"/></div>`).join('')}</div></div>
-      <div class="st-foot"><button class="btn" onclick="hrSettingsSave()">ذخیره</button></div>
+      <div class="st-foot"><button class="btn" onclick="hrSettingsSave()">ثبت</button></div>
     </div>
     ` });
 }
@@ -435,8 +435,8 @@ async function hrSettingsSave(){
   const bonusWeights = {}; HR_METRICS.forEach(([k])=>{ bonusWeights[k] = +v('hrs-w-'+k)||0; });
   const officeIps = v('hrs-ips').split(/[\s,،]+/).filter(Boolean).join(','), ipRestrict = (document.getElementById('hrs-iprestrict')||{}).checked ? '1' : '';
   if(ipRestrict && !officeIps){ alert('برای محدود کردن ورود و خروج، اول آی‌پی اینترنت شرکت را وارد کنید.'); return; }
-  try{ await api('hr_settings_save', {method:'POST', body:{ leavePerMonth:v('hrs-leave'), defaultShiftId:v('hrs-defshift'), bonusWeights, officeIps, ipRestrict }}); await loadHrData(); showToast('ذخیره شد'); render(); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('hr_settings_save', {method:'POST', body:{ leavePerMonth:v('hrs-leave'), defaultShiftId:v('hrs-defshift'), bonusWeights, officeIps, ipRestrict }}); await loadHrData(); showToast('ثبت شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 
 /* ======================= فرم‌ها ======================= */
@@ -512,8 +512,8 @@ async function hrSaveEmp(){
     empCode:toLatinDigits(hrV('hre-code')), email:hrV('hre-email'), address:hrV('hre-addr'), emergencyContact:hrV('hre-emg'), workMode:hrV('hre-work'),
     birthYear:b.day ? b.year : '', birthMonth:b.day ? b.month : '', birthDay:b.day, leftYear:l.day ? l.year : '', leftMonth:l.day ? l.month : '', leftDay:l.day, leftReason:hrV('hre-leftr') };
   if(userSel==='__new') body.newUser = { password:hrV('hre-pw'), roleId:hrV('hre-role') };
-  try{ await api('hr_employee_save', {method:'POST', body}); SF_DIRTY.hrClose = false; state.hrForm = null; state.hrEmpStatus = undefined; state.hrEmpUser = undefined; await hrReload(); loadCustomers().then(render); if(body.userId || body.newUser) loadUsersAndRoles().then(render); showToast(body.newUser ? 'ذخیره شد و کاربر ساخته شد' : 'ذخیره شد'); return true; }
-  catch(err){ alert(err.message||'خطا در ذخیره'); }
+  try{ await api('hr_employee_save', {method:'POST', body}); SF_DIRTY.hrClose = false; state.hrForm = null; state.hrEmpStatus = undefined; state.hrEmpUser = undefined; await hrReload(); loadCustomers().then(render); if(body.userId || body.newUser) loadUsersAndRoles().then(render); showToast(body.newUser ? 'ثبت شد و کاربر ساخته شد' : 'ثبت شد'); return true; }
+  catch(err){ alert(err.message||'خطا در ثبت'); }
 }
 function hrPosForm(p, parentId){
   if(state.hrForm.id!=='new' && !p){ state.hrForm = null; return ''; }
@@ -534,8 +534,8 @@ async function hrSavePos(){
   const f = state.hrForm, title = hrV('hrp-title').trim(); if(!title){ alert('عنوان سمت را وارد کنید.'); return; }
   try{ const r = await api('hr_position_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, title, parentId:hrV('hrp-parent'), unitId:hrV('hrp-unit'), roleId:hrV('hrp-role') }});
     if(document.getElementById('hrp-shift')) await api('hr_position_shift', {method:'POST', body:{ id: f.id==='new' ? (r && r.id) : f.id, shiftId:hrV('hrp-shift') }}).catch(()=>{});
-    SF_DIRTY.hrClose = false; state.hrForm = null; await hrReload(); loadUsersAndRoles().then(render); showToast('ذخیره شد'); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+    SF_DIRTY.hrClose = false; state.hrForm = null; await hrReload(); loadUsersAndRoles().then(render); showToast('ثبت شد'); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function hrDeletePos(id){
   if(!await dkConfirm('این سمت حذف شود؟')) return;
@@ -558,8 +558,8 @@ async function hrSaveAtt(){
   const f = state.hrForm, d = hrCal('hrf'); if(!d.day){ alert('تاریخ را انتخاب کنید.'); return; }
   if(!hrV('hra-emp')){ alert('کارمند را انتخاب کنید.'); return; }
   try{ await api('hr_attendance_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, employeeId:hrV('hra-emp'), year:d.year, month:d.month, day:d.day, kind:hrV('hra-kind'), timeIn:toLatinDigits(hrV('hra-in')), timeOut:toLatinDigits(hrV('hra-out')), note:hrV('hra-note') }});
-    SF_DIRTY.hrClose = false; state.hrForm = null; await loadHrData(); showToast('ذخیره شد'); render(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+    SF_DIRTY.hrClose = false; state.hrForm = null; await loadHrData(); showToast('ثبت شد'); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function hrDeleteAtt(id){
   if(!await dkConfirm('این ردیف حضور حذف شود؟')) return;
@@ -611,8 +611,8 @@ async function hrSaveLeave(){
   const hours = kind==='hourly' ? hrLeaveSpan() : 0;
   if(kind==='hourly' && !hours){ alert('ساعت شروع و پایان مرخصی را انتخاب کنید (پایان بعد از شروع).'); return; }
   try{ await api('hr_leave_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, employeeId:hrV('hrl-emp'), kind, fromYear:a.year, fromMonth:a.month, fromDay:a.day, toYear:to.year, toMonth:to.month, toDay:to.day, days, hours, fromTime: kind==='hourly' ? toLatinDigits(hrV('hrl-from')) : '', toTime: kind==='hourly' ? toLatinDigits(hrV('hrl-to')) : '', note:hrV('hrl-note') }});
-    SF_DIRTY.hrClose = false; state.hrForm = null; await loadHrData(); showToast(f.id==='new' ? 'درخواست ثبت شد' : 'ذخیره شد'); render(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+    SF_DIRTY.hrClose = false; state.hrForm = null; await loadHrData(); showToast(f.id==='new' ? 'درخواست ثبت شد' : 'ثبت شد'); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 function hrAdvanceForm(a){
   if(state.hrForm.id!=='new' && !a){ state.hrForm = null; return ''; }
@@ -630,8 +630,8 @@ function hrAdvanceForm(a){
 async function hrSaveAdvance(){
   const f = state.hrForm, amount = parseFa(hrV('hrd-amount')); if(!amount){ alert('مبلغ را وارد کنید.'); return; }
   try{ await api('hr_advance_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, employeeId:hrV('hrd-emp'), amount, installments:parseFa(hrV('hrd-inst'))||1, year:hrV('hrd-year'), month:hrV('hrd-month'), note:hrV('hrd-note') }});
-    SF_DIRTY.hrClose = false; state.hrForm = null; await loadHrData(); showToast(f.id==='new' ? 'درخواست ثبت شد' : 'ذخیره شد'); render(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+    SF_DIRTY.hrClose = false; state.hrForm = null; await loadHrData(); showToast(f.id==='new' ? 'درخواست ثبت شد' : 'ثبت شد'); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function hrDeleteReq(type, id){
   if(!await dkConfirm('این درخواست حذف شود؟')) return;
@@ -676,7 +676,7 @@ function hrBonusForm(p){
   const dis = ro ? 'disabled' : '';
   const ch = ro ? '' : 'onchange="hrBonusRefresh()"';
   const sorted = rows.slice().sort((a,b)=>b.score-a.score);
-  return stdFormHtml({ entity:'دورهٔ پاداش', isEdit:!!p, name: p ? p.title : '', width:980, noPrint:true, stayOpen:true, readOnly:ro, saveLabel: ro ? null : 'ذخیره',
+  return stdFormHtml({ entity:'دورهٔ پاداش', isEdit:!!p, name: p ? p.title : '', width:980, noPrint:true, stayOpen:true, readOnly:ro, saveLabel: ro ? null : 'ثبت',
     onSave: ro ? null : 'hrSaveBonus(false)', onClose:'hrClose', onDelete: p && !ro ? `hrDeleteBonus(${p.id})` : null,
     footExtra: ro ? '' : `<button type="button" class="btn secondary" onclick="hrBonusRefresh()">محاسبهٔ دوباره</button><button type="button" class="btn secondary" onclick="hrSaveBonus(true)">تأیید نهایی</button>`,
     tools: p && p.approved && HR.pay ? `<button type="button" class="sf-ico" title="لغو تأیید" onclick="hrSaveBonus(false, true)">↺</button>` : '', body:`
@@ -702,8 +702,8 @@ async function hrSaveBonus(approve, unapprove){
     body = { id: p ? p.id : 0, title, year:c.y, fromMonth:c.fm, toMonth:c.tm, pool:c.pool, weights:c.w, approved:!!approve,
       rows: c.rows.map(r=>({ employeeId:r.employeeId, metrics:r.metrics, managerScore:r.manager, score:r.score, amount:r.amount })) };
   }
-  try{ const r = await api('hr_bonus_save', {method:'POST', body}); SF_DIRTY.hrClose = false; await loadHrData(); state.hrForm = { type:'bonus', id:r.id }; state.hrBonusRows = null; state.hrBonusHead = null; showToast(approve ? 'دوره تأیید شد' : 'ذخیره شد'); render(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ const r = await api('hr_bonus_save', {method:'POST', body}); SF_DIRTY.hrClose = false; await loadHrData(); state.hrForm = { type:'bonus', id:r.id }; state.hrBonusRows = null; state.hrBonusHead = null; showToast(approve ? 'دوره تأیید شد' : 'ثبت شد'); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function hrDeleteBonus(id){
   if(!await dkConfirm('این دوره حذف شود؟')) return;

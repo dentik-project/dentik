@@ -68,9 +68,9 @@ function siteListHtml(list, sel){
       <div class="sc-sub"><span>${siteEsc(String(c.last_text||'').slice(0, 60))}</span>${c.unread ? `<i class="num">${fmtNum(c.unread)}</i>` : ''}</div></button>`).join('') || '<div class="tf-note" style="padding:14px">گفتگویی نیست</div>';
 }
 function siteBubblesHtml(id){
-  const ms = SITE.msgs[id] || [], who = uid => (userById(String(uid))||{}).fullName || 'کارشناس';
+  const ms = SITE.msgs[id] || [], chat = SITE.chats.find(c=>c.id===id), cname = chat ? siteChatName(chat) : '', who = uid => (userById(String(uid))||{}).fullName || 'کارشناس';
   const b = ms.map(m=> m.kind==='form' ? `<div class="sc-sys">✓ اطلاعات تماس: ${siteEsc(m.text)}</div>`
-    : `<div class="sc-b ${m.sender==='visitor' ? 'v' : 'a'}">${siteEsc(m.text)}<span class="sc-t">${m.sender==='agent' && String(m.user_id)!==String((state.authUser||{}).id) ? who(m.user_id)+' · ' : ''}<span class="num">${siteTime(m.created_at)}</span></span></div>`).join('');
+    : `<div class="sc-b ${m.sender==='visitor' ? 'v' : 'a'}">${siteEsc(m.text)}<span class="sc-t">${m.sender==='visitor' ? (cname ? siteEsc(cname) + ' · ' : '') : String(m.user_id)!==String((state.authUser||{}).id) ? who(m.user_id)+' · ' : ''}<span class="num">${siteTime(m.created_at)}</span></span></div>`).join('');
   return (b || '<div class="sc-sys">پیامی نیست</div>') + (SITE.typing[id] ? '<div class="sc-b v sc-typing"><i></i><i></i><i></i></div>' : '');
 }
 /* به‌روزرسانی بی‌دست‌زدن به کادر پاسخ */
@@ -269,7 +269,7 @@ function pageSiteInstall(){
       <div class="co-grid">${f('st-chatlim', 'سقف گفتگوی تازه در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.chatLimit ?? 60))}${f('st-formlim', 'سقف فرم در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.formLimit ?? 20))}</div>
       <div class="de-hint">این سقف برای کل گفتگوهای سایت نیست؛ فقط جلوی ربات‌هایی را می‌گیرد که از یک آی‌پی پشت‌سرهم گفتگو یا فرم می‌سازند. مشتری‌هایی که از اینترنت‌های مختلف می‌آیند هر تعداد باشند پذیرفته می‌شوند.</div>`))}
     ${sec('diag', card('عیب‌یابی اتصال', 'آخرین فعالیت و درخواست‌های ردشده', siteDiagHtml()))}
-    ${ed ? `<div class="st-save"><button class="btn" onclick="siteSaveSettings(false)">ذخیره</button></div>` : ''}
+    ${ed ? `<div class="st-save"><button class="btn" onclick="siteSaveSettings(false)">ثبت</button></div>` : ''}
   </div>`;
   return pageShell({ title:'سایت', body });
 }
@@ -280,7 +280,7 @@ async function siteSaveSettings(newKey, newWebhook){
   const body = { enabled: !!(document.getElementById('st-on')||{}).checked, chat: !!(document.getElementById('st-chat')||{}).checked, origins: lines('st-origins'), title:v('st-title'), agentName:v('st-agent'),
     color:v('st-color'), greeting:v('st-greet'), offline:v('st-off'), products: lines('st-products'), ownerUserId: +v('st-owner')||0, chatLimit: +toLatinDigits(v('st-chatlim'))||0, formLimit: +toLatinDigits(v('st-formlim'))||0, newKey: !!newKey, newWebhook: !!newWebhook };
   if(body.enabled && !body.origins.length){ alert('دامنهٔ سایت را وارد کنید (مثلاً https://www.example.ir).'); return; }
-  try{ await api('site_settings_save', {method:'POST', body}); SITE.cfg = null; showToast('ذخیره شد'); render(); }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('site_settings_save', {method:'POST', body}); SITE.cfg = null; showToast('ثبت شد'); render(); }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 
 ICO.globe = ICO.globe || '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';

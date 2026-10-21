@@ -271,7 +271,7 @@ function permsPick(v){
 function permsSwitchTo(uid){ const u = APP_USERS.find(x=>String(x.id)===String(uid)); if(u && u.roleId) openPermsEditor(u.roleId, u.id); }
 function closePermsEditor(){ state.permsEditorRoleId = null; state.permsEditorUserId = null; render(); }
 function permKeyChecked(role, key){ if(role.id === 'admin') return true; const v = role.permissions[key]; return v===true || v===1; }
-/* ذخیرهٔ چند تیک با هم. روشن کردن «تیم»، «همه» یا هر فعالیت دیگری، «مشاهده»ی همان بخش را هم روشن می‌کند (بی مشاهده تب دیده نمی‌شود)؛
+/* ثبت چند تیک با هم. روشن کردن «تیم»، «همه» یا هر فعالیت دیگری، «مشاهده»ی همان بخش را هم روشن می‌کند (بی مشاهده تب دیده نمی‌شود)؛
    خاموش کردن «مشاهده» فقط همان را خاموش می‌کند (مثلاً «ثبت مشتری» از داخل فاکتور بدون دیدن فهرست مشتری‌ها ممکن است). */
 function permWrite(roleId, pairs){
   const role = roleById(roleId); if(!role) return;
@@ -289,8 +289,8 @@ function permWrite(roleId, pairs){
   render();
   /* همه با هم در یک درخواست و یک تراکنش؛ اگر سرور نپذیرفت، دلیلش نشان داده و وضعیت واقعی دوباره خوانده می‌شود */
   api('permissions_save', {method:'POST', body:{ roleId, perms:writes }})
-    .then(()=>showToast('دسترسی ذخیره شد'))
-    .catch(e=>{ alert(e.message || 'خطا در ذخیرهٔ دسترسی'); loadUsersAndRoles().then(render); });
+    .then(()=>showToast('دسترسی ثبت شد'))
+    .catch(e=>{ alert(e.message || 'خطا در ثبت دسترسی'); loadUsersAndRoles().then(render); });
 }
 function permRowByKey(key){ for(const g of permCatalog()) for(const r of g.items) if(r.key===key) return r; return null; }
 function togglePermKey(roleId, key, checked){ permWrite(roleId, [[key, checked]]); }
@@ -404,7 +404,7 @@ async function brandDrop(e, targetId){
   if(from<0 || to<0 || from===to) return;
   a.splice(to, 0, a.splice(from, 1)[0]); render();
   try{ await api('branding_fields_save', {method:'POST', body:{fields:a}}); await loadBranding(); render(); }
-  catch(err){ alert(err.message||'خطا در ذخیره'); }
+  catch(err){ alert(err.message||'خطا در ثبت'); }
 }
 function openBrandItemForm(id){ state.brandItemForm = { id: id||null }; render(); }
 function closeBrandItemForm(){ state.brandItemForm = null; render(); }
@@ -434,7 +434,7 @@ async function saveBrandItemForm(){
     state.brandItemForm = saved ? { id:saved.id } : null;
     render();
     return true;
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteBrandItem(id){
   const f = BRANDING_FIELDS.find(x=>x.id===id); if(!f) return;
@@ -448,8 +448,8 @@ async function saveBrandingCell(fieldId, value){
   const today = getCurrentPersianYMD();
   BRANDING.extra[fieldId] = value;
   BRANDING.updatedYear = today.year; BRANDING.updatedMonth = today.month; BRANDING.updatedDay = today.day;
-  try{ await saveBrandingApi({ extra: JSON.stringify(BRANDING.extra), updatedYear:today.year, updatedMonth:today.month, updatedDay:today.day }); dentikToast('ذخیره شد'); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await saveBrandingApi({ extra: JSON.stringify(BRANDING.extra), updatedYear:today.year, updatedMonth:today.month, updatedDay:today.day }); dentikToast('ثبت شد'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 function closeBrandFieldsModal(){ state.brandFieldsDraft = null; render(); }
 function brandFieldsHarvest(){
@@ -492,7 +492,7 @@ async function segDropRow(e, targetId){
   sib.forEach((x,i)=>{ x.sortOrder = i; });
   render();
   try{ await api('segments_reorder', {method:'POST', body:{order: sib.map(x=>({id:x.id, sortOrder:x.sortOrder}))}}); }
-  catch(err){ showToast('خطا در ذخیرهٔ ترتیب'); }
+  catch(err){ showToast('خطا در ثبت ترتیب'); }
 }
 function openSegGroupsModal(){ state.segGroupsModal = true; render(); }
 function closeSegGroupsModal(){ state.segGroupsModal = false; render(); }
@@ -608,7 +608,7 @@ function priceUpdateModalHtml(){
         <div class="field"><label>نرخ دلار جدید (تومان)</label><input id="price-rate-input" type="text" inputmode="numeric" oninput="this.value=fmtNum(parseFa(this.value))"/></div>` });
   }
   const draft = state.priceUpdateDraft;
-  return stdFormHtml({ entity:'بازبینی لیست قیمت جدید', isEdit:true, name:'', width:560, onSave:`saveBulkPrices()`, saveLabel:'ذخیرهٔ لیست قیمت', onClose:'closePriceUpdateModal', body:`
+  return stdFormHtml({ entity:'بازبینی لیست قیمت جدید', isEdit:true, name:'', width:560, onSave:`saveBulkPrices()`, saveLabel:'ثبت لیست قیمت', onClose:'closePriceUpdateModal', body:`
       <div style="font-size:12px;color:var(--ink-faint);margin-bottom:12px">نرخ دلار: ${fmtNum(draft.rate)} تومان — می‌تونی قیمت هرکدوم رو قبل از ذخیره ویرایش کنی</div>
       <div class="xlsx-wrap" style="max-height:360px;overflow-y:auto">
         <table class="xlsx">
@@ -646,7 +646,7 @@ async function saveBulkPrices(){
     state.priceUpdateDraft = null;
     await Promise.all([loadProducts(), loadPriceSettings()]);
     render();
-  }catch(e){ alert(e.message||'خطا در ذخیرهٔ لیست قیمت'); }
+  }catch(e){ alert(e.message||'خطا در ثبت لیست قیمت'); }
 }
 async function deleteBusinessUnit(id){
   if(!await dkConfirm('این واحد حذف شود؟')) return;
@@ -804,9 +804,9 @@ function closeFeedbackModal(){ state.feedbackModal = false; render(); }
 function feedbackModalHtml(){
   if(!state.feedbackModal) return '';
   const mine = MY_FEEDBACK.slice().sort((a,b)=>compareYMD(b.year,b.month,b.day, a.year,a.month,a.day));
-  return stdFormHtml({ entity:'تیکت پشتیبانی', isEdit:false, name:'', width:480, formKey:'feedback', onSave:`submitFeedback(false)`, saveLabel:'ثبت تیکت پشتیبانی', onClose:'closeFeedbackModal', body:`<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار داری، اینجا تیکت پشتیبانی ثبت کن</div>
-      <div class="field"><label>عنوان</label><input id="fb-title" placeholder="مثلاً: خطا در ثبت فروش"/></div>
-      <div class="field"><label>شرح</label><textarea id="fb-text" style="min-height:90px" placeholder="مثلاً: توی صفحهٔ فلان، دکمهٔ فلان کار نمی‌کنه..."></textarea></div>
+  return stdFormHtml({ entity:'تیکت', isEdit:false, name:'', width:480, formKey:'feedback', onSave:`submitFeedback(true)`, onSaveStay:`submitFeedback(false)`, saveLabel:'ثبت و بستن', onClose:'closeFeedbackModal', body:`<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار داری، اینجا تیکت پشتیبانی ثبت کن</div>
+      <div class="field"><label>عنوان</label><input id="fb-title" placeholder="فقط عنوان تیکت را بنویسید"/></div>
+      <div class="field"><label>شرح</label><textarea id="fb-text" style="min-height:90px" placeholder="مشکل را کامل و با جزئیات شرح دهید: در کدام صفحه، چه کاری کردید و چه اتفاقی افتاد"></textarea></div>
 
       <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border)">
         <div style="font-size:13px;font-weight:800;margin-bottom:8px">گزارش بهبود نرم‌افزار</div>
@@ -841,6 +841,7 @@ async function submitFeedback(closeAfter){
     showToast('تیکت پشتیبانی ثبت شد');
     document.getElementById('fb-text').value = '';
     await loadMyFeedback();
+    SF_DIRTY['closeFeedbackModal'] = false;
     if(closeAfter) state.feedbackModal = false;
     render();
   }catch(e){ alert(e.message || 'خطا در ثبت تیکت'); }
@@ -852,7 +853,7 @@ async function setFeedbackStatus(id, status, extra){
     const f=FEEDBACK_LIST.find(x=>x.id===id);
     if(f){ f.status=status; if(extra){ f.resolutionNote=extra.resolutionNote; f.resolvedYear=extra.resolvedYear; f.resolvedMonth=extra.resolvedMonth; f.resolvedDay=extra.resolvedDay; } }
     render();
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 function openResolveFeedbackModal(id){ state.resolveFeedbackId = id; render(); }
 function closeResolveFeedbackModal(){ state.resolveFeedbackId = null; render(); }
@@ -954,8 +955,8 @@ async function saveFeedbackAdminForm(){
     }
     state.feedbackAdminForm = null;
     await loadFeedbackList(); render();
-    showToast(f? 'تیکت ذخیره شد' : 'تیکت پشتیبانی ثبت شد');
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+    showToast(f? 'تیکت ثبت شد' : 'تیکت پشتیبانی ثبت شد');
+  }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteFeedback(id){
   if(!await dkConfirm('این تیکت حذف شود؟')) return;
@@ -985,7 +986,7 @@ async function saveUserModal(){
     state.userModal = null;
     await loadUsersAndRoles();
     render();
-  }catch(e){ alert(e.message || 'خطا در ذخیره کاربر'); }
+  }catch(e){ alert(e.message || 'خطا در ثبت کاربر'); }
 }
 async function toggleUserActive(id){
   try{ await api('users_toggle_active', {method:'POST', body:{id}}); await loadUsersAndRoles(); render(); }
@@ -1012,7 +1013,7 @@ async function saveRoleModal(){
     state.roleModal = null;
     await loadUsersAndRoles();
     render();
-  }catch(e){ alert(e.message || 'خطا در ذخیره نقش'); }
+  }catch(e){ alert(e.message || 'خطا در ثبت نقش'); }
 }
 async function deleteRole(id){
   const ro = roleById(id);
@@ -1058,7 +1059,7 @@ async function togglePermission(roleId, pageId, checked){
   const ro = roleById(roleId);
   if(ro) ro.permissions[pageId] = checked;
   try{ await api('permission_toggle', {method:'POST', body:{roleId, pageId, allowed:checked}}); }
-  catch(e){ showToast('خطا در ذخیره دسترسی'); }
+  catch(e){ showToast('خطا در ثبت دسترسی'); }
 }
 function userModalHtml(){
   if(!state.userModal) return '';
@@ -1094,7 +1095,7 @@ function closeProfileModal(){ state.profileModal = false; render(); }
 function profileModalHtml(){
   if(!state.profileModal) return '';
   const fullName = state.authUser ? state.authUser.fullName : '';
-  return stdFormHtml({ entity:'پروفایل', isEdit:true, name:'', width:420, onSave:`saveProfileModal()`, saveLabel:'ذخیره', onClose:'closeProfileModal', body:`
+  return stdFormHtml({ entity:'پروفایل', isEdit:true, name:'', width:420, onSave:`saveProfileModal()`, saveLabel:'ثبت', onClose:'closeProfileModal', body:`
       <div class="field"><label>نام کامل</label><input id="profile-fullname" value="${fullName}"/></div>
       <div class="doc-sec-title" style="margin-top:18px">تغییر رمز عبور <span style="font-weight:500;color:var(--ink-faint)">(اختیاری)</span></div>
       <div class="field"><label>رمز فعلی</label><input id="cp-current" type="password"/></div>
@@ -1123,7 +1124,7 @@ async function saveProfileModal(){
     showToast(wantsPw ? 'پروفایل و رمز عبور به‌روزرسانی شد' : 'پروفایل به‌روزرسانی شد');
     state.profileModal = false;
     render();
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 function openChangePasswordModal(){ state.changePasswordModal = true; state.mobileUserMenuOpen = false; state.changePasswordError = ''; render(); }
 function closeChangePasswordModal(){ state.changePasswordModal = false; render(); }

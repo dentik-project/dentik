@@ -47,7 +47,7 @@ function rptNote(t){ return `<div class="tf-note" style="margin-bottom:10px">${t
 function rptShell(title, body, extraTools){
   /* هر جزئیات یا ریز گزارش (rptDrill) دکمهٔ بازگشت دارد، حتی اگر خود گزارش نگذاشته باشد */
   let backBar = '';
-  if(state.rptDrill){ extraTools = String(extraTools||'').replace(/<button type="button" class="back-btn"[\s\S]*?<\/button>/g, ''); backBar = `<div class="back-bar">${rptBack()}</div>`; }
+  if(state.rptDrill){ extraTools = String(extraTools||'').replace(/<button type="button" class="back-btn"[\s\S]*?<\/button>/g, ''); if(HUB_CTX){ HUB_CTX.crumbBack = true; HUB_CTX.crumbLast = title; } else backBar = `<div class="back-bar">${rptBack()}</div>`; }
   const segs = []; extraTools = String(extraTools||'').replace(/<div class="inv-mode[^"]*">[\s\S]*?<\/div>/g, m=>{ segs.push(m.replace(/ dt-right| fin-budmode/g, '')); return ''; });
   const bar = segs.length ? `<div class="rpt-seg">${segs.join('')}</div>` : '';
   /* نوار حالت/سطح: زیر کارت‌های خود گزارش و بالای جدول */
@@ -586,6 +586,7 @@ function pageRptGroup(g){
   if(!cur) return pageShell({ body:'<div class="tf-note">به گزارشی در این بخش دسترسی ندارید.</div>' });
   if(state.rptDrillGroup!==g+':'+cur[0]){ state.rptDrill = null; state.rptDrillGroup = g+':'+cur[0]; }
   RPT_MEMO = null;
+  if(HUB_CTX){ const gl = (typeof RPT_LAYOUT!=='undefined' && RPT_LAYOUT.find(x=>x[0]===g)||[])[1]; HUB_CTX.crumb = [gl||'', cur[1]].filter(Boolean); }
   if(HUB_CTX) HUB_CTX.subTabs = `<div class="rpt-seg-tabs">${items.map(([id, label])=>`<button class="chip-filter ${cur[0]===id?'active':''}" onclick="setRptSub('${g}','${id}')">${label}</button>`).join('')}</div>`;
   return cur[3]();
 }
@@ -652,7 +653,7 @@ function invOpeningCostHtml(){
   if(!state.invOpenCost) return '';
   const rows = invZeroOpening().map(a=>{ const p = invProduct(a.productId) || {}, nx = (INV.items||[]).filter(i=>+i.productId===+a.productId && i.qty).map(i=>({ i, p:invPurchase(i.purchaseId) })).filter(x=>x.p).sort((x, y)=>x.p.key-y.p.key)[0];
     return { a, name:p.name||'—', sug: nx ? Math.round(invLineNet(nx.i)/nx.i.qty) : 0 }; }).sort((x, y)=>x.name.localeCompare(y.name, 'fa'));
-  return stdFormHtml({ entity:'بهای اول دوره', isEdit:false, name:'', width:620, noPrint:true, saveLabel:'ذخیره', onSave:'saveInvOpeningCost()', onClose:'closeInvOpeningCost', body:`
+  return stdFormHtml({ entity:'بهای اول دوره', isEdit:false, name:'', width:620, noPrint:true, saveLabel:'ثبت', onSave:'saveInvOpeningCost()', onClose:'closeInvOpeningCost', body:`
     <div class="de-hint" style="margin-bottom:8px">بهای واحد موجودی اول دورهٔ هر کالا را بنویسید (تومان). «پیشنهاد» = اولین قیمت خرید ثبت‌شدهٔ بعدی همان کالا؛ خالی بماند یعنی تغییر نکند.</div>
     <div class="sa-list">${rows.map(r=>`<div><span>${mkEsc(r.name)} <span class="fin-dim num">(${invQtyFmt(r.a.qty)})</span></span>
       <input id="ioc-${r.a.id}" class="num" inputmode="numeric" style="width:150px" value="${r.sug ? fmtNum(r.sug) : ''}" placeholder="${r.sug ? '' : 'قیمت سال قبل'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>`).join('') || '<div>همهٔ موجودی‌های اول دوره بها دارند.</div>'}</div>` });
@@ -661,5 +662,5 @@ async function saveInvOpeningCost(){
   const rows = invZeroOpening().map(a=>({ id:a.id, unitCost: parseFa((document.getElementById('ioc-'+a.id)||{}).value||'') })).filter(r=>r.unitCost>0);
   if(!rows.length){ closeInvOpeningCost(); return true; }
   try{ await api('inv_opening_cost_save', {method:'POST', body:{ rows }}); state.invOpenCost = false; await loadInvData(); INV_MEMO = null; RPT_MEMO = null; showToast(`بهای اول دورهٔ ${fmtNum(rows.length)} کالا ثبت شد`); render(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); return false; }
+  catch(e){ alert(e.message||'خطا در ثبت'); return false; }
 }

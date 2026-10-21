@@ -28,15 +28,15 @@ function settingsCompanyHtml(){
     ${block('legal', 'شرکت (حقوقی) — فاکتور نوع دوم', 'فاکتوری که مالیات بر ارزش افزوده دارد با مشخصات حقوقی شرکت پرینت می‌شود.')}
     <div style="height:18px"></div>
     <div class="field"><label>متن پایین فاکتور</label><textarea id="co-footer" ${ro?'disabled':''} placeholder="مثلاً: کالای فروخته‌شده تا ۷ روز با فاکتور قابل تعویض است.">${coEsc(c.footer)}</textarea></div>
-    ${ro ? '' : `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" onclick="saveCompanySettings()">ذخیره</button></div>`}
+    ${ro ? '' : `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" onclick="saveCompanySettings()">ثبت</button></div>`}
   </div>`;
 }
 async function saveCompanySettings(){
   const v = id => (document.getElementById(id)||{}).value || '';
   const val = { footer: v('co-footer') };
   ['personal','legal'].forEach(kind=>{ val[kind] = {}; CO_FIELDS[kind].forEach(([k])=>{ val[kind][k] = v(`co-${kind}-${k}`).trim(); }); });
-  try{ await api('app_settings_save', {method:'POST', body:{ key:'company', value:val }}); APP_SET.company = val; showToast('اطلاعات شرکت ذخیره شد'); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('app_settings_save', {method:'POST', body:{ key:'company', value:val }}); APP_SET.company = val; showToast('اطلاعات شرکت ثبت شد'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 
 /* ---- گارانتی‌ها ---- */
@@ -113,8 +113,8 @@ async function saveWarrantyType(){
   const body = { id: f.id==='new' ? 0 : f.id, title:v('war-title').trim(), months:parseFa(v('war-months')), terms:v('war-terms'),
     categories:[...document.querySelectorAll('input[name="war-cat"]:checked')].map(i=>i.value), active: !!(document.getElementById('war-active')||{}).checked };
   if(!body.title){ alert('عنوان گارانتی را بنویسید.'); return; }
-  try{ const r = await api('warranties_save', {method:'POST', body}); await loadWarranties(); state.warForm = { id: r && r.id ? +r.id : f.id }; sfForgetInputs('closeWarrantyTypes'); showToast('گارانتی ذخیره شد'); render(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ const r = await api('warranties_save', {method:'POST', body}); await loadWarranties(); state.warForm = { id: r && r.id ? +r.id : f.id }; sfForgetInputs('closeWarrantyTypes'); showToast('گارانتی ثبت شد'); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteWarrantyType(id){
   if(!await dkConfirm('این گارانتی حذف شود؟ (اگر روی فاکتوری ثبت شده باشد فقط غیرفعال می‌شود)')) return;
@@ -157,7 +157,7 @@ const INV_PRINT_SHOW = [['logo','لوگو'],['seller','مشخصات فروشند
 const INV_PRINT_DEF = { show:{ logo:1, seller:1, buyer:1, serial:1, disc:1, tax:1, words:1, note:1, owner:0, sign:1, footer:1, warranty:1 }, logo:'', sign:'', stamp:'', paper:'A4' };
 function invPrintCfg(){ const c = appSettings().invoicePrint || {}; return Object.assign({}, INV_PRINT_DEF, c, { show:Object.assign({}, INV_PRINT_DEF.show, c.show||{}) }); }
 const canPrintCfg = () => canEditInvoiceTpl() || canCompany();
-/* پیش‌نویس تنظیمات تا «ذخیرهٔ تنظیمات پرینت» */
+/* پیش‌نویس تنظیمات تا «ثبت تنظیمات پرینت» */
 const invPrintDraft = () => state.invPrintDraft || (state.invPrintDraft = JSON.parse(JSON.stringify(invPrintCfg())));
 function invPrintToggle(k){ const d = invPrintDraft(); d.show[k] = d.show[k] ? 0 : 1; state.invPrintDirty = true; state.salePrintMeta = { id:state.salePrint.id, m:salePrintHarvest() }; render(); }
 function invPrintPaper(v){ invPrintDraft().paper = v; state.invPrintDirty = true; state.salePrintMeta = { id:state.salePrint.id, m:salePrintHarvest() }; render(); }
@@ -174,8 +174,8 @@ function invPrintImage(kind, input){
 }
 function invPrintImageClear(kind){ invPrintDraft()[kind] = ''; state.invPrintDirty = true; state.salePrintMeta = { id:state.salePrint.id, m:salePrintHarvest() }; render(); }
 async function invPrintCfgSave(){
-  try{ const v = invPrintDraft(); await api('app_settings_save', {method:'POST', body:{ key:'invoicePrint', value:v }}); APP_SET.invoicePrint = JSON.parse(JSON.stringify(v)); state.invPrintDirty = false; showToast('تنظیمات پرینت ذخیره شد'); render(); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ const v = invPrintDraft(); await api('app_settings_save', {method:'POST', body:{ key:'invoicePrint', value:v }}); APP_SET.invoicePrint = JSON.parse(JSON.stringify(v)); state.invPrintDirty = false; showToast('تنظیمات پرینت ثبت شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 function invPrintSettingsHtml(){
   const d = invPrintDraft();
@@ -190,7 +190,7 @@ function invPrintSettingsHtml(){
     <div class="inv-mode tl-mode">${[['A4','A4'],['A5','A5']].map(([v, l])=>`<button type="button" class="${d.paper===v?'on':''}" onclick="invPrintPaper('${v}')">${l}</button>`).join('')}</div>
     <div class="pp-actions">${canEditInvoiceTpl() ? `<a href="#" onclick="event.preventDefault();closeSalePrint();openInvoiceTpl()">ویرایش قالب پرینت</a>` : ''}
       <span class="fin-dim">مشخصات فروشنده از «تنظیمات › عمومی › اطلاعات شرکت»</span>
-      <button type="button" class="btn small" ${state.invPrintDirty ? '' : 'disabled'} onclick="invPrintCfgSave()">ذخیرهٔ تنظیمات پرینت</button></div>
+      <button type="button" class="btn small" ${state.invPrintDirty ? '' : 'disabled'} onclick="invPrintCfgSave()">ثبت تنظیمات پرینت</button></div>
   </details>`;
 }
 function salePrintFormHtml(){

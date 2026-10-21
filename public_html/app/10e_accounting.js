@@ -77,8 +77,8 @@ async function saveCoa(){
   const body = { name };
   if(isEdit){ const x = FIN.coa.find(c=>c.id===f); body.id = f; body.code = x.code; }
   else { const d = toLatinDigits((document.getElementById('coa-code')||{}).value||'').replace(/\D/g, ''); if(d.length!==1){ alert('یک رقم برای کد وارد کنید.'); return; } body.code = (f.parent||'') + d; }
-  try{ await api('fin_coa_save', {method:'POST', body}); await loadFinData(); SF_DIRTY.closeCoa = false; closeCoa(); showToast('ذخیره شد'); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('fin_coa_save', {method:'POST', body}); await loadFinData(); SF_DIRTY.closeCoa = false; closeCoa(); showToast('ثبت شد'); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteCoa(id){
   if(!await dkConfirm('این حساب حذف شود؟')) return;
@@ -202,8 +202,8 @@ async function saveFinJournal(){
   if(d!==c){ alert(`جمع بدهکار (${fmtNum(d)}) و بستانکار (${fmtNum(c)}) برابر نیست.`); return; }
   const body = { year:v('cal-date-year-finj'), month:v('cal-date-month-finj'), day, description:v('fj-desc'), ownerId:v('fj-owner'), lines };
   if(state.fjForm!=='new') body.id = state.fjForm;
-  try{ const r = await api('fin_journal_save', {method:'POST', body}); await loadFinData(); RPT_MEMO = null; state.fjForm = r.id; sfForgetInputs('closeFinJournal'); showToast('سند ذخیره شد'); render(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ const r = await api('fin_journal_save', {method:'POST', body}); await loadFinData(); RPT_MEMO = null; state.fjForm = r.id; sfForgetInputs('closeFinJournal'); showToast('سند ثبت شد'); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteFinJournal(id){
   if(!await dkConfirm('این سند حذف شود؟')) return;

@@ -298,7 +298,24 @@ function runShortLabel(processId){
   return (ACTIVITIES.find(a=>a.id===processId)||{}).title || 'فرم';
 }
 function processRunLogs(processId){ return ACTIVITY_LOGS.filter(l=>l.activityId===processId && l.result).sort((a,b)=>a.id-b.id); }
-function runDataOf(l){ let d={}; try{ d = JSON.parse(l.result||'{}'); }catch(e){} return Array.isArray(d)? {status:'done', steps:d} : (d||{}); }
+/* اجراهای قدیمیِ فرایند خدمات ۷ مرحله دارند؛ هنگام خواندن به ۴ مرحلهٔ فعلی تبدیل می‌شوند (مرحلهٔ ادغام‌شده فقط وقتی انجام‌شده است که هر دو انجام شده باشند) */
+const RUN_MERGE = { 'عیب‌یابی و برآورد هزینه':['پذیرش کالا','پذیرش کالا و عیب‌یابی'], 'کنترل کیفیت و تست نهایی':['انجام خدمات','انجام خدمات و تست'], 'تسویه مالی':['صدور فاکتور','فاکتور و تسویه'] };
+const RUN_RENAME = { 'پذیرش کالا':'پذیرش کالا و عیب‌یابی', 'انجام خدمات':'انجام خدمات و تست', 'صدور فاکتور':'فاکتور و تسویه' };
+function runNormalizeSteps(d){
+  const st = d && d.steps; if(!Array.isArray(st) || !st.some(x=>x && RUN_MERGE[x.title])) return d;
+  const out = [];
+  st.forEach(x=>{
+    const m = x && RUN_MERGE[x.title]; if(!m) { out.push(x); return; }
+    const t = st.find(y=>y && y.title===m[0]);
+    if(!t){ out.push(Object.assign({}, x, { title:m[1] })); return; }
+    t.manualDone = !!(t.manualDone && x.manualDone);
+    t.fields = (t.fields||[]).concat((x.fields||[]).filter(f=>!(t.fields||[]).some(g=>g.id===f.id)));
+    t.fieldValues = Object.assign({}, x.fieldValues||{}, t.fieldValues||{});
+  });
+  out.forEach(x=>{ if(x && RUN_RENAME[x.title]){ x.title = RUN_RENAME[x.title]; x.checklist = ''; x.checklistDone = []; } });
+  d.steps = out; return d;
+}
+function runDataOf(l){ let d={}; try{ d = JSON.parse(l.result||'{}'); }catch(e){} return Array.isArray(d)? {status:'done', steps:runNormalizeSteps({steps:d}).steps} : runNormalizeSteps(d||{}); }
 function nextRunTitle(processId){ return nextSeqTitle(runShortLabel(processId), processRunLogs(processId).map(l=>runDataOf(l).title||'')); }
 /* عنوان نمایشی یک اجرا: عنوان ثبت‌شده، وگرنه «نام کوتاه + شمارهٔ ردیف» */
 function runLogTitle(l){
@@ -362,7 +379,7 @@ async function deleteProcessRun(logId){
   }catch(e){ showToast(e.message||'خطا در حذف'); }
 }
 function servicesProcess(){ return PROCESS_RUN_PAGES.services.getProc(); }
-/* فرم‌های خدمات (0044): شمارهٔ هر فرم و خلاصه‌اش از جدول service_orders (با هر ذخیرهٔ فرم به‌روز می‌شود) */
+/* فرم‌های خدمات (0044): شمارهٔ هر فرم و خلاصه‌اش از جدول service_orders (با هر ثبت فرم به‌روز می‌شود) */
 const SVCO = { loaded:false, loading:false, byRun:{} };
 function svcOrdersEnsure(){
   const p = servicesProcess(); if(!p || SVCO.loading) return;
@@ -430,13 +447,13 @@ function settingsLoginHtml(){
       <div class="st-d">${ready ? 'هر کاربر می‌تواند با رمز یا با کد پیامکی وارد شود (کد ۵ رقمی، ۲ دقیقه اعتبار، با همان شمارهٔ موبایلی که نام کاربری اوست).' : 'برای ورود با پیامک، اول در «ارتباطات › پیامک» کلید پنل و شمارهٔ خط را ثبت کنید.'}
         پنج تلاش ناموفق در ۱۵ دقیقه ورود همان شماره را ۱۵ دقیقه قفل می‌کند.</div>
       <label class="ts-row"><input type="checkbox" id="auth-smsonly" ${a.smsOnly ? 'checked' : ''} ${ready ? '' : 'disabled'}/><span>فقط ورود با پیامک (ورود با رمز فقط برای مدیر سیستم می‌ماند تا اگر پنل پیامک از کار افتاد، کسی پشت در نماند)</span></label>
-      <div class="st-actions"><button class="btn" onclick="saveAuthSettings()">ذخیره</button></div></div></div>`;
+      <div class="st-actions"><button class="btn" onclick="saveAuthSettings()">ثبت</button></div></div></div>`;
 }
 async function saveAuthSettings(){
   const smsOnly = !!(document.getElementById('auth-smsonly')||{}).checked;
   if(smsOnly && !await dkConfirm('از این به بعد کاربران (جز مدیر سیستم) فقط با کد پیامکی وارد می‌شوند. ادامه می‌دهید؟')) return;
-  try{ await api('app_settings_save', {method:'POST', body:{ key:'auth', value:{ smsOnly } }}); APP_SET.auth = { smsOnly }; showToast('ذخیره شد'); render(); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('app_settings_save', {method:'POST', body:{ key:'auth', value:{ smsOnly } }}); APP_SET.auth = { smsOnly }; showToast('ثبت شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 function setSettingsSubTab(t){ state.settingsSubTab = t; render(); }
 function pageSettingsHub(){
@@ -534,8 +551,8 @@ async function saveSimpleForm(){
   const name = document.getElementById('sf-name').value.trim();
   if(!name){ alert('عنوان را وارد کنید.'); return; }
   const d = Object.assign({ name }, def.read? def.read() : {});
-  try{ await def.save(f.id, d); state.simpleForm = null; render(); dentikToast(f.id? 'ذخیره شد' : `${def.entity} اضافه شد`); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await def.save(f.id, d); state.simpleForm = null; render(); dentikToast(f.id? 'ثبت شد' : `${def.entity} اضافه شد`); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 /* فهرستِ قابل‌مدیریت از داخل یک فرم دیگر (مثلاً دسته‌بندی‌ها در فرم محصول): کلیک روی هر ردیف = همان فرم استاندارد */
 function listManagerHtml(kind, closeFn){
@@ -602,18 +619,18 @@ function dbOffsiteHtml(){
     <div class="st-grid"><div class="field"><label>سرور (host)</label><input id="off-host" dir="ltr" value="${q(c.host)}" placeholder="backup.example.com"/></div>
       <div class="field"><label>پورت</label><input id="off-port" class="num" dir="ltr" value="${q(c.port||21)}"/></div>
       <div class="field"><label>نام کاربری</label><input id="off-user" dir="ltr" value="${q(c.user)}" autocomplete="off"/></div>
-      <div class="field"><label>رمز</label><input id="off-pass" type="password" dir="ltr" autocomplete="new-password" placeholder="${c.hasPass ? '•••••• ذخیره شده' : ''}"/></div>
+      <div class="field"><label>رمز</label><input id="off-pass" type="password" dir="ltr" autocomplete="new-password" placeholder="${c.hasPass ? '•••••• ثبت شده' : ''}"/></div>
       <div class="field"><label>پوشه در مقصد</label><input id="off-dir" dir="ltr" value="${q(c.dir)}" placeholder="dentik-backups"/></div>
       <div class="field"><label>&nbsp;</label><label class="ts-row" style="margin:8px 0 0 !important"><input type="checkbox" id="off-ssl" ${c.ssl ? 'checked' : ''}/><span>اتصال امن (FTPS)</span></label></div></div>
-    <div class="st-actions"><button class="btn" onclick="dbOffsiteSave()">ذخیره</button>${c.host ? `<button class="btn secondary" onclick="dbOffsiteSend('')">ارسال آخرین بکاپ همین حالا</button>` : ''}
+    <div class="st-actions"><button class="btn" onclick="dbOffsiteSave()">ثبت</button>${c.host ? `<button class="btn secondary" onclick="dbOffsiteSend('')">ارسال آخرین بکاپ همین حالا</button>` : ''}
       ${st ? `<span class="fin-dim" style="color:${st.ok ? 'var(--green)' : 'var(--red)'}">${st.ok ? `آخرین ارسال: ${faDigits(st.at)} — ${st.file}` : `ارسال ناموفق (${faDigits(st.at)}): ${st.error||''}`}</span>` : ''}</div>
     <div class="st-d" style="margin-top:10px">بازگردانی آزمایشی: اگر در config.php یک دیتابیس خالی جدا با <span dir="ltr" class="num">define('BACKUP_TEST_DB', 'نام_دیتابیس');</span> تعریف شود، «بررسی سلامت» فایل را واقعاً در همان دیتابیس بازمی‌گرداند و شمارش جدول‌ها را مقایسه می‌کند${OFFSITE.testDb ? ` (الان: <b dir="ltr">${OFFSITE.testDb}</b>)` : ''}؛ بدون آن، کامل بودن و سالم بودن فایل و تعداد ردیف‌ها بررسی می‌شود.</div>
   </div>`;
 }
 async function dbOffsiteSave(){
   const v = id => (document.getElementById(id)||{}).value || '';
-  try{ await api('db_offsite_save', {method:'POST', body:{ host:v('off-host'), port:v('off-port'), user:v('off-user'), pass:v('off-pass'), dir:v('off-dir'), ssl:!!(document.getElementById('off-ssl')||{}).checked }}); showToast('ذخیره شد'); loadOffsite(); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('db_offsite_save', {method:'POST', body:{ host:v('off-host'), port:v('off-port'), user:v('off-user'), pass:v('off-pass'), dir:v('off-dir'), ssl:!!(document.getElementById('off-ssl')||{}).checked }}); showToast('ثبت شد'); loadOffsite(); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function dbOffsiteSend(file){
   showToast('در حال ارسال…');
@@ -676,7 +693,7 @@ function legacyImportHtml(){
   const src = r && r.source;
   const out = !r ? '' : r.error ? `<div style="color:var(--red);font-size:12.5px;line-height:2">${r.error}</div>`
     : `<div style="font-size:12.5px;line-height:2;margin-top:6px">
-      <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `وارد شد${r.backup ? ' — بکاپ قبل از ورود: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ذخیره نشد):'}</div>
+      <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `وارد شد${r.backup ? ' — بکاپ قبل از ورود: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ثبت نشد):'}</div>
       <ul style="margin:4px 18px 8px">${list(r.created, 'تازه')}${list(r.matched, 'از قبل در DENTIK بود (دوباره ساخته نشد؛ فقط جاهای خالی‌اش پر شد)')}</ul>
       ${src ? `<div class="fin-dim">جمع بدهکار سندها: ${fmtNum(src.debit_rial)} ریال (${fmtNum(src.debit_toman)} تومان) · جمع فروش: ${fmtNum(src.sales_rial)} ریال · جمع خرید: ${fmtNum(src.purchases_rial)} ریال</div>` : ''}
       ${(r.warnings||[]).length ? `<div style="color:var(--amber, #b7791f);margin-top:6px">${r.warnings.map(w=>`<div>• ${w}</div>`).join('')}</div>` : ''}
@@ -706,7 +723,7 @@ function didarImportHtml(){
   const list = o => Object.entries(o||{}).map(([k, v])=>`<li>${fmtNum(v)} ${DIDAR_LABELS[k]||k}</li>`).join('');
   const out = !r ? '' : r.error ? `<div style="color:var(--red);font-size:12.5px;line-height:2">${r.error}</div>`
     : `<div style="font-size:12.5px;line-height:2;margin-top:6px">
-      <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `وارد شد${r.backup ? ' — بکاپ قبل از ورود: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ذخیره نشد):'}</div>
+      <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `وارد شد${r.backup ? ' — بکاپ قبل از ورود: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ثبت نشد):'}</div>
       <ul style="margin:4px 18px 8px">${list(r.matched)}${list(r.created)}</ul>
       ${(r.warnings||[]).length ? `<div style="color:var(--amber, #b7791f);margin-top:6px">${r.warnings.slice(0, 30).map(w=>`<div>• ${w}</div>`).join('')}${r.warnings.length>30 ? `<div>… و ${fmtNum(r.warnings.length-30)} مورد دیگر</div>` : ''}</div>` : ''}</div>`;
   const c = L.counts || {};
@@ -763,7 +780,7 @@ function didarCustHtml(){
   const L = DB_STATUS.didarCust; if(!L || (!L.file && !state.dcReport)) return '';
   const busy = state.dbBusy, r = state.dcReport, m = L.meta || {};
   const out = !r ? '' : r.error ? `<div style="color:var(--red);font-size:12.5px">${mkEsc(r.error)}</div>` : `<div style="font-size:12.5px;line-height:2;margin-top:6px">
-    <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `ثبت شد${r.backup ? ' — بکاپ قبل از ثبت: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ذخیره نشد):'}</div>
+    <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `ثبت شد${r.backup ? ' — بکاپ قبل از ثبت: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ثبت نشد):'}</div>
     <ul style="margin:4px 18px 8px"><li>${fmtNum(r.by_mobile)} مشتری با موبایل و ${fmtNum(r.by_name)} با نام پیدا شد؛ ${fmtNum(r.created)} مشتری تازه</li>
       ${Object.entries(r.filled||{}).map(([k, v])=>`<li>${fmtNum(v)} ${DC_LABELS[k]||k}${k==='note'||k==='new_channels' ? '' : ' پر شد'}</li>`).join('')}
       <li>${fmtNum(r.sales_relinked)} فاکتور و ${fmtNum(r.receipts_relinked)} دریافتِ دیدار روی مشتریِ درست (با شماره مشتری) رفت</li></ul>
@@ -784,7 +801,7 @@ function didarSalesHtml(){
   const owners = r && r.owners_unmatched ? Object.entries(r.owners_unmatched) : [];
   const out = !r ? '' : r.error ? `<div style="color:var(--red);font-size:12.5px;line-height:2">${r.error}</div>`
     : `<div style="font-size:12.5px;line-height:2;margin-top:6px">
-      <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `وارد شد${r.backup ? ' — بکاپ قبل از ورود: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ذخیره نشد):'}</div>
+      <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `وارد شد${r.backup ? ' — بکاپ قبل از ورود: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ثبت نشد):'}</div>
       ${table}
       <ul style="margin:4px 18px 8px"><li>شروع دفاتر حسابداری: ${faDigits(String(r.cut).replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3'))} — اسناد دیدار تا همین روز وارد می‌شوند؛ بعد از آن از نرم‌افزار حسابداری آمده‌اند</li>
         <li>${fmtNum(r.persons_matched)} سند با شخص موجود (با نام) — ${fmtNum(r.persons_created)} شخص تازه ساخته شد</li>

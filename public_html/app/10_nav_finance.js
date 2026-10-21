@@ -500,10 +500,10 @@ async function saveFinTxn(){
   try{
     await api('fin_txn_save', {method:'POST', body});
     await Promise.all([loadFinData(), INV.loaded ? loadInvData() : null]);
-    showToast(isEdit ? 'ذخیره شد' : `${finKindLabel(kind)} ثبت شد`);
+    showToast(isEdit ? 'ثبت شد' : `${finKindLabel(kind)} ثبت شد`);
     closeFinTxn();
     return true;
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteFinTxn(id){
   if(!await dkConfirm('این سند حذف شود؟')) return;
@@ -587,8 +587,8 @@ async function saveFinAccount(){
   const body = { name, kind:v('fa-kind'), accountNo:readLatinNum('fa-no'), opening:parseFa(v('fa-open')) };
   if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:parseFa(v('fa-limit')), catCodes:pettyPickValue(), ccIds:ccPickValue() }); }
   if(state.finAccForm!=='new'){ body.id = state.finAccForm; body.active = !!(document.getElementById('fa-active')||{}).checked; }
-  try{ await api('fin_account_save', {method:'POST', body}); await loadFinData(); closeFinAccount(); showToast('ذخیره شد'); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('fin_account_save', {method:'POST', body}); await loadFinData(); closeFinAccount(); showToast('ثبت شد'); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteFinAccount(id){
   if(!await dkConfirm('این حساب حذف شود؟')) return;
@@ -675,8 +675,8 @@ function finBudLocalSet(year, unitId, catId, m, amount){
 async function finBudSave(year, unitId, cells){
   cells.forEach(c=>finBudLocalSet(year, unitId, c.catId, c.month, c.amount));
   render();
-  try{ await api('fin_budget_save', {method:'POST', body:{ year, unitId, cells }}); showToast('ذخیره شد'); }
-  catch(e){ showToast(e.message||'خطا در ذخیرهٔ بودجه'); await loadFinData(); render(); }
+  try{ await api('fin_budget_save', {method:'POST', body:{ year, unitId, cells }}); showToast('ثبت شد'); }
+  catch(e){ showToast(e.message||'خطا در ثبت بودجه'); await loadFinData(); render(); }
 }
 function finBudSet(catId, m, val, unitId){ const year = state.finBudYear || fiscalYear(); finBudSave(year, +unitId||0, [{ catId, month:m, amount:parseFa(val) }]); }
 function finBudSpread(catId, val, unitId){
@@ -735,8 +735,8 @@ function finPlReportHtml(chips){
 async function saveFiscalSettings(){
   const first = parseFa((document.getElementById('fs-fyfirst')||{}).value||'');
   if(!(first>1300)){ alert('اولین سال مالی را انتخاب کنید.'); return; }
-  try{ await api('app_settings_save', {method:'POST', body:{ key:'fiscal', value:{ first } }}); APP_SET.fiscal = { first }; showToast('سال مالی ذخیره شد'); render(); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('app_settings_save', {method:'POST', body:{ key:'fiscal', value:{ first } }}); APP_SET.fiscal = { first }; showToast('سال مالی ثبت شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 function fiscalSettingsCard(){
   const set = appSettings().fiscal||{}, cur = parseFa(getCurrentPersianYMD().year), first = +set.first || parseFa(fiscalYears()[0]||cur);
@@ -747,7 +747,7 @@ function fiscalSettingsCard(){
       <div class="tf-note" style="margin:0 0 10px">سال مالی از فروردین تا اسفند است. انتخاب‌گر «سال مالی» کنار منو از «اولین سال مالی» تا سال جاری را نشان می‌دهد؛ هر سالی که سند دارد اینجا باید باشد تا گزارش‌ها و فهرست‌هایش دیده شود.
         ${books ? `<br>دفاتر حسابداری (سند افتتاحیه) از <b class="num">${faDigits(String(books).replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3'))}</b> شروع می‌شود؛ اسناد پیش از آن (فاکتورها و دریافت‌های دیدار از ۱۳۹۸) سابقه‌اند و در گزارش‌های فروش و پروندهٔ مشتری دیده می‌شوند ولی سند حسابداری ندارند.` : ''}</div>
       <div style="display:flex;gap:10px;align-items:flex-end"><div class="field" style="max-width:180px;margin:0"><label>اولین سال مالی</label><select id="fs-fyfirst">${opts}</select></div>
-        ${perm('finSettings.edit') ? `<button class="btn" onclick="saveFiscalSettings()">ذخیرهٔ سال مالی</button>` : ''}</div>
+        ${perm('finSettings.edit') ? `<button class="btn" onclick="saveFiscalSettings()">ثبت سال مالی</button>` : ''}</div>
     </div>`;
 }
 function finSettingsOtherHtml(){
@@ -783,8 +783,8 @@ function finSettingsOtherHtml(){
   ` });
 }
 async function finSaveSettings(values){
-  try{ await api('fin_settings_save', {method:'POST', body:{ values }}); Object.assign(FIN.settings, values); if(values.vatRate!==undefined) FIN_VAT = +values.vatRate||0; showToast('ذخیره شد'); render(); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('fin_settings_save', {method:'POST', body:{ values }}); Object.assign(FIN.settings, values); if(values.vatRate!==undefined) FIN_VAT = +values.vatRate||0; showToast('ثبت شد'); render(); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 function finSaveLock(){
   const d = id => (document.getElementById(id)||{}).value || '';
@@ -822,7 +822,7 @@ async function saveFinCat(){
   if(document.querySelector('.fc-units')) body.unitIds = [...document.querySelectorAll('.fc-unit:checked')].map(x=>+x.value);
   if(state.finCatForm!=='new'){ body.id = state.finCatForm; body.active = !!(document.getElementById('fc-active')||{}).checked; }
   try{ await api('fin_category_save', {method:'POST', body}); await loadFinData(); closeFinCat(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteFinCat(id){
   if(!await dkConfirm('این سرفصل حذف شود؟')) return;
@@ -842,7 +842,7 @@ function finDueBadge(t){
   const cls = n<0 ? 'red' : n<=7 ? 'amber' : 'gray';
   return `<span class="status ${cls}"><span class="dot"></span>${n<0 ? `${fmtNum(-n)} روز گذشته` : n===0 ? 'امروز' : `${fmtNum(n)} روز مانده`}</span>`;
 }
-/* بدنهٔ کامل ذخیرهٔ یک سند موجود (برای تغییر سریع وضعیت) */
+/* بدنهٔ کامل ثبت یک سند موجود (برای تغییر سریع وضعیت) */
 function finTxnBody(t){
   return { id:t.id, kind:t.kind, amount:t.amount, year:t.year, month:t.month, day:t.day, accountId:t.accountId, toAccountId:t.toAccountId||'', unitId:t.unitId||'', categoryId:t.catId||'',
     personId:t.personId||'', saleId:t.saleId||'', purchaseId:t.purchaseId||'', method:t.method, refNo:t.refNo, chequeNo:t.chequeNo, dueYear:t.dueYear, dueMonth:t.dueMonth, dueDay:t.dueDay,
@@ -850,8 +850,8 @@ function finTxnBody(t){
 }
 async function finSetStatus(id, status){
   const t = FIN.txns.find(x=>x.id===id); if(!t) return;
-  try{ await api('fin_txn_save', {method:'POST', body:{ ...finTxnBody(t), status }}); await Promise.all([loadFinData(), INV.loaded ? loadInvData() : null]); render(); showToast('ذخیره شد'); }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('fin_txn_save', {method:'POST', body:{ ...finTxnBody(t), status }}); await Promise.all([loadFinData(), INV.loaded ? loadInvData() : null]); render(); showToast('ثبت شد'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 function finChequesHtml(){
   const all = finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer' && (t._vc || state.authUser.roleId==='admin'));

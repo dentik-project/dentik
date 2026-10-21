@@ -137,7 +137,7 @@ function bpmTouch(r){ BPM_DIRTY = r; clearTimeout(BPM_SAVE_T); BPM_SAVE_T = setT
 async function bpmFlush(){
   clearTimeout(BPM_SAVE_T); const r = BPM_DIRTY; BPM_DIRTY = null; if(!r) return;
   try{ await api('bpm_run_save', {method:'POST', body:{ id:r.id, title:r.title, status:r.status, stepId:r.step_id, parentId:r.parent_id, assignee:r.assignee, body:r.body }}); }
-  catch(e){ showToast(e.message||'ذخیره نشد'); }
+  catch(e){ showToast(e.message||'ثبت نشد'); }
 }
 function bpmVal(rid, sid, fid, v){ const r = bpmRun(rid); if(!r) return; bpmStepData(r, sid).values[fid] = v; bpmTouch(r); }
 function bpmSetVal(rid, sid, fid, v){ bpmVal(rid, sid, fid, v); render(); }
@@ -310,7 +310,7 @@ function bpmTplEditorHtml(){
         <select onchange="bpmEOut('set',${i},'to',this.value)">${goto.map(([k, l])=>`<option value="${k}" ${o.to===k?'selected':''}>${bpmEsc(l)}</option>`).join('')}</select>
         <span></span><span></span><button type="button" class="pd-x" title="حذف" onclick="bpmEOut('del',${i})">${ICO.close}</button></div>`).join('')}
       <button type="button" class="pd-link" onclick="bpmEOut('add')">+ نتیجه</button></div>`;
-  return stdFormHtml({ entity:'فرایند', isEdit:!!e.id, name:e.title, width:1080, z:960, onClose:'closeBpmEdit', onSave:'bpmSaveTpl()', saveLabel:'ذخیره',
+  return stdFormHtml({ entity:'فرایند', isEdit:!!e.id, name:e.title, width:1080, z:960, onClose:'closeBpmEdit', onSave:'bpmSaveTpl()', saveLabel:'ثبت',
     onDelete: e.id ? `bpmDeleteTpl(${e.id})` : null, body:`
     <div class="sf-row"><div class="field" style="flex:2"><label>عنوان فرایند</label><input id="bpe-title" value="${bpmEsc(e.title)}" oninput="state.bpmEdit.title=this.value" placeholder="مثلاً: استخدام"/></div>
       <div class="field"><label>دسته</label><input value="${bpmEsc(e.category)}" oninput="state.bpmEdit.category=this.value" placeholder="مثلاً: منابع انسانی › جذب"/></div>
@@ -326,7 +326,7 @@ async function bpmSaveTpl(){
   if(!e.title.trim()){ alert('عنوان فرایند را بنویسید'); return; }
   e.body.steps.forEach(s=>{ s.fields = (s.fields||[]).filter(f=>(f.label||'').trim()); s.outcomes = (s.outcomes||[]).filter(o=>(o.label||'').trim()); });
   try{ const r = await api('bpm_template_save', {method:'POST', body:{ id:e.id, kind:'process', title:e.title, category:e.category, inactive:e.inactive, body:e.body }});
-    e.id = r.id; await loadBpm(true); showToast('فرایند ذخیره شد'); state.bpmEdit = null; render(); return true; }
+    e.id = r.id; await loadBpm(true); showToast('فرایند ثبت شد'); state.bpmEdit = null; render(); return true; }
   catch(x){ alert(x.message||'خطا'); }
 }
 async function bpmDeleteTpl(id){ if(!await dkConfirm('این فرایند حذف شود؟')) return; try{ await api('bpm_template_delete', {method:'POST', body:{id}}); state.bpmEdit = null; state.bpmNoteEdit = null; await loadBpm(true); }catch(e){ alert(e.message||'خطا'); } }
@@ -336,7 +336,7 @@ function bpmEditNote(id){ const n = id ? bpmTpl(id) : null; state.bpmNoteEdit = 
 function closeBpmNote(){ state.bpmNoteEdit = null; render(); }
 function bpmNoteEditorHtml(){
   const n = state.bpmNoteEdit; if(!n) return '';
-  return stdFormHtml({ entity:'اصل', isEdit:!!n.id, name:n.title, width:820, z:960, onClose:'closeBpmNote', onSave:'bpmSaveNote()', saveLabel:'ذخیره', onDelete: n.id ? `bpmDeleteTpl(${n.id})` : null, body:`
+  return stdFormHtml({ entity:'اصل', isEdit:!!n.id, name:n.title, width:820, z:960, onClose:'closeBpmNote', onSave:'bpmSaveNote()', saveLabel:'ثبت', onDelete: n.id ? `bpmDeleteTpl(${n.id})` : null, body:`
     <div class="field"><label>عنوان</label><input value="${bpmEsc(n.title)}" oninput="state.bpmNoteEdit.title=this.value"/></div>
     <div class="field"><label>متن («## » تیتر، «- » بند، «> » نکته، **پررنگ**، جدول با «|»)</label><textarea rows="18" oninput="state.bpmNoteEdit.text=this.value">${bpmEsc(n.text)}</textarea></div>` });
 }

@@ -227,8 +227,8 @@ async function saveRoutine(){
     timeFrom: toLatinDigits(v('rt-time')).trim(), ownerRoleId: by==='user' ? v('rt-user') : '', positionId: by==='pos' ? v('rt-pos') : '', formId:v('rt-form'), active: v('rt-active')!=='0' });
   if(!a) delete body.id;
   if(type==='once' && !once.day){ alert('تاریخ را انتخاب کنید.'); return; }
-  try{ await saveActivityApi(body); SF_DIRTY.closeRoutine = false; state.routineForm = null; await Promise.all([loadActivities(), loadMeetingActions()]); showToast('ذخیره شد'); render(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await saveActivityApi(body); SF_DIRTY.closeRoutine = false; state.routineForm = null; await Promise.all([loadActivities(), loadMeetingActions()]); showToast('ثبت شد'); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteRoutine(id){
   if(!await dkConfirm('این کار دوره‌ای حذف شود؟ تسک‌هایی که قبلاً ساخته شده‌اند می‌مانند.')) return;
@@ -280,7 +280,7 @@ function rptBottleneckHtml(){
 }
 
 /* ======================= تاریخچهٔ تغییرات هر رکورد (0019) =======================
-   از لاگ ممیزی: هر ثبت/ویرایش/حذف با کاربر و زمان؛ برای ویرایش‌ها فقط فیلدهایی که نسبت به ذخیرهٔ قبلی عوض شده‌اند. */
+   از لاگ ممیزی: هر ثبت/ویرایش/حذف با کاربر و زمان؛ برای ویرایش‌ها فقط فیلدهایی که نسبت به ثبت قبلی عوض شده‌اند. */
 const FORM_ENTITY = { sale:'sales', customer:'customers', task:'meeting_actions', meeting:'meetings', product:'products', invPurchase:'inv_purchase', invMove:'inv_move',
   finTxn:'fin_txn', journal:'fin_journal', hrEmployee:'hr_employee', hrAttendance:'hr_attendance', hrLeave:'hr_leave', hrAdvance:'hr_advance',
   objective:'okr_objectives', kr:'okr_krs', mkLead:'mk_leads', ad:'mkt_ads', user:'users', role:'roles', protocol:'protocols' };

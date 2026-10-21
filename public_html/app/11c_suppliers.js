@@ -67,6 +67,6 @@ async function saveSupplierProfile(){
   const id = state.suppForm, v = k => ((document.getElementById('sp-'+k)||{}).value||'').trim();
   const data = { rating: +v('rating')||0, categories:[...document.querySelectorAll('input[name="sp-cat"]:checked')].map(i=>i.value), note: v('note') };
   SUPP_FIELDS.forEach(([, fields])=>fields.forEach(([k, , type])=>{ data[k] = type==='num' ? toLatinDigits(v(k)) : v(k); }));
-  try{ await api('supplier_profile_save', {method:'POST', body:{ customerId:id, data }}); SUPP.map[id] = data; showToast('ذخیره شد'); closeSupplierProfile(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await api('supplier_profile_save', {method:'POST', body:{ customerId:id, data }}); SUPP.map[id] = data; showToast('ثبت شد'); closeSupplierProfile(); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }

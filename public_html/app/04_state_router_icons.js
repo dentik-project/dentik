@@ -143,7 +143,7 @@ function syncRouteToUrl(){
 async function applyRouteFromUrl(){
   const r = parseRouteHash(location.hash);
   if(!r || !routeAllowed(r.page)) return false;
-  /* فرم‌های باز با Back بسته می‌شوند (بدون ذخیره، مثل دکمهٔ بستن) */
+  /* فرم‌های باز با Back بسته می‌شوند (بدون ثبت، مثل دکمهٔ بستن) */
   const open = [...document.querySelectorAll('.sf[data-sf]')].map(el=>el.dataset.sf).reverse();
   for(const k of open){ try{ if((await stdFormDismiss(k))===false) return false; }catch(e){} }
   const k = HUB_TAB_KEY[r.page];

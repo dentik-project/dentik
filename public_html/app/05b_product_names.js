@@ -30,7 +30,7 @@ function productNamesHtml(){
   const all = PRODUCTS.map(p=>({ id:p.id, n:(f.rows.find(r=>r.id===p.id)||{}).neu || p.name }));
   const dup = {}; all.forEach(x=>{ const k = x.n.toLowerCase(); dup[k] = (dup[k]||0) + 1; });
   const esc = x => String(x||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
-  return stdFormHtml({ entity:'یکدست کردن نام کالاها', isEdit:true, name:'', width:820, noPrint:true, onSave: f.rows.length ? 'saveProductNames()' : null, saveLabel:'ذخیرهٔ نام‌های انتخاب‌شده', onClose:'closeProductNames', body:`
+  return stdFormHtml({ entity:'یکدست کردن نام کالاها', isEdit:true, name:'', width:820, noPrint:true, onSave: f.rows.length ? 'saveProductNames()' : null, saveLabel:'ثبت نام‌های انتخاب‌شده', onClose:'closeProductNames', body:`
     <div class="tf-note tf-keep" style="margin-bottom:10px">استاندارد: «نوع کالا + برند + مدل»؛ برند و مدل لاتین با حروف بزرگ، بدون پیشوند پارت‌نامبر، با یک فاصله بین فارسی و لاتین و عدد. ${fmtNum(f.rows.length)} نام از ${fmtNum(PRODUCTS.length)} تغییر می‌کند؛ هر نام پیشنهادی را می‌توانید ویرایش کنید یا تیکش را بردارید. فاکتورهای ثبت‌شده نام قبلی خودشان را نگه می‌دارند.</div>
     ${f.rows.length ? `<div class="pn-list">${f.rows.map((r, i)=>{ const d = dup[r.neu.toLowerCase()]>1;
       return `<label class="pn-row ${d?'dup':''}"><input type="checkbox" ${f.skip[r.id] ? '' : 'checked'} onchange="state.pnForm.skip[${r.id}] = !this.checked"/>
@@ -44,5 +44,5 @@ async function saveProductNames(){
   if(!items.length){ alert('نامی انتخاب نشده است.'); return; }
   if(!await dkConfirm(`${fmtNum(items.length)} نام کالا عوض شود؟`)) return;
   try{ const r = await api('products_rename', {method:'POST', body:{ items }}); await loadProducts(); showToast(`${fmtNum(r.n||items.length)} نام کالا یکدست شد`); state.pnForm = null; render(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }

@@ -616,9 +616,9 @@ async function saveTableSettingsForm(){
     await api('table_settings_save', {method:'POST', body:{key, config}});
     TABLE_SETTINGS[key] = config;
     Object.values(state.tableStates||{}).forEach(st=>{ st.userPageSize = false; });
-    showToast('تنظیمات جدول ذخیره شد');
+    showToast('تنظیمات جدول ثبت شد');
     closeTableSettingsForm();
-  }catch(e){ alert(e.message||'خطا در ذخیره'); }
+  }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 /* اعداد همهٔ جدول‌ها فارسی نمایش داده می‌شوند؛ جز ستون‌های عنوان/نام (مثل عنوان محصول) که همان‌طور که ثبت شده می‌مانند.
    ستونی که باید دست‌نخورده بماند: keepDigits:true (یا شناسهٔ title/name/label/product/products/username). */
@@ -878,7 +878,7 @@ async function commitAutoProto(secId){
     await loadActivities();
     d.origTitle = d.title = title; d.origProtocolId = d.protocolId = resolved.protocolId;
     showToast('پروتکل مرحله به‌روزرسانی شد');
-  }catch(e){ alert(e.message||'خطا در ذخیرهٔ پروتکل'); d.title = d.origTitle; d.protocolId = d.origProtocolId; }
+  }catch(e){ alert(e.message||'خطا در ثبت پروتکل'); d.title = d.origTitle; d.protocolId = d.origProtocolId; }
   render();
 }
 function protoNameFor(s){ const linked = s.protocolId ? protocolById(s.protocolId) : null; return linked ? linked.title : s.title; }
@@ -998,10 +998,10 @@ async function saveProtocolEditor(){
       s.protocolId = resolved.protocolId; s.protocol = resolved.protocol;
     }
     await loadActivities();
-    showToast('پروتکل ذخیره شد');
+    showToast('پروتکل ثبت شد');
     state.protocolEditActivityId = null;
     render();
-  }catch(e){ alert(e.message || 'خطا در ذخیره پروتکل'); }
+  }catch(e){ alert(e.message || 'خطا در ثبت پروتکل'); }
 }
 function printProtocol(){
   const a = ACTIVITIES.find(x=>x.id===state.protocolEditActivityId);
@@ -1099,7 +1099,7 @@ async function actStepPointerUp(){
   if(!dragged) return;
   const siblings = sortedSteps(dragged.parentId);
   try{ await Promise.all(siblings.map(saveActStepOrder)); }
-  catch(e){ showToast('خطا در ذخیرهٔ ترتیب'); }
+  catch(e){ showToast('خطا در ثبت ترتیب'); }
 }
 
 /* ---- اجرای فرایند (فرم اجرا + سوابق) ---- */
@@ -1143,7 +1143,7 @@ async function advanceRunLog(logId){
       note:`اجرای فرایند — ${fmtNum(computeRunDoneCount(steps))} از ${fmtNum(steps.length)} مرحله انجام شد`, result:JSON.stringify(Object.assign({}, data, { steps })) });
     ACTIVITY_LOGS = await loadActivityLogs();
     showToast(`«${cur.title}» انجام شد`);
-  }catch(e){ showToast('خطا در ذخیرهٔ اجرا'); }
+  }catch(e){ showToast('خطا در ثبت اجرا'); }
   render();
 }
 function computeRunDoneCount(steps){ return steps.filter(computeStepDone).length; }
@@ -1255,7 +1255,7 @@ async function persistActivityRun(statusOverride){
     if(i>=0) ACTIVITY_LOGS[i] = Object.assign({}, ACTIVITY_LOGS[i], row); else ACTIVITY_LOGS = [row, ...ACTIVITY_LOGS];
     if(!state.activityRunLogId && id) state.activityRunLogId = id;
     return true;
-  }catch(e){ showToast('ذخیره نشد: ' + (e.message||'خطا در ذخیرهٔ اجرا')); throw e; }
+  }catch(e){ showToast('ثبت نشد: ' + (e.message||'خطا در ثبت اجرا')); throw e; }
 }
 /* تسکی که برای این مرحله ساخته شده (ارجاع یا خودکار) هم‌زمان با تیک مرحله بسته / باز می‌شود تا در تسک‌ها نماند */
 async function runStepTaskSync(s){
@@ -1350,7 +1350,7 @@ function taskFormData(t){
 async function persistTaskForm(t){
   const json = JSON.stringify(taskFormData(t));
   try{ await api('meeting_action_form_save', {method:'POST', body:{id:t.id, formData:json}}); t.formData = json; }
-  catch(e){ showToast('خطا در ذخیرهٔ فرم'); }
+  catch(e){ showToast('خطا در ثبت فرم'); }
 }
 async function saveTaskNote(id, value){
   const t = MEETING_ACTIONS.find(x=>x.id===id);
@@ -1708,8 +1708,8 @@ function unifiedRunFormHtml(a){
       ${stepsHtml}${typeof svcActionsHtml==='function' ? svcActionsHtml() : ''}</div>` });
 }
 async function saveActivityRunForm(){
-  try{ await persistActivityRun(); showToast('ذخیره شد'); render(); return true; }
-  catch(e){ alert(e.message||'خطا در ذخیره'); }
+  try{ await persistActivityRun(); showToast('ثبت شد'); render(); return true; }
+  catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 function activityRunModalHtml(){
   if(!state.activityRunModal) return '';

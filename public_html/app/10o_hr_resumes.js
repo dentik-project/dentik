@@ -199,8 +199,8 @@ async function saveResume(){
   const R = state.hrResume; if(!R) return;
   if(!String(R.fullName||'').trim()){ alert('نام را بنویسید.'); return; }
   try{ const r = await api('hr_resume_save', {method:'POST', body:Object.assign({}, R, { runId:R.runId||0 })}); await loadResumes();
-    state.hrResume = Object.assign({}, HRR.list.find(x=>x.id===+r.id) || R); SF_DIRTY.closeResume = false; showToast('ذخیره شد'); render(); return true; }
-  catch(e){ alert(e.message || 'ذخیره نشد'); }
+    state.hrResume = Object.assign({}, HRR.list.find(x=>x.id===+r.id) || R); SF_DIRTY.closeResume = false; showToast('ثبت شد'); render(); return true; }
+  catch(e){ alert(e.message || 'ثبت نشد'); }
 }
 async function deleteResume(id){
   if(!await dkConfirm('این رزومه حذف شود؟')) return;

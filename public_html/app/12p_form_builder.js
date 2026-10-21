@@ -56,11 +56,11 @@ function fbType(i, t){ const f = FB.draft.fields[i]; f.type = t; if(fbHasOpts(t)
 function fbCopy(id){ const el = document.getElementById(id); if(!el) return; el.select(); try{ navigator.clipboard.writeText(el.value).then(()=>showToast('کپی شد')).catch(()=>{ document.execCommand('copy'); showToast('کپی شد'); }); }catch(e){ document.execCommand('copy'); showToast('کپی شد'); } }
 async function fbSave(){
   const d = FB.draft; if(!d || FB.busy) return;
-  const btn = document.getElementById('fb-save'); FB.busy = true; if(btn){ btn.disabled = true; btn.classList.add('is-busy'); btn.textContent = 'در حال ذخیره…'; }
+  const btn = document.getElementById('fb-save'); FB.busy = true; if(btn){ btn.disabled = true; btn.classList.add('is-busy'); btn.textContent = 'در حال ثبت…'; }
   try{
     const r = await api('site_form_def_save', {method:'POST', body:{ id:d.id, name:d.name, active:d.active, fields:d.fields, settings:d.settings }});
-    showToast('✓ فرم ذخیره شد'); const keep = r.id || d.id; FB.defs = null; FB.draft = null; FB.busy = false; await fbLoad(); fbEdit(keep);
-  }catch(e){ FB.busy = false; if(btn){ btn.disabled = false; btn.classList.remove('is-busy'); btn.textContent = 'ذخیره'; } alert(e.message||'خطا در ذخیره'); }
+    showToast('✓ فرم ثبت شد'); const keep = r.id || d.id; FB.defs = null; FB.draft = null; FB.busy = false; await fbLoad(); fbEdit(keep);
+  }catch(e){ FB.busy = false; if(btn){ btn.disabled = false; btn.classList.remove('is-busy'); btn.textContent = 'ثبت'; } alert(e.message||'خطا در ثبت'); }
 }
 /* ---- پیش‌نمایش: همان صفحهٔ form.php (دقیقاً همان رسم نهایی) در یک iframe؛ پیش‌نویس با POST می‌رود و ذخیره نمی‌شود ---- */
 function fbPreviewHtml(){ return '<iframe name="fb-prev" id="fb-prev" class="fb-prev" title="پیش‌نمایش"></iframe>'; }
@@ -109,7 +109,7 @@ function fbEditorHtml(){
     <div class="fb-top"><button type="button" class="sc-act" onclick="fbBack()">← فرم‌ها</button>
       <input class="fb-name" ${dis} value="${fbEsc(d.name)}" placeholder="نام فرم" oninput="fbSet('name', this.value)"/>
       <label class="fb-req"><input type="checkbox" ${d.active ? 'checked' : ''} ${dis} onchange="FB.draft.active=this.checked"/> فعال</label>
-      ${ed ? `<button type="button" id="fb-save" class="sc-act sc-act-main" onclick="fbSave()">ذخیره</button>` : ''}</div>
+      ${ed ? `<button type="button" id="fb-save" class="sc-act sc-act-main" onclick="fbSave()">ثبت</button>` : ''}</div>
     ${d.builtin ? '<div class="tf-note">این «فرم مشاوره» پیش‌فرض است؛ گزینه‌های «کالای مورد نظر» از تنظیمات سایت می‌آید. برای فرم کاملاً دلخواه، از «تکثیر» استفاده کنید.</div>' : ''}
     <div class="fb-cols">
       <div class="fb-left">
