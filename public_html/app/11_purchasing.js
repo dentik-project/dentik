@@ -453,8 +453,8 @@ function invStockHtml(){
     { id:'code', label:'کد', sort:r=>+r.p.code||0, text:r=>r.p.code||'', cell:r=>r.p.code ? `<span class="num">${faDigits(r.p.code)}</span>` : '—' },
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.p.name, filter:true, text:r=>r.p.name, cell:r=>r.p.name },
     { id:'cat', label:'دسته', filter:true, text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
-    ...(val ? [m('open', 'اول دوره', r=>r.openV), m('in', 'ورود', r=>r.inV), m('out', 'خروج', r=>r.outV), m('close', 'موجودی (تومان)', r=>r.closeV),
-      { id:'avg', label:'بهای میانگین واحد', sort:r=>r.avg, text:r=>Math.round(r.avg), cell:r=>r.avg ? `<span class="num">${fmtNum(Math.round(r.avg))}</span>` : '—' }]
+    ...(val ? [m('open', 'اول دوره', r=>r.openV), m('in', 'ورود', r=>r.inV), m('out', 'خروج', r=>r.outV), m('close', `ارزش موجودی (${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون'})`, r=>r.closeV),
+      { id:'avg', label:`بهای واحد (${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون'})`, sort:r=>r.unit, text:r=>Math.round(r.unit), cell:r=>r.unit ? `<span class="num">${fmtNum(Math.round(r.unit))}</span>` : '—' }]
       : [q('open', 'اول دوره', r=>r.open), q('in', 'ورود', r=>r.inQ), q('out', 'خروج', r=>r.outQ),
          q('close', 'موجودی', r=>r.close, { filter:'select', options:[['all','همه'],['in','موجود'],['out','ناموجود'],['neg','منفی']], match:(r,v)=> v==='in' ? r.close>0 : v==='out' ? r.close<=0 : r.close<0 })]),
   ];
@@ -469,7 +469,7 @@ function invStockHtml(){
   return pageShell({ title:'موجودی', tableKey:key, tools:`${dateFilterDropdownHtml('inv')}${modeTog}${whPick}${dtToolsHtml(key, cols)}${invMoveKinds().length ? `<button class="btn" onclick="addMenuOpen(event,'stock')">+ سند انبار</button>` : ''}`,
     body:`${invNotes()}${dentikTable(key, { cols, list, totals:true, emptyText:'کالای انباری تعریف نشده', rowClick:r=>`openInvCardex(${r.p.id})` })}
     ${neg ? `<div class="tf-note tf-keep">${fmtNum(neg)} کالا موجودی منفی دارد — یعنی بیش از خرید ثبت‌شده فروخته شده. موجودی اول دوره یا فاکتور خرید آن را ثبت کنید.</div>` : ''}
-    <div class="tf-note">${val ? 'ارزش به بهای میانگین موزون خرید (پس از تخفیف، بدون مالیات)؛ خروج‌ها به بهای میانگین همان زمان.' : 'ورود = خرید، موجودی اول دوره، ورود بدون خرید، اضافهٔ انبارگردانی و برگشت از فروش؛ خروج = فروش، خروج بدون فروش، کسری انبارگردانی و برگشت از خرید.'} روی هر کالا بزنید تا کاردکس آن باز شود.</div>` });
+    <div class="tf-note">${val ? `ارزش به ${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'بهای میانگین موزون'} (پس از تخفیف، بدون مالیات)؛ روش در حسابداری › تنظیمات.` : 'ورود = خرید، موجودی اول دوره، ورود بدون خرید، اضافهٔ انبارگردانی و برگشت از فروش؛ خروج = فروش، خروج بدون فروش، کسری انبارگردانی و برگشت از خرید.'} روی هر کالا بزنید تا کاردکس آن باز شود.</div>` });
 }
 function openInvCardex(pid){ state.invCardex = +pid; render(); }
 /* انبار › کاردکس کالا: گردش یک کالا (یا همهٔ کالاها) در بازه با ماندهٔ جاری؛ کلیک روی ردیف = سند منبع */

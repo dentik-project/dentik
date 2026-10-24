@@ -375,6 +375,7 @@ function rptCostCenterHtml(){
 
 /* ======================= گزارش‌های محصول ======================= */
 function rptProductProfitHtml(){
+  if(state.rptDrill && state.rptDrill.rep==='sl') return rptSalesLinesDrillHtml();
   /* فقط کالا (خدمات و کالای غیرانباری در این گزارش نمی‌آیند) */
   const P = rptPeriod(), list = rptByProduct(P.a, P.b).filter(r=>r.stock), noCost = list.filter(r=>r.qty>0 && !(r.cost>0)).length, zeroOpen = invZeroOpening().length;
   const tot = { rev:rptSum(list, r=>r.net), cost:rptSum(list, r=>r.cost) };
@@ -386,8 +387,8 @@ function rptProductProfitHtml(){
     rptMoneyCol('gp', 'سود ناخالص', r=>r.gp), { id:'margin', label:'حاشیهٔ سود', sort:r=>r.net ? r.gp/r.net : 0, text:r=>r.net ? Math.round(r.gp/r.net*100) : '', cell:r=>r.net ? `${Math.round(r.gp/r.net*100).toLocaleString('fa-IR')}٪` : '—' },
   ];
   return rptShell('سود و زیان کالا', `<div class="db-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px">
-      ${dbKpi('فروش خالص', fmtToman(tot.rev), 'پس از تخفیف، بدون مالیات')}${dbKpi('بهای تمام‌شده', fmtToman(tot.cost), 'میانگین موزون')}${dbKpi('سود ناخالص', fmtToman(tot.rev - tot.cost), tot.rev ? `حاشیهٔ سود ${Math.round((tot.rev-tot.cost)/tot.rev*100).toLocaleString('fa-IR')}٪` : '')}</div>
-    ${dentikTable('rptProductProfit', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست' })}
+      ${dbKpi('فروش خالص', fmtToman(tot.rev), 'پس از تخفیف، بدون مالیات')}${dbKpi('بهای تمام‌شده', fmtToman(tot.cost), (INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون')}${dbKpi('سود ناخالص', fmtToman(tot.rev - tot.cost), tot.rev ? `حاشیهٔ سود ${Math.round((tot.rev-tot.cost)/tot.rev*100).toLocaleString('fa-IR')}٪` : '')}</div>
+    ${dentikTable('rptProductProfit', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست', rowClick:r=>`rptSlGo('p','${String(r.key).replace(/'/g,"\\'")}','${String(r.name).replace(/\\/g,'').replace(/'/g,"\\'").replace(/"/g,'&quot;')}')` })}
     ${noCost ? `<div class="tf-note tf-keep">${fmtMoney(noCost)} کالا بهای تمام‌شده ندارند: موجودی اول دورهٔ آن‌ها از نرم‌افزار قبلی بدون قیمت منتقل شده و از آن زمان خریدی هم برایشان ثبت نشده، پس قیمت سال قبلشان در داده‌ها نیست.
       ${zeroOpen && perm('product.cost') ? `<a href="#" onclick="event.preventDefault();openInvOpeningCost()">ثبت بهای اول دورهٔ ${fmtNum(zeroOpen)} کالا</a>` : ''}</div>` : ''}`);
 }

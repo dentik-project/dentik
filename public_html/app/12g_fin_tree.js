@@ -58,6 +58,7 @@ function rtHierarchy(leaves, nVals, withClass, leafClick){
 
 /* ---- سود و زیان ---- */
 function rptPlHtml(){
+  if(state.rptDrill && state.rptDrill.rep==='pu') return rptPurchDrillHtml();
   if(state.rptDrill && state.rptDrill.rep==='acc') return rptAccountsReviewHtml();
   if(state.rptDrill && state.rptDrill.rep==='person') return rptPersonLedgerHtml(+state.rptDrill.id, 'سود و زیان');
   const P = rptPeriod(), unit = finScopeUnit(), modes = [['period','کل دوره'],['month','ماهانه']], monthly = rptMode('rptPlMode', modes)==='month';
@@ -71,7 +72,10 @@ function rptPlHtml(){
   const nv = spans.length + (pctCol ? 1 : 0);
   const other = leaves('other', 1);
   /* هر معین قابل کلیک است و ریز گردش همان حساب در بازه (اسناد فروش، خرید، …) باز می‌شود؛ بهای تمام‌شدهٔ کالای فروش‌رفته همیشه نشان داده می‌شود */
-  const leafGo = r=>`state.rptDrill={rep:'acc',id:'${(r.code+'|'+r.name).replace(/\\/g, '').replace(/'/g, "\\'").replace(/"/g, '&quot;')}'${monthly ? `,a:${y*10000},b:${y*10000+9999}` : ''}};render()`;
+  const leafGo = r=>{ const nm = String(r.name||'').replace(/\\/g, '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    if(/^5110/.test(String(r.code))) return `rptPuGo('stock','بهای تمام‌شدهٔ کالای فروش‌رفته — فاکتورهای خرید کالا','${nm}')`;
+    if(/^خرید خدمات/.test(String(r.name||''))) return `rptPuGo('svc','${nm} — فاکتورهای خرید','${nm}')`;
+    return `state.rptDrill={rep:'acc',id:'${(r.code+'|'+r.name).replace(/\\/g, '').replace(/'/g, "\\'").replace(/"/g, '&quot;')}'${monthly ? `,a:${y*10000},b:${y*10000+9999}` : ''}};render()`; };
   const adj = leaves('stockadj', -1);
   const cogsLeaves = leaves('cogs', -1).map(r=>Object.assign(r, { vals:r.vals.map(v=>typeof v==='number' ? -v : v) }));
   if(!cogsLeaves.some(r=>String(r.code)==='5110')) cogsLeaves.push({ code:RPT_ACC.cogs[0], name:RPT_ACC.cogs[1], vals:Array.from({ length:nv }, (_, i)=>0) });

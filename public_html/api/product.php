@@ -68,6 +68,23 @@ switch ($action) {
             ->execute([$in['rate'], $in['year'], $in['month'], $in['day']]);
         reply(['ok' => true]);
     }
+    // لیست قیمت دسته‌جمعی (محصول › لیست قیمت): kind = buy (خرید کالا) | sell (فروش کالا) | service (خدمات)؛ rows = [{id, price, priceUsd}]؛ rate = نرخ دلار (اختیاری)
+    case 'price_list_save': {
+        require_login();
+        $in = input();
+        need($pdo, 'product.price');
+        $kind = in_array($in['kind'] ?? '', ['buy', 'sell', 'service'], true) ? $in['kind'] : 'sell';
+        $sql = $kind === 'buy' ? "UPDATE products SET buy_price=?, buy_price_usd=? WHERE id=?" : "UPDATE products SET price=?, price_usd=? WHERE id=?";
+        $stmt = $pdo->prepare($sql); $n = 0;
+        foreach ((array)($in['rows'] ?? []) as $r) {
+            $usd = isset($r['priceUsd']) && $r['priceUsd'] !== '' && $r['priceUsd'] !== null ? (float)$r['priceUsd'] : null;
+            $stmt->execute([max(0, (int)round((float)($r['price'] ?? 0))), $usd, (int)$r['id']]); $n += $stmt->rowCount();
+        }
+        if (!empty($in['rate'])) {
+            try { $pdo->prepare("UPDATE price_settings SET last_rate=?, updated_year=?, updated_month=?, updated_day=? WHERE id=1")->execute([(float)$in['rate'], $in['year'] ?? '', $in['month'] ?? '', $in['day'] ?? '']); } catch (PDOException $e) {}
+        }
+        reply(['ok' => true, 'n' => $n]);
+    }
     case 'products_delete': {
         require_login();
         $in = input();

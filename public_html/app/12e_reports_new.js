@@ -238,6 +238,7 @@ function rptReorderHtml(){
 }
 /* حاشیهٔ سود به تفکیک دسته */
 function rptMarginByCatHtml(){
+  if(state.rptDrill && state.rptDrill.rep==='sl') return rptSalesLinesDrillHtml();
   const P = rptPeriod(), by = {};
   rptSaleLines(P.a, P.b).forEach(l=>{ const c = rptCatOf(l.pname) || 'بدون دسته'; const r = by[c] || (by[c] = { c, qty:0, net:0, cost:0, prods:new Set() }); r.qty += l.s.docType==='return' ? -l.qty : l.qty; r.net += l.net; r.cost += l.stock ? l.cost : 0; r.prods.add(l.pkey); });
   const rows = Object.values(by), tn = rptSum(rows, r=>r.net), tc = rptSum(rows, r=>r.cost);
@@ -248,7 +249,7 @@ function rptMarginByCatHtml(){
     rnPctCol('share', 'سهم از فروش', r=>r.net, ()=>tn),
   ];
   return rptShell('حاشیهٔ سود دسته', `${rptKpis([dbKpi('فروش خالص', fmtToman(tn), ''), dbKpi('سود ناخالص', fmtToman(tn - tc), rptPct(tn - tc, tn) + ' حاشیه')])}
-    ${dentikTable('rptMarginCat', { cols, list:rows, totals:true, emptyText:'در این بازه فروشی نیست' })}${rptNote('حاشیهٔ سود = (فروش خالص − بهای تمام‌شده) ÷ فروش خالص. خدمات و کالای غیرانباری بها ندارند. برند در فرم کالا ثبت نمی‌شود؛ اگر اضافه شود همین گزارش به تفکیک برند هم ساخته می‌شود.')}`);
+    ${dentikTable('rptMarginCat', { cols, list:rows, totals:true, emptyText:'در این بازه فروشی نیست', rowClick:r=>`rptSlGo('c','${String(r.c).replace(/\\/g,'').replace(/'/g,"\\'").replace(/"/g,'&quot;')}','${String(r.c).replace(/\\/g,'').replace(/'/g,"\\'").replace(/"/g,'&quot;')}')` })}${rptNote('حاشیهٔ سود = (فروش خالص − بهای تمام‌شده) ÷ فروش خالص. خدمات و کالای غیرانباری بها ندارند. برند در فرم کالا ثبت نمی‌شود؛ اگر اضافه شود همین گزارش به تفکیک برند هم ساخته می‌شود.')}`);
 }
 /* سود خدمات: فروش، بهای تمام‌شده و سود هر خدمت (ردیف‌های غیرانباری) */
 function rptSvcProfitHtml(){

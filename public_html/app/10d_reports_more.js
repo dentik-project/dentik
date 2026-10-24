@@ -129,16 +129,18 @@ function rptStockAtHtml(mode){
   const P = rptPeriod(), endK = rptEndKey(P), { st } = invCompute(), whs = WAREHOUSES.length ? WAREHOUSES : [{ id:whMain(), name:'انبار اصلی' }];
   const list = invStockProducts().map(p=>{ const s = st[p.id]; if(!s) return null; const rows = s.rows.filter(e=>e.key<=endK); if(!rows.length) return null;
     const last = rows[rows.length-1], w = {}; rows.forEach(e=>{ w[e.wh] = (w[e.wh]||0) + e.qty; });
-    return { p, w, qty:last.balance, avg:last.avg, last:last.last, value:Math.max(0, last.balance)*last.unit }; }).filter(r=>r && (Math.round(r.qty*100) || Object.values(r.w).some(v=>Math.round(v*100))));
+    return Object.assign({ p, w, qty:last.balance, avg:last.avg, last:last.last, value:Math.max(0, last.balance)*last.unit }, (()=>{ const f = invStockFlow(p.id, 0, P.a, P.b); return { open:f.open, inQ:f.inQ, outQ:f.outQ, openV:f.openV, inV:f.inV, outV:f.outV, unit:f.unit }; })()); }).filter(r=>r && (Math.round(r.qty*100) || Object.values(r.w).some(v=>Math.round(v*100)) || r.inQ || r.outQ));
+  const crit = (INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون';
   const cost = perm('product.cost') && mode==='value', byWh = mode==='wh' && whMany();
   const cols = [
     { id:'cat', label:'دسته', filter:true, sort:r=>r.p.category||'', text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     ...(byWh ? whs.map(w=>rptQtyCol('w'+w.id, w.name, r=>r.w[w.id]||0)) : []),
+    ...(byWh ? [] : mode==='value' ? (cost ? [rptMoneyCol('openV', 'اول دوره (مبلغ)', r=>r.openV), rptMoneyCol('inV', 'ورود (مبلغ)', r=>r.inV), rptMoneyCol('outV', 'خروج (مبلغ)', r=>r.outV)] : []) : [rptQtyCol('open', 'اول دوره', r=>r.open), rptQtyCol('inQ', 'ورود', r=>r.inQ), rptQtyCol('outQ', 'خروج', r=>r.outQ)]),
     rptQtyCol('qty', byWh ? 'جمع موجودی' : 'موجودی (تعداد)', r=>r.qty),
-    ...(cost ? [rptMoneyCol('avg', 'بهای میانگین', r=>r.avg, { total:null }), rptMoneyCol('last', 'آخرین قیمت خرید', r=>r.last||0, { total:null }), rptMoneyCol('value', 'ارزش موجودی', r=>r.value)] : []),
+    ...(cost ? [rptMoneyCol('unit', `بهای واحد (${crit})`, r=>r.unit||0, { total:null }), rptMoneyCol('avg', 'بهای میانگین', r=>r.avg, { total:null }), rptMoneyCol('last', 'آخرین قیمت خرید', r=>r.last||0, { total:null }), rptMoneyCol('value', `ارزش موجودی (${crit})`, r=>r.value)] : []),
   ];
-  return rptShell(mode==='value' ? 'موجودی مبلغی' : mode==='wh' ? 'موجودی به تفکیک انبار' : 'موجودی تعدادی', `${cost ? rptKpis([dbKpi('ارزش موجودی', fmtToman(rptSum(list, r=>r.value)), `در ${rptDate(endK)}`), dbKpi('کالای دارای موجودی', fmtNum(list.filter(r=>r.qty>0).length), '')]) : ''}
+  return rptShell(mode==='value' ? 'موجودی مبلغی' : mode==='wh' ? 'موجودی به تفکیک انبار' : 'موجودی تعدادی', `${cost ? rptKpis([dbKpi('ارزش موجودی', fmtToman(rptSum(list, r=>r.value)), `معیار: ${crit} · در ${rptDate(endK)}`), dbKpi('کالای دارای موجودی', fmtNum(list.filter(r=>r.qty>0).length), '')]) : ''}
     ${dentikTable('rptStockAt_' + mode, { cols, list, totals:true, emptyText:'کالای انباری موجودی ندارد', rowClick:r=>`openInvCardex(${r.p.id})` })}
     ${rptNote(`موجودی هر کالا در پایان بازه (${rptDate(endK)}) ؛ ارزش موجودی به ${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'بهای میانگین موزون'} همان تاریخ (روش در حسابداری › تنظیمات). برای تاریخ دیگر، پایان بازه را عوض کنید.`)}`);
 }
@@ -165,6 +167,7 @@ function rptCountDiffHtml(){
 /* خروج‌های بدون فروش به تفکیک علت */
 /* تحلیل ABC: الف = کالاهایی که ۸۰٪ اول را می‌سازند، ب = ۱۵٪ بعدی، ج = بقیه (جای سه گزارش ۲۰٪ قبلی) */
 function rptAbcHtml(){
+  if(state.rptDrill && state.rptDrill.rep==='sl') return rptSalesLinesDrillHtml();
   const P = rptPeriod(), cost = perm('product.cost');
   /* معیارها: پرفروش (مبلغ فروش خالص)، پرتعداد، پرسود (سود ناخالص)، پرسود-پرفروش (جمع سهم از فروش و سهم از سود) */
   const opts = [['net','پرفروش'], ['qty','پرتعداد'], ...(cost ? [['gp','پرسود'], ['both','پرسود-پرفروش']] : [])], by = rptMode('rptAbcBy', opts);
@@ -185,7 +188,7 @@ function rptAbcHtml(){
     { id:'cum', label:'سهم انباشته', sort:r=>r.cum, text:r=>Math.round(r.cum*1000)/10, cell:r=>rptPct(r.cum, 1) },
   ];
   const tile = c => { const L = list.filter(r=>r.cls===c); return dbKpi(`گروه ${CL[c][0]}`, `${fmtNum(L.length)} کالا`, `${rptPct(rptSum(L, r=>r[by]), total)} ${byL}`); };
-  return rptShell('تحلیل ABC', `${rptKpis(['A','B','C'].map(tile))}${dentikTable('rptAbc', { cols, list, totals:false, emptyText:'در این بازه فروشی نیست' })}
+  return rptShell('تحلیل ABC', `${rptKpis(['A','B','C'].map(tile))}${dentikTable('rptAbc', { cols, list, totals:false, emptyText:'در این بازه فروشی نیست', rowClick:r=>`rptSlGo('p','${String(r.key).replace(/'/g,"\\'")}','${String(r.name).replace(/\\/g,'').replace(/'/g,"\\'").replace(/"/g,'&quot;')}')` })}
     ${rptNote(`کالاها به ترتیب ${byL}: گروه الف ۸۰٪ اول، ب ۱۵٪ بعدی، ج بقیه. پرفروش بر اساس مبلغ فروش خالص، پرتعداد بر اساس تعداد، پرسود بر اساس سود ناخالص و پرسود-پرفروش بر اساس جمع سهم هر کالا از فروش و از سود.`)}`, rptModeHtml('rptAbcBy', opts));
 }
 function rptPurchasesBySupplierHtml(){
