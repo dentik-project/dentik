@@ -75,6 +75,16 @@ switch ($action) {
         $kind = in_array($in['kind'] ?? '', ['buy', 'sell', 'service'], true) ? $in['kind'] : 'sell';
         need($pdo, ['buy' => 'priceBuy', 'sell' => 'priceSell', 'service' => 'priceService'][$kind] . '.edit');
         $sql = $kind === 'buy' ? "UPDATE products SET buy_price=?, buy_price_usd=? WHERE id=?" : "UPDATE products SET price=?, price_usd=? WHERE id=?";
+        // نسخهٔ قبلی همین ردیف‌ها (و نرخ دلار) برای «بازگردانی قیمت‌ها» نگه داشته می‌شود
+        try {
+            $batch = (int)$pdo->query("SELECT COALESCE(MAX(batch),0)+1 FROM price_list_history")->fetchColumn();
+            $cur = $kind === 'buy' ? "SELECT buy_price, buy_price_usd FROM products WHERE id=?" : "SELECT price, price_usd FROM products WHERE id=?";
+            $sel = $pdo->prepare($cur); $ins = $pdo->prepare("INSERT INTO price_list_history (batch, kind, product_id, old_price, old_usd, created_by) VALUES (?,?,?,?,?,?)");
+            $uid = (int)($_SESSION['user_id'] ?? 0);
+            foreach ((array)($in['rows'] ?? []) as $r) { $sel->execute([(int)$r['id']]); $o = $sel->fetch(PDO::FETCH_NUM); if ($o) $ins->execute([$batch, $kind, (int)$r['id'], (int)$o[0], $o[1], $uid]); }
+            if (!empty($in['rate'])) { $ps = $pdo->query("SELECT last_rate, updated_year, updated_month, updated_day FROM price_settings WHERE id=1")->fetch(PDO::FETCH_NUM);
+                $pdo->prepare("INSERT INTO price_list_history (batch, kind, product_id, old_price, old_usd, old_ymd, created_by) VALUES (?,?,0,?,NULL,?,?)")->execute([$batch, $kind, (int)($ps[0] ?? 0), json_encode([$ps[1] ?? '', $ps[2] ?? '', $ps[3] ?? '']), $uid]); }
+        } catch (PDOException $e) { /* جدول تاریخچه هنوز ساخته نشده (مایگریشن ۰۰۸۷) */ }
         $stmt = $pdo->prepare($sql); $n = 0;
         foreach ((array)($in['rows'] ?? []) as $r) {
             $usd = isset($r['priceUsd']) && $r['priceUsd'] !== '' && $r['priceUsd'] !== null ? (float)$r['priceUsd'] : null;
@@ -83,6 +93,24 @@ switch ($action) {
         if (!empty($in['rate'])) {
             try { $pdo->prepare("UPDATE price_settings SET last_rate=?, updated_year=?, updated_month=?, updated_day=? WHERE id=1")->execute([(float)$in['rate'], $in['year'] ?? '', $in['month'] ?? '', $in['day'] ?? '']); } catch (PDOException $e) {}
         }
+        reply(['ok' => true, 'n' => $n]);
+    }
+    // بازگردانی: آخرین ذخیرهٔ لیست قیمت همین نوع را برمی‌گرداند (هر بار یک مرحله به عقب)
+    case 'price_list_restore': {
+        require_login();
+        $in = input();
+        $kind = in_array($in['kind'] ?? '', ['buy', 'sell', 'service'], true) ? $in['kind'] : 'sell';
+        need($pdo, ['buy' => 'priceBuy', 'sell' => 'priceSell', 'service' => 'priceService'][$kind] . '.edit');
+        $st = $pdo->prepare("SELECT MAX(batch) FROM price_list_history WHERE kind=?"); $st->execute([$kind]); $b = (int)$st->fetchColumn();
+        if (!$b) fail('نسخهٔ قبلی برای بازگردانی نیست');
+        $rows = $pdo->prepare("SELECT * FROM price_list_history WHERE batch=? AND kind=?"); $rows->execute([$b, $kind]);
+        $sql = $kind === 'buy' ? "UPDATE products SET buy_price=?, buy_price_usd=? WHERE id=?" : "UPDATE products SET price=?, price_usd=? WHERE id=?";
+        $up = $pdo->prepare($sql); $n = 0;
+        foreach ($rows->fetchAll() as $r) {
+            if ((int)$r['product_id'] === 0) { $d = json_decode((string)$r['old_ymd'], true) ?: ['', '', '']; try { $pdo->prepare("UPDATE price_settings SET last_rate=?, updated_year=?, updated_month=?, updated_day=? WHERE id=1")->execute([(float)$r['old_price'] ?: null, $d[0], $d[1], $d[2]]); } catch (PDOException $e) {} continue; }
+            $up->execute([(int)$r['old_price'], $r['old_usd'] === null ? null : (float)$r['old_usd'], (int)$r['product_id']]); $n += $up->rowCount();
+        }
+        $pdo->prepare("DELETE FROM price_list_history WHERE batch=? AND kind=?")->execute([$b, $kind]);
         reply(['ok' => true, 'n' => $n]);
     }
     case 'products_delete': {

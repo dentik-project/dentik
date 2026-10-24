@@ -13,14 +13,26 @@ const plCur = (p, kind) => { const d = plDraft()[kind][p.id] || {}; const base =
 function plSet(kind, id, f, el){
   const v = parseFa(el.value||'0'); el.value = v ? fmtNum(v) : ''; const d = plDraft()[kind][id] = plDraft()[kind][id] || {};
   if(f==='usd') d.usd = el.value==='' ? null : (+toLatinDigits(String(el.value).replace(/[,٬]/g,'')) || null); else d.price = v || 0;
-  state.plDirty = true;
+  state.plDirty = true; plBarUpdate();
 }
+function plBarHtml(kind){ const n = plPending(kind); return n ? `<span class="pl-bar-t"><b>${fmtNum(n)}</b> ردیف تغییر کرده — هنوز ذخیره نشده است</span><span class="pl-bar-b"><button class="btn" onclick="plSave()">ذخیره</button><button class="btn secondary" onclick="plDiscard()">انصراف</button></span>` : ''; }
+function plBarUpdate(){ const el = document.getElementById('pl-bar'); if(!el) return; const h = plBarHtml(plKind()); el.innerHTML = h; el.style.display = h ? 'flex' : 'none'; }
 function plRate(){ return parseFa(((document.getElementById('pl-rate')||{}).value) || plDraft().rate || PRICE_SETTINGS.lastRate || '0'); }
 function plApplyRate(){
   const kind = plKind(), rate = plRate(); if(!rate){ alert('نرخ دلار را وارد کنید.'); return; }
   plDraft().rate = String(rate); let n = 0;
   plRows(kind).forEach(p=>{ const c = plCur(p, kind); if(c.usd>0){ (plDraft()[kind][p.id] = plDraft()[kind][p.id] || {}).price = Math.round(c.usd*rate); n++; } });
-  state.plDirty = true; showToast(n ? `قیمت تومانی ${fmtNum(n)} ردیف بر اساس نرخ ${fmtNum(rate)} محاسبه شد؛ برای ذخیره «ثبت» را بزنید` : 'هیچ ردیفی قیمت دلاری ندارد'); render();
+  state.plDirty = true; showToast(n ? `قیمت تومانی ${fmtNum(n)} ردیف بر اساس نرخ ${fmtNum(rate)} محاسبه شد؛ برای ذخیره، دکمهٔ «ذخیره» را بزنید` : 'هیچ ردیفی قیمت دلاری ندارد'); render();
+}
+const plPending = kind => Object.keys(plDraft()[kind]||{}).length;
+function plDiscard(){ const k = plKind(); plDraft()[k] = {}; plDraft().rate = ''; state.plDirty = false; showToast('تغییرات ذخیره‌نشده کنار گذاشته شد'); render(); }
+async function plRestore(){
+  const kind = plKind();
+  if(plPending(kind) && !await dkConfirm('تغییرات ذخیره‌نشدهٔ فعلی از بین می‌رود. ادامه؟')) return;
+  if(!await dkConfirm('قیمت‌ها به آخرین لیست قیمتِ ذخیره‌شده (قبل از آخرین «ذخیره») برمی‌گردند. ادامه؟')) return;
+  try{ const r = await api('price_list_restore', {method:'POST', body:{ kind }}); plDraft()[kind] = {}; plDraft().rate = ''; state.plDirty = false;
+    await Promise.all([loadProducts(), loadPriceSettings ? loadPriceSettings() : 0]); showToast(`قیمت ${fmtNum(r.n||0)} ردیف بازگردانده شد`); render(); }
+  catch(e){ alert(e.message||'بازگردانی ممکن نشد'); }
 }
 async function plSave(){
   const kind = plKind(), D = plDraft()[kind], ids = Object.keys(D); const rate = plRate();
@@ -28,7 +40,7 @@ async function plSave(){
   const rows = ids.map(id=>{ const p = PRODUCTS.find(x=>String(x.id)===String(id)); const c = plCur(p, kind); return { id:p.id, price:c.price||0, priceUsd:c.usd }; });
   const t = getCurrentPersianYMD();
   try{ await api('price_list_save', {method:'POST', body:{ kind, rows, rate: rate || '', year:t.year, month:t.month, day:t.day }});
-    plDraft()[kind] = {}; state.plDirty = false; await Promise.all([loadProducts(), loadPriceSettings ? loadPriceSettings() : 0]); showToast('لیست قیمت ثبت شد'); render(); }
+    plDraft()[kind] = {}; state.plDirty = false; await Promise.all([loadProducts(), loadPriceSettings ? loadPriceSettings() : 0]); showToast('لیست قیمت ذخیره شد'); render(); }
   catch(e){ alert(e.message||'خطا در ثبت لیست قیمت'); }
 }
 /* گرد کردن: قیمت تومانیِ ردیف‌های فیلترشده به نزدیک‌ترین عدد «…۹۰۰» پایین‌تر (۳۱۳٬۰۰۰٬۰۰۰ ← ۳۱۲٬۹۰۰٬۰۰۰) */
@@ -36,7 +48,7 @@ const plRound = n => n >= 1000000 ? Math.floor((n + 100000)/1000000)*1000000 - 1
 function plRoundAll(){
   const kind = plKind(); let n = 0;
   (DT_FILTERED_LISTS['pl_'+kind] || plRows(kind)).forEach(p=>{ const c = plCur(p, kind); if(c.price>0){ const r = plRound(c.price); if(r!==c.price){ (plDraft()[kind][p.id] = plDraft()[kind][p.id] || {}).price = r; n++; } } });
-  state.plDirty = n>0 || state.plDirty; showToast(n ? `قیمت ${fmtNum(n)} ردیف گرد شد؛ برای ذخیره «ثبت لیست قیمت» را بزنید` : 'قیمتی برای گرد کردن نیست'); render();
+  state.plDirty = n>0 || state.plDirty; showToast(n ? `قیمت ${fmtNum(n)} ردیف گرد شد؛ برای ذخیره، دکمهٔ «ذخیره» را بزنید` : 'قیمتی برای گرد کردن نیست'); render();
 }
 function plRateViewHtml(){
   if(!state.plRateView) return '';
@@ -68,7 +80,8 @@ function pagePriceListTab(){
   const seg = kinds.length > 1 ? `<div class="inv-mode dt-right">${kinds.map(([k, l])=>`<button type="button" class="${kind===k?'on':''}" onclick="state.plKind='${k}';render()">${l}</button>`).join('')}</div>` : '';
   const rateVal = D.rate || (PRICE_SETTINGS.lastRate ? String(PRICE_SETTINGS.lastRate) : '');
   const last = PRICE_SETTINGS.updatedYear ? fmtDateShort(PRICE_SETTINGS.updatedDay, PRICE_SETTINGS.updatedMonth, PRICE_SETTINGS.updatedYear) : '';
-  const inp = (f, p, v) => canEdit ? `<input class="num pl-in" placeholder="—" dir="ltr" inputmode="decimal" value="${v ? fmtNum(v) : ''}" onclick="event.stopPropagation()" oninput="plSet('${kind}',${p.id},'${f}',this)"/>` : `<span class="num">${v ? fmtNum(v) : '—'}</span>`;
+  const chg = (p, f) => (D[kind][p.id]||{})[f]!==undefined ? ' pl-chg' : '';
+  const inp = (f, p, v) => canEdit ? `<input class="num pl-in${chg(p, f)}" placeholder="—" dir="ltr" inputmode="decimal" value="${v ? fmtNum(v) : ''}" onclick="event.stopPropagation()" oninput="plSet('${kind}',${p.id},'${f}',this)"/>` : `<span class="num">${v ? fmtNum(v) : '—'}</span>`;
   const cols = [
     { id:'code', label:'کد', width:90, sort:p=>+p.code||0, filter:true, text:p=>p.code||'', cell:p=>p.code ? `<span class="num">${faDigits(p.code)}</span>` : '—' },
     { id:'name', label:'عنوان', align:'right', strong:true, keepDigits:true, filter:true, sort:p=>p.name, text:p=>p.name, cell:p=>`<a class="cust-link" onclick="event.stopPropagation();editProduct(${p.id})">${mkEsc(p.name)}</a>` },
@@ -81,11 +94,13 @@ function pagePriceListTab(){
   const cacheSig = dtSig('pl_'+kind, [kind, rows.length, objSig(PRODUCTS), JSON.stringify(D[kind]), D.rate].join('|'));
   return pageShell({ title:'لیست قیمت', tableKey:'pl_'+kind, tools:`${seg}${dtSearchBoxHtml('pl_'+kind, cols)}
       <button class="icon-only-btn" title="پرینت لیست (با فیلترهای فعلی)" onclick="plPrint()">${ICO.print}</button><button class="icon-only-btn" title="اکسل" onclick="plExcel()">${ICO.excel}</button>
-      ${canEdit ? `<button class="btn" onclick="plSave()">ثبت لیست قیمت</button>` : ''}`, body:`
+      ${canEdit ? `<button class="btn" onclick="plSave()">ذخیره</button>` : ''}`, body:`
+    <div id="pl-bar" class="pl-bar" style="display:${plPending(kind) ? 'flex' : 'none'}">${plBarHtml(kind)}</div>
     <div class="card card-pad" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
       <label style="font-weight:700">نرخ دلار (تومان)</label>
       <input id="pl-rate" class="num pl-in" dir="ltr" inputmode="numeric" value="${rateVal ? fmtNum(+rateVal) : ''}" oninput="this.value=fmtNum(parseFa(this.value));plDraft().rate=String(parseFa(this.value)||'')"/>
       ${canEdit ? `<button class="btn secondary" onclick="plApplyRate()">اعمال نرخ روی کل لیست</button>` : ''}
+      ${canEdit ? `<button class="icon-only-btn" title="بازگردانی قیمت‌ها به آخرین لیست ذخیره‌شده" onclick="plRestore()">${ICO.undo || '↶'}</button>` : ''}
       ${canEdit ? `<button class="btn secondary" title="قیمت تومانی ردیف‌های فیلترشده را به عدد …۹۰۰ پایین‌تر گرد می‌کند" onclick="plRoundAll()">گرد کردن قیمت‌ها</button>` : ''}
       ${last ? `<a class="cust-link fin-dim" onclick="state.plRateView=true;render()">آخرین نرخ ثبت‌شده در ${last}</a>` : ''}
     </div>
