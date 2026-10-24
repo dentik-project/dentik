@@ -48,12 +48,12 @@ function trnNext(x){ for(const r of x.chapters){ if(!r.unlocked) return null; if
 
 /* ---------- صفحه ---------- */
 function pageTrainingTab(){
-  const views = [['my','مسیر من', perm('training.view')], ['review','تأیید تمرین‌ها', perm('training.view')], ['admin','مدیریت دوره‌ها', perm('trainingCourse.view')], ['report','گزارش', perm('trainingReport.view')]].filter(v=>v[2]);
+  const views = [['my','مسیر من', perm('training.view')], ['review','تأیید تمرین‌ها', perm('training.view')], ['admin','مدیریت دوره‌ها', perm('trainingCourse.view')]].filter(v=>v[2]);
   if(!views.length) return pageShell({ title:'آموزش', body:'<div class="tf-note">به بخش آموزش دسترسی ندارید.</div>' });
   if(!views.some(v=>v[0]===state.trnView)) state.trnView = views[0][0];
   const v = state.trnView;
   const seg = views.length>1 ? `<div class="inv-mode dt-right">${views.map(([k, l])=>`<button type="button" class="${v===k?'on':''}" onclick="state.trnView='${k}';state.trnNav={};render()">${l}</button>`).join('')}</div>` : '';
-  const body = v==='my' ? trnMyHtml() : v==='review' ? trnReviewHtml() : v==='admin' ? trnAdminHtml() : trnReportHtml();
+  const body = v==='my' ? trnMyHtml() : v==='review' ? trnReviewHtml() : trnAdminHtml();
   return pageShell({ title:'آموزش', tools:seg, body:body + trnFormHtml() });
 }
 const trnCrumb = (...p) => `<div class="trn-crumb">${p.filter(Boolean).join(' <span class="fin-dim">›</span> ')}</div>`;
@@ -68,11 +68,11 @@ function trnMyHtml(){
   if(X) return trnCourseHtml(X);
   const cards = M.courses.map(x=>{ const nx = x.locked ? null : trnNext(x);
     const status = x.complete ? '<span class="st-pill st-g">گذرانده شد</span>' : x.locked ? `<span class="st-pill st-n">قفل — اول «${trnEsc(x.preTitle)}»</span>` : x.dn ? '<span class="st-pill st-a">در حال انجام</span>' : '<span class="st-pill st-b">شروع نشده</span>';
-    return `<div class="card card-pad trn-card ${x.locked?'locked':''}"><div class="trn-ct"><b>${trnEsc(x.c.title)}</b>${status}</div>${x.c.description ? `<div class="fin-dim trn-cd">${trnEsc(x.c.description)}</div>` : ''}
-      <div class="trn-bar"><i style="width:${x.pct}%"></i></div><div class="fin-dim" style="font-size:12px;margin:4px 0 10px">${fmtNum(x.dn)} از ${fmtNum(x.total)} درس · ${fmtNum(x.chapters.filter(c=>c.passed).length)} از ${fmtNum(x.chapters.length)} فصل</div>
-      <div style="display:flex;gap:8px"><button class="btn" ${x.locked ? 'disabled style="opacity:.45"' : ''} onclick="trnGo(${x.c.id}, ${nx && nx.lesson ? nx.lesson : 0}, ${nx && nx.exam ? nx.exam : 0})">${x.complete ? 'مرور' : x.dn ? 'ادامه' : 'شروع'}</button><button class="btn secondary" ${x.locked ? 'disabled style="opacity:.45"' : ''} onclick="trnGo(${x.c.id},0,0)">فهرست درس‌ها</button></div></div>`; }).join('');
+    return `<div class="trn-row ${x.locked?'locked':''}" ${x.locked ? '' : `onclick="trnGo(${x.c.id}, ${nx && nx.lesson ? nx.lesson : 0}, ${nx && nx.exam ? nx.exam : 0})"`}><div class="trn-rt"><b>${trnEsc(x.c.title)}</b></div>
+      <div class="trn-bar sm"><i style="width:${x.pct}%"></i></div><span class="fin-dim trn-rm">${fmtNum(x.dn)}/${fmtNum(x.total)} درس · ${fmtNum(x.chapters.filter(c=>c.passed).length)}/${fmtNum(x.chapters.length)} فصل</span>${status}
+      <span class="trn-rgo">${x.locked ? '' : x.complete ? 'مرور' : x.dn ? 'ادامه' : 'شروع'}</span></div>`; }).join('');
   const cur = M.courses.find(x=>!x.locked && !x.complete);
-  return `<div class="trn-hero"><div><div class="trn-h1">مسیر یادگیری من</div><div class="fin-dim">${cur ? `الان: ${trnEsc(cur.c.title)}` : 'همهٔ دوره‌ها را گذرانده‌اید'}</div></div></div><div class="trn-grid">${cards}</div>`;
+  return `<div class="trn-hero"><div><div class="trn-h1">مسیر یادگیری من</div><div class="fin-dim">${cur ? `الان: ${trnEsc(cur.c.title)}` : 'همهٔ دوره‌ها را گذرانده‌اید'}</div></div></div><div class="trn-list">${cards}</div>`;
 }
 function trnGo(course, lesson, exam){ state.trnNav = { course, lesson: lesson||0, exam: exam||0 }; if(lesson) TRN.lesson[lesson] = TRN.lesson[lesson] || null; if(exam){ state.trnExam = null; trnExamStart(exam); } render(); window.scrollTo(0, 0); }
 function trnCourseHtml(X){
@@ -80,7 +80,7 @@ function trnCourseHtml(X){
     const ls = r.lessons.map(l=>`<button type="button" class="trn-ls ${l.done?'done':''}" ${lock ? 'disabled' : `onclick="trnGo(${X.c.id},${l.id},0)"`}><span class="trn-tick">${l.done ? '✓' : ''}</span><span>${trnEsc(l.title)}</span>${+l.has_task ? '<span class="st-pill st-b">تمرین عملی</span>' : ''}</button>`).join('');
     const ex = +r.ch.q_count ? `<button type="button" class="trn-ls trn-exam ${r.passed?'done':''}" ${r.canExam ? `onclick="trnGo(${X.c.id},0,${r.ch.id})"` : 'disabled'}><span class="trn-tick">${r.passed ? '✓' : ''}</span><span>آزمون فصل</span>
       <span class="fin-dim" style="font-size:12px">${r.passed ? `قبول — نمره ${fmtNum(r.best)}` : lock ? 'قفل' : !r.allDone ? 'بعد از تمام شدن درس‌ها' : r.attempts>=+r.ch.max_attempts ? 'فرصت‌ها تمام شد' : `قبولی از ${fmtNum(r.ch.pass_pct)}٪ · تلاش ${fmtNum(r.attempts)} از ${fmtNum(r.ch.max_attempts)}${r.last!==null ? ` (آخرین نمره ${fmtNum(r.last)})` : ''}`}</span></button>` : '';
-    return `<div class="card card-pad trn-ch ${lock?'locked':''}"><div class="trn-ct"><b>فصل ${fmtNum(i+1)}: ${trnEsc(r.ch.title)}</b>${r.passed ? '<span class="st-pill st-g">گذرانده شد</span>' : lock ? '<span class="st-pill st-n">قفل</span>' : ''}</div>${ls || '<div class="fin-dim">درسی نیست</div>'}${ex}</div>`; }).join('');
+    return `<div class="trn-ch trn-flat ${lock?'locked':''}"><div class="trn-ct"><b>فصل ${fmtNum(i+1)}: ${trnEsc(r.ch.title)}</b>${r.passed ? '<span class="st-pill st-g">گذرانده شد</span>' : lock ? '<span class="st-pill st-n">قفل</span>' : ''}</div>${ls || '<div class="fin-dim">درسی نیست</div>'}${ex}</div>`; }).join('');
   return `${trnCrumb(`<a class="cust-link" onclick="state.trnNav={};render()">مسیر من</a>`, trnEsc(X.c.title))}<div class="trn-bar" style="margin-bottom:14px"><i style="width:${X.pct}%"></i></div>${rows || '<div class="tf-note">این دوره هنوز فصلی ندارد.</div>'}`;
 }
 async function trnOpenLesson(id){ if(TRN.lesson[id]) return; try{ TRN.lesson[id] = await api('trn_lesson&id=' + id); }catch(e){ TRN.lesson[id] = { error:e.message }; } render(); }
@@ -161,8 +161,8 @@ async function trnReview(id, approve){
 }
 /* ---------- گزارش ---------- */
 function trnReportHtml(){
-  if(!TRN.rep){ trnLoad('rep', 'trn_report'); return '<div class="fin-dim" style="padding:24px">در حال دریافت…</div>'; }
-  if(TRN.rep.error) return `<div class="tf-note">${trnEsc(TRN.rep.error)}</div>`;
+  if(!TRN.rep){ trnLoad('rep', 'trn_report'); return rptShell('گزارش آموزش', '<div class="fin-dim" style="padding:24px">در حال دریافت…</div>'); }
+  if(TRN.rep.error) return rptShell('گزارش آموزش', `<div class="tf-note">${trnEsc(TRN.rep.error)}</div>`);
   const R = TRN.rep, pct = r => r.lessons ? Math.round(r.doneLessons*100/r.lessons) : 0, done = R.filter(r=>r.chapters && r.passedChapters===r.chapters).length;
   const cols = [
     { id:'name', label:'کارمند', align:'right', strong:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>trnEsc(r.name) },
@@ -175,8 +175,8 @@ function trnReportHtml(){
       text:r=>r.chapters && r.passedChapters===r.chapters ? 'گذرانده' : r.doneLessons ? 'در حال انجام' : 'شروع‌نشده', cell:r=>r.chapters && r.passedChapters===r.chapters ? stPill('گذرانده','g') : r.doneLessons ? stPill('در حال انجام','a') : stPill('شروع‌نشده','n') },
     { id:'last', label:'آخرین فعالیت', sort:r=>r.last||'', text:r=>r.last||'', cell:r=>{ if(!r.last) return '—'; const f = isoToFaDateTime(r.last); return `<span class="num">${f.date}</span>`; } },
   ];
-  return `<div class="db-kpis" style="margin-bottom:12px">${dbKpi('کارمند × دوره', fmtNum(R.length), '')}${dbKpi('دوره‌های گذرانده‌شده', fmtNum(done), R.length ? `${Math.round(done*100/R.length)}٪` : '')}${dbKpi('میانگین نمرهٔ آزمون‌ها', (()=>{ const a = R.filter(r=>r.avg!==null); return a.length ? fmtNum(Math.round(a.reduce((t, r)=>t + r.avg, 0)/a.length)) : '—'; })(), '')}</div>
-    ${dentikTable('trnReport', { cols, list:R, select:false, emptyText:'هنوز دوره‌ای به کارمندی اختصاص نیافته' })}`;
+  return rptShell('گزارش آموزش', `<div class="db-kpis" style="margin-bottom:12px">${dbKpi('کارمند × دوره', fmtNum(R.length), '')}${dbKpi('دوره‌های گذرانده‌شده', fmtNum(done), R.length ? `${Math.round(done*100/R.length)}٪` : '')}${dbKpi('میانگین نمرهٔ آزمون‌ها', (()=>{ const a = R.filter(r=>r.avg!==null); return a.length ? fmtNum(Math.round(a.reduce((t, r)=>t + r.avg, 0)/a.length)) : '—'; })(), '')}</div>
+    ${dentikTable('trnReport', { cols, list:R, select:false, emptyText:'هنوز دوره‌ای به کارمندی اختصاص نیافته' })}`);
 }
 /* ---------- مدیریت دوره‌ها ---------- */
 function trnAdminHtml(){
@@ -199,7 +199,7 @@ function trnAdminHtml(){
   }
   const chs = A.chapters.filter(c=>+c.course_id===+course.id).sort((a, b)=>a.sort_order-b.sort_order || a.id-b.id);
   const rows = chs.map((ch, i)=>{ const ls = A.lessons.filter(l=>+l.chapter_id===+ch.id).sort((a, b)=>a.sort_order-b.sort_order || a.id-b.id), nq = trnParseQ(trnQText(JSON.parse(ch.questions||'[]'))).length;
-    return `<div class="card card-pad trn-ch"><div class="trn-ct"><b>فصل ${fmtNum(i+1)}: ${trnEsc(ch.title)}</b><span style="display:flex;gap:6px;align-items:center"><span class="fin-dim" style="font-size:12px">${fmtNum(nq)} سؤال · قبولی ${fmtNum(ch.pass_pct)}٪ · ${fmtNum(ch.max_attempts)} تلاش</span>
+    return `<div class="trn-ch trn-flat"><div class="trn-ct"><b>فصل ${fmtNum(i+1)}: ${trnEsc(ch.title)}</b><span style="display:flex;gap:6px;align-items:center"><span class="fin-dim" style="font-size:12px">${fmtNum(nq)} سؤال · قبولی ${fmtNum(ch.pass_pct)}٪ · ${fmtNum(ch.max_attempts)} تلاش</span>
       ${canE ? `<button class="icon-only-btn" onclick="trnMove('chapter',${ch.id},-1)">▲</button><button class="icon-only-btn" onclick="trnMove('chapter',${ch.id},1)">▼</button><button class="btn secondary small" onclick="trnOpenForm('chapter',${ch.id})">ویرایش فصل و سؤال‌ها</button>` : ''}${canD ? `<button class="icon-only-btn sf-del" title="حذف فصل" onclick="trnDel('chapter',${ch.id})">${ICO.trash}</button>` : ''}</span></div>
       ${ls.map(l=>`<div class="trn-ls static"><span>${trnEsc(l.title)}</span><span style="margin-inline-start:auto;display:flex;gap:6px">${canE ? `<button class="icon-only-btn" onclick="trnMove('lesson',${l.id},-1)">▲</button><button class="icon-only-btn" onclick="trnMove('lesson',${l.id},1)">▼</button><button class="btn secondary small" onclick="trnOpenForm('lesson',${l.id})">ویرایش</button>` : ''}${canD ? `<button class="icon-only-btn sf-del" onclick="trnDel('lesson',${l.id})">${ICO.trash}</button>` : ''}</span></div>`).join('') || '<div class="fin-dim">درسی نیست</div>'}
       ${canC ? `<div style="margin-top:8px"><button class="btn secondary small" onclick="trnOpenForm('lesson',0,${ch.id})">+ درس</button></div>` : ''}</div>`; }).join('');
@@ -257,5 +257,5 @@ function trnSaveLesson(){ const F = state.trnForm;
 /* ---------- ثبت در منوی منابع انسانی ---------- */
 (function(){
   const T = DOMAINS.hr && DOMAINS.hr.tabs; if(!T) return;
-  T.push(['training','آموزش', ()=>perm('training.view') || perm('trainingCourse.view') || perm('trainingReport.view'), 'hr', ()=>pageTrainingTab()]);
+  T.push(['training','آموزش', ()=>perm('training.view') || perm('trainingCourse.view'), 'hr', ()=>pageTrainingTab()]);
 })();

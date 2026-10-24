@@ -227,7 +227,12 @@ async function resumeEvaluate(id){
 })();
 
 /* منابع انسانی › جذب: اجراهای فرایند «جذب و استخدام نیرو»؛ «+ استخدام» اجرای تازه را شروع می‌کند (مرحله‌به‌مرحله) */
-function hrRecruitProc(){ return ACTIVITIES.find(a=>!a.parentId && (a.title===HR_RECRUIT_TITLE || a.title===HR_RECRUIT_OLD)) || processByTitleMatch('جذب'); }
+function hrRecruitProc(){
+  /* «جذب و استخدام نیرو» (یا نام قدیمی)؛ با نرمال‌سازی حروف و فاصله، و فرایندهای زیرمجموعه هم دیده می‌شوند */
+  const nz = t => String(t||'').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]+/g,' ').trim();
+  const all = ACTIVITIES.filter(a=>nz(a.title).includes('جذب')), score = a => { const t = nz(a.title); return (t===nz(HR_RECRUIT_TITLE) ? 10 : t===nz(HR_RECRUIT_OLD) ? 8 : t.includes('استخدام') ? 5 : 1) + (a.parentId ? 0 : 1); };
+  return all.sort((x, y)=>score(y) - score(x))[0] || null;
+}
 function hrRecruitHtml(){
   return processRunListPageHtml({ title:'جذب', tableKey:'hrRecruit', proc:hrRecruitProc(), canManage:perm('process.view') || perm('resume.view'), itemLabel:'استخدام',
     emptyProcMsg:'فرایند «جذب و استخدام نیرو» تعریف نشده — از تب «فرایندها» (یا دکمهٔ افزودن فرایندهای منابع انسانی در بانک رزومه) بسازید.', emptyListMsg:'هنوز جذبی ثبت نشده' });

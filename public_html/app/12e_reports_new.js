@@ -547,6 +547,7 @@ function rptMkFinanceHtml(){
   add('hr', 'attendance', ['absence','غیبت و تأخیر', hrP, ()=>hrReady(rptAbsenceHtml), true]);
   add('hr', 'leaves', ['leaveBal','مانده مرخصی', hrP, ()=>hrReady(rptLeaveBalHtml), true]);
   add('hr', 'payroll', ['staffCost','هزینهٔ نیرو', hrP, ()=>hrReady(rptStaffCostHtml), true]);
+  add('hr', 'staffCost', ['training','آموزش', ()=>perm('trainingReport.view'), trnReportHtml, true]);
   add('perf', 'tasks', ['onTime','تسک به‌موقع', ()=>perm('task.view'), rptTasksOnTimeHtml, true]);
   /* ارتباطات: «سایت» و «گفتگو» دو گزارش یک تب */
   RPT_GROUPS.site = { key:'repSiteTab', items:[['site','سایت', ()=>perm('report.site'), ()=>pageSiteReport(), true], ['chat','عملکرد گفتگو', ()=>perm('report.site'), rptChatPerfHtml, true], ['siteLeads','فرصت‌ها و فروش', ()=>perm('report.site') && canMk(), rptSiteLeadsHtml, true]] };

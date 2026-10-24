@@ -53,7 +53,7 @@ function pagePriceListTab(){
   const seg = kinds.length > 1 ? `<div class="inv-mode dt-right">${kinds.map(([k, l])=>`<button type="button" class="${kind===k?'on':''}" onclick="state.plKind='${k}';render()">${l}</button>`).join('')}</div>` : '';
   const rateVal = D.rate || (PRICE_SETTINGS.lastRate ? String(PRICE_SETTINGS.lastRate) : '');
   const last = PRICE_SETTINGS.updatedYear ? fmtDateShort(PRICE_SETTINGS.updatedDay, PRICE_SETTINGS.updatedMonth, PRICE_SETTINGS.updatedYear) : '';
-  const inp = (f, p, v) => canEdit ? `<input class="num" style="width:130px;text-align:left" dir="ltr" inputmode="decimal" value="${v ? fmtNum(v) : ''}" onclick="event.stopPropagation()" oninput="plSet('${kind}',${p.id},'${f}',this)"/>` : `<span class="num">${v ? fmtNum(v) : '—'}</span>`;
+  const inp = (f, p, v) => canEdit ? `<input class="num pl-in" placeholder="—" dir="ltr" inputmode="decimal" value="${v ? fmtNum(v) : ''}" onclick="event.stopPropagation()" oninput="plSet('${kind}',${p.id},'${f}',this)"/>` : `<span class="num">${v ? fmtNum(v) : '—'}</span>`;
   const cols = [
     { id:'code', label:'کد', width:90, sort:p=>+p.code||0, filter:true, text:p=>p.code||'', cell:p=>p.code ? `<span class="num">${faDigits(p.code)}</span>` : '—' },
     { id:'name', label:'عنوان', align:'right', strong:true, keepDigits:true, filter:true, sort:p=>p.name, text:p=>p.name, cell:p=>mkEsc(p.name) },
@@ -67,7 +67,7 @@ function pagePriceListTab(){
       ${canEdit ? `<button class="btn" onclick="plSave()">ثبت لیست قیمت</button>` : ''}`, body:`
     <div class="card card-pad" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
       <label style="font-weight:700">نرخ دلار (تومان)</label>
-      <input id="pl-rate" class="num" dir="ltr" style="width:140px;text-align:left" inputmode="numeric" value="${rateVal ? fmtNum(+rateVal) : ''}" oninput="this.value=fmtNum(parseFa(this.value));plDraft().rate=String(parseFa(this.value)||'')"/>
+      <input id="pl-rate" class="num pl-in" dir="ltr" inputmode="numeric" value="${rateVal ? fmtNum(+rateVal) : ''}" oninput="this.value=fmtNum(parseFa(this.value));plDraft().rate=String(parseFa(this.value)||'')"/>
       ${canEdit ? `<button class="btn secondary" onclick="plApplyRate()">اعمال نرخ روی کل لیست</button>` : ''}
       <span class="fin-dim">${last ? `آخرین نرخ ثبت‌شده در ${last}` : ''}</span>
     </div>
