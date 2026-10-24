@@ -15,9 +15,16 @@ function rptPlFlows(a, b, unit){
     const id = code+'|'+l.name, r = by[id] || (by[id] = { code, name:l.name, v:0 }); r.v += l.credit - l.debit; });
   return by;
 }
+/* بخش هر حساب در سود و زیان: بهای تمام‌شده = فقط ۵۱۱۰ (کالای فروش‌رفته) و «خرید خدمات» (بهای خدماتی که فروخته می‌شود)؛ بقیهٔ ۵ و ۶ هزینهٔ عملیاتی */
+function rptPlSecOf(r){
+  const code = String(r.code), name = String(r.name||'');
+  if(/^5110/.test(code) || /^خرید خدمات/.test(name)) return 'cogs';
+  const hit = RPT_PL_SECTIONS.find(([id, , re])=>id!=='cogs' && re.test(code));
+  return hit ? hit[0] : null;
+}
 function rptPlCompute(a, b, unit){
-  const F = rptPlFlows(a, b, unit), sec = {};
-  RPT_PL_SECTIONS.forEach(([id, , re])=>{ sec[id] = Object.values(F).filter(r=>re.test(r.code)).reduce((s, r)=>s + r.v, 0); });
+  const F = rptPlFlows(a, b, unit), sec = { rev:0, cogs:0, opex:0, other:0 };
+  Object.values(F).forEach(r=>{ const id = rptPlSecOf(r); if(id) sec[id] += r.v; });
   const rev = sec.rev, cogs = -sec.cogs, gross = rev - cogs, opex = -sec.opex, op = gross - opex, pbt = op + sec.other;
   const tax = pbt > 0 ? Math.round(pbt * rptTaxRate() / 100) : 0;
   return { F, rev, cogs, gross, opex, op, other:sec.other, pbt, tax, net:pbt - tax };
