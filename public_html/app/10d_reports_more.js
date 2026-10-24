@@ -273,7 +273,23 @@ const RFM_SEG = [['champ','قهرمان','g'],['loyal','وفادار','g'],['new
 /* ======================= عملکرد و مدیریت ======================= */
 /* تسک‌ها به تفکیک مسئول: تسک‌های یک‌باره‌ای که تاریخشان در بازه است (تکراری‌ها شمرده نمی‌شوند) */
 function rptTaskDateKey(a){ if(!['on','until','range'].includes(a.scheduleType) || !a.schYear || !a.schMonth) return null; return finKey(a.schYear, a.schMonth, a.schDay||'۱'); }
+/* ریز تسک‌های یک مسئول در بازهٔ گزارش (کلیک روی ردیف گزارش‌های تسک)؛ همان‌جا باز می‌شود و دکمهٔ بازگشت دارد، هر ردیف خود تسک را باز می‌کند */
+function rptTkGo(ownerId, title){ state.rptDrill = { rep:'tk', owner:String(ownerId||''), title }; render(); }
+function rptTasksDrillHtml(){
+  const d = state.rptDrill, P = rptPeriod();
+  const list = MEETING_ACTIONS.filter(a=>{ const k = rptTaskDateKey(a); return k!==null && k>=P.a && k<=P.b && String(a.ownerId||'')===d.owner; }).sort((x, y)=>rptTaskDateKey(y) - rptTaskDateKey(x));
+  const late = a => a.status!=='done' && isActionOverdue(a);
+  const cols = [
+    { id:'title', label:'تسک', align:'right', strong:true, keepDigits:true, filter:true, sort:a=>a.title||a.description||'', text:a=>a.title||a.description||'', cell:a=>mkEsc(a.title||a.description||'—') },
+    { id:'due', label:'موعد', sort:a=>rptTaskDateKey(a), text:a=>scheduleLabel(a), cell:a=>`<span class="num">${scheduleLabel(a)}</span>` },
+    { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'], ['done','انجام‌شده'], ['in_progress','در حال انجام'], ['pending','انجام‌نشده']], match:(a, v)=>status3(a.status)===v, text:a=>ACTION_STATUS_LABEL[a.status]||'', cell:a=>processRunBadge({ status:a.status }) },
+    { id:'late', label:'تأخیر', sort:a=>late(a) ? 1 : 0, text:a=>late(a) ? 'تأخیر' : '', cell:a=>late(a) ? stPill('تأخیر','r') : '—' },
+  ];
+  return rptShell(d.title || 'تسک‌های مسئول', `${dentikTable('rptTasksDrill', { cols, list, select:false, emptyText:'تسکی نیست', rowClick:a=>`openActionDetail(${a.id})` })}
+    ${rptNote('تسک‌های یک‌بارهٔ این مسئول که تاریخشان در بازهٔ گزارش است؛ روی هر ردیف بزنید تا خود تسک باز شود.')}`);
+}
 function rptTasksByOwnerHtml(){
+  if(state.rptDrill && state.rptDrill.rep==='tk') return rptTasksDrillHtml();
   const P = rptPeriod(), by = {};
   MEETING_ACTIONS.forEach(a=>{ const k = rptTaskDateKey(a); if(k===null || k<P.a || k>P.b) return; const id = a.ownerId || '';
     const r = by[id] || (by[id] = { id, name:(userById(id)||{}).fullName || 'بدون مسئول', n:0, done:0, prog:0, pend:0, late:0 });
@@ -287,7 +303,7 @@ function rptTasksByOwnerHtml(){
   ];
   const n = rptSum(list, r=>r.n), d = rptSum(list, r=>r.done), l = rptSum(list, r=>r.late);
   return rptShell('تسک‌ها به تفکیک مسئول', `${rptKpis([dbKpi('تسک در بازه', fmtNum(n), ''), dbKpi('انجام‌شده', fmtNum(d), rptPct(d, n)), dbKpi('با تأخیر', fmtNum(l), rptPct(l, n))])}
-    ${dentikTable('rptTasksByOwner', { cols, list, totals:true, emptyText:'در این بازه تسکی نیست' })}
+    ${dentikTable('rptTasksByOwner', { cols, list, totals:true, emptyText:'در این بازه تسکی نیست', rowClick:r=>`rptTkGo('${r.id}','${String(r.name).replace(/['\\]/g, '')}')` })}
     ${rptNote('تسک‌های یک‌باره (در تاریخ، تا تاریخ، بازه) که تاریخشان در بازه است؛ تسک‌های تکراری شمرده نمی‌شوند. تأخیر = موعد گذشته و انجام‌نشده.')}`);
 }
 /* اجرای فرایندها: تعداد، وضعیت و سن اجراهای باز (تاریخ پایان اجرا ثبت نمی‌شود؛ زمان چرخه از سن اجراهای باز دیده می‌شود) */

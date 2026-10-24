@@ -239,7 +239,7 @@ function rptAccountsReviewHtml(){
       { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>rptMoney(r.bal) },
     ];
     return rptShell(`مرور حساب — ${acc.name}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(acc.open)} — مانده پایان بازه: ${rptMoney(acc.close||0)}`)}
-      ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ حساب‌ها'));
+      ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>rptEntryOpen(r.l.entry) })}`, rptBack('همهٔ حساب‌ها'));
   }
   const list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);
   const cols = [
@@ -331,7 +331,7 @@ function rptCashFlowHtml(){
       { id:'desc', label:'شرح', align:'right', keepDigits:true, text:x=>x.l.entry.desc, cell:x=>x.l.entry.desc||'—' },
       rptMoneyCol('in', 'ورود', x=>x.l.debit), rptMoneyCol('out', 'خروج', x=>x.l.credit), { id:'bal', label:'مانده', text:x=>x.bal, cell:x=>rptMoney(x.bal) },
     ];
-    return rptShell(`گردش حساب — ${r.acc.name}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(r.open)} — مانده پایان بازه: ${rptMoney(r.close)}`)}${dentikTable('rptCashDetail', { cols, list, totals:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ حساب‌ها'));
+    return rptShell(`گردش حساب — ${r.acc.name}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(r.open)} — مانده پایان بازه: ${rptMoney(r.close)}`)}${dentikTable('rptCashDetail', { cols, list, totals:true, emptyText:'در این بازه گردشی نیست', rowClick:x=>rptEntryOpen(x.l.entry) })}`, rptBack('همهٔ حساب‌ها'));
   }
   const cols = [
     { id:'name', label:'حساب', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.acc.name, text:r=>r.acc.name, cell:r=>r.acc.name },
@@ -414,7 +414,7 @@ function rptStockFlowHtml(){
       { id:'bal', label:'مانده', text:e=>bal(e), cell:e=>invQtyFmt(bal(e)) },
       ...(perm('product.cost') ? [rptMoneyCol('amt', 'مبلغ (بهای واحد × تعداد)', e=>Math.round(e.qty*(e.unitCost||0))), rptMoneyCol('unit', 'بهای واحد', e=>e.unitCost||0, { total:null })] : []),
     ];
-    return rptShell(`گردش کالا — ${pr.name}`, `${rptNote(`موجودی ابتدای بازه: ${invQtyFmt(f.open)} — موجودی پایان بازه: ${invQtyFmt(f.close)}`)}${dentikTable('rptStockDetail', { cols, list:f.inP, totals:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ کالاها') + whPick);
+    return rptShell(`گردش کالا — ${pr.name}`, `${rptNote(`موجودی ابتدای بازه: ${invQtyFmt(f.open)} — موجودی پایان بازه: ${invQtyFmt(f.close)}`)}${dentikTable('rptStockDetail', { cols, list:f.inP, totals:true, emptyText:'در این بازه گردشی نیست', rowClick:e=>invEventOpen(e) })}`, rptBack('همهٔ کالاها') + whPick);
   }
   const crit = (INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون', cst = perm('product.cost');
   const list = invStockProducts().map(p=>{ const f = invStockFlow(p.id, wh, P.a, P.b); return Object.assign({ p }, flow(p.id), { openV:f.openV, inV:f.inV, outV:f.outV, closeV:f.closeV }); }).filter(r=>r.open || r.inQ || r.outQ || r.close);
@@ -486,6 +486,7 @@ function rptDeadStockHtml(){
 
 /* ======================= گزارش‌های فروش ======================= */
 function rptSalesByProductHtml(){
+  if(state.rptDrill && state.rptDrill.rep==='sl') return rptSalesLinesDrillHtml();
   const P = rptPeriod(), list = rptByProduct(P.a, P.b);
   const cols = [
     rptCatCol(r=>r.name),
@@ -493,7 +494,7 @@ function rptSalesByProductHtml(){
     rptQtyCol('qty', 'تعداد', r=>r.qty), { id:'inv', label:'تعداد فاکتور', sort:r=>r.invoiceCount, text:r=>r.invoiceCount, cell:r=>fmtNum(r.invoiceCount) },
     rptMoneyCol('gross', 'مبلغ', r=>r.gross), rptMoneyCol('disc', 'تخفیف', r=>r.disc), rptMoneyCol('net', 'فروش خالص', r=>r.net), rptMoneyCol('tax', 'مالیات', r=>r.tax), rptMoneyCol('total', 'جمع', r=>r.total),
   ];
-  return rptShell('فروش به تفکیک کالا', dentikTable('rptSalesByProduct', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست' }));
+  return rptShell('فروش به تفکیک کالا', dentikTable('rptSalesByProduct', { cols, list, totals:true, emptyText:'در این بازه فروشی نیست', rowClick:r=>`rptSlGo('p','${String(r.key).replace(/'/g,"\\'")}','${String(r.name).replace(/\\/g,'').replace(/'/g,"\\'").replace(/"/g,'&quot;')}')` }));
 }
 /* ریز فروش: هر ردیف یک قلم فاکتور — فاکتور، کالا، مشتری، تاریخ، فروشنده، تخفیف، مالیات، انبار */
 function rptSalesLinesHtml(){

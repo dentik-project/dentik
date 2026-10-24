@@ -407,9 +407,10 @@ DT_RIGHT_SELECTS.push('rnScYear');
 /* ---------- کارها ---------- */
 /* تسک به‌موقع: تسک‌های یک‌باره با موعد در بازه — به‌موقع، با تأخیر، معوق */
 function rptTasksOnTimeHtml(){
+  if(state.rptDrill && state.rptDrill.rep==='tk') return rptTasksDrillHtml();
   const P = rptPeriod(), by = {};
   MEETING_ACTIONS.forEach(a=>{ const k = rptTaskDateKey(a); if(k===null || k<P.a || k>P.b) return; const id = a.ownerId || '';
-    const r = by[id] || (by[id] = { name:(userById(id)||{}).fullName || 'بدون مسئول', n:0, onTime:0, lateDone:0, overdue:0, open:0 }); r.n++;
+    const r = by[id] || (by[id] = { id, name:(userById(id)||{}).fullName || 'بدون مسئول', n:0, onTime:0, lateDone:0, overdue:0, open:0 }); r.n++;
     if(status3(a.status)==='done'){ const dk = rnIsoKey(a.doneAt); if(!dk || dk<=k) r.onTime++; else r.lateDone++; }
     else if(isActionOverdue(a)) r.overdue++; else r.open++; });
   const rows = Object.values(by);
@@ -420,7 +421,7 @@ function rptTasksOnTimeHtml(){
   ];
   const on = rptSum(rows, r=>r.onTime), ld = rptSum(rows, r=>r.lateDone);
   return rptShell('تسک به‌موقع', `${rptKpis([dbKpi('به‌موقع', rptPct(on, on + ld), `${fmtNum(on)} از ${fmtNum(on + ld)} انجام‌شده`), dbKpi('معوق', fmtNum(rptSum(rows, r=>r.overdue)), '')])}
-    ${dentikTable('rptTasksOnTime', { cols, list:rows, totals:true, emptyText:'در این بازه تسکی نیست' })}${rptNote('تسک‌های یک‌باره با موعد در بازه. به‌موقع = روز انجام تا روز موعد. تسک‌هایی که پیش از ثبت زمان انجام بسته شده‌اند به‌موقع حساب می‌شوند.')}`);
+    ${dentikTable('rptTasksOnTime', { cols, list:rows, totals:true, emptyText:'در این بازه تسکی نیست', rowClick:r=>`rptTkGo('${r.id}','${String(r.name).replace(/['\\]/g, '')}')` })}${rptNote('تسک‌های یک‌باره با موعد در بازه. به‌موقع = روز انجام تا روز موعد. تسک‌هایی که پیش از ثبت زمان انجام بسته شده‌اند به‌موقع حساب می‌شوند.')}`);
 }
 
 /* فرصت‌ها و فروش سایت: هر فرصتی که منشأش «سایت - …» است؛ تا فروش (برنده شدن و مبلغ فاکتورهای بعد از فرصت) */
