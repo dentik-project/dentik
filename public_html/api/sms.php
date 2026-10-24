@@ -103,6 +103,12 @@ function birthday_run(PDO $pdo, $uid, $force = false) {
 // گیرندگان پیامک گروهی: اشخاص (مشتری/سرنخ) با موبایل معتبر که با همهٔ شرط‌های انتخاب‌شده می‌خوانند؛ هر موبایل یک بار
 // f: types[] (customer|lead), channels[] (id), cities[], segments[] (id), cats[] (دستهٔ کالای خریده‌شده), buy {mode: within|before|never, days}
 function sms_audience(PDO $pdo, array $f) {
+    /* فهرست مشخص از یک گزارش (مثلاً دلایل از دست رفتن فرصت): شرط‌های دیگر نادیده گرفته می‌شود */
+    if (!empty($f['people']) && is_array($f['people'])) {
+        $out = []; $seen = [];
+        foreach (array_slice($f['people'], 0, 5000) as $x) { $mob = sms_mobile((string)($x['mobile'] ?? '')); if ($mob === '' || isset($seen[$mob])) continue; $seen[$mob] = 1; $out[] = ['customer_id' => (int)($x['customerId'] ?? 0), 'name' => trim((string)($x['name'] ?? '')), 'mobile' => $mob]; }
+        return $out;
+    }
     $w = ['c.merged_into IS NULL']; $p = [];
     $in = function ($col, $vals) use (&$w, &$p) { if (!$vals) return; $w[] = "$col IN (" . implode(',', array_fill(0, count($vals), '?')) . ")"; array_push($p, ...$vals); };
     $types = array_values(array_intersect((array)($f['types'] ?? []), ['customer', 'lead']));

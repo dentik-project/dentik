@@ -3384,3 +3384,5 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sb-fyfoot{ justify-content:flex-start; gap:4px; }
 .sb-top{ gap:0; }
 .pg-backico{ margin:0 6px 0 0; }
+.pg-crumb{ margin-inline-start:6px; padding-inline-start:0; border-inline-start:0; font-size:15px; font-weight:700; color:var(--ink-faint); white-space:pre-wrap; }
+.pg-crumb .pg-sep{ margin-inline-end:2px; }

@@ -1280,7 +1280,7 @@ function pageShell(o){
   let titleHtml = title;
   if(crumbOn){
     const parts = h.crumb.concat(h.crumbLast ? [h.crumbLast] : []);
-    titleHtml = `${title}<span class="pg-crumb">${parts.map(x=>formEsc(x)).join(' / ')}</span>${h.crumbBack ? `<button type="button" class="pg-backico" title="بازگشت" onclick="state.rptDrill=null;render()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>` : ''}`;
+    titleHtml = `${title}<span class="pg-crumb"><span class="pg-sep"> / </span>${parts.map(x=>formEsc(x)).join(' / ')}</span>${h.crumbBack ? `<button type="button" class="pg-backico" title="بازگشت" onclick="state.rptDrill=null;render()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>` : ''}`;
   }
   const headTools = crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : (mob ? tabTools : '');
   const barTools = crumbOn || mob ? '' : tabTools;

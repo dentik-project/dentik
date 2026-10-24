@@ -8,6 +8,14 @@ function smsPre(){
   Promise.all([CUSTOMERS.length ? 0 : loadCustomers(), MKT_CHANNELS.length ? 0 : loadMktChannels(), PRODUCTS.length ? 0 : loadProducts(), loadSegments()]).then(render).catch(()=>{});
 }
 const smsF = () => state.smsF = state.smsF || { types:['customer'], channels:[], cities:[], segments:[], cats:[], buy:{ mode:'', days:90 } };
+function smsClearPeople(){ smsF().people = []; SMS.aud = null; render(); }
+/* از گزارش‌ها: فهرست مشخصی از اشخاص را به صفحهٔ ارسال گروهی می‌برد (people = [{name, mobile, customerId}]) */
+function smsSendToPeople(people){
+  const L = (people||[]).filter(x=>x && x.mobile); if(!L.length){ showToast('هیچ‌کدام موبایل ندارند'); return; }
+  smsF().people = L; SMS.aud = null;
+  state.page = 'comm'; state.commTab = 'sms'; state.smsTab = 'group';
+  render(); smsPreview();
+}
 function smsToggle(k, v){ const f = smsF(), a = f[k], i = a.indexOf(v); if(i<0) a.push(v); else a.splice(i, 1); SMS.aud = null; render(); }
 function smsChips(k, opts){
   const f = smsF();
@@ -27,7 +35,9 @@ function smsGroupHtml(){
   const a = SMS.aud, text = state.smsText || '', parts = smsParts(text);
   const row = (label, html, hint) => `<div class="sms-row"><div class="sms-l">${label}${hint ? `<span class="fin-dim">${hint}</span>` : ''}</div><div class="sms-v">${html}</div></div>`;
   const buy = f.buy || {};
-  const filters = `<div class="card card-pad sms-card">
+  const ppl = (f.people||[]).length;
+  const peopleBar = ppl ? `<div class="tf-note tf-keep" style="margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">گیرندگان از فهرست انتخاب‌شده در گزارش (${fmtNum(ppl)} نفر؛ فقط کسانی که موبایل دارند). شرط‌های پایین اعمال نمی‌شود.<button type="button" class="btn secondary small" onclick="smsClearPeople()">حذف فهرست و برگشت به شرط‌ها</button></div>` : '';
+  const filters = `${peopleBar}<div class="card card-pad sms-card" style="${ppl ? 'opacity:.45;pointer-events:none' : ''}">
     <div class="settings-h" style="margin-bottom:8px">گیرندگان</div>
     <div class="de-hint" style="margin-bottom:10px">در هر ردیف چیزی انتخاب نکنید یعنی همه. شرط‌های ردیف‌های مختلف با هم (و) حساب می‌شوند. هر موبایل فقط یک پیام می‌گیرد.</div>
     ${row('نوع شخص', smsChips('types', [['customer','مشتری', count(c=>!c.personType || c.personType==='customer')], ['lead','سرنخ', count(c=>c.personType==='lead')]]))}

@@ -62,10 +62,30 @@ function rptSalesForecastHtml(){
     ${rptNote('همهٔ فرصت‌های باز (بدون توجه به بازه). ارزش هر فرصت = جمع قیمت کالاهای انتخاب‌شده در فرصت؛ اگر کالایی ندارد میانگین فاکتورهای ۱۲ ماه گذشته. احتمال مرحله‌ها: مشاوره ۱۰٪، پیگیری ۲۵٪، مراجعه ۵۰٪، اطلاع‌رسانی ۶۰٪، فروش ۹۰٪.')}`);
 }
 /* دلایل از دست رفتن: به تفکیک دلیل، مسئول و کانال */
+/* ریز یک ردیف گزارش دلایل از دست رفتن: فهرست اشخاص (فرصت‌ها)؛ با انتخاب ردیف‌ها، «ارسال پیامک گروهی» */
+function rptLostPeopleHtml(L, d, mode){
+  const keyOf = o => mode==='owner' ? ((userById(o.ownerId)||{}).fullName || o.legacyOwner || 'بدون مسئول') : mode==='channel' ? (mktChannelName(o.channelId) || '—') : (o.lostReason || 'بدون دلیل');
+  const rows = L.filter(o=>keyOf(o)===d.key);
+  const cust = o => o.customerId ? custById(o.customerId) : null;
+  const mobile = o => (cust(o) && cust(o).phone) || o.phone || '';
+  const cols = [
+    { id:'name', label:'شخص', align:'right', strong:true, filter:true, text:o=>(cust(o)||{}).name || o.name || '', cell:o=>cust(o) ? customerLinkHtml(o.customerId, cust(o).name) : mkEsc(o.name||'—') },
+    { id:'phone', label:'موبایل', text:mobile, cell:o=>mobile(o) ? `<span class="num">${faDigits(mobile(o))}</span>` : '<span class="fin-dim">—</span>' },
+    { id:'reason', label:'دلیل', align:'right', filter:true, text:o=>o.lostReason||'بدون دلیل', cell:o=>mkEsc(o.lostReason||'بدون دلیل') },
+    { id:'owner', label:'مسئول', filter:true, text:o=>(userById(o.ownerId)||{}).fullName || o.legacyOwner || '', cell:o=>mkEsc((userById(o.ownerId)||{}).fullName || o.legacyOwner || '—') },
+    { id:'channel', label:'کانال', filter:true, text:o=>mktChannelName(o.channelId)||'', cell:o=>mkEsc(mktChannelName(o.channelId)||'—') },
+    { id:'date', label:'تاریخ بستن', sort:o=>o.closeYear ? finKey(o.closeYear, o.closeMonth, o.closeDay||'۱') : finKey(o.year, o.month, o.day), text:o=>fmtDateShort(o.closeDay||o.day, o.closeMonth||o.month, o.closeYear||o.year), cell:o=>fmtDateShort(o.closeDay||o.day, o.closeMonth||o.month, o.closeYear||o.year) },
+  ];
+  const canSms = perm('smsMessage.send');
+  const toSms = list => smsSendToPeople(list.map(o=>({ name:(cust(o)||{}).name || o.name || '', mobile:mobile(o), customerId:o.customerId||0 })));
+  return rptShell(`${d.key}`, `${dentikTable('rptLostPeople', { cols, list:rows, select:true, bulkActions: canSms ? [['ارسال پیامک گروهی', toSms]] : [], emptyText:'کسی نیست', rowClick:o=>`openMkLead(${o.id})` })}
+    ${rptNote(canSms ? 'چند نفر را انتخاب کنید و «ارسال پیامک گروهی» را بزنید؛ همان فهرست به صفحهٔ ارسال گروهی می‌رود.' : '')}`);
+}
 function rptLostReasonsHtml(){
   if(!rnMkReady()) return rnWait('دلایل از دست رفتن');
   const P = rptPeriod(), L = MK.leads.filter(o=>o.status==='lost' && (k=>k>=P.a && k<=P.b)(o.closeYear ? finKey(o.closeYear, o.closeMonth, o.closeDay||'۱') : finKey(o.year, o.month, o.day)));
   const mode = rptMode('rnLostBy', [['reason','دلیل'],['owner','مسئول'],['channel','کانال']]);
+  if(state.rptDrill && state.rptDrill.rep==='lost') return rptLostPeopleHtml(L, state.rptDrill, mode);
   const keyOf = o => mode==='owner' ? ((userById(o.ownerId)||{}).fullName || o.legacyOwner || 'بدون مسئول') : mode==='channel' ? (mktChannelName(o.channelId) || '—') : (o.lostReason || 'بدون دلیل');
   const by = {}; L.forEach(o=>{ const k = keyOf(o); const r = by[k] || (by[k] = { k, n:0, reasons:{} }); r.n++; r.reasons[o.lostReason||'بدون دلیل'] = (r.reasons[o.lostReason||'بدون دلیل']||0) + 1; });
   const top = r => Object.entries(r.reasons).sort((a, b)=>b[1]-a[1]).slice(0, 3).map(([k, v])=>`${k} (${fmtNum(v)})`).join('، ');
@@ -75,7 +95,7 @@ function rptLostReasonsHtml(){
     ...(mode==='reason' ? [] : [{ id:'top', label:'دلیل‌های اصلی', align:'right', text:top, cell:top }]),
   ];
   const toggle = viewToggleHtml(mode, `state.rnLostBy='%V%';render()`, [['reason','دلیل'],['owner','مسئول'],['channel','کانال']]);
-  return rptShell('دلایل از دست رفتن', `${dentikTable('rptLost', { cols, list:Object.values(by), totals:true, emptyText:'در این بازه فرصتی از دست نرفته' })}
+  return rptShell('دلایل از دست رفتن', `${dentikTable('rptLost', { cols, list:Object.values(by), totals:true, emptyText:'در این بازه فرصتی از دست نرفته', rowClick:r=>`state.rptDrill={rep:'lost',key:'${String(r.k).replace(/\\/g,'').replace(/'/g,"\\'").replace(/"/g,'&quot;')}'};render()` })}
     ${rptNote('فرصت‌های ازدست‌رفته با تاریخ بستن (وگرنه تاریخ ثبت) در بازه.')}`, toggle);
 }
 /* سرعت پیگیری: فاصلهٔ ثبت فرصت تا اولین اقدام انجام‌شده */
