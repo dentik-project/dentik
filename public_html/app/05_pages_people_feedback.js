@@ -1077,10 +1077,9 @@ function userModalHtml(){
   return stdFormHtml({ recordId: u? u.id : null, entity:'کاربر', isEdit, name: u? u.fullName : '', formKey:'user',
     onSave:'saveUserModal()', onClose:'closeUserModal', onDelete: u? `deleteUser('${u.id}')` : null, body:`
       <div class="field"><label>نام کامل</label><input id="nu-name" placeholder="مثلاً: نگار احمدی" value="${u? q(u.fullName):''}"/></div>
-      ${(()=>{ const emp = u && typeof userEmp==='function' ? userEmp(u) : null, mob = emp && emp.phone ? toLatinDigits(emp.phone) : '';
-        return emp ? `<div class="field"><label>شماره موبایل <span class="fin-dim">(نام کاربری ورود — از پروندهٔ کارمندی)</span></label><input id="nu-username" type="tel" readonly style="direction:ltr;text-align:left;opacity:.75" value="${q(/^0?9\d{9}$/.test(mob) ? (mob[0]==='0' ? mob : '0'+mob) : u.username)}"/>
-          <div class="de-hint" style="margin-top:4px">این کاربر کارمند «${q(emp.fullName||'')}» است؛ برای عوض کردن شماره، تلفن را در منابع انسانی › کارمندان عوض کنید.</div></div>`
-          : `<div class="field"><label>شماره موبایل <span class="fin-dim">(نام کاربری برای ورود)</span></label><input id="nu-username" type="tel" inputmode="tel" style="direction:ltr;text-align:left" placeholder="09121234567" value="${u? q(u.username):''}"/></div>`; })()}
+      ${(()=>{ const emp = u && typeof userEmp==='function' ? userEmp(u) : null, mob = u ? userMobileOf(u) : '';
+        return `<div class="field"><label>شماره موبایل <span class="fin-dim">(نام کاربری برای ورود)</span></label><input id="nu-username" type="tel" inputmode="tel" style="direction:ltr;text-align:left" placeholder="09121234567" value="${q(mob || (u ? u.username : ''))}"/>
+          ${emp ? `<div class="de-hint" style="margin-top:4px">این کاربر کارمند «${q(emp.fullName||emp.name||'')}» است${emp.phone || mob ? ' و شمارهٔ پیش‌فرض از پروندهٔ کارمندی آمده؛ می‌توانید عوضش کنید' : ''}. تلفن پروندهٔ کارمندی جدا در منابع انسانی › کارمندان نگهداری می‌شود.</div>` : ''}</div>`; })()}
       <div class="field"><label>رمز عبور</label><input id="nu-password" type="password" placeholder="${isEdit? 'برای تغییر رمز پر کنید — در غیر این صورت خالی بگذارید' : 'رمز عبور'}"/></div>
       <div class="sf-row">
         <div class="field"><label>نقش</label><select id="nu-role">${ROLES.map(ro=>`<option value="${ro.id}" ${u && ro.id===u.roleId?'selected':''}>${ro.name}</option>`).join('')}</select></div>

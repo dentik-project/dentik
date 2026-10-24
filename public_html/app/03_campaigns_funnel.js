@@ -477,13 +477,17 @@ function pageSettingsHub(){
   });
 }
 const userEmp = u => typeof HR!=='undefined' && HR.loaded ? HR.employees.find(e=>e.userId===String(u.id) && e.status!=='terminated') || HR.employees.find(e=>e.userId===String(u.id)) : null;
+/* موبایل مؤثر کاربر: نام کاربری اگر موبایل است، وگرنه تلفن پروندهٔ کارمندی (تلفن خود کارمند یا شخص وصل‌شده) */
+const mobNorm = v => { const m = toLatinDigits(String(v||'')).replace(/\D/g, ''); const x = /^989\d{9}$/.test(m) ? '0'+m.slice(2) : /^9\d{9}$/.test(m) ? '0'+m : m; return /^09\d{9}$/.test(x) ? x : ''; };
+const userMobileOf = u => { if(!u) return ''; const e = typeof userEmp==='function' ? userEmp(u) : null, per = e && e.personId && typeof custById==='function' ? custById(e.personId) : null;
+  return mobNorm(u.username) || (e && mobNorm(e.phone)) || (per && mobNorm(per.phone)) || ''; };
 const userEmpLabel = u => { const e = userEmp(u); if(!e) return ''; const p = hrPos(e.positionId); return `${e.empCode ? faDigits(e.empCode)+' · ' : ''}${p ? p.title : e.name}`; };
 function settingsUsersRolesHtml(showUsers, showRoles){
   if(typeof hrEnsure==='function') hrEnsure();
   if(state.permsEditorRoleId) return pagePermsEditor(state.permsEditorRoleId);
   const userCols = [
     { id:'name', label:'نام کامل', align:'right', strong:true, sort:u=>u.fullName, filter:true, text:u=>u.fullName, cell:u=>u.fullName },
-    { id:'username', label:'موبایل (ورود)', align:'right', sort:u=>u.username, filter:true, text:u=>u.username, cell:u=>/^09\d{9}$/.test(u.username) ? `<span class="num" dir="ltr">${faDigits(u.username)}</span>` : `<span class="num">${u.username}</span> <span class="st-pill st-a" title="هنوز با نام کاربری قدیمی وارد می‌شود؛ در فرم کاربر شمارهٔ موبایلش را بزنید">موبایل ثبت نشده</span>` },
+    { id:'username', label:'موبایل (ورود)', align:'right', sort:u=>userMobileOf(u)||u.username, filter:true, text:u=>userMobileOf(u)||u.username, cell:u=>{ const m = userMobileOf(u); return /^09\d{9}$/.test(u.username) ? `<span class="num" dir="ltr">${faDigits(u.username)}</span>` : m ? `<span class="num" dir="ltr">${faDigits(m)}</span> <span class="st-pill st-a" title="این شماره از پروندهٔ کارمندی آمده؛ هنوز نام کاربری ورود همان نیست. فرم کاربر را باز کنید و «ثبت» بزنید تا شمارهٔ ورود شود">از پروندهٔ کارمندی</span>` : `<span class="num">${u.username}</span> <span class="st-pill st-a" title="هنوز با نام کاربری قدیمی وارد می‌شود؛ در فرم کاربر شمارهٔ موبایلش را بزنید">موبایل ثبت نشده</span>`; } },
     { id:'role', label:'نقش', align:'right', sort:u=>(roleById(u.roleId)||{}).name||'', cell:u=>(roleById(u.roleId)||{}).name||'—' },
     { id:'dept', label:'واحد', align:'right', sort:u=>u.department||'', cell:u=>u.department||'—' },
     /* پروندهٔ کارمندیِ همین کاربر (منابع انسانی) */
