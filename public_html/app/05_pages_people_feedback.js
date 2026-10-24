@@ -669,8 +669,8 @@ let chDragId = null;
 async function chDrop(e, targetId){ e.preventDefault(); const id=chDragId; chDragId=null; await genericReorderDrop(MKT_CHANNELS, id, targetId, 'mkt_channels_reorder', loadMktChannels); }
 let atDragId = null;
 async function atDrop(e, targetId){ e.preventDefault(); const id=atDragId; atDragId=null; await genericReorderDrop(AD_TYPES_LIST, id, targetId, 'ad_types_reorder', loadAdTypes); }
-function openProductModal(forSaleLine){ state.productModal = 'new'; state.productModalForSaleLine = (forSaleLine!==undefined && forSaleLine!==null) ? forSaleLine : null; render(); }
-function editProduct(id){ state.productModal = id; render(); }
+function openProductModal(forSaleLine){ state.catKind = state.productNewKind==='service' ? 'service' : 'stock'; state.productModal = 'new'; state.productModalForSaleLine = (forSaleLine!==undefined && forSaleLine!==null) ? forSaleLine : null; render(); }
+function editProduct(id){ const p = PRODUCTS.find(x=>x.id===id); state.catKind = p && p.isStock===false ? 'service' : 'stock'; state.productModal = id; render(); }
 function closeProductModal(){ state.productNewKind = null; state.productModal = null; state.productModalForSaleLine = null; state.productModalForFieldTarget = null; render(); }
 function productModalHtml(){
   if(!state.productModal) return '';
@@ -681,14 +681,14 @@ function productModalHtml(){
   return stdFormHtml({ recordId: p? p.id : null, entity:'کالا', isEdit:isEdit, name:p? p.name : '', formKey:'product', onSave:`saveProductModal()`, onClose:'closeProductModal', onDelete:p? `deleteProduct(${p.id})` : null, tools:`${isEdit?'':`<input type="file" id="pr-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleProductsUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadProductsTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('pr-upload-input').click()">${ICO.upload}</button>`}`, after:`${categoryManagerModalHtml()}`, body:`
       <div class="sf-row">
         <div class="field"><label>کد</label><div class="tf-static num">${p && p.code ? faDigits(p.code) : 'خودکار'}</div></div>
-        <div class="field"><label>نوع</label><select id="pr-type" onchange="['pr-wh-field','pr-plan-field','pr-serial-field'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = this.value==='service' ? 'none' : ''; })">
+        <div class="field"><label>نوع</label><select id="pr-type" onchange="prKindChanged(this.value);['pr-wh-field','pr-plan-field','pr-serial-field'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = this.value==='service' ? 'none' : ''; })">
           <option value="stock" ${p ? (p.isStock!==false ? 'selected' : '') : (state.productNewKind!=='service' ? 'selected' : '')}>کالا</option><option value="service" ${p ? (p.isStock===false ? 'selected' : '') : (state.productNewKind==='service' ? 'selected' : '')}>خدمات</option></select></div>
       </div>
       <div class="field"><label>دسته‌بندی</label>
         <select id="pr-category-select" onchange="onProductCategorySelectChange(this.value)">
           <option value="">— انتخاب دسته‌بندی —</option>
           <option value="__manage__">+ مدیریت دسته‌بندی‌ها</option>
-          ${PRODUCT_CATEGORIES.map(c=>`<option value="${c.name}" ${currentCat===c.name?'selected':''}>${c.name}</option>`).join('')}
+          ${catsOfKind(p ? (p.isStock===false ? 'service' : 'stock') : (state.productNewKind==='service' ? 'service' : 'stock')).map(c=>`<option value="${c.name}" ${currentCat===c.name?'selected':''}>${c.name}</option>`).join('')}
         </select>
       </div>
       <div class="field"><label>عنوان</label><input id="pr-name" value="${p?p.name:''}"/></div>
@@ -707,6 +707,13 @@ function productModalHtml(){
         </div>
         <div class="field"><label>تأمین‌کنندهٔ اصلی</label><select id="pr-supplier"><option value="">—</option>${CUSTOMERS.filter(c=>personTypeOf(c)==='supplier' || (p && c.id===p.supplierId)).map(c=>`<option value="${c.id}" ${p && c.id===p.supplierId ? 'selected' : ''}>${c.name}</option>`).join('')}</select></div>
       </div>` });
+}
+/* با عوض شدن نوع (کالا/خدمات) فهرست دسته‌ها فقط دسته‌های همان نوع می‌شود */
+function prKindChanged(k){
+  const sel = document.getElementById('pr-category-select'); if(!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = `<option value="">— انتخاب دسته‌بندی —</option><option value="__manage__">+ مدیریت دسته‌بندی‌ها</option>` + catsOfKind(k==='service' ? 'service' : 'stock').map(c=>`<option value="${c.name}">${c.name}</option>`).join('');
+  sel.value = catsOfKind(k==='service' ? 'service' : 'stock').some(c=>c.name===cur) ? cur : '';
 }
 function onProductCategorySelectChange(value){
   if(value==='__manage__'){ openCategoryManager(); }

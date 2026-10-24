@@ -501,8 +501,10 @@ async function loadPriceSettings(){
   catch(e){ showToast('خطا در دریافت تنظیمات قیمت'); }
 }
 let PRODUCT_CATEGORIES = [];
+/* دسته‌های هر نوع محصول: کالا (stock) و خدمات (service) جدا؛ «both» در هر دو دیده می‌شود */
+const catsOfKind = k => PRODUCT_CATEGORIES.filter(c=>c.kind==='both' || c.kind===k);
 async function loadProductCategories(){
-  try{ PRODUCT_CATEGORIES = (await api('product_categories_list')).map(c=>({ id:c.id, name:c.name, code:c.code||'' })); }
+  try{ PRODUCT_CATEGORIES = (await api('product_categories_list')).map(c=>({ id:c.id, name:c.name, code:c.code||'', kind:c.kind||'both' })); }
   catch(e){ showToast('خطا در دریافت دسته‌بندی‌ها'); }
 }
 async function saveProductCategoryApi(body){ return api('product_categories_save', {method:'POST', body}); }
@@ -582,9 +584,9 @@ function pageSales(docType){
   }
   /* پیش‌فاکتورها هم در همین فهرست‌اند با وضعیت «پیش‌فاکتور» (در جمع مبلغ حساب نمی‌شوند) */
   /* برگشت‌های از فروش هم در فهرست‌اند (مبلغشان منفی است و از جمع کم می‌شود) */
-  /* فاکتور خدمات (همهٔ ردیف‌ها خدمت) جدا از فاکتور فروش کالا */
+  /* تب «فاکتور فروش» همهٔ فاکتورها را دارد (کالا، خدمات، گارانتی) و ستون و فیلتر «نوع فاکتور» آن‌ها را جدا می‌کند؛ تب «فاکتور خدمات» فقط خدمات */
   /* فقط اسناد در دامنهٔ مشاهدهٔ کاربر (خودش، تیم یا همه) */
-  const list = (docType==='proforma' ? PROFORMAS : docType==='service' ? SALES.filter(s=>saleIsService(s)) : SALES.filter(s=>(s.docType==='invoice' && !saleIsService(s)) || s.docType==='return')).filter(s=>inScope(s) && seeAny(saleEntity(s))).filter(s=>{
+  const list = (docType==='proforma' ? PROFORMAS : docType==='service' ? SALES.filter(s=>saleIsService(s)) : SALES.filter(s=>s.docType==='invoice' || s.docType==='return')).filter(s=>inScope(s) && seeAny(saleEntity(s))).filter(s=>{
     if(state.salesDateFrom && compareYMD(s.year,s.month,s.day, state.salesDateFrom.year,state.salesDateFrom.month,state.salesDateFrom.day) < 0) return false;
     if(state.salesDateTo && compareYMD(s.year,s.month,s.day, state.salesDateTo.year,state.salesDateTo.month,state.salesDateTo.day) > 0) return false;
     return true;

@@ -527,7 +527,9 @@ const SIMPLE_ENTITIES = {
     read: ()=>({ isAcquisition: document.getElementById('sf-acq').checked }),
     save: async (id, d)=>{ await saveMktChannelApi(Object.assign(id? {id} : {}, { name:d.name, isAcquisition:d.isAcquisition })); await loadMktChannels(); } },
   category: { entity:'دسته‌بندی', plural:'دسته‌بندی‌ها', list:()=>PRODUCT_CATEGORIES, placeholder:'مثلاً: ایمپلنت', del:'deleteProductCategory',
-    save: async (id, d)=>{ await saveProductCategoryApi(id? {id, name:d.name} : {name:d.name}); await Promise.all([loadProductCategories(), loadProducts()]); } },
+    extra: c=>{ const k = c ? c.kind : (state.catKind || 'stock'); return `<div class="field"><label>نوع محصول</label><select id="sf-catkind"><option value="stock" ${k==='stock'?'selected':''}>کالا</option><option value="service" ${k==='service'?'selected':''}>خدمات</option><option value="both" ${k==='both'?'selected':''}>هر دو</option></select><div class="de-hint" style="margin:0">این دسته فقط در فرم و جدول همین نوع محصول دیده می‌شود.</div></div>`; },
+    read: ()=>({ kind:(document.getElementById('sf-catkind')||{}).value || 'stock' }),
+    save: async (id, d)=>{ await saveProductCategoryApi(id? {id, name:d.name, kind:d.kind} : {name:d.name, kind:d.kind}); await Promise.all([loadProductCategories(), loadProducts()]); } },
   adType: { entity:'روش تبلیغ', plural:'روش‌های تبلیغات', list:()=>AD_TYPES_LIST, placeholder:'مثلاً: استوری اینستاگرام', del:'deleteAdType',
     extra: t=>`<div class="field"><label>دستهٔ هزینهٔ بازاریابی</label><select id="sf-adcat">${MK_COST_CATS.map(([c, l])=>`<option value="${c}" ${(t ? t.category : '6299')===c ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <div class="de-hint" style="margin:0">هزینهٔ تبلیغ‌های این روش در گزارش‌ها زیر همین دسته می‌آید؛ در حسابداری هم سرفصل هم‌نام (کد ${'۶۲'}…) را بزنید.</div></div>`,

@@ -214,15 +214,19 @@ function pageRunsTab(){
 /* ---- گزارش‌ها › بازاریابی: گزارش بازاریابی و قیف فروش ---- */
 /* ---- محصول › دسته‌بندی ---- */
 function pageProductCategoriesTab(){
-  const n = c => PRODUCTS.filter(p=>p.category===c.name).length;
+  const kind = state.catKind==='service' ? 'service' : 'stock', kl = { stock:'کالا', service:'خدمات', both:'هر دو' };
+  const list = catsOfKind(kind);
+  const n = c => PRODUCTS.filter(p=>p.category===c.name && (kind==='service' ? p.isStock===false : p.isStock!==false)).length;
   const cols = [
     { id:'code', label:'کد', sort:c=>+c.code||0, text:c=>c.code||'', cell:c=>c.code ? `<span class="num">${faDigits(c.code)}</span>` : '—' },
     { id:'name', label:'عنوان', strong:true, sort:c=>c.name, filter:true, text:c=>c.name, cell:c=>c.name },
-    { id:'count', label:'تعداد محصول', sort:n, text:n, cell:c=>fmtNum(n(c)) },
+    { id:'kind', label:'نوع', text:c=>kl[c.kind]||'', cell:c=>c.kind==='both' ? stPill('هر دو','a') : '' , defaultHidden:true },
+    { id:'count', label:kind==='service' ? 'تعداد خدمت' : 'تعداد کالا', sort:n, text:n, cell:c=>fmtNum(n(c)) },
   ];
   const canEdit = perm('product.edit') || perm('product.create');
-  return pageShell({ title:'دسته‌بندی', tableKey:'productCategories', tools:`${dtSearchBoxHtml('productCategories', cols)}${canEdit ? `<button class="btn" onclick="openSimpleForm('category')">+ دسته‌بندی</button>` : ''}`, body:
-    dentikTable('productCategories', { cols, list:PRODUCT_CATEGORIES, emptyText:'دسته‌بندی‌ای تعریف نشده', rowClick: canEdit ? c=>`openSimpleForm('category',${c.id})` : null }) });
+  const seg = `<div class="inv-mode dt-right"><button type="button" class="${kind==='stock'?'on':''}" onclick="state.catKind='stock';render()">دسته‌های کالا</button><button type="button" class="${kind==='service'?'on':''}" onclick="state.catKind='service';render()">دسته‌های خدمات</button></div>`;
+  return pageShell({ title:'دسته‌بندی', tableKey:'productCategories', tools:`${seg}${dtSearchBoxHtml('productCategories', cols)}${canEdit ? `<button class="btn" onclick="openSimpleForm('category')">+ دسته‌بندی ${kl[kind]}</button>` : ''}`, body:
+    dentikTable('productCategories', { cols, list, emptyText:`برای ${kl[kind]} دسته‌بندی‌ای تعریف نشده`, rowClick: canEdit ? c=>`openSimpleForm('category',${c.id})` : null }) });
 }
 /* برچسب رنگی کوچک برای وضعیت‌ها و نوع‌ها: g سبز، a کهربایی، r قرمز، b آبی، n خنثی */
 function stPill(text, tone){ return `<span class="st-pill st-${tone||'n'}">${text}</span>`; }

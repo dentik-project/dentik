@@ -5,29 +5,44 @@ const rptTaxRate = () => { const v = FIN.settings && FIN.settings.incomeTaxRate;
 const RPT_PL_SECTIONS = [
   ['rev', 'درآمد عملیاتی (فروش خالص)', /^4[0-8]/, 1],
   ['cogs', 'بهای تمام‌شدهٔ کالای فروش‌رفته', /^5110/, -1],
-  ['opex', 'هزینه‌های عملیاتی', /^(5(?!110)|6)/, -1],
+  ['opex', 'هزینه‌های عملیاتی', /^6/, -1],
   ['other', 'سایر درآمدها و هزینه‌های غیرعملیاتی', /^(49|[7-9])/, 1],
 ];
+/* بهای تمام‌شدهٔ اقلام فروشی که سند حسابداریِ بهای تمام‌شده ندارند: فاکتور قدیمی (legacy) و فروش بدون حواله. کالای بدون سابقهٔ خرید بهای صفر دارد. */
+function rptExtraCogs(a, b){
+  const { cogs, st } = invCompute(); let total = 0;
+  SALE_ITEMS.forEach(si=>{
+    const s = saleById(si.saleId); if(!s || s.docType==='proforma' || s.warranty) return;
+    const k = finKey(s.year, s.month, s.day); if(k<a || k>b) return;
+    if(!s.legacy && cogs[si.id]!==undefined) return;   /* در دفتر ثبت شده */
+    const pr = invProductForItem(si); if(!pr || pr.isStock===false) return;
+    total += cogs[si.id]!==undefined ? cogs[si.id] : Math.round((+si.qty||0) * ((st[+pr.id]||{}).unit||0));
+  });
+  return total;
+}
 /* گردش حساب‌های موقت در یک بازه: { 'code|name': { code, name, v } } با v = بستانکار − بدهکار */
 function rptPlFlows(a, b, unit){
   const by = {};
   rptLedger().lines.forEach(l=>{ const k = l.entry.key, code = String(l.code); if(k<a || k>b || !/^[4-9]/.test(code)) return; if(unit && (l.unitId||0)!==unit) return;
     const id = code+'|'+l.name, r = by[id] || (by[id] = { code, name:l.name, v:0 }); r.v += l.credit - l.debit; });
+  /* بهای تمام‌شدهٔ فروش‌هایی که در دفتر سندِ بهای تمام‌شده ندارند (فاکتورهای نرم‌افزار قبلی، فروش بدون حواله انبار) — همان محاسبهٔ گزارش «فروش به تفکیک کالا» */
+  if(!unit){ const x = rptExtraCogs(a, b); if(x){ const id = RPT_ACC.cogs[0] + '|' + RPT_ACC.cogs[1], r = by[id] || (by[id] = { code:RPT_ACC.cogs[0], name:RPT_ACC.cogs[1], v:0 }); r.v -= x; } }
   return by;
 }
 /* بخش هر حساب در سود و زیان: بهای تمام‌شده = فقط ۵۱۱۰ (کالای فروش‌رفته) و «خرید خدمات» (بهای خدماتی که فروخته می‌شود)؛ بقیهٔ ۵ و ۶ هزینهٔ عملیاتی */
 function rptPlSecOf(r){
   const code = String(r.code), name = String(r.name||'');
   if(/^5110/.test(code) || /^خرید خدمات/.test(name)) return 'cogs';
+  if(/^5/.test(code)) return 'stockadj';   /* کسری و اضافات انبار، مصرف داخلی، نمونه و خرید کالا: هزینهٔ دورهٔ فروش نیستند؛ زیر جدول جدا نشان داده می‌شوند */
   const hit = RPT_PL_SECTIONS.find(([id, , re])=>id!=='cogs' && re.test(code));
   return hit ? hit[0] : null;
 }
 function rptPlCompute(a, b, unit){
-  const F = rptPlFlows(a, b, unit), sec = { rev:0, cogs:0, opex:0, other:0 };
+  const F = rptPlFlows(a, b, unit), sec = { rev:0, cogs:0, opex:0, other:0, stockadj:0 };
   Object.values(F).forEach(r=>{ const id = rptPlSecOf(r); if(id) sec[id] += r.v; });
   const rev = sec.rev, cogs = -sec.cogs, gross = rev - cogs, opex = -sec.opex, op = gross - opex, pbt = op + sec.other;
   const tax = pbt > 0 ? Math.round(pbt * rptTaxRate() / 100) : 0;
-  return { F, rev, cogs, gross, opex, op, other:sec.other, pbt, tax, net:pbt - tax };
+  return { F, rev, cogs, gross, opex, op, other:sec.other, stockadj:-sec.stockadj, pbt, tax, net:pbt - tax };
 }
 function rptPlHtml(){
   const P = rptPeriod(), unit = finScopeUnit(), modes = [['period','کل دوره'],['month','ماهانه']], monthly = rptMode('rptPlMode', modes)==='month';
@@ -46,7 +61,7 @@ function rptPlHtml(){
     ${grp('درآمد عملیاتی')}${leaves(/^4[0-8]/, 1)}${row('جمع فروش خالص', C.map(c=>c.rev), 'fin-bt-tot')}
     ${grp('بهای تمام‌شده')}${leaves(/^5110/, -1)}${row('جمع بهای تمام‌شده', C.map(c=>c.cogs), 'fin-bt-tot')}
     ${row('سود (زیان) ناخالص', C.map(c=>c.gross), 'fin-bt-net')}
-    ${grp('هزینه‌های عملیاتی')}${leaves(/^(5(?!110)|6)/, -1)}${row('جمع هزینه‌های عملیاتی', C.map(c=>c.opex), 'fin-bt-tot')}
+    ${grp('هزینه‌های عملیاتی')}${leaves(/^6/, -1)}${row('جمع هزینه‌های عملیاتی', C.map(c=>c.opex), 'fin-bt-tot')}
     ${row('سود (زیان) عملیاتی', C.map(c=>c.op), 'fin-bt-net')}
     ${C.some(c=>Math.round(c.other)) || Object.values(C[0].F).some(r=>/^(49|[7-9])/.test(r.code)) ? `${grp('درآمدها و هزینه‌های غیرعملیاتی')}${leaves(/^(49|[7-9])/, 1)}${row('خالص غیرعملیاتی', C.map(c=>c.other), 'fin-bt-tot')}` : ''}
     ${row('سود (زیان) قبل از مالیات', C.map(c=>c.pbt), 'fin-bt-tot')}

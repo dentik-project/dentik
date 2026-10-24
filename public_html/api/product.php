@@ -91,10 +91,14 @@ switch ($action) {
             $old = $pdo->prepare("SELECT name FROM product_categories WHERE id=?");
             $old->execute([$in['id']]);
             $oldName = $old->fetchColumn();
+            $kind = in_array($in['kind'] ?? '', ['stock', 'service', 'both'], true) ? $in['kind'] : null;
             $stmt = $pdo->prepare("UPDATE product_categories SET name=? WHERE id=?");
             $stmt->execute([$in['name'], $in['id']]);
+            if ($kind !== null) { try { $pdo->prepare("UPDATE product_categories SET kind=? WHERE id=?")->execute([$kind, $in['id']]); } catch (PDOException $e) {} }
             if ($oldName !== false && $oldName !== $in['name']) {
-                $upd = $pdo->prepare("UPDATE products SET category=? WHERE category=?");
+                $k = $kind ?? 'both';
+                if ($kind === null) { try { $kq = $pdo->prepare("SELECT kind FROM product_categories WHERE id=?"); $kq->execute([$in['id']]); $k = (string)$kq->fetchColumn() ?: 'both'; } catch (PDOException $e) {} }
+                $upd = $pdo->prepare("UPDATE products SET category=? WHERE category=?" . ($k === 'stock' ? ' AND is_stock=1' : ($k === 'service' ? ' AND is_stock=0' : '')));
                 $upd->execute([$in['name'], $oldName]);
             }
             reply(['ok' => true, 'id' => (int)$in['id']]);
@@ -102,6 +106,8 @@ switch ($action) {
             $stmt = $pdo->prepare("INSERT INTO product_categories (name) VALUES (?)");
             $stmt->execute([$in['name']]);
             $cid = (int)$pdo->lastInsertId();
+            $kind = in_array($in['kind'] ?? '', ['stock', 'service', 'both'], true) ? $in['kind'] : 'stock';
+            try { $pdo->prepare("UPDATE product_categories SET kind=? WHERE id=?")->execute([$kind, $cid]); } catch (PDOException $e) {}
             // کد دستهٔ تازه = بزرگ‌ترین کد عددی + ۱ (0012)
             try { $pdo->prepare("UPDATE product_categories SET code = (SELECT n FROM (SELECT COALESCE(MAX(CAST(code AS UNSIGNED)), 0) + 1 AS n FROM product_categories) x) WHERE id=? AND code IS NULL")->execute([$cid]); } catch (PDOException $e) {}
             reply(['ok' => true, 'id' => $cid]);
@@ -114,8 +120,9 @@ switch ($action) {
         $row = $pdo->prepare("SELECT name FROM product_categories WHERE id=?");
         $row->execute([$in['id']]);
         $name = $row->fetchColumn();
+        $k = 'both'; try { $kq = $pdo->prepare("SELECT kind FROM product_categories WHERE id=?"); $kq->execute([$in['id']]); $k = (string)$kq->fetchColumn() ?: 'both'; } catch (PDOException $e) {}
         if ($name !== false) {
-            $clear = $pdo->prepare("UPDATE products SET category='' WHERE category=?");
+            $clear = $pdo->prepare("UPDATE products SET category='' WHERE category=?" . ($k === 'stock' ? ' AND is_stock=1' : ($k === 'service' ? ' AND is_stock=0' : '')));
             $clear->execute([$name]);
         }
         $stmt = $pdo->prepare("DELETE FROM product_categories WHERE id=?");
