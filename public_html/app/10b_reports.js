@@ -412,15 +412,17 @@ function rptStockFlowHtml(){
       ...(whMany() && !wh ? [{ id:'wh', label:'انبار', text:e=>whName(e.wh), cell:e=>whName(e.wh) }] : []),
       rptQtyCol('in', 'ورود', e=>e.qty>0 ? e.qty : 0), rptQtyCol('out', 'خروج', e=>e.qty<0 ? -e.qty : 0),
       { id:'bal', label:'مانده', text:e=>bal(e), cell:e=>invQtyFmt(bal(e)) },
+      ...(perm('product.cost') ? [rptMoneyCol('amt', 'مبلغ (بهای واحد × تعداد)', e=>Math.round(e.qty*(e.unitCost||0))), rptMoneyCol('unit', 'بهای واحد', e=>e.unitCost||0, { total:null })] : []),
     ];
     return rptShell(`گردش کالا — ${pr.name}`, `${rptNote(`موجودی ابتدای بازه: ${invQtyFmt(f.open)} — موجودی پایان بازه: ${invQtyFmt(f.close)}`)}${dentikTable('rptStockDetail', { cols, list:f.inP, totals:true, emptyText:'در این بازه گردشی نیست' })}`, rptBack('همهٔ کالاها') + whPick);
   }
-  const list = invStockProducts().map(p=>Object.assign({ p }, flow(p.id))).filter(r=>r.open || r.inQ || r.outQ || r.close);
+  const crit = (INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون', cst = perm('product.cost');
+  const list = invStockProducts().map(p=>{ const f = invStockFlow(p.id, wh, P.a, P.b); return Object.assign({ p }, flow(p.id), { openV:f.openV, inV:f.inV, outV:f.outV, closeV:f.closeV }); }).filter(r=>r.open || r.inQ || r.outQ || r.close);
   const cols = [
     rptCatCol(r=>r.p),
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     rptQtyCol('open', 'موجودی ابتدای بازه', r=>r.open), rptQtyCol('in', 'ورود', r=>r.inQ), rptQtyCol('out', 'خروج', r=>r.outQ), rptQtyCol('close', 'موجودی پایان بازه', r=>r.close),
-    ...(perm('product.cost') ? [rptMoneyCol('value', 'ارزش موجودی', r=>Math.max(0, r.close) * r.unit)] : []),
+    ...(cst ? [rptMoneyCol('openV', `اول دوره (مبلغ — ${crit})`, r=>r.openV), rptMoneyCol('inV', 'ورود (مبلغ)', r=>r.inV), rptMoneyCol('outV', 'خروج (مبلغ)', r=>r.outV), rptMoneyCol('value', `موجودی پایان (مبلغ — ${crit})`, r=>r.closeV)] : []),
   ];
   return rptShell('گردش کالا', `${rptNote(`ورود = خرید، موجودی اول دوره، ورود بدون خرید و اضافهٔ انبارگردانی؛ خروج = فروش، خروج بدون فروش و کسری انبارگردانی${wh ? '؛ انتقال‌ها هم ورود یا خروج همین انبار هستند' : ''}. روی هر کالا بزنید تا کاردکس آن باز شود.`)}
     <div class="rpt-open-search">${dentikTable('rptStockFlow', { cols, list, totals:true, emptyText:'کالای انباری گردشی ندارد', rowClick:r=>`rptDrill('stock',${r.p.id})` })}</div>`, whPick);

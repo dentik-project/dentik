@@ -40,7 +40,7 @@ const DOMAINS = {
     ['products','کالا', ()=>perm('product.view'), 'products', ()=>{ state.productsKind = 'goods'; return pageProducts(); }],
     ['services','خدمات', ()=>perm('product.view'), 'products', ()=>{ state.productsKind = 'services'; return pageProducts(); }],
     ['categories','دسته‌بندی', ()=>seeAny('productCategory'), 'products', ()=>pageProductCategoriesTab()],
-    ['pricelist','لیست قیمت', ()=>perm('product.view'), 'products', ()=>pagePriceListTab()],
+    ['pricelist','لیست قیمت', ()=>perm('priceBuy.view') || perm('priceSell.view') || perm('priceService.view') || perm('priceBuy.edit') || perm('priceSell.edit') || perm('priceService.edit'), 'products', ()=>pagePriceListTab()],
     ['serials','سریال', ()=>perm('serial.view'), 'products', ()=>pageSerialsTab()],
   ]},
   /* خرید: خرید ← برگشت از خرید ← برنامهٔ خرید (در 10h)؛ تأمین‌کننده‌ها در «شخص» */

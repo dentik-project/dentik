@@ -225,3 +225,15 @@ async function resumeEvaluate(id){
   const i = T.findIndex(t=>t[0]==='shifts');
   T.splice(i>=0 ? i+1 : T.length, 0, ['resumes','بانک رزومه', ()=>perm('resume.view'), 'hr', ()=>hrResumesHtml()]);
 })();
+
+/* منابع انسانی › جذب: اجراهای فرایند «جذب و استخدام نیرو»؛ «+ استخدام» اجرای تازه را شروع می‌کند (مرحله‌به‌مرحله) */
+function hrRecruitProc(){ return ACTIVITIES.find(a=>!a.parentId && (a.title===HR_RECRUIT_TITLE || a.title===HR_RECRUIT_OLD)) || processByTitleMatch('جذب'); }
+function hrRecruitHtml(){
+  return processRunListPageHtml({ title:'جذب', tableKey:'hrRecruit', proc:hrRecruitProc(), canManage:perm('process.view') || perm('resume.view'), itemLabel:'استخدام',
+    emptyProcMsg:'فرایند «جذب و استخدام نیرو» تعریف نشده — از تب «فرایندها» (یا دکمهٔ افزودن فرایندهای منابع انسانی در بانک رزومه) بسازید.', emptyListMsg:'هنوز جذبی ثبت نشده' });
+}
+(function(){
+  const T = DOMAINS.hr && DOMAINS.hr.tabs; if(!T) return;
+  const i = T.findIndex(t=>t[0]==='resumes');
+  T.splice(i>=0 ? i : T.length, 0, ['recruit','جذب', ()=>perm('resume.view') || perm('process.view'), 'hr', ()=>hrRecruitHtml()]);
+})();

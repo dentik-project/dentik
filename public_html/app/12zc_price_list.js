@@ -31,8 +31,7 @@ async function plSave(){
     plDraft()[kind] = {}; state.plDirty = false; await Promise.all([loadProducts(), loadPriceSettings ? loadPriceSettings() : 0]); showToast('لیست قیمت ثبت شد'); render(); }
   catch(e){ alert(e.message||'خطا در ثبت لیست قیمت'); }
 }
-function plFilter(q){ q = String(q||'').trim(); document.querySelectorAll('#pl-table tbody tr[data-n]').forEach(tr=>{ tr.style.display = !q || tr.dataset.n.includes(q) ? '' : 'none'; }); }
-function plTableData(kind){ return plRows(kind).map(p=>{ const c = plCur(p, kind); return [p.category||'', p.code||'', p.name, c.usd||'', c.price||'']; }); }
+function plTableData(kind){ return (DT_FILTERED_LISTS['pl_'+kind] || plRows(kind)).map(p=>{ const c = plCur(p, kind); return [p.category||'', p.code||'', p.name, c.usd||'', c.price||'']; }); }
 function plPrint(){
   const kind = plKind(), label = PL_KINDS.find(k=>k[0]===kind)[1], t = getCurrentPersianYMD(), rate = plRate();
   const rows = plTableData(kind).map(r=>`<tr><td>${mkEsc(r[0])}</td><td>${faDigits(r[1])}</td><td style="text-align:right">${mkEsc(r[2])}</td><td>${r[3] ? faDigits(fmtNum(r[3])) : '—'}</td><td>${r[4] ? faDigits(fmtNum(r[4])) : '—'}</td></tr>`).join('');
@@ -44,18 +43,27 @@ function plExcel(){
   const ws = XLSX.utils.aoa_to_sheet([['دسته','کد','عنوان','قیمت (دلار)','قیمت (تومان)'], ...plTableData(kind)]), wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'لیست قیمت'); XLSX.writeFile(wb, `dentik-لیست-قیمت-${label}.xlsx`);
 }
+const PL_PERM = { buy:'priceBuy', sell:'priceSell', service:'priceService' };
+const plCanSee = k => perm(PL_PERM[k]+'.view') || perm(PL_PERM[k]+'.edit');
+const plCanEdit = k => perm(PL_PERM[k]+'.edit');
 function pagePriceListTab(){
-  const kind = plKind(), rows = plRows(kind), canEdit = perm('product.price'), D = plDraft();
-  const seg = `<div class="inv-mode dt-right">${PL_KINDS.map(([k, l])=>`<button type="button" class="${kind===k?'on':''}" onclick="state.plKind='${k}';render()">${l}</button>`).join('')}</div>`;
+  const kinds = PL_KINDS.filter(k=>plCanSee(k[0])); if(!kinds.length) return pageShell({ title:'لیست قیمت', body:'<div class="tf-note">به لیست قیمت دسترسی ندارید.</div>' });
+  if(!plCanSee(state.plKind)) state.plKind = kinds[0][0];
+  const kind = plKind(), rows = plRows(kind), canEdit = plCanEdit(kind), D = plDraft();
+  const seg = kinds.length > 1 ? `<div class="inv-mode dt-right">${kinds.map(([k, l])=>`<button type="button" class="${kind===k?'on':''}" onclick="state.plKind='${k}';render()">${l}</button>`).join('')}</div>` : '';
   const rateVal = D.rate || (PRICE_SETTINGS.lastRate ? String(PRICE_SETTINGS.lastRate) : '');
   const last = PRICE_SETTINGS.updatedYear ? fmtDateShort(PRICE_SETTINGS.updatedDay, PRICE_SETTINGS.updatedMonth, PRICE_SETTINGS.updatedYear) : '';
-  const inp = (f, p, v, cls) => canEdit ? `<input class="num ${cls}" style="width:130px;text-align:left" dir="ltr" inputmode="decimal" value="${v ? fmtNum(v) : ''}" oninput="plSet('${kind}',${p.id},'${f}',this)"/>` : `<span class="num">${v ? fmtNum(v) : '—'}</span>`;
-  let cat = null;
-  const body = rows.map(p=>{ const c = plCur(p, kind), head = (p.category||'بدون دسته') !== cat ? (cat = (p.category||'بدون دسته'), `<tr class="fin-bt-group"><td colspan="5">${mkEsc(cat)}</td></tr>`) : '';
-    return head + `<tr data-n="${mkEsc((p.name||'') + ' ' + (p.code||'') + ' ' + (p.category||''))}"><td class="num">${p.code ? faDigits(p.code) : '—'}</td><td style="text-align:right">${mkEsc(p.name)}</td><td>${mkEsc(p.category||'—')}</td><td>${inp('usd', p, c.usd, 'pl-u')}</td><td>${inp('price', p, c.price, 'pl-p')}</td></tr>`; }).join('');
-  return pageShell({ title:'لیست قیمت', tableKey:'priceList', tools:`${seg}
-      <label class="pg-search" title="جست‌وجو"><input placeholder="جست‌وجو…" oninput="plFilter(this.value)"/></label>
-      <button class="icon-only-btn" title="پرینت لیست" onclick="plPrint()">${ICO.print}</button><button class="icon-only-btn" title="اکسل" onclick="plExcel()">${ICO.excel}</button>
+  const inp = (f, p, v) => canEdit ? `<input class="num" style="width:130px;text-align:left" dir="ltr" inputmode="decimal" value="${v ? fmtNum(v) : ''}" onclick="event.stopPropagation()" oninput="plSet('${kind}',${p.id},'${f}',this)"/>` : `<span class="num">${v ? fmtNum(v) : '—'}</span>`;
+  const cols = [
+    { id:'code', label:'کد', width:90, sort:p=>+p.code||0, filter:true, text:p=>p.code||'', cell:p=>p.code ? `<span class="num">${faDigits(p.code)}</span>` : '—' },
+    { id:'name', label:'عنوان', align:'right', strong:true, keepDigits:true, filter:true, sort:p=>p.name, text:p=>p.name, cell:p=>mkEsc(p.name) },
+    { id:'cat', label:'دسته', filter:true, sort:p=>p.category||'', text:p=>p.category||'', cell:p=>mkEsc(p.category||'—') },
+    { id:'usd', label:'قیمت (دلار)', width:150, range:'num', sort:p=>plCur(p, kind).usd||0, text:p=>String(plCur(p, kind).usd||''), cell:p=>inp('usd', p, plCur(p, kind).usd) },
+    { id:'price', label:'قیمت (تومان)', width:150, range:'num', sort:p=>plCur(p, kind).price||0, text:p=>String(plCur(p, kind).price||''), cell:p=>inp('price', p, plCur(p, kind).price) },
+  ];
+  const cacheSig = dtSig('pl_'+kind, [kind, rows.length, objSig(PRODUCTS), JSON.stringify(D[kind]), D.rate].join('|'));
+  return pageShell({ title:'لیست قیمت', tableKey:'pl_'+kind, tools:`${seg}${dtSearchBoxHtml('pl_'+kind, cols)}
+      <button class="icon-only-btn" title="پرینت لیست (با فیلترهای فعلی)" onclick="plPrint()">${ICO.print}</button><button class="icon-only-btn" title="اکسل" onclick="plExcel()">${ICO.excel}</button>
       ${canEdit ? `<button class="btn" onclick="plSave()">ثبت لیست قیمت</button>` : ''}`, body:`
     <div class="card card-pad" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
       <label style="font-weight:700">نرخ دلار (تومان)</label>
@@ -63,6 +71,6 @@ function pagePriceListTab(){
       ${canEdit ? `<button class="btn secondary" onclick="plApplyRate()">اعمال نرخ روی کل لیست</button>` : ''}
       <span class="fin-dim">${last ? `آخرین نرخ ثبت‌شده در ${last}` : ''}</span>
     </div>
-    <div class="xlsx-wrap"><table id="pl-table" class="xlsx"><thead><tr><th>کد</th><th style="text-align:right">عنوان</th><th>دسته</th><th>قیمت (دلار)</th><th>قیمت (تومان)</th></tr></thead><tbody>${body || '<tr><td colspan="5" class="fin-dim">محصولی نیست</td></tr>'}</tbody></table></div>
-    <div class="tf-note">«اعمال نرخ روی کل لیست» قیمت تومانی هر ردیفی را که قیمت دلاری دارد برابر دلار × نرخ می‌کند؛ بعد می‌توانید هر عدد را دستی عوض کنید و با «ثبت لیست قیمت» یک‌جا ذخیره کنید. قیمت‌های فروش و خدمات همان قیمت فرم محصول است.</div>` });
+    ${dentikTable('pl_'+kind, { cols, list:rows, cacheSig, paging:true, select:false, emptyText:'محصولی نیست' })}
+    <div class="tf-note">«اعمال نرخ روی کل لیست» قیمت تومانی هر ردیفی را که قیمت دلاری دارد برابر دلار × نرخ می‌کند؛ بعد می‌توانید هر عدد را دستی عوض کنید و با «ثبت لیست قیمت» یک‌جا ذخیره کنید. فیلترها، جست‌وجو و ستون‌ها مثل جدول محصولات کار می‌کنند و پرینت و اکسل همان ردیف‌های فیلترشده را می‌گیرند.</div>` });
 }

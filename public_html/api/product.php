@@ -72,8 +72,8 @@ switch ($action) {
     case 'price_list_save': {
         require_login();
         $in = input();
-        need($pdo, 'product.price');
         $kind = in_array($in['kind'] ?? '', ['buy', 'sell', 'service'], true) ? $in['kind'] : 'sell';
+        need($pdo, ['buy' => 'priceBuy', 'sell' => 'priceSell', 'service' => 'priceService'][$kind] . '.edit');
         $sql = $kind === 'buy' ? "UPDATE products SET buy_price=?, buy_price_usd=? WHERE id=?" : "UPDATE products SET price=?, price_usd=? WHERE id=?";
         $stmt = $pdo->prepare($sql); $n = 0;
         foreach ((array)($in['rows'] ?? []) as $r) {

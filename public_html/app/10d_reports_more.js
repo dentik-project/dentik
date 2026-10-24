@@ -136,7 +136,7 @@ function rptStockAtHtml(mode){
     { id:'cat', label:'دسته', filter:true, sort:r=>r.p.category||'', text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     ...(byWh ? whs.map(w=>rptQtyCol('w'+w.id, w.name, r=>r.w[w.id]||0)) : []),
-    ...(byWh ? [] : mode==='value' ? (cost ? [rptMoneyCol('openV', 'اول دوره (مبلغ)', r=>r.openV), rptMoneyCol('inV', 'ورود (مبلغ)', r=>r.inV), rptMoneyCol('outV', 'خروج (مبلغ)', r=>r.outV)] : []) : [rptQtyCol('open', 'اول دوره', r=>r.open), rptQtyCol('inQ', 'ورود', r=>r.inQ), rptQtyCol('outQ', 'خروج', r=>r.outQ)]),
+    ...(byWh || mode==='value' ? [] : [rptQtyCol('open', 'اول دوره', r=>r.open), rptQtyCol('inQ', 'ورود', r=>r.inQ), rptQtyCol('outQ', 'خروج', r=>r.outQ)]),
     rptQtyCol('qty', byWh ? 'جمع موجودی' : 'موجودی (تعداد)', r=>r.qty),
     ...(cost ? [rptMoneyCol('unit', `بهای واحد (${crit})`, r=>r.unit||0, { total:null }), rptMoneyCol('avg', 'بهای میانگین', r=>r.avg, { total:null }), rptMoneyCol('last', 'آخرین قیمت خرید', r=>r.last||0, { total:null }), rptMoneyCol('value', `ارزش موجودی (${crit})`, r=>r.value)] : []),
   ];

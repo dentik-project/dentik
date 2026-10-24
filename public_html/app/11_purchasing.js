@@ -453,7 +453,7 @@ function invStockHtml(){
     { id:'code', label:'کد', sort:r=>+r.p.code||0, text:r=>r.p.code||'', cell:r=>r.p.code ? `<span class="num">${faDigits(r.p.code)}</span>` : '—' },
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, sort:r=>r.p.name, filter:true, text:r=>r.p.name, cell:r=>r.p.name },
     { id:'cat', label:'دسته', filter:true, text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
-    ...(val ? [m('open', 'اول دوره', r=>r.openV), m('in', 'ورود', r=>r.inV), m('out', 'خروج', r=>r.outV), m('close', `ارزش موجودی (${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون'})`, r=>r.closeV),
+    ...(val ? [m('close', `ارزش موجودی (${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون'})`, r=>r.closeV),
       { id:'avg', label:`بهای واحد (${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون'})`, sort:r=>r.unit, text:r=>Math.round(r.unit), cell:r=>r.unit ? `<span class="num">${fmtNum(Math.round(r.unit))}</span>` : '—' }]
       : [q('open', 'اول دوره', r=>r.open), q('in', 'ورود', r=>r.inQ), q('out', 'خروج', r=>r.outQ),
          q('close', 'موجودی', r=>r.close, { filter:'select', options:[['all','همه'],['in','موجود'],['out','ناموجود'],['neg','منفی']], match:(r,v)=> v==='in' ? r.close>0 : v==='out' ? r.close<=0 : r.close<0 })]),
