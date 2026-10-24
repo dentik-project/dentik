@@ -233,6 +233,7 @@ function hrRecruitProc(){
   const all = ACTIVITIES.filter(a=>nz(a.title).includes('جذب')), score = a => { const t = nz(a.title); return (t===nz(HR_RECRUIT_TITLE) ? 10 : t===nz(HR_RECRUIT_OLD) ? 8 : t.includes('استخدام') ? 5 : 1) + (a.parentId ? 0 : 1); };
   return all.sort((x, y)=>score(y) - score(x))[0] || null;
 }
+PROCESS_RUN_PAGES.hrRecruit = { getProc: ()=>hrRecruitProc(), notFoundMsg:'فرایند «جذب و استخدام نیرو» پیدا نشد — از تب «فرایندها» بسازیدش.', itemLabel:'استخدام' };
 function hrRecruitHtml(){
   return processRunListPageHtml({ title:'جذب', tableKey:'hrRecruit', proc:hrRecruitProc(), canManage:perm('process.view') || perm('resume.view'), itemLabel:'استخدام',
     emptyProcMsg:'فرایند «جذب و استخدام نیرو» تعریف نشده — از تب «فرایندها» (یا دکمهٔ افزودن فرایندهای منابع انسانی در بانک رزومه) بسازید.', emptyListMsg:'هنوز جذبی ثبت نشده' });

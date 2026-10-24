@@ -8,6 +8,7 @@ async function trnLoad(k, action){ if(TRN.busy[k]) return; TRN.busy[k] = true; t
 const trnReload = (...ks) => { ks.forEach(k=>{ TRN[k] = null; }); render(); };
 /* متن درس: خط خالی = پاراگراف، «## » عنوان، «- » فهرست؛ بقیه متن ساده */
 function trnBodyHtml(t){
+  if(/<[a-z][\s\S]*>/i.test(String(t||''))) return typeof sanitizePastedHtml==='function' ? sanitizePastedHtml(String(t)) : String(t);
   const out = []; let list = false; const close = () => { if(list){ out.push('</ul>'); list = false; } };
   String(t||'').split('\n').forEach(raw=>{ const l = raw.trim();
     if(/^##\s+/.test(l)){ close(); out.push(`<h4 class="trn-h">${trnEsc(l.replace(/^##\s+/, ''))}</h4>`); }
@@ -54,7 +55,7 @@ function pageTrainingTab(){
   const v = state.trnView;
   const seg = views.length>1 ? `<div class="inv-mode dt-right">${views.map(([k, l])=>`<button type="button" class="${v===k?'on':''}" onclick="state.trnView='${k}';state.trnNav={};render()">${l}</button>`).join('')}</div>` : '';
   const body = v==='my' ? trnMyHtml() : v==='review' ? trnReviewHtml() : trnAdminHtml();
-  return pageShell({ title:'آموزش', tools:seg, body:body + trnFormHtml() });
+  return pageShell({ title:'آموزش', tools:seg, body:body + trnFormHtml() + trnPreviewHtml() });
 }
 const trnCrumb = (...p) => `<div class="trn-crumb">${p.filter(Boolean).join(' <span class="fin-dim">›</span> ')}</div>`;
 function trnMyHtml(){
@@ -74,7 +75,7 @@ function trnMyHtml(){
   const cur = M.courses.find(x=>!x.locked && !x.complete);
   return `<div class="trn-hero"><div><div class="trn-h1">مسیر یادگیری من</div><div class="fin-dim">${cur ? `الان: ${trnEsc(cur.c.title)}` : 'همهٔ دوره‌ها را گذرانده‌اید'}</div></div></div><div class="trn-list">${cards}</div>`;
 }
-function trnGo(course, lesson, exam){ state.trnNav = { course, lesson: lesson||0, exam: exam||0 }; if(lesson) TRN.lesson[lesson] = TRN.lesson[lesson] || null; if(exam){ state.trnExam = null; trnExamStart(exam); } render(); window.scrollTo(0, 0); }
+function trnGo(course, lesson, exam){ state.trnStep = {}; state.trnNav = { course, lesson: lesson||0, exam: exam||0 }; if(lesson) TRN.lesson[lesson] = TRN.lesson[lesson] || null; if(exam){ state.trnExam = null; trnExamStart(exam); } render(); window.scrollTo(0, 0); }
 function trnCourseHtml(X){
   const rows = X.chapters.map((r, i)=>{ const lock = !r.unlocked;
     const ls = r.lessons.map(l=>`<button type="button" class="trn-ls ${l.done?'done':''}" ${lock ? 'disabled' : `onclick="trnGo(${X.c.id},${l.id},0)"`}><span class="trn-tick">${l.done ? '✓' : ''}</span><span>${trnEsc(l.title)}</span>${+l.has_task ? '<span class="st-pill st-b">تمرین عملی</span>' : ''}</button>`).join('');
@@ -97,14 +98,20 @@ function trnLessonHtml(X){
       <div>${trnBodyHtml(L.taskText)}</div>${sub && sub.note ? `<div class="trn-why bad">نظر سرپرست: ${trnEsc(sub.note)}</div>` : ''}
       ${approved ? '' : `<textarea id="trn-task-text" class="trn-ta" rows="3" placeholder="شرح کاری که انجام دادید (چه کردید و نتیجه چه شد؟)">${sub && sub.status!=='approved' ? trnEsc(sub.text||'') : ''}</textarea><button class="btn" onclick="trnSubmitTask(${id})">${sub ? 'ارسال دوباره برای تأیید' : 'ارسال برای تأیید سرپرست'}</button>`}</div>` : '';
   const next = ch.lessons[idx+1], last = !next, canFinish = !hasTask || approved;
-  const nextBtn = me.done ? `<button class="btn" onclick="${next ? `trnGo(${X.c.id},${next.id},0)` : ch.canExam ? `trnGo(${X.c.id},0,${ch.ch.id})` : `trnGo(${X.c.id},0,0)`}">${next ? 'درس بعد ›' : ch.canExam ? 'رفتن به آزمون فصل ›' : 'برگشت به فهرست'}</button>`
+  const steps = [['read', 'درس'], ...(prac ? [['prac', 'تمرین']] : []), ...(hasTask ? [['task', 'تمرین عملی']] : [])];
+  state.trnStep = state.trnStep || {}; const si = Math.max(0, Math.min(steps.length-1, +state.trnStep[id] || 0)), cur = steps[si][0], isLast = si===steps.length-1;
+  const bar = steps.length>1 ? `<div class="trn-steps">${steps.map(([k, l], i)=>`<button type="button" class="${i===si?'on':''} ${i<si?'past':''}" onclick="trnStepTo(${id},${i})"><i>${fmtNum(i+1)}</i>${l}</button>`).join('')}</div>` : '';
+  const finish = me.done ? `<button class="btn" onclick="${next ? `trnGo(${X.c.id},${next.id},0)` : ch.canExam ? `trnGo(${X.c.id},0,${ch.ch.id})` : `trnGo(${X.c.id},0,0)`}">${next ? 'درس بعد ›' : ch.canExam ? 'رفتن به آزمون فصل ›' : 'برگشت به فهرست'}</button>`
     : `<button class="btn" ${canFinish ? '' : 'disabled style="opacity:.45"'} onclick="trnDone(${id}, ${X.c.id})" title="${canFinish ? '' : 'تمرین عملی باید تأیید شود'}">تمام شد${next ? ' و درس بعد' : last && ch.ch.q_count ? ' و آزمون فصل' : ''}</button>`;
-  return `${trnCrumb(`<a class="cust-link" onclick="state.trnNav={};render()">مسیر من</a>`, `<a class="cust-link" onclick="trnGo(${X.c.id},0,0)">${trnEsc(X.c.title)}</a>`, trnEsc(ch.ch.title))}
-    <div class="card card-pad trn-lesson"><h3 style="margin:0 0 10px">${trnEsc(L.title)}</h3><div class="trn-body">${trnBodyHtml(L.body)}</div>
-    ${(L.links||[]).length ? `<div class="trn-links">${L.links.map(l=>`<a href="${trnEsc(l.url)}" target="_blank" rel="noopener">${ICO.share||''} ${trnEsc(l.title || l.url)}</a>`).join('')}</div>` : ''}</div>
-    ${prac ? `<div class="card card-pad"><div class="trn-ct"><b>تمرین</b><span class="fin-dim" style="font-size:12px">بدون نمره؛ فقط برای یادگیری</span></div>${prac}</div>` : ''}${task}
-    <div class="trn-foot"><button class="btn secondary" onclick="trnGo(${X.c.id},0,0)">فهرست درس‌ها</button>${nextBtn}</div>`;
+  const nextBtn = isLast ? finish : `<button class="btn" onclick="trnStepTo(${id},${si+1})">${steps[si+1][1]} ›</button>`;
+  const prev = si>0 ? `<button class="btn secondary" onclick="trnStepTo(${id},${si-1})">‹ ${steps[si-1][1]}</button>` : `<button class="btn secondary" onclick="trnGo(${X.c.id},0,0)">فهرست درس‌ها</button>`;
+  const body = cur==='read' ? `<div class="card card-pad trn-lesson"><h3 style="margin:0 0 10px">${trnEsc(L.title)}</h3><div class="trn-body">${trnBodyHtml(L.body)}</div>
+    ${(L.links||[]).length ? `<div class="trn-links">${L.links.map(l=>`<a href="${trnEsc(l.url)}" target="_blank" rel="noopener">${ICO.share||''} ${trnEsc(l.title || l.url)}</a>`).join('')}</div>` : ''}</div>`
+    : cur==='prac' ? `<div class="card card-pad"><div class="trn-ct"><b>تمرین</b><span class="fin-dim" style="font-size:12px">بدون نمره؛ فقط برای یادگیری</span></div>${prac}</div>` : task;
+  return `${trnCrumb(`<a class="cust-link" onclick="state.trnNav={};render()">مسیر من</a>`, `<a class="cust-link" onclick="trnGo(${X.c.id},0,0)">${trnEsc(X.c.title)}</a>`, trnEsc(ch.ch.title), trnEsc(L.title))}${bar}${body}
+    <div class="trn-foot">${prev}${nextBtn}</div>`;
 }
+function trnStepTo(id, i){ state.trnStep = Object.assign({}, state.trnStep||{}, { [id]:i }); render(); window.scrollTo(0, 0); }
 function trnPrac(id, qi, oi){ state.trnPrac = Object.assign({}, state.trnPrac||{}, { [id+':'+qi]: oi }); render(); }
 async function trnDone(id, course){
   try{ await api('trn_lesson_done', {method:'POST', body:{ id }}); TRN.my = null; const M0 = null; await trnLoad('my', 'trn_my'); const X = trnModel().courses.find(x=>+x.c.id===+course), ch = X.chapters.find(r=>r.lessons.some(l=>+l.id===+id)), i = ch.lessons.findIndex(l=>+l.id===+id), nx = ch.lessons[i+1];
@@ -201,7 +208,7 @@ function trnAdminHtml(){
   const rows = chs.map((ch, i)=>{ const ls = A.lessons.filter(l=>+l.chapter_id===+ch.id).sort((a, b)=>a.sort_order-b.sort_order || a.id-b.id), nq = trnParseQ(trnQText(JSON.parse(ch.questions||'[]'))).length;
     return `<div class="trn-ch trn-flat"><div class="trn-ct"><b>فصل ${fmtNum(i+1)}: ${trnEsc(ch.title)}</b><span style="display:flex;gap:6px;align-items:center"><span class="fin-dim" style="font-size:12px">${fmtNum(nq)} سؤال · قبولی ${fmtNum(ch.pass_pct)}٪ · ${fmtNum(ch.max_attempts)} تلاش</span>
       ${canE ? `<button class="icon-only-btn" onclick="trnMove('chapter',${ch.id},-1)">▲</button><button class="icon-only-btn" onclick="trnMove('chapter',${ch.id},1)">▼</button><button class="btn secondary small" onclick="trnOpenForm('chapter',${ch.id})">ویرایش فصل و سؤال‌ها</button>` : ''}${canD ? `<button class="icon-only-btn sf-del" title="حذف فصل" onclick="trnDel('chapter',${ch.id})">${ICO.trash}</button>` : ''}</span></div>
-      ${ls.map(l=>`<div class="trn-ls static"><span>${trnEsc(l.title)}</span><span style="margin-inline-start:auto;display:flex;gap:6px">${canE ? `<button class="icon-only-btn" onclick="trnMove('lesson',${l.id},-1)">▲</button><button class="icon-only-btn" onclick="trnMove('lesson',${l.id},1)">▼</button><button class="btn secondary small" onclick="trnOpenForm('lesson',${l.id})">ویرایش</button>` : ''}${canD ? `<button class="icon-only-btn sf-del" onclick="trnDel('lesson',${l.id})">${ICO.trash}</button>` : ''}</span></div>`).join('') || '<div class="fin-dim">درسی نیست</div>'}
+      ${ls.map(l=>`<div class="trn-ls static" style="cursor:pointer" onclick="state.trnPreview=${l.id};render()"><span>${trnEsc(l.title)}</span><span style="margin-inline-start:auto;display:flex;gap:6px">${canE ? `<button class="icon-only-btn" onclick="trnMove('lesson',${l.id},-1)">▲</button><button class="icon-only-btn" onclick="trnMove('lesson',${l.id},1)">▼</button><button class="btn secondary small" onclick="trnOpenForm('lesson',${l.id})">ویرایش</button>` : ''}${canD ? `<button class="icon-only-btn sf-del" onclick="trnDel('lesson',${l.id})">${ICO.trash}</button>` : ''}</span></div>`).join('') || '<div class="fin-dim">درسی نیست</div>'}
       ${canC ? `<div style="margin-top:8px"><button class="btn secondary small" onclick="trnOpenForm('lesson',0,${ch.id})">+ درس</button></div>` : ''}</div>`; }).join('');
   return `${trnCrumb(`<a class="cust-link" onclick="state.trnNav={};render()">دوره‌ها</a>`, trnEsc(course.title))}
     <div style="display:flex;gap:8px;margin-bottom:12px">${canE ? `<button class="btn secondary" onclick="trnOpenForm('course',${course.id})">ویرایش دوره</button>` : ''}${canC ? `<button class="btn" onclick="trnOpenForm('chapter',0,${course.id})">+ فصل</button>` : ''}${canD ? `<button class="btn secondary" onclick="trnDel('course',${course.id})">حذف دوره</button>` : ''}</div>
@@ -212,6 +219,19 @@ async function trnDel(kind, id){
   if(!await dkConfirm('حذف شود؟ پیشرفت و نمرهٔ کارمندان این بخش هم پاک می‌شود.')) return;
   try{ await api('trn_' + kind + '_delete', {method:'POST', body:{ id }}); if(kind==='course') state.trnNav = {}; trnReload('admin', 'my', 'rep'); }catch(e){ alert(e.message||'خطا'); }
 }
+/* پیش‌نمایش درس برای مدیر آموزش: همان چیزی که کارمند می‌بیند (درس، تمرین، تمرین عملی) */
+function trnPreviewHtml(){
+  const id = state.trnPreview; if(!id || !TRN.admin || TRN.admin.error) return '';
+  const l = TRN.admin.lessons.find(x=>+x.id===+id); if(!l){ state.trnPreview = null; return ''; }
+  const links = JSON.parse(l.links||'[]'), pr = JSON.parse(l.practice||'[]');
+  const prac = pr.map(q=>`<div class="trn-q"><div class="trn-qt">${trnEsc(q.q)}</div>${q.opts.map((o, i)=>`<div class="trn-opt ${i===q.ans?'right':''}">${trnEsc(o)}</div>`).join('')}${q.why ? `<div class="trn-why ok">${trnEsc(q.why)}</div>` : ''}</div>`).join('');
+  return stdFormHtml({ recordId:l.id, entity:'درس', isEdit:true, readOnly:true, noPrint:true, name:l.title, width:720, onClose:'closeTrnPreview', onEdit:`state.trnPreview=null;trnOpenForm('lesson',${l.id})`, body:`
+    <div class="trn-body">${trnBodyHtml(l.body) || '<span class="fin-dim">متنی ندارد</span>'}</div>
+    ${links.length ? `<div class="trn-links">${links.map(x=>`<a href="${trnEsc(x.url)}" target="_blank" rel="noopener">${trnEsc(x.title || x.url)}</a>`).join('')}</div>` : ''}
+    ${prac ? `<div class="trn-ct" style="margin-top:16px"><b>تمرین</b><span class="fin-dim" style="font-size:12px">گزینهٔ درست سبز است</span></div>${prac}` : ''}
+    ${l.task_text ? `<div class="trn-ct" style="margin-top:16px"><b>تمرین عملی</b></div><div class="trn-body">${trnBodyHtml(l.task_text)}</div>` : ''}` });
+}
+function closeTrnPreview(){ state.trnPreview = null; render(); }
 /* ---------- فرم‌ها (فرم استاندارد) ---------- */
 function trnOpenForm(kind, id, parent){ state.trnForm = { kind, id:id||0, parent:parent||0 }; render(); }
 function closeTrnForm(){ state.trnForm = null; render(); }
@@ -240,12 +260,13 @@ function trnFormHtml(){
   const l = F.id ? A.lessons.find(x=>+x.id===+F.id) : null, links = l ? JSON.parse(l.links||'[]') : [], pr = l ? JSON.parse(l.practice||'[]') : [];
   return stdFormHtml({ recordId:l?l.id:null, entity:'درس', isEdit:!!l, name:l?l.title:'', width:680, onSave:'trnSaveLesson()', onClose:'closeTrnForm', body:`
     <div class="field"><label>عنوان درس</label><input id="trn-f-title" value="${q(l?l.title:'')}"/></div>
-    <div class="field"><label>متن درس</label><textarea id="trn-f-body" rows="10">${q(l?l.body:'')}</textarea><div class="de-hint">برای عنوان، خط را با «## » شروع کنید؛ برای فهرست با «- ». ویدیو و فایل را فقط به‌صورت لینک در بخش پایین بگذارید.</div></div>
+    <div class="field"><label>متن درس</label>${richTextToolbarHtml()}<div id="trn-f-body" class="proto-ed" contenteditable="true" dir="rtl" style="min-height:200px;max-height:42vh">${l ? trnBodyHtml(l.body) : ''}</div><div class="de-hint">ویدیو و فایل را فقط به‌صورت لینک در بخش پایین بگذارید.</div></div>
     <div class="field"><label>لینک‌ها (ویدیو، فایل، مقاله) <span class="fin-dim">هر خط: عنوان | آدرس</span></label><textarea id="trn-f-links" rows="3" style="direction:ltr;text-align:left" placeholder="آموزش ثبت فاکتور | https://www.aparat.com/...">${q(links.map(x=>`${x.title} | ${x.url}`).join('\n'))}</textarea></div>
     <div class="field"><label>تمرین (سؤال کوتاه با پاسخ فوری، بدون نمره)</label><textarea id="trn-f-prac" rows="6" placeholder="همان فرمت سؤال‌های آزمون">${q(trnQText(pr))}</textarea></div>
-    <div class="field"><label>تمرین عملی <span class="fin-dim">(اختیاری؛ اگر پر شود درس با تأیید سرپرست تمام می‌شود)</span></label><textarea id="trn-f-task" rows="3" placeholder="مثلاً: یک فاکتور فروش آزمایشی ثبت کن و شمارهٔ آن را بنویس">${q(l?l.task_text:'')}</textarea></div>` });
+    <div class="field"><label>تمرین عملی <span class="fin-dim">(اختیاری؛ اگر پر شود درس با تأیید سرپرست تمام می‌شود)</span></label>${richTextToolbarHtml()}<div id="trn-f-task" class="proto-ed" contenteditable="true" dir="rtl" style="min-height:90px;max-height:30vh" data-ph="مثلاً: یک فاکتور فروش آزمایشی ثبت کن و شمارهٔ آن را بنویس">${l ? trnBodyHtml(l.task_text) : ''}</div></div>` });
 }
 const trnV = id => (document.getElementById(id)||{}).value || '';
+const trnH = id => { const h = ((document.getElementById(id)||{}).innerHTML || '').trim(); return /^(<br>|<p><br><\/p>|\s)*$/i.test(h) ? '' : h; };
 async function trnSave(action, body){ try{ await api(action, {method:'POST', body}); state.trnForm = null; trnReload('admin', 'my', 'rep'); showToast('ثبت شد'); }catch(e){ alert(e.message||'خطا'); } }
 function trnSaveCourse(){ const F = state.trnForm; trnSave('trn_course_save', { id:F.id||undefined, title:trnV('trn-f-title'), description:trnV('trn-f-desc'), positionIds:[...document.querySelectorAll('.trn-pos:checked')].map(x=>+x.value), prereqId:trnV('trn-f-pre'), active: F.id ? !!(document.getElementById('trn-f-active')||{}).checked : undefined }); }
 function trnSaveChapter(){ const F = state.trnForm, txt = trnV('trn-f-qs'), parsed = trnParseQ(txt);
@@ -253,9 +274,9 @@ function trnSaveChapter(){ const F = state.trnForm, txt = trnV('trn-f-qs'), pars
   trnSave('trn_chapter_save', { id:F.id||undefined, courseId:F.parent, title:trnV('trn-f-title'), passPct:parseFa(trnV('trn-f-pass')), maxAttempts:parseFa(trnV('trn-f-max')), examCount:parseFa(trnV('trn-f-cnt')), questions:parsed }); }
 function trnSaveLesson(){ const F = state.trnForm;
   const links = trnV('trn-f-links').split('\n').map(l=>{ const i = l.indexOf('|'); return i<0 ? { title:'', url:l.trim() } : { title:l.slice(0, i).trim(), url:l.slice(i+1).trim() }; }).filter(x=>x.url);
-  trnSave('trn_lesson_save', { id:F.id||undefined, chapterId:F.parent, title:trnV('trn-f-title'), body:trnV('trn-f-body'), links, practice:trnParseQ(trnV('trn-f-prac')), taskText:trnV('trn-f-task') }); }
+  trnSave('trn_lesson_save', { id:F.id||undefined, chapterId:F.parent, title:trnV('trn-f-title'), body:trnH('trn-f-body'), links, practice:trnParseQ(trnV('trn-f-prac')), taskText:trnH('trn-f-task') }); }
 /* ---------- ثبت در منوی منابع انسانی ---------- */
 (function(){
   const T = DOMAINS.hr && DOMAINS.hr.tabs; if(!T) return;
-  T.push(['training','آموزش', ()=>perm('training.view') || perm('trainingCourse.view'), 'hr', ()=>pageTrainingTab()]);
+  const ri = T.findIndex(t=>t[0]==='recruit'); T.splice(ri>=0 ? ri+1 : T.length, 0, ['training','آموزش', ()=>perm('training.view') || perm('trainingCourse.view'), 'hr', ()=>pageTrainingTab()]);
 })();

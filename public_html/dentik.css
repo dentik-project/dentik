@@ -3416,3 +3416,7 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .trn-rm{ font-size:12px; white-space:nowrap; } .trn-rgo{ font-weight:700; font-size:12.5px; min-width:38px; text-align:left; }
 .trn-flat{ background:transparent; box-shadow:none; border:0; padding:0; margin-bottom:16px; } .trn-flat .trn-ct{ margin-bottom:6px; font-size:13.5px; }
 .trn-ls{ padding:7px 12px; margin-bottom:4px; font-size:13px; }
+
+.trn-steps{ display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; } .trn-steps button{ display:inline-flex; align-items:center; gap:6px; border:0; background:var(--field-bg,#F7F7F7); border-radius:999px; padding:5px 12px 5px 8px; font:inherit; font-size:12.5px; cursor:pointer; color:var(--ink-soft,#666); }
+.trn-steps button i{ font-style:normal; width:20px; height:20px; border-radius:50%; background:rgba(20,18,14,.12); display:inline-flex; align-items:center; justify-content:center; font-size:11px; }
+.trn-steps button.on{ background:#111; color:#fff; } .trn-steps button.on i{ background:#fff; color:#111; } .trn-steps button.past i{ background:#111; color:#fff; }
