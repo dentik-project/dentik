@@ -58,6 +58,8 @@ function rtHierarchy(leaves, nVals, withClass, leafClick){
 
 /* ---- سود و زیان ---- */
 function rptPlHtml(){
+  if(state.rptDrill && state.rptDrill.rep==='acc') return rptAccountsReviewHtml();
+  if(state.rptDrill && state.rptDrill.rep==='person') return rptPersonLedgerHtml(+state.rptDrill.id, 'سود و زیان');
   const P = rptPeriod(), unit = finScopeUnit(), modes = [['period','کل دوره'],['month','ماهانه']], monthly = rptMode('rptPlMode', modes)==='month';
   const y = Math.floor(P.a/10000) || parseFa(getCurrentPersianYMD().year);
   const spans = monthly ? MONTHS.map((m, i)=>({ label:m, a:y*10000 + (i+1)*100, b:y*10000 + (i+1)*100 + 99 })).concat([{ label:`جمع ${faDigits(y)}`, a:y*10000, b:y*10000 + 9999 }])
@@ -68,11 +70,15 @@ function rptPlHtml(){
     return Object.values(keys).map(r=>({ code:r.code, name:r.name, vals:V(c=>sign*((c.F[r.code+'|'+r.name]||{}).v||0)) })); };
   const nv = spans.length + (pctCol ? 1 : 0);
   const other = leaves(/^(49|[7-9])/, 1);
+  /* هر معین قابل کلیک است و ریز گردش همان حساب در بازه (اسناد فروش، خرید، …) باز می‌شود؛ بهای تمام‌شدهٔ کالای فروش‌رفته همیشه نشان داده می‌شود */
+  const leafGo = r=>`rptDrill('acc','${(r.code+'|'+r.name).replace(/\\/g, '').replace(/'/g, "\\'").replace(/"/g, '&quot;')}')`;
+  const cogsLeaves = leaves(/^5110/, -1).map(r=>Object.assign(r, { vals:r.vals.map(v=>typeof v==='number' ? -v : v) }));
+  if(!cogsLeaves.length) cogsLeaves.push({ code:RPT_ACC.cogs[0], name:RPT_ACC.cogs[1], vals:Array.from({ length:nv }, (_, i)=>0) });
   const nodes = [
-    { id:'rev', label:'درآمد عملیاتی', vals:V(c=>c.rev), children:rtHierarchy(leaves(/^4[0-8]/, 1), nv), cls:'rt-main' },
-    { id:'cogs', label:'بهای تمام‌شدهٔ کالای فروش‌رفته', vals:V(c=>-c.cogs), children:rtHierarchy(leaves(/^5/, -1).map(r=>Object.assign(r, { vals:r.vals.map(v=>typeof v==='number' ? -v : v) })), nv), cls:'rt-main' },
+    { id:'rev', label:'درآمد عملیاتی', vals:V(c=>c.rev), children:rtHierarchy(leaves(/^4[0-8]/, 1), nv, false, leafGo), cls:'rt-main' },
+    { id:'cogs', label:'بهای تمام‌شدهٔ کالای فروش‌رفته', vals:V(c=>-c.cogs), children:rtHierarchy(cogsLeaves, nv, false, leafGo), cls:'rt-main' },
     { id:'gross', label:'سود (زیان) ناخالص', vals:V(c=>c.gross), cls:'rt-net' },
-    { id:'opex', label:'هزینه‌های عملیاتی', vals:V(c=>-c.opex), children:rtHierarchy(leaves(/^6/, -1).map(r=>Object.assign(r, { vals:r.vals.map(v=>typeof v==='number' ? -v : v) })), nv), cls:'rt-main' },
+    { id:'opex', label:'هزینه‌های عملیاتی', vals:V(c=>-c.opex), children:rtHierarchy(leaves(/^(5(?!110)|6)/, -1).map(r=>Object.assign(r, { vals:r.vals.map(v=>typeof v==='number' ? -v : v) })), nv, false, leafGo).map(k=>k.id==='51' ? Object.assign(k, { label:'<span class="fin-dim num">۵۱</span> کسری، ضایعات و خرید کالا' }) : k), cls:'rt-main' },
     { id:'pbt', label:'سود (زیان) عملیاتی قبل از مالیات', vals:V(c=>c.pbt), cls:'rt-net', children:[
       { id:'op', label:'سود (زیان) عملیاتی', vals:V(c=>c.op) },
       ...(other.length ? [{ id:'oth', label:'درآمدها و هزینه‌های غیرعملیاتی', vals:V(c=>c.other), children:rtHierarchy(other, nv) }] : []) ] },

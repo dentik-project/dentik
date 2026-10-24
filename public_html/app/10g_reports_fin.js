@@ -4,8 +4,8 @@
 const rptTaxRate = () => { const v = FIN.settings && FIN.settings.incomeTaxRate; return v===undefined || v==='' ? 25 : +v||0; };
 const RPT_PL_SECTIONS = [
   ['rev', 'درآمد عملیاتی (فروش خالص)', /^4[0-8]/, 1],
-  ['cogs', 'بهای تمام‌شدهٔ کالای فروش‌رفته', /^5/, -1],
-  ['opex', 'هزینه‌های عملیاتی', /^6/, -1],
+  ['cogs', 'بهای تمام‌شدهٔ کالای فروش‌رفته', /^5110/, -1],
+  ['opex', 'هزینه‌های عملیاتی', /^(5(?!110)|6)/, -1],
   ['other', 'سایر درآمدها و هزینه‌های غیرعملیاتی', /^(49|[7-9])/, 1],
 ];
 /* گردش حساب‌های موقت در یک بازه: { 'code|name': { code, name, v } } با v = بستانکار − بدهکار */
@@ -37,9 +37,9 @@ function rptPlHtml(){
   const grp = t => `<tr class="fin-bt-group"><td class="fin-bt-name" colspan="${spans.length + 1 + (pctCol?1:0)}">${t}</td></tr>`;
   const body = `
     ${grp('درآمد عملیاتی')}${leaves(/^4[0-8]/, 1)}${row('جمع فروش خالص', C.map(c=>c.rev), 'fin-bt-tot')}
-    ${grp('بهای تمام‌شده')}${leaves(/^5/, -1)}${row('جمع بهای تمام‌شده', C.map(c=>c.cogs), 'fin-bt-tot')}
+    ${grp('بهای تمام‌شده')}${leaves(/^5110/, -1)}${row('جمع بهای تمام‌شده', C.map(c=>c.cogs), 'fin-bt-tot')}
     ${row('سود (زیان) ناخالص', C.map(c=>c.gross), 'fin-bt-net')}
-    ${grp('هزینه‌های عملیاتی')}${leaves(/^6/, -1)}${row('جمع هزینه‌های عملیاتی', C.map(c=>c.opex), 'fin-bt-tot')}
+    ${grp('هزینه‌های عملیاتی')}${leaves(/^(5(?!110)|6)/, -1)}${row('جمع هزینه‌های عملیاتی', C.map(c=>c.opex), 'fin-bt-tot')}
     ${row('سود (زیان) عملیاتی', C.map(c=>c.op), 'fin-bt-net')}
     ${C.some(c=>Math.round(c.other)) || Object.values(C[0].F).some(r=>/^(49|[7-9])/.test(r.code)) ? `${grp('درآمدها و هزینه‌های غیرعملیاتی')}${leaves(/^(49|[7-9])/, 1)}${row('خالص غیرعملیاتی', C.map(c=>c.other), 'fin-bt-tot')}` : ''}
     ${row('سود (زیان) قبل از مالیات', C.map(c=>c.pbt), 'fin-bt-tot')}
