@@ -39,6 +39,8 @@ function site_make_lead(PDO $pdo, $name, $mobile, $product, $detail, $page) {
             ->execute([$name ?: ('بی‌نام ' . $mobile), $mobile, '', $ch, $y, $m, $d, $y, $m, $d, $owner, "از سایت ($detail)"]);
         $cid = (int)$pdo->lastInsertId();
     }
+    // شخصِ از قبل موجود که «شیوهٔ آشنایی» ندارد، با این درخواست سایت آشنا شده است (در فهرست فرصت‌ها و پروفایل شخص دیده می‌شود)
+    $pdo->prepare("UPDATE customers SET channel_id=? WHERE id=? AND (channel_id IS NULL OR channel_id=0)")->execute([$ch, $cid]);
     $pname = (string)$pdo->query("SELECT name FROM customers WHERE id=$cid")->fetchColumn();
     $st = $pdo->prepare("SELECT id FROM mk_leads WHERE customer_id=? AND status='open' AND source_detail LIKE 'سایت%' AND created_at > NOW() - INTERVAL 30 DAY ORDER BY id DESC LIMIT 1");
     $st->execute([$cid]); $lid = (int)$st->fetchColumn();

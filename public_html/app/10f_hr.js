@@ -86,18 +86,27 @@ const hrUnitName = id => (BUSINESS_UNITS.find(u=>+u.id===+id)||{}).name || '';
 const hrRoleName = id => (ROLES.find(r=>r.id===id)||{}).name || '';
 const hrEmpUnit = e => { const p = hrPos(e.positionId); return p ? hrUnitName(p.unitId) : ''; };
 
-/* ---- مرخصی: مانده استحقاقی سال جاری (بدون انتقال به سال بعد) ---- */
+/* ---- مرخصی: استحقاق تا پایان سال (نه تا امروز)، استعلاجی جدا، و کسر تأخیر و تعجیل از مرخصی ----
+   • استحقاق = ماهی leavePerMonth روز برای همهٔ ماه‌های باقی‌ماندهٔ سال (از ابتدای سال یا ماه استخدام تا اسفند)؛ به سال بعد منتقل نمی‌شود.
+   • استعلاجی (قانون کار): سالی sickPerYear روز (پیش‌فرض ۳)، جدا از استحقاقی و بی‌ارتباط با آن.
+   • تأخیر ورود و تعجیل خروج (دقیقه) از ابتدای سال تا امروز جمع و به‌عنوان «کسر کار بابت تأخیرات» از مانده استحقاقی کم می‌شود. */
+function hrEarly(a){ if(a.kind!=='present' || !a.timeOut) return 0; const sh = hrShiftFor(a.employeeId, a.key); if(sh.off) return 0; const e = hrMin(sh.end), o = hrMin(a.timeOut); return e!==null && o!==null && o < e - (sh.grace||0) ? e - o : 0; }
+const hrLateEarly = a => hrLate(a) + hrEarly(a);
 function hrLeaveBalance(e){
-  const t = getCurrentPersianYMD(), per = +(String(HR.settings.leavePerMonth||'2.5').replace(/[^\d.]/g,''))||0;
+  const t = getCurrentPersianYMD(), y = parseFa(t.year), per = +(String(HR.settings.leavePerMonth||'2.5').replace(/[^\d.]/g,''))||0, sickPer = hrSickPerYear();
   const cm = MONTHS.indexOf(t.month) + 1;
   let start = 1;
-  if(e.hireYear && parseFa(e.hireYear) > parseFa(t.year)) start = 13;
-  else if(e.hireYear && parseFa(e.hireYear)===parseFa(t.year)) start = Math.max(1, MONTHS.indexOf(e.hireMonth)+1);
-  const earned = Math.max(0, cm - start + 1) * per;
-  const used = HR.leaves.filter(l=>l.employeeId===e.id && l.status==='approved' && ['annual','hourly'].includes(l.kind) && parseFa(l.fromYear)===parseFa(t.year))
-    .reduce((s, l)=>s + (l.kind==='hourly' ? hrLeaveMin(l)/60/hrDayHours() : l.days), 0);
-  return { earned, used, left:earned - used };
+  if(e.hireYear && parseFa(e.hireYear) > y) start = 13;
+  else if(e.hireYear && parseFa(e.hireYear)===y) start = Math.max(1, MONTHS.indexOf(e.hireMonth)+1);
+  const earned = Math.max(0, 12 - start + 1) * per, earnedToDate = Math.max(0, cm - start + 1) * per;
+  const mine = HR.leaves.filter(l=>l.employeeId===e.id && l.status==='approved' && parseFa(l.fromYear)===y);
+  const used = mine.filter(l=>['annual','hourly'].includes(l.kind)).reduce((s, l)=>s + (l.kind==='hourly' ? hrLeaveMin(l)/60/hrDayHours() : l.days), 0);
+  const sickUsed = mine.filter(l=>l.kind==='sick').reduce((s, l)=>s + (+l.days||0), 0);
+  const att = HR.attendance.filter(a=>a.employeeId===e.id && parseFa(a.year)===y);
+  const lateMin = att.reduce((s, a)=>s + hrLate(a), 0), earlyMin = att.reduce((s, a)=>s + hrEarly(a), 0), lateDays = (lateMin + earlyMin) / 60 / hrDayHours();
+  return { earned, earnedToDate, used, lateMin, earlyMin, lateDays, left:earned - used - lateDays, sickEarned:sickPer, sickUsed, sickLeft:sickPer - sickUsed };
 }
+const hrSickPerYear = () => { const v = String(HR.settings.sickPerYear||'').replace(/[^\d.]/g,''); return v==='' ? 3 : (+v||0); };
 const hrDays = v => (Math.round(v*10)/10).toLocaleString('fa-IR');
 /* مرخصی همه‌جا به شکل «روز و ساعت و دقیقه» نشان داده می‌شود (طول هر روز = ساعت کاری شیفت پیش‌فرض)؛ ساعتی‌ها دقیقه به دقیقه از مانده کم می‌شوند */
 function hrDurMin(min){
@@ -144,7 +153,7 @@ function hrMeHtml(){
   hrSubTabs(tabs, tab, 'setHrMeTab');
   const t = getCurrentPersianYMD(), today = me ? HR.attendance.find(a=>a.employeeId===me.id && a.key===finKey(t.year, t.month, t.day)) : null;
   const bal = me ? hrLeaveBalance(me) : null, slip = me ? HR.payroll.filter(p=>p.employeeId===me.id && p.approved).sort((a,b)=>hrMonthIdx(b.year,b.month)-hrMonthIdx(a.year,a.month))[0] : null;
-  const kpis = me ? `<div class="db-kpis hr-kpis">${dbKpi('مانده مرخصی', hrDurDays(bal.left), `از ${hrDurDays(bal.earned)} استحقاق امسال`)}${dbKpi('ورود امروز', hrTime(today && today.timeIn), today && today.timeOut ? `خروج ${hrTime(today.timeOut)}` : '')}${dbKpi('آخرین فیش', slip ? fmtMoney(slip.net) : '—', slip ? `${slip.month} ${slip.year}` : '')}${dbKpi('کارتابل', fmtNum(inbox.length), 'درخواست در انتظار تأیید شما')}</div>` : '';
+  const kpis = me ? `<div class="db-kpis hr-kpis">${dbKpi('مانده مرخصی (تا پایان سال)', hrDurDays(bal.left), `از ${hrDurDays(bal.earned)} استحقاق سال${bal.lateDays ? ` · کسر تأخیرات ${hrDurDays(bal.lateDays)}` : ''}`)}${dbKpi('مانده استعلاجی', hrDurDays(bal.sickLeft), `از ${hrDurDays(bal.sickEarned)} در سال`)}${dbKpi('ورود امروز', hrTime(today && today.timeIn), today && today.timeOut ? `خروج ${hrTime(today.timeOut)}` : '')}${dbKpi('آخرین فیش', slip ? fmtMoney(slip.net) : '—', slip ? `${slip.month} ${slip.year}` : '')}${dbKpi('کارتابل', fmtNum(inbox.length), 'درخواست در انتظار تأیید شما')}</div>` : '';
   const punch = me ? (!today ? `<button class="btn" onclick="hrPunch()">ثبت ورود</button>` : !today.timeOut ? `<button class="btn" onclick="hrPunch()">ثبت خروج</button>` : '') : '';
   const tools = me && tab!=='inbox' ? `<div class="dt-right">${punch}<button class="btn secondary" onclick="hrOpen('leave','new')">درخواست مرخصی</button><button class="btn secondary" onclick="hrOpen('advance','new')">درخواست مساعده</button></div>` : '';
   let body = '';
@@ -228,7 +237,9 @@ function hrEmployeesHtml(){
     { id:'left', label:'پایان همکاری', defaultHidden:true, sort:e=>e.leftYear ? finKey(e.leftYear, e.leftMonth, e.leftDay) : 0, text:e=>d(e.leftYear, e.leftMonth, e.leftDay), cell:e=>d(e.leftYear, e.leftMonth, e.leftDay)||'—' },
     { id:'user', label:'کاربر نرم‌افزار', sort:e=>e.userId, text:e=>(userOf(e)||{}).username||'', cell:e=>userOf(e) ? `<span class="num">${userOf(e).username}</span> <span class="fin-dim">${hrRoleName(userOf(e).roleId)||''}</span>` : '—' },
     { id:'phone', label:'موبایل', defaultHidden:true, sort:e=>e.phone, text:e=>e.phone, cell:e=>e.phone ? faDigits(e.phone) : '—' },
-    { id:'leave', label:'مانده مرخصی', defaultHidden:true, sort:e=>hrLeaveBalance(e).left, text:e=>hrDurDays(hrLeaveBalance(e).left), cell:e=>hrDurDays(hrLeaveBalance(e).left) },
+    { id:'leave', label:'مانده مرخصی تا پایان سال', defaultHidden:true, sort:e=>hrLeaveBalance(e).left, text:e=>hrDurDays(hrLeaveBalance(e).left), cell:e=>hrDurDays(hrLeaveBalance(e).left) },
+    { id:'sickLeft', label:'مانده استعلاجی', defaultHidden:true, sort:e=>hrLeaveBalance(e).sickLeft, text:e=>hrDurDays(hrLeaveBalance(e).sickLeft), cell:e=>hrDurDays(hrLeaveBalance(e).sickLeft) },
+    { id:'lateDed', label:'کسر کار بابت تأخیرات', defaultHidden:true, sort:e=>hrLeaveBalance(e).lateDays, text:e=>hrLeaveBalance(e).lateDays ? hrDurDays(hrLeaveBalance(e).lateDays) : '', cell:e=>hrLeaveBalance(e).lateDays ? hrDurDays(hrLeaveBalance(e).lateDays) : '—' },
     ...(pay ? [{ id:'salary', label:'حقوق ماهانه', sort:e=>e.salary, text:e=>e.salary, cell:e=>e.salary ? fmtMoney(e.salary) : '—', total:L=>fmtMoney(L.reduce((s,e)=>s+e.salary, 0)) },
       { id:'pct', label:'پورسانت ٪', defaultHidden:true, sort:e=>e.commissionPct, text:e=>e.commissionPct, cell:e=>e.commissionPct ? faDigits(e.commissionPct) : '—' }] : []),
   ];
@@ -307,7 +318,7 @@ function hrLeavesHtml(){
   const list = hrRequestsOf(ids).filter(x=>x.type==='leave');
   const bal = HR.employees.filter(e=>!e.limited && e.active);
   return pageShell({ title:'مرخصی', tools:`<button class="btn" onclick="hrOpen('leave','new')">+ مرخصی</button>`, body: hrRequestsTable('hrLeaves', list, true) +
-    `<div class="tf-note">استحقاق مرخصی ماهی ${hrDays(+(HR.settings.leavePerMonth||2.5))} روز است و مانده به سال بعد منتقل نمی‌شود. مانده هر نفر در «کارمندان» آمده است (${fmtNum(bal.length)} نفر فعال).</div>` });
+    `<div class="tf-note">استحقاق مرخصی ماهی ${hrDays(+(HR.settings.leavePerMonth||2.5))} روز است و مانده تا پایان سال حساب می‌شود (به سال بعد منتقل نمی‌شود). مرخصی استعلاجی سالی ${hrDays(hrSickPerYear())} روز و جدا از استحقاقی است؛ تأخیر ورود و تعجیل خروج از استحقاقی کسر می‌شود. مانده هر نفر در «کارمندان» آمده است (${fmtNum(bal.length)} نفر فعال).</div>` });
 }
 function hrAdvancesHtml(){
   const ids = HR.employees.filter(e=>!e.limited).map(e=>e.id);
@@ -416,6 +427,7 @@ function hrSettingsHtml(){
       <div class="st-sec"><div class="st-h">مرخصی و شیفت</div>
         <div class="st-d">ساعت کاری فقط از شیفت‌ها می‌آید؛ ورود بعد از شروع شیفت همان روز تأخیر حساب می‌شود.</div>
         <div class="st-grid"><div class="field"><label>مرخصی استحقاقی هر ماه (روز)</label><input id="hrs-leave" class="num" value="${hrQ(faDigits(s.leavePerMonth||'2.5'))}" oninput="faDigitsInput(this)"/></div>
+          <div class="field"><label>مرخصی استعلاجی هر سال (روز)</label><input id="hrs-sick" class="num" value="${hrQ(faDigits(s.sickPerYear!==undefined && s.sickPerYear!=='' ? s.sickPerYear : '3'))}" oninput="faDigitsInput(this)"/></div>
           <div class="field"><label>شیفت پیش‌فرض</label>${hrSel('hrs-defshift', [['', '— انتخاب شیفت —']].concat((HR.shifts||[]).filter(x=>!x.off).map(x=>[x.id, hrShiftLabel(x)])), s.defaultShiftId||'')}</div></div>
         <div class="st-d" style="margin:8px 0 0">شیفت پیش‌فرض برای کسی است که الگوی هفتگی و شیفت سمت ندارد.</div></div>
       <div class="st-sec"><div class="st-h">ورود و خروج</div>
@@ -435,7 +447,7 @@ async function hrSettingsSave(){
   const bonusWeights = {}; HR_METRICS.forEach(([k])=>{ bonusWeights[k] = +v('hrs-w-'+k)||0; });
   const officeIps = v('hrs-ips').split(/[\s,،]+/).filter(Boolean).join(','), ipRestrict = (document.getElementById('hrs-iprestrict')||{}).checked ? '1' : '';
   if(ipRestrict && !officeIps){ alert('برای محدود کردن ورود و خروج، اول آی‌پی اینترنت شرکت را وارد کنید.'); return; }
-  try{ await api('hr_settings_save', {method:'POST', body:{ leavePerMonth:v('hrs-leave'), defaultShiftId:v('hrs-defshift'), bonusWeights, officeIps, ipRestrict }}); await loadHrData(); showToast('ثبت شد'); render(); }
+  try{ await api('hr_settings_save', {method:'POST', body:{ leavePerMonth:v('hrs-leave'), sickPerYear:v('hrs-sick'), defaultShiftId:v('hrs-defshift'), bonusWeights, officeIps, ipRestrict }}); await loadHrData(); showToast('ثبت شد'); render(); }
   catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 
@@ -595,11 +607,12 @@ function hrLeaveForm(l){
         <div class="field"><label>تا ساعت</label><input id="hrl-to" type="time" value="${hrQ(l && l.toTime)}" oninput="hrLeaveHours()" ${ro ? 'disabled' : ''}/></div>
         <div class="field"><label>مدت</label><div class="tf-static" id="hrl-dur">${liveH ? hrDurHours(liveH) : l && l.hours ? hrDurMin(hrLeaveMin(l)) : '—'}</div></div></div>
       <div class="sf-row"><div class="field hrl-days" ${hourly ? hid : ''}><label>تعداد روز</label><input id="hrl-days" class="num" value="${l && l.days ? faDigits(l.days) : ''}" placeholder="خودکار از تاریخ‌ها" oninput="faDigitsInput(this)" ${ro ? 'disabled' : ''}/></div>
-        <div class="field"><label>مانده مرخصی استحقاقی</label><div class="tf-static">${bal ? hrDurDays(bal.left) : '—'}</div></div></div>`; })()}
+        <div class="field"><label>${curKind==='sick' ? 'مانده استعلاجی (تا پایان سال)' : 'مانده مرخصی استحقاقی (تا پایان سال)'}</label><div class="tf-static" id="hrl-bal" data-annual="${bal ? hrQ(hrDurDays(bal.left)) : '—'}" data-sick="${bal ? hrQ(hrDurDays(bal.sickLeft)) : '—'}">${bal ? hrDurDays(curKind==='sick' ? bal.sickLeft : bal.left) : '—'}</div></div></div>
+      ${bal && bal.lateDays && curKind!=='sick' ? `<div class="de-hint" id="hrl-late-hint">از استحقاق، ${hrDurDays(bal.lateDays)} بابت تأخیر ورود و تعجیل خروج کسر شده است.</div>` : ''}`; })()}
     <div class="field"><label>توضیح</label><input id="hrl-note" value="${hrQ(l && l.note)}" ${ro ? 'disabled' : ''}/></div>
     ${hrReqDecideHtml('leave', l)}` });
 }
-function hrLeaveKind(){ if(state.hrForm) state.hrForm.kindTouched = true; const h = hrV('hrl-kind')==='hourly'; document.querySelectorAll('.hrl-hours, .hrl-hours-l').forEach(x=>x.style.display = h ? '' : 'none'); document.querySelectorAll('.hrl-days, .hrl-days-l').forEach(x=>x.style.display = h ? 'none' : ''); }
+function hrLeaveKind(){ if(state.hrForm) state.hrForm.kindTouched = true; { const bEl = document.getElementById('hrl-bal'); if(bEl){ const sk = hrV('hrl-kind')==='sick'; bEl.textContent = sk ? bEl.dataset.sick : bEl.dataset.annual; if(bEl.previousElementSibling) bEl.previousElementSibling.textContent = sk ? 'مانده استعلاجی (تا پایان سال)' : 'مانده مرخصی استحقاقی (تا پایان سال)'; const hint = document.getElementById('hrl-late-hint'); if(hint) hint.style.display = sk ? 'none' : ''; } } const h = hrV('hrl-kind')==='hourly'; document.querySelectorAll('.hrl-hours, .hrl-hours-l').forEach(x=>x.style.display = h ? '' : 'none'); document.querySelectorAll('.hrl-days, .hrl-days-l').forEach(x=>x.style.display = h ? 'none' : ''); }
 const hrLvMin = t => { const m = String(toLatinDigits(t||'')).match(/^(\d{1,2}):(\d{2})/); return m ? +m[1]*60 + +m[2] : null; };
 function hrLeaveSpan(){ const a = hrLvMin(hrV('hrl-from')), b = hrLvMin(hrV('hrl-to')); return a===null || b===null || b<=a ? 0 : Math.round((b - a) / 60 * 100) / 100; }
 function hrLeaveHours(){ const h = hrLeaveSpan(), el = document.getElementById('hrl-dur'); if(el) el.textContent = h ? hrDurHours(h) : '—'; }
@@ -731,7 +744,7 @@ function hrRptEmpRows(){
       present:A.filter(a=>a.kind==='present').length, remote:A.filter(a=>a.kind==='remote').length, mission:A.filter(a=>a.kind==='mission').length, absent:A.filter(a=>a.kind==='absent').length,
       late:A.filter(a=>hrLate(a)>0).length, lateMin:A.reduce((s,a)=>s+hrLate(a), 0), workMin:mins,
       annual:L.filter(l=>['annual','hourly'].includes(l.kind)).reduce((s,l)=>s+hrLeaveDays(l), 0), sick:L.filter(l=>l.kind==='sick').reduce((s,l)=>s+l.days, 0), unpaid:L.filter(l=>l.kind==='unpaid').reduce((s,l)=>s+l.days, 0),
-      balance:hrLeaveBalance(e).left }; }).map(r=>Object.assign(r, { cost:r.salary + r.commission + r.bonus }));
+      balance:hrLeaveBalance(e).left, sickLeft:hrLeaveBalance(e).sickLeft, lateDays:hrLeaveBalance(e).lateDays, earlyMin:A.reduce((t,a)=>t+hrEarly(a), 0) }; }).map(r=>Object.assign(r, { cost:r.salary + r.commission + r.bonus }));
 }
 const hrMoneyCol = (id, label, f) => ({ id, label, sort:f, text:r=>Math.round(f(r)||0), cell:r=>f(r) ? fmtMoney(f(r)) : '—', total:L=>fmtMoney(L.reduce((s,r)=>s+(f(r)||0), 0)) });
 const hrNumCol = (id, label, f, fmt) => ({ id, label, sort:f, text:f, cell:r=>f(r) ? (fmt||fmtNum)(f(r)) : '—', total:L=>(fmt||fmtNum)(L.reduce((s,r)=>s+(f(r)||0), 0)) });
@@ -770,8 +783,9 @@ function hrRptAttendance(){
 }
 function hrRptLeaves(){
   return rptShell('مرخصی به تفکیک کارمند', dentikTable('hrRptLeave', { cols:[...hrNameCols(), hrNumCol('annual', 'استحقاقی و ساعتی (روز)', r=>r.annual, hrDays), hrNumCol('sick', 'استعلاجی', r=>r.sick, hrDays),
-    hrNumCol('unpaid', 'بدون حقوق', r=>r.unpaid, hrDays), { id:'balance', label:'مانده استحقاقی امسال', sort:r=>r.balance, text:r=>hrDurDays(r.balance), cell:r=>hrDurDays(r.balance) }],
-    list:hrRptEmpRows(), totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote(`مرخصی‌های تأییدشده با تاریخ شروع در بازه. مانده = ${hrDays(+(HR.settings.leavePerMonth||2.5))} روز برای هر ماه امسال منهای استحقاقی استفاده‌شده (بدون انتقال به سال بعد).`));
+    hrNumCol('unpaid', 'بدون حقوق', r=>r.unpaid, hrDays), { id:'lateDed', label:'کسر کار بابت تأخیرات', sort:r=>r.lateDays, text:r=>r.lateDays ? hrDurDays(r.lateDays) : '', cell:r=>r.lateDays ? hrDurDays(r.lateDays) : '—' },
+    { id:'balance', label:'مانده استحقاقی تا پایان سال', sort:r=>r.balance, text:r=>hrDurDays(r.balance), cell:r=>hrDurDays(r.balance) }, { id:'sickLeft', label:'مانده استعلاجی', sort:r=>r.sickLeft, text:r=>hrDurDays(r.sickLeft), cell:r=>hrDurDays(r.sickLeft) }],
+    list:hrRptEmpRows(), totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote(`مرخصی‌های تأییدشده با تاریخ شروع در بازه. مانده = ${hrDays(+(HR.settings.leavePerMonth||2.5))} روز برای هر ماه سال (تا پایان سال) منهای استحقاقی استفاده‌شده و منهای کسر کار بابت تأخیر ورود و تعجیل خروج؛ استعلاجی سالی ${hrDays(hrSickPerYear())} روز و جداست (بدون انتقال به سال بعد).`));
 }
 function hrRptBonus(){
   const D = hrRptData(), per = HR.bonusPeriods.filter(p=>{ const k = finKey(p.year, p.toMonth||p.fromMonth, '۱'); return k>=D.P.a - 100 && k<=D.P.b; });

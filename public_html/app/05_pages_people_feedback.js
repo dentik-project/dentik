@@ -781,13 +781,13 @@ async function deleteProduct(id){
 let FEEDBACK_LIST = [];
 async function loadFeedbackList(){
   if(!perm('ticket.view')) return;
-  try{ FEEDBACK_LIST = (await api('feedback_list')).map(f=>({ id:f.id, title:f.title||'', userId: f.user_id? String(f.user_id) : '', assigneeId: f.assignee_user_id? String(f.assignee_user_id) : '', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'', resolutionNote:f.resolution_note||'', resolvedYear:f.resolved_year||'', resolvedMonth:f.resolved_month||'', resolvedDay:f.resolved_day||'', fullName:f.full_name||'—' })); }
+  try{ FEEDBACK_LIST = (await api('feedback_list')).map(f=>({ id:f.id, title:f.title||'', userId: f.user_id? String(f.user_id) : '', assigneeId: f.assignee_user_id? String(f.assignee_user_id) : '', priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'', resolutionNote:f.resolution_note||'', resolvedYear:f.resolved_year||'', resolvedMonth:f.resolved_month||'', resolvedDay:f.resolved_day||'', fullName:f.full_name||'—' })); }
   catch(e){ showToast('خطا در دریافت تیکت‌ها'); }
   if(typeof TICKETS!=='undefined'){ TICKETS.n = FEEDBACK_LIST.filter(f=>f.status==='review').length; TICKETS.at = Date.now(); }
 }
 let MY_FEEDBACK = [];
 async function loadMyFeedback(){
-  try{ MY_FEEDBACK = (await api('feedback_list_mine')).map(f=>({ id:f.id, text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'' })); }
+  try{ MY_FEEDBACK = (await api('feedback_list_mine')).map(f=>({ id:f.id, priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'' })); }
   catch(e){ showToast('خطا در دریافت تیکت‌های من'); }
 }
 let FEEDBACK_CHANGELOG = [];
@@ -814,6 +814,7 @@ function feedbackModalHtml(){
   const mine = MY_FEEDBACK.slice().sort((a,b)=>compareYMD(b.year,b.month,b.day, a.year,a.month,a.day));
   return stdFormHtml({ entity:'تیکت', isEdit:false, name:'', width:480, formKey:'feedback', onSave:`submitFeedback(true)`, onSaveStay:`submitFeedback(false)`, saveLabel:'ثبت و بستن', onClose:'closeFeedbackModal', body:`<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار داری، اینجا تیکت پشتیبانی ثبت کن</div>
       <div class="field"><label>عنوان</label><input id="fb-title" placeholder="فقط عنوان تیکت را بنویسید"/></div>
+      <div class="field"><label>اولویت <span class="fin-dim">(چقدر برایتان فوری است؟)</span></label>${fbPrioritySelect('fb-priority', 'medium')}</div>
       <div class="field"><label>شرح</label><textarea id="fb-text" style="min-height:90px" placeholder="مشکل را کامل و با جزئیات شرح دهید: در کدام صفحه، چه کاری کردید و چه اتفاقی افتاد"></textarea></div>
 
       <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border)">
@@ -832,7 +833,7 @@ function feedbackModalHtml(){
           ${mine.map(f=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
             <span style="color:var(--ink-faint);white-space:nowrap;flex:none">${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</span>
             <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${f.text.replace(/"/g,'&quot;')}">${f.text}</span>
-            <span style="flex:none">${feedbackStatusBadge(f.status)}</span>
+            <span style="flex:none">${fbPriorityPill(f.priority)}</span><span style="flex:none">${feedbackStatusBadge(f.status)}</span>
           </div>`).join('') || `<div style="color:var(--ink-faint);font-size:12.5px">هنوز تیکتی ثبت نکردی</div>`}
         </div>
       </div>
@@ -844,7 +845,7 @@ async function submitFeedback(closeAfter){
   if(!title && !text){ alert('عنوان یا شرح را وارد کنید.'); return; }
   const today = getCurrentPersianYMD();
   try{
-    await api('feedback_save', {method:'POST', body:{title, text, year:today.year, month:today.month, day:today.day}});
+    await api('feedback_save', {method:'POST', body:{title, text, priority:(document.getElementById('fb-priority')||{}).value || 'medium', year:today.year, month:today.month, day:today.day}});
     if(titleEl) titleEl.value = '';
     showToast('تیکت پشتیبانی ثبت شد');
     document.getElementById('fb-text').value = '';
@@ -881,6 +882,9 @@ async function submitResolveFeedback(){
   render();
 }
 function setFeedbackAdminTab(t){ state.feedbackAdminTab = t; render(); }
+const FEEDBACK_PRIORITY = { high:'زیاد', medium:'متوسط', low:'کم' }, FB_PRI_TONE = { high:'r', medium:'a', low:'n' }, FB_PRI_RANK = { high:3, medium:2, low:1 };
+const fbPriorityPill = p => stPill(FEEDBACK_PRIORITY[p] || FEEDBACK_PRIORITY.medium, FB_PRI_TONE[p] || 'a');
+const fbPrioritySelect = (id, cur) => `<select id="${id}">${Object.entries(FEEDBACK_PRIORITY).map(([k, l])=>`<option value="${k}" ${(cur||'medium')===k?'selected':''}>${l}</option>`).join('')}</select>`;
 const FEEDBACK_STATUS = { review:'در حال بررسی', in_progress:'در حال انجام', done:'انجام شده', cancelled:'رد شده' };
 function defaultAdminUserId(){ const u = APP_USERS.find(x=>x.roleId==='admin' && x.active) || APP_USERS.find(x=>x.roleId==='admin'); return u? String(u.id) : ''; }
 /* تغییر وضعیت از روی ردیف: «انجام شده» فرم گزارش نتیجه را باز می‌کند */
@@ -904,7 +908,7 @@ function pageFeedbackAdmin(){
   const from = state.fbAdminDateFrom, to = state.fbAdminDateTo;
   const items = FEEDBACK_LIST.filter(f=>f.status===activeTab)
     .filter(f=> !f.year || ((!from || compareYMD(f.year,f.month,f.day, from.year,from.month,from.day)>=0) && (!to || compareYMD(f.year,f.month,f.day, to.year,to.month,to.day)<=0)))
-    .sort((a,b)=>compareYMD(b.year,b.month,b.day, a.year,a.month,a.day));
+    .sort((a,b)=>(FB_PRI_RANK[b.priority||'medium'] - FB_PRI_RANK[a.priority||'medium']) || compareYMD(b.year,b.month,b.day, a.year,a.month,a.day));   /* اولویت زیاد اول، بعد تازه‌ترها */
   const dateOf = f => f.year? fmtDateShort(f.day,f.month,f.year) : '—';
   const nameOf = uid => (userById(uid)||{}).fullName || '—';
   const titleOf = f => f.title || (f.text||'').split('\n')[0].slice(0,60);
@@ -912,6 +916,7 @@ function pageFeedbackAdmin(){
     { id:'title', label:'عنوان', align:'right', strong:true, sort:titleOf, filter:true, text:titleOf, clip:false,
       cell:f=>`<span style="display:inline-flex;align-items:center;gap:10px;max-width:320px"><span class="desk-check ${f.status==='done'?'done':''}" title="${f.status==='done'?'بازگشایی':'انجام شد'}" onclick="event.stopPropagation();toggleFeedbackDone(${f.id})">${f.status==='done'?ICO.checkmark:''}</span><span class="dt-clip" data-tip="${titleOf(f).replace(/"/g,'&quot;')}">${titleOf(f)}</span></span>` },
     { id:'text', label:'شرح', align:'right', filter:true, text:f=>f.text||'', cell:f=>(f.text||'—').replace(/</g,'&lt;') },
+    { id:'pri', label:'اولویت', width:90, filter:'select', options:[['all','همه'], ...Object.entries(FEEDBACK_PRIORITY)], match:(f, v)=>(f.priority||'medium')===v, sort:f=>FB_PRI_RANK[f.priority||'medium'], text:f=>FEEDBACK_PRIORITY[f.priority||'medium'], cell:f=>fbPriorityPill(f.priority) },
     { id:'date', label:'تاریخ', width:100, sort:f=>`${f.year}-${String(MONTHS.indexOf(f.month)+1).padStart(2,'0')}-${String(parseFa(f.day)).padStart(2,'0')}`, cell:dateOf },
     { id:'user', label:'ثبت‌کننده', width:130, sort:f=>f.fullName||'', filter:true, text:f=>f.fullName||'', cell:f=>f.fullName||'—' },
     { id:'assignee', label:'مسئول', width:130, sort:f=>nameOf(f.assigneeId||defaultAdminUserId()), cell:f=>nameOf(f.assigneeId||defaultAdminUserId()) },
@@ -941,6 +946,7 @@ function feedbackAdminFormHtml(){
       <div class="field"><label>عنوان</label><input id="fba-title" value="${q(f && f.title)}" placeholder="مثلاً: خطا در ثبت فروش"/></div>
       <div class="field"><label>شرح</label><textarea id="fba-text" style="height:110px">${f? (f.text||'').replace(/</g,'&lt;') : ''}</textarea></div>
       <div class="sf-row">
+        <div class="field"><label>اولویت</label>${fbPrioritySelect('fba-priority', f && f.priority)}</div>
         <div class="field"><label>مسئول</label><select id="fba-assignee">${APP_USERS.filter(u=>u.active || String(u.id)===assignee).map(u=>`<option value="${u.id}" ${String(u.id)===assignee?'selected':''}>${u.fullName}</option>`).join('')}</select></div>
         ${f? `<div class="field"><label>وضعیت</label><select id="fba-status">${Object.entries(FEEDBACK_STATUS).map(([k,l])=>`<option value="${k}" ${f.status===k?'selected':''}>${l}</option>`).join('')}</select></div>` : ''}
       </div>
@@ -955,7 +961,7 @@ async function saveFeedbackAdminForm(){
   const assigneeId = document.getElementById('fba-assignee').value;
   const today = getCurrentPersianYMD();
   try{
-    await api('feedback_save', {method:'POST', body: Object.assign(f? {id:f.id} : {year:today.year, month:today.month, day:today.day}, { title, text, assigneeId })});
+    await api('feedback_save', {method:'POST', body: Object.assign(f? {id:f.id} : {year:today.year, month:today.month, day:today.day}, { title, text, assigneeId, priority:(document.getElementById('fba-priority')||{}).value })});
     const stEl = document.getElementById('fba-status'), noteEl = document.getElementById('fba-note');
     if(f && stEl && (stEl.value!==f.status || (noteEl && noteEl.value.trim()!==(f.resolutionNote||'')))){
       const extra = stEl.value==='done' ? { resolutionNote: noteEl? noteEl.value.trim() : (f.resolutionNote||''), resolvedYear: f.resolvedYear||today.year, resolvedMonth: f.resolvedMonth||today.month, resolvedDay: f.resolvedDay||today.day } : null;

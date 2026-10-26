@@ -162,6 +162,8 @@ switch ($action) {
             }
             $pdo->prepare("UPDATE feedback SET title=?, assignee_user_id=COALESCE(?, assignee_user_id) WHERE id=?")->execute([$in['title'] ?? null, $assignee, $savedId]);
         } catch (PDOException $e) {}
+        // اولویت (0089): کم / متوسط / زیاد
+        if (isset($in['priority']) && in_array($in['priority'], ['low', 'medium', 'high'], true)) { try { $pdo->prepare("UPDATE feedback SET priority=? WHERE id=?")->execute([$in['priority'], $savedId]); } catch (PDOException $e) {} }
         reply(['ok' => true, 'id' => $savedId]);
     }
     case 'feedback_delete': {
@@ -186,7 +188,7 @@ switch ($action) {
     }
     case 'feedback_list_mine': {
         require_login();
-        $stmt = $pdo->prepare("SELECT id, text, status, year, month, day FROM feedback WHERE user_id=? ORDER BY id DESC");
+        $stmt = $pdo->prepare("SELECT * FROM feedback WHERE user_id=? ORDER BY id DESC");
         $stmt->execute([$_SESSION['user_id']]);
         reply($stmt->fetchAll());
     }

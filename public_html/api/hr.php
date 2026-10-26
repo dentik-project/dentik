@@ -476,7 +476,7 @@ switch ($action) {
     case 'hr_settings_save': {
         need($pdo, 'hrSettings.edit');
         $in = input(); $st = $pdo->prepare("INSERT INTO hr_settings (k, v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)");
-        foreach (['leavePerMonth', 'workStart', 'workEnd', 'defaultShiftId', 'bonusWeights', 'officeIps', 'ipRestrict'] as $k) if (array_key_exists($k, $in)) $st->execute([$k, is_array($in[$k]) ? json_encode($in[$k]) : mb_substr(fa2en((string)$in[$k]), 0, 500)]);
+        foreach (['leavePerMonth', 'sickPerYear', 'workStart', 'workEnd', 'defaultShiftId', 'bonusWeights', 'officeIps', 'ipRestrict'] as $k) if (array_key_exists($k, $in)) $st->execute([$k, is_array($in[$k]) ? json_encode($in[$k]) : mb_substr(fa2en((string)$in[$k]), 0, 500)]);
         reply(['ok' => true]);
     }
     // ---------- بانک رزومه (0041) ----------

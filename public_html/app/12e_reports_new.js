@@ -63,6 +63,7 @@ function rptSalesForecastHtml(){
 }
 /* دلایل از دست رفتن: به تفکیک دلیل، مسئول و کانال */
 /* ریز یک ردیف گزارش دلایل از دست رفتن: فهرست اشخاص (فرصت‌ها)؛ با انتخاب ردیف‌ها، «ارسال پیامک گروهی» */
+const oppProductNames = o => { try{ return oppProducts(o).join('، '); }catch(e){ return ''; } };
 function rptLostPeopleHtml(L, d, mode){
   const keyOf = o => mode==='owner' ? ((userById(o.ownerId)||{}).fullName || o.legacyOwner || 'بدون مسئول') : mode==='channel' ? (mktChannelName(o.channelId) || '—') : (o.lostReason || 'بدون دلیل');
   const rows = L.filter(o=>keyOf(o)===d.key);
@@ -74,6 +75,12 @@ function rptLostPeopleHtml(L, d, mode){
     { id:'reason', label:'دلیل', align:'right', filter:true, text:o=>o.lostReason||'بدون دلیل', cell:o=>mkEsc(o.lostReason||'بدون دلیل') },
     { id:'owner', label:'مسئول', filter:true, text:o=>(userById(o.ownerId)||{}).fullName || o.legacyOwner || '', cell:o=>mkEsc((userById(o.ownerId)||{}).fullName || o.legacyOwner || '—') },
     { id:'channel', label:'کانال', filter:true, text:o=>mktChannelName(o.channelId)||'', cell:o=>mkEsc(mktChannelName(o.channelId)||'—') },
+    { id:'src', label:'شیوهٔ آشنایی', filter:true, text:o=>o.sourceDetail || mktChannelName(o.channelId) || '', cell:o=>mkEsc(o.sourceDetail || mktChannelName(o.channelId) || '—') },
+    { id:'prod', label:'محصول مورد علاقه', align:'right', keepDigits:true, filter:true, text:o=>oppProductNames(o), cell:o=>mkEsc(oppProductNames(o) || '—') },
+    { id:'kind', label:'نوع', text:o=>o.kind==='repeat' ? 'خرید مجدد' : 'جدید', cell:o=>o.kind==='repeat' ? 'خرید مجدد' : 'جدید' },
+    { id:'stage', label:'مرحلهٔ آخر', text:o=>mkLabel(MK_STAGES, o.stage), cell:o=>mkLabel(MK_STAGES, o.stage) || '—' },
+    { id:'created', label:'تاریخ ثبت', sort:o=>finKey(o.year, o.month, o.day||'۱'), text:o=>fmtDateShort(o.day, o.month, o.year), cell:o=>o.year ? fmtDateShort(o.day, o.month, o.year) : '—' },
+    { id:'note', label:'توضیحات', align:'right', keepDigits:true, filter:true, ellipsis:true, text:o=>o.note||'', cell:o=>mkEsc(o.note||'—') },
     { id:'date', label:'تاریخ بستن', sort:o=>o.closeYear ? finKey(o.closeYear, o.closeMonth, o.closeDay||'۱') : finKey(o.year, o.month, o.day), text:o=>fmtDateShort(o.closeDay||o.day, o.closeMonth||o.month, o.closeYear||o.year), cell:o=>fmtDateShort(o.closeDay||o.day, o.closeMonth||o.month, o.closeYear||o.year) },
   ];
   const canSms = perm('smsMessage.send');
@@ -373,18 +380,18 @@ function rptAbsenceHtml(){
   return rptShell('غیبت و تأخیر', `${rptKpis([dbKpi('نرخ غیبت', rptPct(Ab, W), `${fmtNum(Ab)} روز از ${fmtNum(W)} روز کاری`), dbKpi('نرخ تأخیر', rptPct(Lt, Pr), `${fmtNum(Lt)} بار`), dbKpi('جمع تأخیر', hrDur(rptSum(rows, r=>r.lateMin)), 'ساعت')])}
     ${dentikTable('rptAbsence', { cols, list:rows, emptyText:'کارمند فعالی نیست' })}${rptNote('روز کاری = روزهای بازه (تا امروز) که طبق شیفت هر نفر تعطیل نیست. «ثبت‌نشده» = روز کاری بی هیچ ثبت حضور، مرخصی یا غیبت. تأخیر با شیفت همان روز حساب می‌شود.')}`);
 }
-/* مانده مرخصی: استحقاق امسال، استفاده‌شده و مانده */
+/* مانده مرخصی: استحقاق تا پایان سال، استفاده‌شده، کسر کار بابت تأخیرات (تأخیر ورود + تعجیل خروج) و مانده؛ استعلاجی جدا */
 function rptLeaveBalHtml(){
-  const per = +(String(HR.settings.leavePerMonth||'2.5').replace(/[^\d.]/g,''))||0, t = getCurrentPersianYMD(), y = parseFa(t.year);
-  const rows = HR.employees.filter(e=>e.active && !e.limited).map(e=>{ const bal = hrLeaveBalance(e);
-    const used = HR.leaves.filter(l=>l.employeeId===e.id && l.status==='approved' && Math.floor(l.fromKey/10000)===y && ['annual','hourly'].includes(l.kind)).reduce((s, l)=>s + (+l.days||0) + (+l.hours||0)/hrDayHours(), 0);
-    return { e, ent: bal + used, used, bal }; });
+  const per = +(String(HR.settings.leavePerMonth||'2.5').replace(/[^\d.]/g,''))||0;
+  const rows = HR.employees.filter(e=>e.active && !e.limited).map(e=>({ e, b:hrLeaveBalance(e) }));
   const cols = [
     { id:'name', label:'کارمند', align:'right', strong:true, filter:true, sort:r=>r.e.name, text:r=>r.e.name, cell:r=>r.e.name },
-    rnNum('ent', 'استحقاق تا امروز', r=>r.ent, hrDays), rnNum('used', 'استفاده‌شده', r=>r.used, hrDays),
-    { id:'bal', label:'مانده', sort:r=>r.bal, text:r=>hrDurDays(r.bal), cell:r=>stPill(hrDurDays(r.bal), r.bal<0 ? 'r' : r.bal<=2 ? 'a' : 'g') },
+    rnNum('ent', 'استحقاق تا پایان سال', r=>r.b.earned, hrDays), rnNum('used', 'استفاده‌شده', r=>r.b.used, hrDays),
+    { id:'late', label:'کسر کار بابت تأخیرات', sort:r=>r.b.lateDays, text:r=>r.b.lateDays ? hrDurDays(r.b.lateDays) : '', cell:r=>r.b.lateDays ? hrDurDays(r.b.lateDays) : '—', total:L=>hrDurDays(rptSum(L, r=>r.b.lateDays)) },
+    { id:'bal', label:'مانده', sort:r=>r.b.left, text:r=>hrDurDays(r.b.left), cell:r=>stPill(hrDurDays(r.b.left), r.b.left<0 ? 'r' : r.b.left<=2 ? 'a' : 'g') },
+    rnNum('sickUsed', 'استعلاجی استفاده‌شده', r=>r.b.sickUsed, hrDays), { id:'sickLeft', label:'مانده استعلاجی', sort:r=>r.b.sickLeft, text:r=>hrDurDays(r.b.sickLeft), cell:r=>stPill(hrDurDays(r.b.sickLeft), r.b.sickLeft<0 ? 'r' : 'g') },
   ];
-  return rptShell('مانده مرخصی', `${dentikTable('rptLeaveBal', { cols, list:rows, emptyText:'کارمند فعالی نیست' })}${rptNote(`استحقاق = ${hrDays(per)} روز برای هر ماه امسال (از ماه استخدام اگر امسال استخدام شده). مرخصی استحقاقی و ساعتیِ تأییدشدهٔ امسال کم می‌شود؛ مانده به سال بعد منتقل نمی‌شود.`)}`);
+  return rptShell('مانده مرخصی', `${dentikTable('rptLeaveBal', { cols, list:rows, emptyText:'کارمند فعالی نیست' })}${rptNote(`استحقاق = ${hrDays(per)} روز برای هر ماه تا پایان سال (از ماه استخدام اگر امسال استخدام شده). «کسر کار بابت تأخیرات» = جمع تأخیر ورود و تعجیل خروج از ابتدای سال تا امروز که از مانده کم می‌شود. مرخصی استعلاجی سالی ${hrDays(hrSickPerYear())} روز است و جدا از استحقاقی حساب می‌شود. مانده به سال بعد منتقل نمی‌شود.`)}`);
 }
 /* هزینهٔ نیرو: ماه به ماه هزینهٔ کل، سرانه و نسبت به فروش */
 function rptStaffCostHtml(){

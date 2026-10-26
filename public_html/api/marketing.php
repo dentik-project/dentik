@@ -464,11 +464,11 @@ switch ($action) {
         foreach (['leads' => 'SELECT id, name, phone, year, month, day, channel_id, campaign_id, ad_id, product_id, owner_user_id, stage, status, follow_n, follow_long, lost_reason, customer_id, note, product_ids, opp_kind, close_year, close_month, close_day, interest, legacy_ref, legacy_owner, source_detail FROM mk_leads ORDER BY id DESC',
                   'channel_meta' => 'SELECT * FROM mk_channel_meta', 'ad_meta' => 'SELECT * FROM mk_ad_meta',
                   'campaign_meta' => 'SELECT * FROM mk_campaign_meta', 'attribution' => 'SELECT * FROM mk_attribution', 'settings' => 'SELECT * FROM mk_settings',
-                  'interactions' => 'SELECT id, lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id, legacy_user, created_at FROM mk_interactions WHERE done=0 ORDER BY id'] as $k => $sql) {
+                  'interactions' => 'SELECT id, lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id, legacy_user, created_at, (SELECT owner_user_id FROM mk_leads WHERE mk_leads.id=mk_interactions.lead_id) AS lead_owner FROM mk_interactions WHERE done=0 ORDER BY id'] as $k => $sql) {
             try { $out[$k] = $pdo->query($sql)->fetchAll();
                 // «_v» = در دامنهٔ مشاهدهٔ فرصت/اقدام (فهرست‌ها)؛ بقیه برای گزارش‌ها و شمارش‌ها
                 if ($k === 'leads') $out[$k] = scope_flag($out[$k], fn($r) => 'opportunity', fn($r) => [$r['owner_user_id'] ?? null, $r['created_by'] ?? null]);
-                if ($k === 'interactions') $out[$k] = scope_flag($out[$k], fn($r) => 'crmAction', fn($r) => [$r['user_id'] ?? null]); }
+                if ($k === 'interactions') $out[$k] = scope_flag($out[$k], fn($r) => 'crmAction', fn($r) => [$r['user_id'] ?? null, $r['lead_owner'] ?? null]); }
             catch (PDOException $e) {
                 // پیش از اجرای 0027 ستون source_detail نیست
                 try { $out[$k] = $k === 'leads' ? $pdo->query(str_replace(', source_detail', '', $sql))->fetchAll() : []; if ($k !== 'leads') $out['ready'] = false; }
@@ -486,7 +486,7 @@ switch ($action) {
         $st = $pdo->prepare("SELECT i.id, i.lead_id, i.kind, i.text, i.due_year, i.due_month, i.due_day, i.due_time, i.done, i.done_at, i.user_id, i.legacy_user, i.created_at, l.name AS lead_name, l.customer_id, l.owner_user_id AS lead_owner
             FROM mk_interactions i LEFT JOIN mk_leads l ON l.id=i.lead_id WHERE i.done=0 OR ($k BETWEEN ? AND ?) ORDER BY i.id DESC LIMIT 6000");
         $st->execute([$a, $b]);
-        reply(scope_flag($st->fetchAll(), fn($r) => 'crmAction', fn($r) => [$r['user_id'] ?? null]));
+        reply(scope_flag($st->fetchAll(), fn($r) => 'crmAction', fn($r) => [$r['user_id'] ?? null, $r['lead_owner'] ?? null]));
     }
     // CRM › یادداشت: یادداشت‌های فرصت‌ها و اشخاص در بازهٔ تاریخ ثبت (میلادی، از مرورگر)
     case 'mk_notes_list': {
@@ -513,7 +513,7 @@ switch ($action) {
         $histNotes = fn($rows) => can($pdo, 'note.view') ? array_values(array_filter(scope_flag($rows, fn($r) => 'note', fn($r) => [$r['user_id'] ?? null]), fn($r) => $r['_v'])) : [];
         $pn = $histNotes($pn);
         reply(['ids' => $ids, 'person_notes' => $pn,
-            'interactions' => !can($pdo, 'crmAction.view') ? [] : array_values(array_filter(scope_flag($pdo->query("SELECT id, lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id, legacy_user, created_at FROM mk_interactions WHERE lead_id IN ($in) ORDER BY id")->fetchAll(), fn($r) => 'crmAction', fn($r) => [$r['user_id'] ?? null]), fn($r) => $r['_v'])),
+            'interactions' => !can($pdo, 'crmAction.view') ? [] : array_values(array_filter(scope_flag($pdo->query("SELECT id, lead_id, kind, text, due_year, due_month, due_day, due_time, done, done_at, user_id, legacy_user, created_at, (SELECT owner_user_id FROM mk_leads WHERE mk_leads.id=mk_interactions.lead_id) AS lead_owner FROM mk_interactions WHERE lead_id IN ($in) ORDER BY id")->fetchAll(), fn($r) => 'crmAction', fn($r) => [$r['user_id'] ?? null, $r['lead_owner'] ?? null]), fn($r) => $r['_v'])),
             'notes' => $histNotes($pdo->query("SELECT id, entity_type, entity_id, text, user_id, legacy_user, created_at FROM notes WHERE entity_type='opportunity' AND entity_id IN ($in) ORDER BY id")->fetchAll())]);
     }
     case 'mk_leads_save': {
@@ -588,7 +588,9 @@ switch ($action) {
             // فقط «انجام شد» زدن با «انجام‌شده زدن» هم ممکن است
             $onlyDone = can($pdo, 'crmAction.done') && ($in['kind'] ?? '') === $oi['kind'] && (string)($in['text'] ?? '') === (string)$oi['text'];
             if (!$onlyDone) need($pdo, 'crmAction.edit');
-            need_scope($pdo, 'crmAction', $oi['user_id']);
+            // اقدام مال کسی است که ساخته یا صاحب فرصت است (اقدام‌های خودکار، قدیمی یا ساخته‌شده توسط همکار روی فرصت خودش هم قابل ویرایش‌اند)
+            $lo = $pdo->prepare("SELECT owner_user_id, created_by FROM mk_leads WHERE id=?"); $lo->execute([(int)$oi['lead_id']]); $lead = $lo->fetch() ?: [];
+            need_scope($pdo, 'crmAction', $oi['user_id'], $lead['owner_user_id'] ?? null, $lead['created_by'] ?? null);
         } else need($pdo, 'crmAction.create');
         $kinds = ['تماس', 'پیام', 'واتس‌آپ', 'پیگیری', 'مراجعه', 'جلسه', 'هپی کال', 'سایر'];
         $kind = in_array($in['kind'] ?? '', $kinds, true) ? $in['kind'] : 'تماس';
@@ -628,8 +630,8 @@ switch ($action) {
     case 'mk_interactions_delete': {
         need($pdo, 'crmAction.delete');
         $in = input();
-        $st = $pdo->prepare("SELECT user_id FROM mk_interactions WHERE id=?"); $st->execute([(int)($in['id'] ?? 0)]); $oi = $st->fetch();
-        if ($oi) need_scope($pdo, 'crmAction', $oi['user_id']);
+        $st = $pdo->prepare("SELECT i.user_id, l.owner_user_id, l.created_by FROM mk_interactions i LEFT JOIN mk_leads l ON l.id=i.lead_id WHERE i.id=?"); $st->execute([(int)($in['id'] ?? 0)]); $oi = $st->fetch();
+        if ($oi) need_scope($pdo, 'crmAction', $oi['user_id'], $oi['owner_user_id'], $oi['created_by']);
         try { $pdo->prepare("DELETE FROM mk_interactions WHERE id=?")->execute([(int)($in['id'] ?? 0)]); } catch (PDOException $e) {}
         reply(['ok' => true]);
     }
