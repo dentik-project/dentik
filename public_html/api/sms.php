@@ -186,9 +186,8 @@ switch ($action) {
             if ($o && strtotime($o['sent_at']) > time() - 60) fail('کد تازه فرستاده شده؛ یک دقیقه صبر کنید', 429);
             $hourly = $o && strtotime($o['sent_at']) > time() - 3600 ? (int)$o['sends_hour'] + 1 : 1;
             if ($hourly > 5) fail('درخواست کد زیاد بود؛ کمی بعد دوباره امتحان کنید', 429);
-            $st = $pdo->prepare("SELECT id FROM users WHERE username=? AND active=1"); $st->execute([$mob]);
             // اگر این شماره کاربر نیست هم همان پاسخ داده می‌شود (فهرست کاربران از بیرون حدس زده نشود)
-            if ($st->fetchColumn()) {
+            if (dk_find_accounts([$mob], fn($u) => true)) {
                 $code = (string)random_int(10000, 99999);
                 $pdo->prepare("REPLACE INTO login_otps (mobile, code_hash, expires_at, tries, sent_at, sends_hour) VALUES (?,?, NOW() + INTERVAL 2 MINUTE, 0, NOW(), ?)")
                     ->execute([$mob, hash('sha256', $code . '|' . $mob), $hourly]);
@@ -211,10 +210,12 @@ switch ($action) {
             }
             $pdo->prepare("UPDATE login_otps SET expires_at=NOW() WHERE mobile=?")->execute([$mob]);
         } catch (PDOException $e) { fail('اول به‌روزرسانی دیتابیس 0048 را اجرا کنید', 500); }
-        $st = $pdo->prepare("SELECT * FROM users WHERE username=? AND active=1"); $st->execute([$mob]); $user = $st->fetch();
-        if (!$user) fail('این شماره کاربر فعال نرم‌افزار نیست', 401);
+        // شمارهٔ موبایل تأیید شد: حساب این شماره در همهٔ کسب‌وکارها (اول پیش‌فرض)
+        $accts = dk_find_accounts([$mob], fn($u) => true);
+        if (!$accts) fail('این شماره کاربر فعال نرم‌افزار نیست', 401);
+        $bizId = isset($accts[DK_DEFAULT_BIZ]) ? DK_DEFAULT_BIZ : (int)array_key_first($accts); $user = $accts[$bizId]['user'];
         login_note($pdo, $mob, true);
-        login_success($pdo, $user);
+        login_success($accts[$bizId]['pdo'], $user, $bizId, $accts);
     }
     case 'sms_credit': {
         need($pdo, ['smsSettings.view', 'smsMessage.send']);

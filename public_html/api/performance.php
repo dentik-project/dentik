@@ -768,14 +768,16 @@ switch ($action) {
 
         $uploadDir = dirname(__DIR__) . '/uploads';
         if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+        $bizDir = dk_biz_current() > DK_DEFAULT_BIZ ? 'b' . dk_biz_current() . '/' : '';   // فایل‌های هر کسب‌وکار در پوشهٔ جدا (دنرو مثل قبل)
+        if ($bizDir !== '' && !is_dir("$uploadDir/$bizDir")) mkdir("$uploadDir/$bizDir", 0755, true);
         $htaccess = $uploadDir . '/.htaccess';
         if (!file_exists($htaccess)) {
             file_put_contents($htaccess, "php_flag engine off\n<FilesMatch \"\\.(php|phtml|php[0-9]|pht|phar|cgi|pl)\$\">\nDeny from all\n</FilesMatch>\n");
         }
 
         $safeName = bin2hex(random_bytes(16)) . '.' . $ext;
-        if (!move_uploaded_file($file['tmp_name'], $uploadDir . '/' . $safeName)) fail('ذخیره فایل ناموفق بود', 500);
+        if (!move_uploaded_file($file['tmp_name'], $uploadDir . '/' . $bizDir . $safeName)) fail('ذخیره فایل ناموفق بود', 500);
 
-        reply(['ok' => true, 'path' => 'uploads/' . $safeName, 'name' => $file['name']]);
+        reply(['ok' => true, 'path' => 'uploads/' . $bizDir . $safeName, 'name' => $file['name']]);
     }
 }

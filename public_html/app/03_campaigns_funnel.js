@@ -176,7 +176,7 @@ function processRunListPageHtml(opts){
   ${activityRunModalHtml()}` });
 }
 /* آخرین حالت نمایش (لیست / کانبان) هر صفحه برای هر کاربر در همین مرورگر می‌ماند */
-const viewPrefKey = k => `dentik.view.${state.authUser ? state.authUser.id : ''}.${k}`;
+const viewPrefKey = k => `dentik.view.${bizUid()}.${k}`;
 function viewPref(k){ if(state['vp_'+k]!==undefined) return state['vp_'+k]; let v = null; try{ v = localStorage.getItem(viewPrefKey(k)); }catch(e){} state['vp_'+k] = v; return v; }
 function setViewPref(k, v){ state['vp_'+k] = v; try{ localStorage.setItem(viewPrefKey(k), v); }catch(e){} }
 function setRunView(tableKey, v){ setViewPref('run_'+tableKey, v); render(); }
@@ -409,7 +409,8 @@ function settingsGroups(){
       ['company','اطلاعات شرکت', perm('company.view'), settingsCompanyHtml],
       ['units','واحدها', perm('businessUnit.view'), ()=>settingsBusinessHtml(true, false, false)],
       ['calendar','تقویم‌ها', perm('calendarSettings.view'), settingsCalendarHtml],
-      ['currency','واحد پول', true, settingsCurrencyHtml]]],
+      ['currency','واحد پول', true, settingsCurrencyHtml],
+      ['businesses','کسب‌وکارها', !!(state.authUser && state.authUser.canManageBusinesses), ()=>settingsBusinessesHtml()]]],
     ['access','کاربران و دسترسی', [
       ['users','کاربرها', perm('user.view'), ()=>settingsUsersRolesHtml(true, false)],
       ['roles','نقش‌ها', perm('role.view'), ()=>settingsUsersRolesHtml(false, true)],

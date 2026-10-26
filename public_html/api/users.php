@@ -34,19 +34,23 @@ function login_sms_only($pdo) {
     try { $st = $pdo->prepare("SELECT v FROM app_settings WHERE k='auth'"); $st->execute(); $v = json_decode((string)$st->fetchColumn(), true); return !empty($v['smsOnly']); }
     catch (PDOException $e) { return false; }
 }
-// پایان ورود موفق (رمز یا پیامک): نشست تازه، «مرا به خاطر بسپار» و اطلاعات کاربر
-function login_success($pdo, $user) {
+// پایان ورود موفق (رمز یا پیامک): نشست تازه، «مرا به خاطر بسپار» و اطلاعات کاربر.
+// $bizId = کسب‌وکاری که وارد آن می‌شود؛ $accts = همهٔ حساب‌های همین شخص در کسب‌وکارها [شناسه => ['user' => ردیف کاربر, 'pdo' => اتصال]]
+function login_success($pdo, $user, $bizId = DK_DEFAULT_BIZ, $accts = null) {
     global $AUDIT_USER_ID;
     session_regenerate_id(true);
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['role_id'] = $user['role_id'];
+    $_SESSION['biz'] = (int)$bizId;
+    $_SESSION['biz_accts'] = [];
+    foreach ((array)($accts ?: [(int)$bizId => ['user' => $user]]) as $b => $a) $_SESSION['biz_accts'][(int)$b] = ['uid' => (int)$a['user']['id'], 'rid' => $a['user']['role_id']];
     $AUDIT_USER_ID = $user['id'];
     remember_issue($pdo, $user['id']);   // تا خروج یا تغییر رمز روی همین دستگاه وارد می‌ماند
     reply([
         'id' => $user['id'], 'fullName' => $user['full_name'], 'username' => $user['username'],
         'roleId' => $user['role_id'], 'permissions' => user_permissions($pdo, $user['role_id']),
         'department' => $user['department'] ?? null,
-    ]);
+    ] + dk_biz_info());
 }
 switch ($action) {
     // ---------- AUTH ----------
@@ -57,17 +61,23 @@ switch ($action) {
         // ورود با شمارهٔ موبایل (۰۹۱۲…، ۹۱۲…، ‎+۹۸۹۱۲…، با ارقام فارسی)؛ نام کاربری قدیمیِ هنوز تبدیل‌نشده هم می‌پذیرد
         $mob = user_mobile($username);
         login_guard($pdo, $mob ?: $username);
-        $stmt = $pdo->prepare("SELECT * FROM users WHERE username IN (?, ?) AND active=1 ORDER BY username=? DESC LIMIT 1");
-        $stmt->execute([$mob ?: $username, $username, $mob ?: $username]);
-        $user = $stmt->fetch();
-        if (!$user || !password_verify($password, $user['password_hash'])) {
+        // همهٔ کسب‌وکارها گشته می‌شود (اول پیش‌فرض)؛ هر جا این نام کاربری با همین رمز حساب دارد، همان‌جا وارد می‌شود و فهرست کسب‌وکارها برایش می‌آید
+        $names = array_values(array_unique([$mob ?: $username, $username]));
+        $blockedBySms = false;
+        $accts = dk_find_accounts($names, function ($u, $p) use ($password, &$blockedBySms) {
+            if (!password_verify($password, $u['password_hash'])) return false;
+            // «ورود فقط با پیامک» (تنظیمات › کاربران و دسترسی): رمز فقط برای مدیر سیستم (تا اگر پنل پیامک از کار افتاد، کسی پشت در نماند)
+            if (login_sms_only($p) && $u['role_id'] !== 'admin') { $blockedBySms = true; return false; }
+            return true;
+        });
+        if (!$accts) {
+            if ($blockedBySms) fail('ورود با رمز غیرفعال است؛ «ورود با پیامک» را بزنید', 403);
             login_note($pdo, $mob ?: $username, false);
             fail('شماره موبایل یا رمز عبور اشتباه است', 401);
         }
-        // «ورود فقط با پیامک» (تنظیمات › کاربران و دسترسی): رمز فقط برای مدیر سیستم (تا اگر پنل پیامک از کار افتاد، کسی پشت در نماند)
-        if (login_sms_only($pdo) && $user['role_id'] !== 'admin') fail('ورود با رمز غیرفعال است؛ «ورود با پیامک» را بزنید', 403);
         login_note($pdo, $mob ?: $username, true);
-        login_success($pdo, $user);
+        $bizId = isset($accts[DK_DEFAULT_BIZ]) ? DK_DEFAULT_BIZ : (int)array_key_first($accts);
+        login_success($accts[$bizId]['pdo'], $accts[$bizId]['user'], $bizId, $accts);
     }
 
     case 'logout':
@@ -91,7 +101,7 @@ switch ($action) {
             'roleId' => $user['role_id'], 'permissions' => user_permissions($pdo, $user['role_id']),
             'department' => $user['department'] ?? null,
             'dashboardLayout' => $layout,
-        ]);
+        ] + dk_biz_info());
     }
 
     // نسخهٔ خوانده‌شدهٔ دستورالعمل هر مرحله برای کاربر (0046) — نشانهٔ «به‌روز شده» در فرم اجرا

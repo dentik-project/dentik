@@ -3,7 +3,7 @@
    تأیید کنم، و چک‌هایی که تا ۳ روز دیگر سررسید دارند. «دیده‌شده»ها در همین مرورگر (برای هر کاربر) نگه داشته می‌شوند.
    هر ۳ دقیقه تسک‌ها تازه خوانده می‌شوند؛ اگر اجازهٔ اعلان مرورگر داده شده باشد و برنامه پشت پنجرهٔ دیگری باشد، اعلان سیستمی هم می‌آید. */
 const NOTIF = { memo:null, memoAt:0, known:null, timer:null };
-const notifSeenKey = () => 'dentik.notif.' + (state.authUser ? state.authUser.id : '');
+const notifSeenKey = () => 'dentik.notif.' + bizUid();
 function notifSeen(){ try{ return new Set(JSON.parse(localStorage.getItem(notifSeenKey()) || '[]')); }catch(e){ return new Set(); } }
 function notifSaveSeen(set){ try{ localStorage.setItem(notifSeenKey(), JSON.stringify([...set].slice(-600))); }catch(e){} }
 const notifEsc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');

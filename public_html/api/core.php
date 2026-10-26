@@ -158,36 +158,117 @@ function perm_inherit_rows($pdo, $roleId) {
     } catch (PDOException $e) { return []; }   // before migration 0004: no registry, behave as before
 }
 // ---- ماندن در حساب روی یک دستگاه (0037) ----
+/* ======================= چند کسب‌وکار =======================
+   هر کسب‌وکار یک دیتابیس جداست. دیتابیس فعلی (config.php) همان کسب‌وکار ۱ («دنرو») است و هیچ‌چیزش جابه‌جا نمی‌شود؛ کسب‌وکارهای دیگر
+   در جدول businesses (دیتابیس اصلی) ثبت می‌شوند. هر درخواست روی دیتابیس کسب‌وکارِ انتخاب‌شدهٔ نشست ($_SESSION['biz']) اجرا می‌شود. */
+const DK_DEFAULT_BIZ = 1;
+class DkPDO extends PDO { public $cfg = []; public $bizId = 0; public $bizSlug = ''; }
+function dk_biz_key() { return hash('sha256', (defined('DB_PASS') ? DB_PASS : '') . '|' . (defined('DB_NAME') ? DB_NAME : '') . '|dk-biz', true); }
+function dk_biz_enc($s) { if ($s === '' || $s === null) return ''; $iv = random_bytes(16); return base64_encode($iv . openssl_encrypt((string)$s, 'aes-256-cbc', dk_biz_key(), OPENSSL_RAW_DATA, $iv)); }
+function dk_biz_dec($s) { if ($s === '' || $s === null) return ''; $b = base64_decode((string)$s, true); if ($b === false || strlen($b) < 17) return ''; $r = openssl_decrypt(substr($b, 16), 'aes-256-cbc', dk_biz_key(), OPENSSL_RAW_DATA, substr($b, 0, 16)); return $r === false ? '' : $r; }
+function dk_biz_rows($onlyActive = true) {
+    static $cache = [];
+    $k = $onlyActive ? 1 : 0;
+    if (!isset($cache[$k])) {
+        try { $cache[$k] = get_db()->query("SELECT * FROM businesses" . ($onlyActive ? " WHERE active=1" : "") . " ORDER BY is_default DESC, sort_order, id")->fetchAll(); }
+        catch (PDOException $e) { $cache[$k] = [['id' => DK_DEFAULT_BIZ, 'name' => 'دنرو', 'slug' => 'denro', 'is_default' => 1, 'active' => 1, 'db_host' => '', 'db_name' => '', 'db_user' => '', 'db_pass' => '']]; }
+    }
+    return $cache[$k];
+}
+function dk_biz_row($id) { foreach (dk_biz_rows(false) as $r) if ((int)$r['id'] === (int)$id) return $r; return null; }
+function dk_biz_connect($host, $name, $user, $pass) {
+    return new DkPDO("mysql:host=$host;dbname=$name;charset=utf8mb4", $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+}
+// اتصال به دیتابیس یک کسب‌وکار (کسب‌وکار پیش‌فرض = همان get_db() قدیمی)
+function dk_biz_pdo($id) {
+    static $pool = [];
+    $id = (int)$id ?: DK_DEFAULT_BIZ;
+    if (isset($pool[$id])) return $pool[$id];
+    $r = dk_biz_row($id);
+    if (!$r || (int)$r['is_default'] === 1 || $id === DK_DEFAULT_BIZ) return $pool[$id] = get_db();
+    $pdo = dk_biz_connect($r['db_host'] ?: DB_HOST, $r['db_name'], $r['db_user'] ?: DB_USER, $r['db_pass'] !== '' && $r['db_pass'] !== null ? dk_biz_dec($r['db_pass']) : DB_PASS);
+    $pdo->cfg = ['host' => $r['db_host'] ?: DB_HOST, 'name' => $r['db_name'], 'user' => $r['db_user'] ?: DB_USER, 'pass' => $r['db_pass'] !== '' && $r['db_pass'] !== null ? dk_biz_dec($r['db_pass']) : DB_PASS];
+    $pdo->bizId = $id; $pdo->bizSlug = (string)$r['slug'];
+    return $pool[$id] = $pdo;
+}
+function dk_biz_current() { return (int)($_SESSION['biz'] ?? DK_DEFAULT_BIZ) ?: DK_DEFAULT_BIZ; }
+// دیتابیس کسب‌وکار فعلیِ نشست؛ کسب‌وکار غیرفعال یا حذف‌شده ← بازگشت به پیش‌فرض
+function dk_db() {
+    $id = dk_biz_current();
+    if ($id !== DK_DEFAULT_BIZ) {
+        $r = dk_biz_row($id);
+        if (!$r || !(int)$r['active']) { $_SESSION['biz'] = DK_DEFAULT_BIZ; return get_db(); }
+    }
+    return dk_biz_pdo($id);
+}
+// اتصال تنظیمات اتصال برای ابزار بکاپ (دیتابیس فعلی همان ثابت‌های config.php است)
+function dk_conn_cfg($pdo) { return ($pdo instanceof DkPDO && $pdo->cfg) ? $pdo->cfg : ['host' => DB_HOST, 'name' => DB_NAME, 'user' => DB_USER, 'pass' => DB_PASS]; }
+// حساب‌های ورود: [شناسهٔ کسب‌وکار => ['uid' =>, 'rid' =>]] برای نشست
+function dk_biz_accounts() { $a = $_SESSION['biz_accts'] ?? null; return is_array($a) && $a ? $a : [dk_biz_current() => ['uid' => (int)($_SESSION['user_id'] ?? 0), 'rid' => $_SESSION['role_id'] ?? null]]; }
+// پیدا کردن حساب‌ها در همهٔ کسب‌وکارهای فعال: $names نام‌های کاربری ممکن؛ $check(user) درست باشد حساب پذیرفته می‌شود
+function dk_find_accounts(array $names, callable $check) {
+    $out = [];
+    foreach (dk_biz_rows(true) as $b) {
+        try {
+            $p = dk_biz_pdo($b['id']); $ph = implode(',', array_fill(0, count($names), '?'));
+            $st = $p->prepare("SELECT * FROM users WHERE username IN ($ph) AND active=1 ORDER BY username=? DESC LIMIT 1"); $st->execute(array_merge($names, [$names[0]])); $u = $st->fetch();
+            if ($u && $check($u, $p, (int)$b['id'])) $out[(int)$b['id']] = ['user' => $u, 'pdo' => $p];
+        } catch (Throwable $e) { /* دیتابیس این کسب‌وکار در دسترس نیست؛ بقیه کار می‌کنند */ }
+    }
+    return $out;
+}
+// اطلاعات کسب‌وکارها برای پاسخ ورود و me: فعلی + فهرست قابل‌انتخاب
+function dk_biz_info() {
+    $cur = dk_biz_current(); $accts = dk_biz_accounts(); $list = []; $curName = '';
+    foreach (dk_biz_rows(true) as $b) { if (!isset($accts[(int)$b['id']]) && (int)$b['id'] !== $cur) continue; $list[] = ['id' => (int)$b['id'], 'name' => $b['name']]; if ((int)$b['id'] === $cur) $curName = $b['name']; }
+    return ['business' => ['id' => $cur, 'name' => $curName ?: 'دنرو'], 'businesses' => $list, 'canManageBusinesses' => biz_is_master_admin()];
+}
+// تعریف و مدیریت کسب‌وکارها: فقط «مدیر سیستم» کسب‌وکار پیش‌فرض
+function biz_is_master_admin() { $a = dk_biz_accounts(); return isset($a[DK_DEFAULT_BIZ]) && ($a[DK_DEFAULT_BIZ]['rid'] ?? null) === 'admin'; }
+
+/* ماندن در حساب (کوکی «مرا به خاطر بسپار»): توکن‌ها همیشه در دیتابیس اصلی‌اند؛ هر توکن کسب‌وکار و حساب‌های همان نشست را هم یادش می‌ماند */
 const REMEMBER_COOKIE = 'dk_rem';
 function remember_cookie_set($value, $expires) {
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
     setcookie(REMEMBER_COOKIE, $value, ['expires' => $expires, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
 }
 function remember_issue($pdo, $uid) {
+    $m = get_db();
     try {
         $sel = bin2hex(random_bytes(9)); $val = bin2hex(random_bytes(32)); $exp = time() + 365 * 86400;
-        $pdo->prepare("INSERT INTO user_remember_tokens (user_id, selector, token_hash, expires_at) VALUES (?,?,?,FROM_UNIXTIME(?))")->execute([(int)$uid, $sel, hash('sha256', $val), $exp]);
+        $accts = []; foreach (dk_biz_accounts() as $b => $a) $accts[$b] = (int)$a['uid'];
+        try { $m->prepare("INSERT INTO user_remember_tokens (user_id, selector, token_hash, expires_at, biz_id, accts) VALUES (?,?,?,FROM_UNIXTIME(?),?,?)")->execute([(int)$uid, $sel, hash('sha256', $val), $exp, dk_biz_current(), json_encode($accts)]); }
+        catch (PDOException $e) { $m->prepare("INSERT INTO user_remember_tokens (user_id, selector, token_hash, expires_at) VALUES (?,?,?,FROM_UNIXTIME(?))")->execute([(int)$uid, $sel, hash('sha256', $val), $exp]); }   // پیش از 0088
         remember_cookie_set("$sel:$val", $exp);
     } catch (PDOException $e) {}   // before migration 0037: ordinary session only
 }
-// نشستی نیست ولی کوکی معتبر هست: همان کاربر دوباره وارد می‌شود (کاربر غیرفعال نه)
+// نشستی نیست ولی کوکی معتبر هست: همان کاربر (در همان کسب‌وکار) دوباره وارد می‌شود (کاربر غیرفعال نه)
 function remember_restore($pdo) {
     $c = (string)($_COOKIE[REMEMBER_COOKIE] ?? ''); if (!preg_match('/^([0-9a-f]{18}):([0-9a-f]{64})$/', $c, $m)) return false;
     try {
-        $st = $pdo->prepare("SELECT t.id, t.user_id, t.token_hash, u.role_id, u.active FROM user_remember_tokens t JOIN users u ON u.id=t.user_id WHERE t.selector=? AND t.expires_at > NOW()");
-        $st->execute([$m[1]]); $t = $st->fetch();
-        if (!$t || !hash_equals($t['token_hash'], hash('sha256', $m[2])) || (isset($t['active']) && (int)$t['active'] === 0)) { remember_cookie_set('', time() - 3600); return false; }
-        $_SESSION['user_id'] = (int)$t['user_id']; $_SESSION['role_id'] = $t['role_id'];
-        $pdo->prepare("UPDATE user_remember_tokens SET last_used_at=NOW(), expires_at=DATE_ADD(NOW(), INTERVAL 365 DAY) WHERE id=?")->execute([(int)$t['id']]);
+        $mp = get_db();
+        try { $st = $mp->prepare("SELECT id, user_id, token_hash, biz_id, accts FROM user_remember_tokens WHERE selector=? AND expires_at > NOW()"); $st->execute([$m[1]]); $t = $st->fetch(); }
+        catch (PDOException $e) { $st = $mp->prepare("SELECT id, user_id, token_hash FROM user_remember_tokens WHERE selector=? AND expires_at > NOW()"); $st->execute([$m[1]]); $t = $st->fetch(); if ($t) { $t['biz_id'] = DK_DEFAULT_BIZ; $t['accts'] = null; } }
+        if (!$t || !hash_equals($t['token_hash'], hash('sha256', $m[2]))) { remember_cookie_set('', time() - 3600); return false; }
+        $biz = (int)($t['biz_id'] ?? DK_DEFAULT_BIZ) ?: DK_DEFAULT_BIZ; $bp = dk_biz_pdo($biz);
+        $st = $bp->prepare("SELECT role_id, active FROM users WHERE id=?"); $st->execute([(int)$t['user_id']]); $u = $st->fetch();
+        if (!$u || (isset($u['active']) && (int)$u['active'] === 0)) { remember_cookie_set('', time() - 3600); return false; }
+        $accts = [$biz => ['uid' => (int)$t['user_id'], 'rid' => $u['role_id']]];
+        foreach ((array)json_decode((string)($t['accts'] ?? ''), true) as $b => $uid) {
+            $b = (int)$b; if ($b === $biz || !($r = dk_biz_row($b)) || !(int)$r['active']) continue;
+            try { $st = dk_biz_pdo($b)->prepare("SELECT role_id, active FROM users WHERE id=?"); $st->execute([(int)$uid]); $x = $st->fetch(); if ($x && (!isset($x['active']) || (int)$x['active'] !== 0)) $accts[$b] = ['uid' => (int)$uid, 'rid' => $x['role_id']]; } catch (Throwable $e) {}
+        }
+        $_SESSION['user_id'] = (int)$t['user_id']; $_SESSION['role_id'] = $u['role_id']; $_SESSION['biz'] = $biz; $_SESSION['biz_accts'] = $accts;
+        $mp->prepare("UPDATE user_remember_tokens SET last_used_at=NOW(), expires_at=DATE_ADD(NOW(), INTERVAL 365 DAY) WHERE id=?")->execute([(int)$t['id']]);
         remember_cookie_set($c, time() + 365 * 86400);
         return true;
     } catch (PDOException $e) { return false; }
 }
 function remember_clear($pdo, $allOfUser = null) {
-    $c = (string)($_COOKIE[REMEMBER_COOKIE] ?? '');
+    $c = (string)($_COOKIE[REMEMBER_COOKIE] ?? ''); $m = get_db();
     try {
-        if ($allOfUser) $pdo->prepare("DELETE FROM user_remember_tokens WHERE user_id=?")->execute([(int)$allOfUser]);
-        elseif (preg_match('/^([0-9a-f]{18}):/', $c, $m)) $pdo->prepare("DELETE FROM user_remember_tokens WHERE selector=?")->execute([$m[1]]);
+        if ($allOfUser) { try { $m->prepare("DELETE FROM user_remember_tokens WHERE user_id=? AND biz_id=?")->execute([(int)$allOfUser, dk_biz_current()]); } catch (PDOException $e) { $m->prepare("DELETE FROM user_remember_tokens WHERE user_id=?")->execute([(int)$allOfUser]); } }
+        elseif (preg_match('/^([0-9a-f]{18}):/', $c, $mm)) $m->prepare("DELETE FROM user_remember_tokens WHERE selector=?")->execute([$mm[1]]);
     } catch (PDOException $e) {}
     if (!$allOfUser) remember_cookie_set('', time() - 3600);
 }

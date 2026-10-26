@@ -11,6 +11,11 @@ require __DIR__ . '/api/core.php';
 $pdo = get_db();
 $action = $_GET['action'] ?? '';
 
+// ماندن در حساب: نشست تمام شده ولی کوکی «مرا به خاطر بسپار» معتبر است (وب‌اپ روی گوشی بسته نمی‌شود)
+if (empty($_SESSION['user_id']) && !empty($_COOKIE[REMEMBER_COOKIE]) && !in_array($action, ['login', 'otp_login'], true)) remember_restore($pdo);
+// چند کسب‌وکار: از اینجا به بعد همه‌چیز روی دیتابیس کسب‌وکارِ انتخاب‌شدهٔ نشست اجرا می‌شود (بدون نشست = کسب‌وکار پیش‌فرض)
+$pdo = dk_db();
+
 // خطای پیش‌بینی‌نشده (استثنای گرفته‌نشده یا خطای مرگبار PHP) در «گزارش خطاها» ثبت می‌شود؛ کاربر پیام کلی می‌بیند
 set_exception_handler(function ($e) use ($pdo, $action) {
     dk_error_log($pdo, 'php', get_class($e) . ': ' . $e->getMessage(), basename($e->getFile()) . ':' . $e->getLine() . "\naction=$action\n" . mb_substr($e->getTraceAsString(), 0, 2500));
@@ -23,9 +28,6 @@ register_shutdown_function(function () use ($pdo, $action) {
         dk_error_log($pdo, 'php', $e['message'], basename($e['file']) . ':' . $e['line'] . "\naction=$action");
 });
 $AUDIT_USER_ID = $_SESSION['user_id'] ?? null;
-
-// ماندن در حساب: نشست تمام شده ولی کوکی «مرا به خاطر بسپار» معتبر است (وب‌اپ روی گوشی بسته نمی‌شود)
-if (empty($_SESSION['user_id']) && !empty($_COOKIE[REMEMBER_COOKIE]) && !in_array($action, ['login', 'otp_login'], true)) remember_restore($pdo);
 
 // دسترسی «آنلاین»: نقش و فعال‌بودن کاربر در هر درخواست از دیتابیس خوانده می‌شود؛ تغییر نقش یا غیرفعال‌شدن بدون خروج و ورود دوباره اعمال می‌شود
 if (!empty($_SESSION['user_id'])) {
@@ -55,7 +57,7 @@ if ($PREVIEW_USER && !empty($_SESSION['user_id'])) {
 
 // قفل نشست آزاد می‌شود: PHP فایل نشست را تا پایان درخواست قفل نگه می‌دارد و درخواست‌های هم‌زمان یک کاربر (ده‌ها فهرست در شروع برنامه)
 // پشت سر هم اجرا می‌شدند. جز ورود و خروج هیچ عملی نشست را تغییر نمی‌دهد؛ $_SESSION بعد از این هم خواندنی است.
-if (!in_array($action, ['login', 'otp_login', 'logout', 'app_error_log'], true) && session_status() === PHP_SESSION_ACTIVE) session_write_close();
+if (!in_array($action, ['login', 'otp_login', 'logout', 'app_error_log', 'biz_switch'], true) && session_status() === PHP_SESSION_ACTIVE) session_write_close();
 
 // اسناد منتقل‌شده از نرم‌افزار قبلی مثل هر سند دیگر قابل ویرایش و حذف‌اند؛ فقط سند قفل‌شده (تأیید مدیر مالی) تغییر نمی‌کند
 $LEGACY_GUARD = ['fin_txn_save' => 'fin_transactions', 'fin_txn_delete' => 'fin_transactions', 'fin_journal_save' => 'fin_journals', 'fin_journal_delete' => 'fin_journals',
@@ -82,7 +84,7 @@ if ($action === 'doc_lock') {
     reply(['ok' => true, 'count' => count($ids)]);
 }
 
-foreach (['users', 'performance', 'product', 'marketing', 'sales', 'finance', 'assets', 'settings', 'hr', 'training', 'legacy', 'didar', 'sarabi', 'bpm', 'sms', 'site'] as $domain) {
+foreach (['users', 'performance', 'product', 'marketing', 'sales', 'finance', 'assets', 'settings', 'hr', 'training', 'business', 'legacy', 'didar', 'sarabi', 'bpm', 'sms', 'site'] as $domain) {
     require __DIR__ . "/api/$domain.php";
 }
 fail('عملیات نامعتبر', 404);

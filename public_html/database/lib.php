@@ -12,6 +12,8 @@
 const DK_MIGRATIONS_DIR = __DIR__ . '/migrations';
 const DK_BACKUPS_KEEP = 10;
 
+// برچسب کسب‌وکار در نام فایل بکاپ: «» برای پیش‌فرض (دنرو) و «b2-» برای کسب‌وکار ۲
+function dk_biz_tag($pdo) { return ($pdo instanceof DkPDO && $pdo->bizId > 1) ? 'b' . (int)$pdo->bizId . '-' : ''; }
 function dk_backup_dir() {
     // Default: /home/<account>/backups — outside public_html, so never reachable from the web.
     $dir = defined('BACKUP_DIR') ? BACKUP_DIR : dirname(__DIR__, 2) . '/backups';
@@ -36,12 +38,15 @@ function dk_table_counts(PDO $pdo) {
 //   gunzip < dentik-....sql.gz | mysql dbname
 function dk_backup(PDO $pdo, $reason = 'manual') {
     $dir = dk_backup_dir();
-    $file = $dir . '/dentik-' . date('Ymd-His') . '-' . preg_replace('/[^a-z0-9]+/i', '', $reason) . '.sql.gz';
+    // کسب‌وکارهای غیر از پیش‌فرض: نام فایل بکاپ شناسهٔ کسب‌وکار را دارد (dentik-b2-…)
+    $bizTag = dk_biz_tag($pdo);
+    $file = $dir . '/dentik-' . $bizTag . date('Ymd-His') . '-' . preg_replace('/[^a-z0-9]+/i', '', $reason) . '.sql.gz';
     $gz = gzopen($file, 'wb6');
     if (!$gz) throw new RuntimeException("فایل بکاپ باز نشد: $file");
 
     // A second, unbuffered connection streams big tables without loading them into memory.
-    $stream = new PDO("mysql:host=" . DB_HOST . ";dbname=" . DB_NAME . ";charset=utf8mb4", DB_USER, DB_PASS,
+    $cc = function_exists('dk_conn_cfg') ? dk_conn_cfg($pdo) : ['host' => DB_HOST, 'name' => DB_NAME, 'user' => DB_USER, 'pass' => DB_PASS];
+    $stream = new PDO("mysql:host=" . $cc['host'] . ";dbname=" . $cc['name'] . ";charset=utf8mb4", $cc['user'], $cc['pass'],
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::MYSQL_ATTR_USE_BUFFERED_QUERY => false]);
 
     $rows = 0;
@@ -72,36 +77,39 @@ function dk_backup(PDO $pdo, $reason = 'manual') {
     }
     gzclose($gz);
     dk_backup_manifest_write($file, $counts);
-    dk_prune_backups($dir);
+    dk_prune_backups($dir, $bizTag);
     return ['file' => basename($file), 'path' => $file, 'bytes' => filesize($file), 'tables' => count($counts), 'rows' => $rows, 'counts' => $counts];
 }
 
-function dk_prune_backups($dir) {
-    $files = glob($dir . '/dentik-*.sql.gz') ?: [];
+function dk_prune_backups($dir, $tag = '') {
+    $files = array_values(array_filter(glob($dir . '/dentik-*.sql.gz') ?: [], fn($f) => preg_match('/^dentik-' . ($tag === '' ? '' : preg_quote($tag, '/')) . '\d{8}-/', basename($f)) === 1));
     sort($files);
     foreach (array_slice($files, 0, max(0, count($files) - DK_BACKUPS_KEEP)) as $old) { @unlink($old); @unlink(preg_replace('/\.sql\.gz$/', '.json', $old)); }
 }
 
 // بکاپ خودکار روزانه (بدون cron): اولین درخواست هر روز یک بکاپ «daily» می‌گیرد؛ قفل فایل جلوی اجرای هم‌زمان را می‌گیرد
 function dk_daily_backup(PDO $pdo) {
-    $dir = dk_backup_dir(); $today = date('Ymd');
-    if (glob("$dir/dentik-$today-*-daily.sql.gz")) return null;
+    $dir = dk_backup_dir(); $today = date('Ymd'); $tag = dk_biz_tag($pdo);
+    if (glob("$dir/dentik-$tag$today-*-daily.sql.gz")) return null;
     // one attempt per hour at most: a backup that fails or is cut off is not retried on every page load
-    $try = "$dir/.daily.try"; if (is_file($try) && time() - filemtime($try) < 3600) return null;
-    $lock = @fopen("$dir/.daily.lock", 'c'); if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return null;
-    try { if (glob("$dir/dentik-$today-*-daily.sql.gz")) return null; @touch($try); $b = dk_backup($pdo, 'daily');
+    $try = "$dir/.daily{$tag}.try"; if (is_file($try) && time() - filemtime($try) < 3600) return null;
+    $lock = @fopen("$dir/.daily{$tag}.lock", 'c'); if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return null;
+    try { if (glob("$dir/dentik-$tag$today-*-daily.sql.gz")) return null; @touch($try); $b = dk_backup($pdo, 'daily');
         // نسخهٔ دوم بیرون از هاست (اگر مقصد تنظیم شده باشد)؛ خطای ارسال بکاپ محلی را خراب نمی‌کند و در وضعیت دیده می‌شود
         if (dk_offsite_ready(dk_offsite_cfg($pdo))) { try { dk_offsite_send($pdo, $b['path']); } catch (Throwable $e) { dk_offsite_fail($e->getMessage()); } }
         unset($b['path'], $b['counts']); return $b; }
     finally { flock($lock, LOCK_UN); fclose($lock); }
 }
 // مسیر امن یک فایل بکاپ از روی نامش (فقط فایل‌های همین پوشه)
-function dk_backup_file($name) {
-    if (!preg_match('/^dentik-\d{8}-\d{6}-[a-z0-9]+\.sql\.gz$/i', (string)$name)) return null;
+function dk_backup_file($name, $tag = null) {
+    if (!preg_match('/^dentik-(b\d+-)?\d{8}-\d{6}-[a-z0-9]+\.sql\.gz$/i', (string)$name, $m)) return null;
+    if ($tag === null) $tag = dk_biz_current() > 1 ? 'b' . dk_biz_current() . '-' : '';
+    if (($m[1] ?? '') !== $tag) return null;   // هر کسب‌وکار فقط بکاپ‌های خودش را می‌بیند
     $f = dk_backup_dir() . '/' . $name; return is_file($f) ? $f : null;
 }
 function dk_backups_list() {
-    $files = glob(dk_backup_dir() . '/dentik-*.sql.gz') ?: [];
+    $tag = dk_biz_current() > 1 ? 'b' . dk_biz_current() . '-' : '';
+    $files = array_values(array_filter(glob(dk_backup_dir() . '/dentik-*.sql.gz') ?: [], fn($f) => preg_match('/^dentik-' . ($tag === '' ? '' : preg_quote($tag, '/')) . '\d{8}-/', basename($f)) === 1));
     rsort($files);
     return array_map(fn($f) => ['file' => basename($f), 'bytes' => filesize($f), 'at' => date('Y-m-d H:i:s', filemtime($f))], $files);
 }
@@ -176,7 +184,7 @@ function dk_split_sql($sql) {
     return $out;
 }
 
-function dk_migrate(PDO $pdo, $userId = null) {
+function dk_migrate(PDO $pdo, $userId = null, $skipBackup = false) {
     dk_ensure_ledger($pdo);
     if (!(int)$pdo->query("SELECT GET_LOCK('dentik_migrate', 0)")->fetchColumn()) throw new RuntimeException('به‌روزرسانی دیگری همین الان در حال اجراست');
     try {
@@ -194,7 +202,8 @@ function dk_migrate(PDO $pdo, $userId = null) {
             }
         }
         // 2) Backup. No backup, no migration.
-        $backup = dk_backup($pdo, 'premigrate');
+        // (دیتابیس تازه‌ساخته‌شدهٔ یک کسب‌وکار جدید چیزی برای بکاپ ندارد: $skipBackup)
+        $backup = $skipBackup ? ['file' => null, 'counts' => []] : dk_backup($pdo, 'premigrate');
         $before = $backup['counts'];
 
         // 3) Apply in order; each file is recorded as soon as it succeeds.

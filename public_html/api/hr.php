@@ -124,7 +124,7 @@ switch ($action) {
         $userId = !empty($in['userId']) ? (int)$in['userId'] : null;
         // کاربر تازه برای همین کارمند (فقط مدیر سیستم): نام کاربری، رمز و نقش (پیش‌فرض نقشِ سمت)
         if (!empty($in['newUser'])) {
-            if (($_SESSION['role_id'] ?? '') !== 'admin') fail('ساختن کاربر فقط با مدیر سیستم است', 403);
+            need($pdo, 'user.create');   // مدیر سیستم یا هر کسی که «ساختن کاربر» دارد (نقش‌دادن هم با قاعدهٔ users_guard_admin_target)
             // کاربر = همین کارمند؛ نام کاربری ورود = شمارهٔ موبایل کارمند (تلفن جدا لازم نیست)
             $nu = $in['newUser']; $un = user_mobile($in['phone'] ?? ''); $pw = (string)($nu['password'] ?? '');
             if ($un === '') fail('شمارهٔ موبایل کارمند را درست وارد کنید (مثلاً 09121234567)؛ همان نام کاربری ورود است');
@@ -133,6 +133,7 @@ switch ($action) {
             $rid = (string)($nu['roleId'] ?? '');
             if ($rid === '' && !empty($in['positionId'])) { $st = $pdo->prepare("SELECT role_id FROM hr_positions WHERE id=?"); $st->execute([(int)$in['positionId']]); $rid = (string)$st->fetchColumn(); }
             if ($rid === '') fail('نقش کاربر را انتخاب کنید');
+            users_guard_admin_target($pdo, null, $rid);
             $st = $pdo->prepare("SELECT u.name FROM hr_positions p LEFT JOIN business_units u ON u.id=p.unit_id WHERE p.id=?"); $st->execute([(int)($in['positionId'] ?? 0)]); $dept = $st->fetchColumn() ?: null;
             $pdo->prepare("INSERT INTO users (full_name, username, password_hash, role_id, active, department, level) VALUES (?,?,?,?,1,?, 'staff')")->execute([$name, $un, password_hash($pw, PASSWORD_DEFAULT), $rid, $dept]);
             $userId = (int)$pdo->lastInsertId();

@@ -51,7 +51,7 @@ function stdFormHtml(o){
   const hasProto = o.formKey && !(o.formKey==='sale' && state.saleDocType==='proforma') && formProtocols(o.formKey).length;
   const canDesign = o.formKey && typeof formCanDesign==='function' && formCanDesign() && formByKey(o.formKey);
   /* پروتکل فرم بار اول که هر کاربر آن را باز می‌کند خودش زیر عنوان باز می‌شود؛ بعد از آن با آیکون پروتکلِ جلوی نام فرم */
-  if(hasProto && !o.readOnly){ const gk = 'dentik.guide.'+o.formKey+'.'+(state.authUser ? state.authUser.id : ''); try{ if(!localStorage.getItem(gk)){ localStorage.setItem(gk, '1'); state.sfProtoKey = key; } }catch(e){} }
+  if(hasProto && !o.readOnly){ const gk = 'dentik.guide.'+o.formKey+'.'+bizUid(); try{ if(!localStorage.getItem(gk)){ localStorage.setItem(gk, '1'); state.sfProtoKey = key; } }catch(e){} }
   const protoOpen = hasProto && state.sfProtoKey===key;
   const protoBtn = hasProto ? `<button type="button" class="sf-pico ${protoOpen ? 'on' : ''}" title="پروتکل" data-tip-fast="1" onclick="event.stopPropagation();sfToggleProto('${key}')">${ICO.protocol}</button>` : '';
   const protoBox = protoOpen ? `<div class="sf-protobox"><div class="tk-proto">${(hasProto ? formProtocols(o.formKey) : []).map((p, i, L)=>`${L.length>1 ? `<div class="sf-pt">${formEsc(p.title)}</div>` : ''}${p.body ? protocolHtml(p.body) : '<span class="fin-dim">متنی ثبت نشده</span>'}`).join('<hr class="sf-phr">')}</div>${typeof formCanDesign==='function' && formCanDesign() ? `<button type="button" class="sf-pedit" title="ویرایش پروتکل" onclick="openProtocolFor({type:'form', key:'${o.formKey}'})">${ICO.edit}</button>` : ''}</div>` : '';

@@ -4,7 +4,7 @@
 const CUR_UNITS = { toman:{ word:'تومان', label:'تومان' }, rial:{ word:'ریال', label:'ریال (یک صفر بیشتر)' }, usd:{ word:'دلار', label:'دلار (با نرخ دلار)' } };
 const CUR = { code:'toman', rate:0, uid:null };
 function curLoad(){
-  const uid = state.authUser ? state.authUser.id : 0;
+  const uid = state.authUser ? bizUid() : 0;
   if(CUR.uid===uid) return CUR;
   CUR.uid = uid; CUR.code = 'toman'; CUR.rate = 0;
   try{ const o = JSON.parse(localStorage.getItem('dentik.cur.' + uid) || 'null'); if(o){ if(CUR_UNITS[o.code]) CUR.code = o.code; CUR.rate = +o.rate || 0; } }catch(e){}

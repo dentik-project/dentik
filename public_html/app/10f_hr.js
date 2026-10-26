@@ -460,7 +460,7 @@ function hrFormHtml(){
 function hrEmpForm(e){
   if(state.hrForm.id!=='new' && !e){ state.hrForm = null; return ''; }
   const used = HR.employees.filter(x=>x.userId && (!e || x.id!==e.id) && x.active).map(x=>x.userId);
-  const isAdmin = state.authUser && state.authUser.roleId==='admin';
+  const isAdmin = !!state.authUser && (state.authUser.roleId==='admin' || perm('user.create'));
   const users = [['', '— بدون دسترسی —']].concat(APP_USERS.filter(u=>!used.includes(u.id)).map(u=>[u.id, `${u.fullName} (${u.username})`])).concat(isAdmin ? [['__new', '+ ساختن کاربر تازه برای این کارمند']] : []);
   const pos = [['', '— بدون سمت —']].concat(HR.positions.map(p=>[p.id, p.title + (hrPosHolders(p.id).filter(h=>!e || h.id!==e.id).length ? ' (دارای کارمند)' : '')]));
   const p = e && hrPos(e.positionId);
