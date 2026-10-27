@@ -8,6 +8,12 @@ function smsPre(){
   Promise.all([CUSTOMERS.length ? 0 : loadCustomers(), MKT_CHANNELS.length ? 0 : loadMktChannels(), PRODUCTS.length ? 0 : loadProducts(), loadSegments()]).then(render).catch(()=>{});
 }
 const smsF = () => state.smsF = state.smsF || { types:['customer'], channels:[], cities:[], segments:[], cats:[], buy:{ mode:'', days:90 } };
+/* فیلترهای تاریخ (تاریخ خرید و تاریخ ورود) از انتخابگر تقویم؛ کلید = سال×۱۰۰۰۰ + ماه×۱۰۰ + روز */
+const smsCalKey = ctx => { const p = state[ctx+'CalPick']; return p && !state[ctx+'CalCleared'] ? finKey(p.year, p.month, p.day) : 0; };
+/* همهٔ شرط‌ها (بدون بازبینی) و با بازبینی (حذف‌شده‌ها و موبایل‌های اصلاح‌شده)؛ همین دو به سرور می‌روند */
+function smsBase(){ return Object.assign({}, smsF(), { buyFrom:smsCalKey('smsBuyFrom'), buyTo:smsCalKey('smsBuyTo'), entryFrom:smsCalKey('smsEntFrom'), entryTo:smsCalKey('smsEntTo') }); }
+const smsSig = () => JSON.stringify(smsBase());
+function smsFilters(){ const r = SMS.rev || {}; return Object.assign(smsBase(), { exclude:[...(r.ex||[])], fix:r.fix||{} }); }
 function smsClearPeople(){ smsF().people = []; SMS.aud = null; render(); }
 /* از گزارش‌ها: فهرست مشخصی از اشخاص را به صفحهٔ ارسال گروهی می‌برد (people = [{name, mobile, customerId}]) */
 function smsSendToPeople(people){
@@ -32,7 +38,8 @@ function smsGroupHtml(){
   const topCities = Object.keys(cities).sort((a,b)=>cities[b]-cities[a]).slice(0, 24);
   const cats = [...new Set(PRODUCTS.map(p=>(p.category||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b, 'fa'));
   const segs = CUSTOMER_SEGMENTS || [];
-  const a = SMS.aud, text = state.smsText || '', parts = smsParts(text);
+  if(SMS.aud && SMS.sig!==smsSig()){ SMS.aud = null; SMS.rev = null; }
+  const a = SMS.aud, text = state.smsText || '', parts = smsParts(text), rev = SMS.rev || {};
   const row = (label, html, hint) => `<div class="sms-row"><div class="sms-l">${label}${hint ? `<span class="fin-dim">${hint}</span>` : ''}</div><div class="sms-v">${html}</div></div>`;
   const buy = f.buy || {};
   const ppl = (f.people||[]).length;
@@ -44,11 +51,13 @@ function smsGroupHtml(){
     ${row('دستهٔ کالای خریده‌شده', smsChips('cats', cats.map(c=>[c, c])), 'کسانی که از این دسته‌ها خرید کرده‌اند')}
     ${row('آخرین خرید', `<div class="sms-buy">${hrSel('sms-buy', [['','— مهم نیست —'],['within','در این مدت خرید کرده'],['before','در این مدت خرید نکرده (مشتری قدیمی)'],['never','هیچ‌وقت خرید نکرده']], buy.mode||'', `onchange="smsF().buy.mode=this.value;SMS.aud=null;render()"`)}
       ${buy.mode==='within' || buy.mode==='before' ? `<input class="num" style="width:90px" value="${faDigits(buy.days||90)}" oninput="faDigitsInput(this)" onchange="smsF().buy.days=+toLatinDigits(this.value)||90;SMS.aud=null;render()"/><span class="fin-dim">روز گذشته</span>` : ''}</div>`)}
+    ${row('تاریخ خرید مشتری', `<div class="sms-buy"><span class="fin-dim">از</span>${calendarPopupHtml('smsBuyFrom', '', '', '')}<span class="fin-dim">تا</span>${calendarPopupHtml('smsBuyTo', '', '', '')}${hrSel('sms-brm', [['in','در این بازه خرید کرده'],['notin','در این بازه خرید نکرده']], f.buyRangeMode||'in', `onchange="smsF().buyRangeMode=this.value;SMS.aud=null;render()"`)}</div>`, 'از تاریخ فاکتورهای فروش')}
+    ${row('تاریخ ورود لید / شخص', `<div class="sms-buy"><span class="fin-dim">از</span>${calendarPopupHtml('smsEntFrom', '', '', '')}<span class="fin-dim">تا</span>${calendarPopupHtml('smsEntTo', '', '', '')}<label class="ts-row" style="margin:0"><input type="checkbox" ${f.entryNoBuy ? 'checked' : ''} onchange="smsF().entryNoBuy=this.checked;SMS.aud=null;render()"/><span>فقط کسانی که خرید نکرده‌اند</span></label></div>`, 'تاریخ ثبت شخص در نرم‌افزار')}
     ${row('کانال جذب', smsChips('channels', MKT_CHANNELS.map(c=>[c.id, c.name])))}
     ${row('شهر', smsChips('cities', topCities.map(c=>[c, c, cities[c]])), topCities.length >= 24 ? 'پرتکرارترین شهرها' : '')}
     ${segs.length ? row('بخش مشتری', smsChips('segments', segs.map(s=>[+s.id, s.name])), 'از برندینگ › بخش‌بندی') : ''}
     <div class="sms-foot"><button class="btn secondary" onclick="smsPreview()">${SMS.busy ? 'در حال شمارش…' : 'پیش‌نمایش گیرندگان'}</button>
-      ${a ? `<b class="num">${fmtNum(a.count)}</b> نفر${a.sample.length ? `<span class="fin-dim">مثلاً ${a.sample.slice(0, 6).map(x=>x.name||faDigits(x.mobile)).join('، ')}${a.count > 6 ? '، …' : ''}</span>` : ''}` : '<span class="fin-dim">تعداد گیرندگان را ببینید</span>'}</div>
+      ${a ? `<b class="num">${fmtNum(a.count)}</b> نفر${rev.confirmed ? ' <span class="st-pill st-g">فهرست تأیید شد</span>' : ''}<button type="button" class="btn secondary" onclick="smsOpenReview()">${rev.confirmed ? 'مشاهده و ویرایش فهرست' : 'مشاهده و تأیید فهرست'}</button>${a.sample.length ? `<span class="fin-dim">مثلاً ${a.sample.slice(0, 6).map(x=>x.name||faDigits(x.mobile)).join('، ')}${a.count > 6 ? '، …' : ''}</span>` : ''}` : '<span class="fin-dim">تعداد گیرندگان را ببینید</span>'}</div>
   </div>`;
   const msg = `<div class="card card-pad sms-card">
     <div class="settings-h" style="margin-bottom:8px">متن پیام</div>
@@ -56,9 +65,9 @@ function smsGroupHtml(){
     <div class="sms-count" id="sms-count">${smsCounterText(text, a)}</div>
     <div class="de-hint">روی خط‌های تبلیغاتی، sms.ir عبارت «لغو۱۱» را خودش ته پیام می‌گذارد. ${S.sms && S.sms.hasKey ? '' : '<b style="color:var(--red)">کلید پنل پیامک ثبت نشده — تب «تنظیمات».</b>'}</div>
     ${canSend ? `<div class="sms-foot"><input id="sms-test-mobile" class="num" placeholder="موبایل برای آزمایش" style="max-width:180px;direction:ltr"/><button class="btn secondary" onclick="smsTest(document.getElementById('sms-text').value)">ارسال آزمایشی</button>
-      <span style="flex:1"></span><button class="btn" onclick="smsGroupSend()" ${a && a.count ? '' : 'disabled'}>${a && a.count ? `ارسال به ${fmtNum(a.count)} نفر` : 'اول پیش‌نمایش گیرندگان'}</button></div><div id="sms-result" class="de-hint"${smsMsgAttr()}</div>` : '<div class="de-hint">برای ارسال، دسترسی «ارسال پیامک گروهی» لازم است.</div>'}
+      <span style="flex:1"></span><button class="btn" onclick="smsGroupSend()" ${a && a.count && rev.confirmed ? '' : 'disabled'} title="${a && a.count && !rev.confirmed ? 'اول فهرست گیرندگان را ببینید و تأیید کنید' : ''}">${a && a.count ? (rev.confirmed ? `ارسال به ${fmtNum(a.count)} نفر` : 'اول فهرست را تأیید کنید') : 'اول پیش‌نمایش گیرندگان'}</button></div><div id="sms-result" class="de-hint"${smsMsgAttr()}</div>` : '<div class="de-hint">برای ارسال، دسترسی «ارسال پیامک گروهی» لازم است.</div>'}
   </div>`;
-  return pageShell({ title:'ارسال گروهی', body:`<div class="sms-grid">${filters}${msg}</div>
+  return pageShell({ title:'ارسال گروهی', body:`<div class="sms-grid">${filters}${msg}</div>${smsReviewHtml()}
     <div class="tf-note">برای جشنواره‌ها و مناسبت‌ها. گیرندگان هنگام ارسال دوباره در سرور حساب می‌شوند؛ اگر بین پیش‌نمایش و ارسال تعدادشان عوض شود، ارسال انجام نمی‌شود تا دوباره ببینید. همهٔ پیام‌ها در «گزارش ارسال‌ها» می‌آیند.</div>` });
 }
 function smsCounterText(text, a){
@@ -67,19 +76,53 @@ function smsCounterText(text, a){
 }
 function smsCounter(){ const el = document.getElementById('sms-count'); if(el) el.innerHTML = smsCounterText(state.smsText||'', SMS.aud); }
 async function smsPreview(){
-  SMS.busy = true; render();
-  try{ SMS.aud = await api('sms_audience', {method:'POST', body:{ filters:smsF() }}); }
+  SMS.busy = true; SMS.rev = null; render();
+  try{ SMS.rev = { open:false, confirmed:false, ex:new Set(), fix:{}, list:null }; SMS.sig = smsSig(); SMS.aud = await api('sms_audience', {method:'POST', body:{ filters:smsFilters() }}); }
   catch(e){ alert(e.message||'خطا'); }
   SMS.busy = false; render();
 }
 async function smsGroupSend(){
   const text = (state.smsText||'').trim(), a = SMS.aud; if(!text) return alert('متن پیام را بنویسید.');
   if(!a || !a.count) return;
+  if(!(SMS.rev && SMS.rev.confirmed)){ alert('اول فهرست گیرندگان را ببینید و تأیید کنید.'); return; }
   if(!await dkConfirm(`پیام به ${fmtNum(a.count)} نفر (حدود ${fmtNum(a.count * smsParts(text))} پیامک) ارسال شود؟ این کار برگشت ندارد.`)) return;
   smsOut('در حال ارسال… صفحه را نبندید', true);
-  try{ const r = await api('sms_group_send', {method:'POST', body:{ filters:smsF(), text, count:a.count }}); BDAY.log = null;
+  try{ const r = await api('sms_group_send', {method:'POST', body:{ filters:smsFilters(), text, count:a.count }}); BDAY.log = null;
     smsOut(`${fmtNum(r.sent||0)} پیام ارسال شد${r.failed ? `، ${fmtNum(r.failed)} ناموفق: ${r.error||''}` : ''}`, !r.failed); showToast('ارسال شد'); }
   catch(e){ smsOut(e.message||'ارسال نشد', false); }
+}
+/* ---- بازبینی فهرست گیرندگان پیش از ارسال: دیدن شماره‌ها، حذف کسی از ارسال، اصلاح موبایل؛ بعد «تأیید» ---- */
+const smsMobOk = v => /^(0|98|\+98|0098)?9\d{9}$/.test(toLatinDigits(String(v||'')).replace(/[\s\-]/g, ''));
+async function smsOpenReview(){
+  const r = SMS.rev = SMS.rev || { open:false, confirmed:false, ex:new Set(), fix:{}, list:null }; r.open = true; render();
+  if(!r.list){ try{ const x = await api('sms_audience', {method:'POST', body:{ filters:Object.assign(smsBase(), { exclude:[], fix:{} }), withList:true }}); r.list = x.list || []; }catch(e){ alert(e.message||'فهرست دریافت نشد'); r.open = false; } render(); }
+}
+function closeSmsReview(){ if(SMS.rev) SMS.rev.open = false; render(); }
+function smsRevToggle(orig){ const r = SMS.rev; r.ex.has(orig) ? r.ex.delete(orig) : r.ex.add(orig); r.confirmed = false; render(); }
+function smsRevFix(orig, el){ const r = SMS.rev, v = toLatinDigits(el.value.trim()); if(!v || v===orig) delete r.fix[orig]; else r.fix[orig] = v; r.confirmed = false; el.classList.toggle('bad', !smsMobOk(el.value)); }
+function smsRevIncluded(){ const r = SMS.rev; return r && r.list ? r.list.filter(x=>!r.ex.has(x.orig)).length : 0; }
+async function smsConfirmReview(){
+  const r = SMS.rev; if(!r) return;
+  try{ const x = await api('sms_audience', {method:'POST', body:{ filters:smsFilters() }}); if(!x.count){ alert('هیچ گیرندهٔ معتبری نمانده است.'); return false; }
+    SMS.aud = x; r.confirmed = true; r.open = false; SMS.sig = smsSig(); showToast(`فهرست تأیید شد — ${fmtNum(x.count)} نفر`); render(); return true; }
+  catch(e){ alert(e.message||'خطا'); return false; }
+}
+function smsReviewHtml(){
+  const r = SMS.rev; if(!r || !r.open) return '';
+  if(!r.list) return stdFormHtml({ entity:'فهرست گیرندگان', isEdit:true, name:'', width:820, readOnly:true, noPrint:true, onClose:'closeSmsReview', body:'<div class="fin-dim" style="padding:20px">در حال دریافت فهرست…</div>' });
+  const dateK = k => k ? fmtDateShort(String(k).slice(6, 8).replace(/^0/, ''), MONTHS[+String(k).slice(4, 6) - 1] || '', String(k).slice(0, 4)) : '—';
+  const cols = [
+    { id:'name', label:'نام', align:'right', strong:true, keepDigits:true, filter:true, sort:x=>x.name, text:x=>x.name||'', cell:x=>`<span class="${r.ex.has(x.orig) ? 'sms-rx' : ''}">${mkEsc(x.name||'—')}</span>` },
+    { id:'mob', label:'موبایل (قابل اصلاح)', filter:true, text:x=>r.fix[x.orig]||x.mobile, cell:x=>`<input class="num sms-rm ${smsMobOk(r.fix[x.orig]||x.mobile) ? '' : 'bad'}" dir="ltr" value="${mkEsc(faDigits(r.fix[x.orig]||x.mobile))}" ${r.ex.has(x.orig) ? 'disabled' : ''} onclick="event.stopPropagation()" onchange="smsRevFix('${x.orig}', this)"/>` },
+    { id:'type', label:'نوع', filter:'select', options:[['all','همه'],['customer','مشتری'],['lead','لید']], match:(x, v)=>x.type===v, text:x=>x.type==='lead' ? 'لید' : x.type ? 'مشتری' : '', cell:x=>x.type==='lead' ? 'لید' : x.type ? 'مشتری' : '—' },
+    { id:'lb', label:'آخرین خرید', sort:x=>x.lastBuy||0, text:x=>x.lastBuy ? dateK(x.lastBuy) : '', cell:x=>`<span class="num">${dateK(x.lastBuy)}</span>` },
+    { id:'en', label:'تاریخ ورود', sort:x=>x.entry||0, text:x=>x.entry ? dateK(x.entry) : '', cell:x=>`<span class="num">${dateK(x.entry)}</span>` },
+    { id:'act', label:'', width:110, cell:x=>`<button type="button" class="btn secondary small" onclick="event.stopPropagation();smsRevToggle('${x.orig}')">${r.ex.has(x.orig) ? 'برگردان' : 'حذف از ارسال'}</button>` },
+  ];
+  const n = smsRevIncluded();
+  return stdFormHtml({ entity:'فهرست گیرندگان', isEdit:true, name:`${fmtNum(n)} نفر از ${fmtNum(r.list.length)}`, width:860, noPrint:true, saveLabel:`تأیید فهرست (${fmtNum(n)} نفر)`, onSave:'smsConfirmReview()', onClose:'closeSmsReview', body:`
+    <div class="de-hint" style="margin:0 0 10px">شماره‌ها را ببینید؛ هر کس را که نباید پیام بگیرد «حذف از ارسال» کنید و شمارهٔ اشتباه را همین‌جا اصلاح کنید (ستون موبایل). بعد «تأیید فهرست» را بزنید تا ارسال فعال شود. این تغییرها فقط برای همین ارسال است و در پروندهٔ اشخاص ذخیره نمی‌شود.</div>
+    ${dentikTable('smsReview', { cols, list:r.list, select:false, paging:true, cacheSig:dtSig('smsReview', [r.list.length, r.ex.size, Object.keys(r.fix).length].join('|')), emptyText:'گیرنده‌ای نیست' })}` });
 }
 /* گزارش همهٔ ارسال‌ها (گروهی، تبریک تولد، آزمایشی) */
 const SMS_KINDS = [['group','گروهی'],['birthday','تبریک تولد'],['test','آزمایشی'],['single','تکی (از پروفایل)']];

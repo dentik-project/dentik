@@ -224,9 +224,12 @@ function printDocHtml(d){
     body = `<table class="pf-table"><thead><tr>${cols.map((c, i)=>`<th ${numCol[i] ? 'class="pf-n"' : ''}>${c.shown}</th>`).join('')}</tr></thead><tbody>${list.map((r, ri)=>`<tr>${cols.map((c, i)=>`<td ${numCol[i] ? 'class="pf-n"' : ''}>${dtDigits(c.col, cells[ri][i])}</td>`).join('')}</tr>`).join('')}</tbody></table>
       <div class="pf-count">${fmtNum(list.length)} ردیف</div>`;
   }
-  return `<div class="pf"><div class="pf-head"><div class="pf-title">${d.title}</div><div class="pf-meta">DENTIK · ${fmtDateShort(today.day, today.month, today.year)}</div></div>${body}</div>`;
+  /* رسید و حوالهٔ انبار (دستی و خودکار): جای امضا و تأیید پایین برگه */
+  const sign = d.kind==='form' && ['closeInvMove', 'closeInvAutoDoc'].includes(d.key) ? `<table class="pf-sign"><tr>${['تحویل‌دهنده', 'تحویل‌گیرنده', 'انباردار', 'تأیید مدیر / مسئول'].map(t=>`<td><div>${t}</div><span>نام و امضا:</span></td>`).join('')}</tr></table>` : '';
+  return `<div class="pf"><div class="pf-head"><div class="pf-title">${d.title}</div><div class="pf-meta">DENTIK · ${fmtDateShort(today.day, today.month, today.year)}</div></div>${body}${sign}</div>`;
 }
-const PRINT_CSS = `.pf{font-family:'Vazirmatn',Tahoma,sans-serif;direction:rtl;color:#1d1c1a;font-size:12px}
+const PRINT_CSS = `.pf-sign{width:100%;border-collapse:separate;border-spacing:10px 0;margin-top:46px;page-break-inside:avoid}.pf-sign td{width:25%;height:92px;border:1px solid #bdbdb8;border-radius:6px;vertical-align:top;text-align:center;padding:8px 6px;font-size:11px}.pf-sign td div{font-weight:700;margin-bottom:6px}.pf-sign td span{color:#8a8a85;font-size:10px;display:block;text-align:right;margin-top:10px}
+.pf{font-family:'Vazirmatn',Tahoma,sans-serif;direction:rtl;color:#1d1c1a;font-size:12px}
 .pf-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5px solid #1d1c1a;padding-bottom:8px;margin-bottom:14px}
 .pf-title{font-size:16px;font-weight:800}.pf-meta{font-size:10.5px;color:#8a8a85}
 .pf-form{width:100%;border-collapse:collapse}.pf-form th{width:30%;text-align:right;vertical-align:top;font-weight:600;color:#6b6b66;font-size:11px;padding:9px 0;border-bottom:1px solid #ecece8}

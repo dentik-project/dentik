@@ -100,6 +100,16 @@ function birthday_run(PDO $pdo, $uid, $force = false) {
     return sms_send_many($pdo, 'birthday', $rows, $uid);
 }
 
+// بازبینی فهرست پیش از ارسال: exclude = موبایل‌هایی که از ارسال حذف شده‌اند؛ fix = {موبایل قبلی: موبایل اصلاح‌شده}. کلید هر ردیف همان موبایل اصلیِ فهرست است.
+function sms_apply_review(array $rows, array $f) {
+    $ex = array_flip(array_map('strval', (array)($f['exclude'] ?? []))); $fix = (array)($f['fix'] ?? []); $out = []; $seen = [];
+    foreach ($rows as $r) {
+        $orig = $r['mobile']; if (isset($ex[$orig])) continue;
+        if (isset($fix[$orig]) && trim((string)$fix[$orig]) !== '') { $nm = sms_mobile((string)$fix[$orig]); if ($nm === '') continue; $r['mobile'] = $nm; }
+        if (isset($seen[$r['mobile']])) continue; $seen[$r['mobile']] = 1; $r['orig'] = $orig; $out[] = $r;
+    }
+    return $out;
+}
 // گیرندگان پیامک گروهی: اشخاص (مشتری/سرنخ) با موبایل معتبر که با همهٔ شرط‌های انتخاب‌شده می‌خوانند؛ هر موبایل یک بار
 // f: types[] (customer|lead), channels[] (id), cities[], segments[] (id), cats[] (دستهٔ کالای خریده‌شده), buy {mode: within|before|never, days}
 function sms_audience(PDO $pdo, array $f) {
@@ -107,7 +117,7 @@ function sms_audience(PDO $pdo, array $f) {
     if (!empty($f['people']) && is_array($f['people'])) {
         $out = []; $seen = [];
         foreach (array_slice($f['people'], 0, 5000) as $x) { $mob = sms_mobile((string)($x['mobile'] ?? '')); if ($mob === '' || isset($seen[$mob])) continue; $seen[$mob] = 1; $out[] = ['customer_id' => (int)($x['customerId'] ?? 0), 'name' => trim((string)($x['name'] ?? '')), 'mobile' => $mob]; }
-        return $out;
+        return sms_apply_review($out, $f);
     }
     $w = ['c.merged_into IS NULL']; $p = [];
     $in = function ($col, $vals) use (&$w, &$p) { if (!$vals) return; $w[] = "$col IN (" . implode(',', array_fill(0, count($vals), '?')) . ")"; array_push($p, ...$vals); };
@@ -128,10 +138,22 @@ function sms_audience(PDO $pdo, array $f) {
         $w[] = $mode === 'within' ? "EXISTS (SELECT 1 FROM sales s WHERE s.customer_id=c.id AND s.doc_type='invoice' AND $skey >= $k)"
             : "EXISTS (SELECT 1 FROM sales s WHERE s.customer_id=c.id AND s.doc_type='invoice') AND NOT EXISTS (SELECT 1 FROM sales s WHERE s.customer_id=c.id AND s.doc_type='invoice' AND $skey >= $k)";
     }
-    $st = $pdo->prepare("SELECT c.id, c.name, c.phone FROM customers c WHERE " . implode(' AND ', $w) . " ORDER BY c.id"); $st->execute($p);
+    // تاریخ خرید مشتری: «در این بازه فاکتور فروش داشته» یا «در این بازه خرید نکرده». از تاریخ فاکتورها خوانده می‌شود، نه از ستون‌های کمکی.
+    $keyOf = fn($v) => (int)preg_replace('/\D/', '', fa2en((string)$v));
+    $bf = $keyOf($f['buyFrom'] ?? 0); $bt = $keyOf($f['buyTo'] ?? 0);
+    if ($bf || $bt) {
+        $cond = "s.customer_id=c.id AND s.doc_type='invoice'" . ($bf ? " AND $skey >= $bf" : '') . ($bt ? " AND $skey <= $bt" : '');
+        $w[] = (($f['buyRangeMode'] ?? 'in') === 'notin' ? 'NOT ' : '') . "EXISTS (SELECT 1 FROM sales s WHERE $cond)";
+    }
+    // تاریخ ورود (ثبت) شخص/لید؛ با «فقط خرید نکرده‌ها» برای پیام به لیدهایی که هنوز نخریده‌اند
+    $ekey = "(CASE WHEN c.entry_year IS NOT NULL AND c.entry_year<>'' THEN c.entry_year*10000 + FIELD(c.entry_month,'" . implode("','", FIN_MONTHS) . "')*100 + c.entry_day WHEN c.acq_year IS NOT NULL AND c.acq_year<>'' THEN c.acq_year*10000 + FIELD(c.acq_month,'" . implode("','", FIN_MONTHS) . "')*100 + c.acq_day ELSE NULL END)";
+    $ef = $keyOf($f['entryFrom'] ?? 0); $et = $keyOf($f['entryTo'] ?? 0);
+    if ($ef) $w[] = "$ekey >= $ef"; if ($et) $w[] = "$ekey <= $et";
+    if (!empty($f['entryNoBuy'])) $w[] = "NOT EXISTS (SELECT 1 FROM sales s WHERE s.customer_id=c.id AND s.doc_type='invoice')";
+    $st = $pdo->prepare("SELECT c.id, c.name, c.phone, (SELECT MAX($skey) FROM sales s WHERE s.customer_id=c.id AND s.doc_type='invoice') AS last_buy, $ekey AS entry_key, c.person_type FROM customers c WHERE " . implode(' AND ', $w) . " ORDER BY c.id"); $st->execute($p);
     $out = []; $seen = [];
-    foreach ($st->fetchAll() as $c) { $mob = sms_mobile($c['phone']); if ($mob === '' || isset($seen[$mob])) continue; $seen[$mob] = 1; $out[] = ['customer_id' => (int)$c['id'], 'name' => trim((string)$c['name']), 'mobile' => $mob]; }
-    return $out;
+    foreach ($st->fetchAll() as $c) { $mob = sms_mobile($c['phone']); if ($mob === '' || isset($seen[$mob])) continue; $seen[$mob] = 1; $out[] = ['customer_id' => (int)$c['id'], 'name' => trim((string)$c['name']), 'mobile' => $mob, 'last_buy' => $c['last_buy'] ? (int)$c['last_buy'] : null, 'entry' => $c['entry_key'] ? (int)$c['entry_key'] : null, 'type' => $c['person_type'] === 'lead' ? 'lead' : 'customer']; }
+    return sms_apply_review($out, $f);
 }
 
 switch ($action) {
@@ -139,7 +161,9 @@ switch ($action) {
     case 'sms_audience': {
         need($pdo, 'smsMessage.send');
         $a = sms_audience($pdo, (array)(input()['filters'] ?? []));
-        reply(['count' => count($a), 'sample' => array_slice($a, 0, 30)]);
+        // withList: فهرست کامل برای بازبینی (نام، موبایل، آخرین خرید، تاریخ ورود)؛ سقف ۳۰هزار ردیف
+        $list = !empty(input()['withList']) ? array_map(fn($r) => ['id' => $r['customer_id'], 'name' => $r['name'], 'mobile' => $r['mobile'], 'orig' => $r['orig'] ?? $r['mobile'], 'lastBuy' => $r['last_buy'] ?? null, 'entry' => $r['entry'] ?? null, 'type' => $r['type'] ?? ''], array_slice($a, 0, 30000)) : null;
+        reply(['count' => count($a), 'sample' => array_slice($a, 0, 30)] + ($list !== null ? ['list' => $list] : []));
     }
     // ارسال گروهی؛ تعداد تأییدشده باید با تعداد همین الان یکی باشد (تا اگر در این فاصله عوض شد، بی‌خبر ارسال نشود)
     case 'sms_group_send': {

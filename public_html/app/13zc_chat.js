@@ -138,8 +138,12 @@ function chatBindComposer(){
   setTimeout(()=>t.focus(), 30);
 }
 const chatGrow = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 110) + 'px'; };
+/* لینک‌ها از روی متن خام پیدا می‌شوند (نه متنِ escape‌شده) و فقط تا اولین نویسهٔ غیر-ASCII (مثل «،» یا حرف فارسیِ چسبیده) ادامه دارند؛ لینک همیشه چپ‌به‌راست و جدا از جهت متن فارسی نمایش داده می‌شود */
 function chatLinkify(s){
-  return chatE(s).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]،؛])/g, '<a href="$1" target="_blank" rel="noopener noreferrer nofollow">$1</a>').replace(/\n/g, '<br>');
+  const out = []; let last = 0; const re = /\bhttps?:\/\/[A-Za-z0-9\-._~:\/?#\[\]@!$&'()*+,;=%]+/g; let m; s = String(s==null ? '' : s);
+  while((m = re.exec(s))){ let url = m[0]; const trim = url.match(/[.,;:!?)\]']+$/); if(trim) url = url.slice(0, url.length - trim[0].length);
+    out.push(chatE(s.slice(last, m.index)).replace(/\n/g, '<br>'), `<a href="${chatE(url)}" target="_blank" rel="noopener noreferrer nofollow" dir="ltr" class="dkc-a">${chatE(url)}</a>`); last = m.index + url.length; re.lastIndex = last; }
+  out.push(chatE(s.slice(last)).replace(/\n/g, '<br>')); return out.join('');
 }
 function chatSize(n){ return n >= 1048576 ? (n/1048576).toFixed(1).replace('.0', '') + ' مگابایت' : Math.max(1, Math.round(n/1024)) + ' کیلوبایت'; }
 function chatDayLabel(at){

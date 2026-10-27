@@ -70,9 +70,13 @@ function siteListHtml(list, sel){
 function siteBubblesHtml(id){
   const ms = SITE.msgs[id] || [];
   /* نام‌ها داخل حباب نمی‌آیند؛ ساعت کوچک بیرون حباب، سمت داخلی (حباب چپ: ساعتش راست؛ حباب راست: ساعتش چپ) */
-  const b = ms.map(m=> m.kind==='form' ? `<div class="sc-sys">✓ اطلاعات تماس: ${siteEsc(m.text)}</div>`
+  /* رسید پیام‌های کارشناس: «unread_visitor» = تعداد پیام‌های کارشناس که بازدیدکننده هنوز ندیده؛ آخرین‌های همان تعداد ✓ (ارسال شد) و بقیه ✓✓ (خوانده شد) */
+  const chat = SITE.chats.find(c=>c.id===id), unseen = chat ? Math.max(0, +chat.unread_visitor||0) : 0, agentIdx = []; ms.forEach((m, i)=>{ if(m.sender!=='visitor' && m.kind!=='form') agentIdx.push(i); });
+  const unseenSet = new Set(agentIdx.slice(Math.max(0, agentIdx.length - unseen)));
+  const tick = i => unseenSet.has(i) ? '<i class="sc-tk" role="img" aria-label="ارسال شد" title="ارسال شد">✓</i>' : '<i class="sc-tk seen" role="img" aria-label="خوانده شد" title="خوانده شد">✓✓</i>';
+  const b = ms.map((m, i)=> m.kind==='form' ? `<div class="sc-sys">✓ اطلاعات تماس: ${siteEsc(m.text)}</div>`
     : m.sender==='visitor' ? `<div class="sc-r v"><span class="sc-tm num">${siteTime(m.created_at)}</span><div class="sc-b v">${siteEsc(m.text)}</div></div>`
-    : `<div class="sc-r a"><div class="sc-b a">${siteEsc(m.text)}</div><span class="sc-tm num">${siteTime(m.created_at)}</span></div>`).join('');
+    : `<div class="sc-r a"><div class="sc-b a">${siteEsc(m.text)}</div><span class="sc-tm num">${siteTime(m.created_at)} ${tick(i)}</span></div>`).join('');
   return (b || '<div class="sc-sys">پیامی نیست</div>') + (SITE.typing[id] ? '<div class="sc-b v sc-typing"><i></i><i></i><i></i></div>' : '');
 }
 /* به‌روزرسانی بی‌دست‌زدن به کادر پاسخ */
