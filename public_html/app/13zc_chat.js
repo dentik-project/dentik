@@ -34,6 +34,10 @@ function chatEnsureDom(){
   el = document.createElement('div'); el.id = 'dk-chat'; el.className = 'dkc'; el.setAttribute('dir', 'rtl'); el.hidden = true;
   el.innerHTML = '<div class="dkc-panel" role="dialog" aria-label="گفتگوی داخلی" aria-modal="false"><div class="dkc-in"></div></div>';
   document.body.appendChild(el);
+  /* دکمهٔ شناور: چسبیده به پایین سمت چپ صفحه، با شمارندهٔ قرمز پیام نخوانده */
+  const fab = document.createElement('button'); fab.type = 'button'; fab.id = 'dkc-fab'; fab.className = 'dkc-fab'; fab.setAttribute('aria-label', 'گفتگوی داخلی'); fab.title = 'گفتگوی داخلی';
+  fab.innerHTML = CHAT_ICO.replace('width="17" height="17"', 'width="28" height="28"') + '<span class="dkc-badge" id="dkc-badge" style="display:none"></span>';
+  fab.addEventListener('click', e=>{ e.stopPropagation(); chatToggle(); }); document.body.appendChild(fab);
   el.addEventListener('keydown', e=>{ if(e.key==='Escape'){ if(CHAT.menu){ CHAT.menu = false; chatRender(); } else if(CHAT.view!=='list'){ chatShow('list'); } else chatToggle(false); } });
   el.addEventListener('dragover', e=>{ if(CHAT.view==='conv'){ e.preventDefault(); el.classList.add('drag'); } });
   el.addEventListener('dragleave', e=>{ if(e.target===el.firstElementChild || !el.contains(e.relatedTarget)) el.classList.remove('drag'); });
@@ -43,9 +47,9 @@ function chatEnsureDom(){
 }
 function chatToggle(force){
   const open = force===undefined ? !CHAT.open : !!force; CHAT.open = open;
-  const el = chatEnsureDom(); el.hidden = !open;
+  const el = chatEnsureDom(); el.hidden = !open; const fb = document.getElementById('dkc-fab'); if(fb){ fb.classList.toggle('open', open); fb.setAttribute('aria-expanded', open); }
   if(open){ chatShow(CHAT.view==='conv' && chatCur() ? 'conv' : 'list'); CHAT.lastTick = 0; chatSync(true); }
-  else { const b = document.getElementById('sb-chat-btn'); if(b) b.focus(); }
+  else { const b = document.getElementById('dkc-fab'); if(b) b.focus(); }
 }
 function chatShow(view){
   CHAT.view = view; CHAT.menu = false; if(view!=='new' && view!=='add'){ CHAT.pick = new Set(); CHAT.group = false; } if(view==='list') CHAT.conv = 0;
@@ -251,7 +255,7 @@ async function chatSync(force, scrollEnd, full){
 const chatSig = ms => ms.length ? `${ms[ms.length-1].id}|${ms.map(m=>`${m.id}${m.deleted?'d':''}${m.file ? (m.file.gone?'g':'')+(m.file.got?'k':'') : ''}`).join(',')}` : '';
 /* ---------- اعلان و نشانه‌ها ---------- */
 function chatBadges(){
-  const n = CHAT.unread || 0, b = document.getElementById('sb-chat-badge');
+  const n = CHAT.unread || 0, b = document.getElementById('dkc-badge');
   if(b){ b.textContent = n > 99 ? '۹۹+' : fmtNum(n); b.style.display = n ? '' : 'none'; }
   const base = (document.title || '').replace(/^\(\d+\)\s*/, ''); document.title = n ? `(${n}) ${base}` : base;
 }
@@ -261,7 +265,8 @@ function chatNotify(){
   try{ CHAT_AC = CHAT_AC || new (window.AudioContext || window.webkitAudioContext)(); const o = CHAT_AC.createOscillator(), g = CHAT_AC.createGain(); o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(0.0001, CHAT_AC.currentTime); g.gain.exponentialRampToValueAtTime(0.12, CHAT_AC.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, CHAT_AC.currentTime + 0.28); o.connect(g); g.connect(CHAT_AC.destination); o.start(); o.stop(CHAT_AC.currentTime + 0.3); }catch(e){}
 }
 function chatTick(){
-  if(!state.authUser || PREVIEW_UID){ const el = document.getElementById('dk-chat'); if(el && !el.hidden){ el.hidden = true; CHAT.open = false; } return; }
+  if(!state.authUser || PREVIEW_UID){ const el = document.getElementById('dk-chat'), fb = document.getElementById('dkc-fab'); if(el && !el.hidden){ el.hidden = true; CHAT.open = false; } if(fb) fb.hidden = true; return; }
+  chatEnsureDom(); { const fb = document.getElementById('dkc-fab'); if(fb && fb.hidden) fb.hidden = false; }
   const gap = document.hidden ? 30000 : CHAT.open ? (CHAT.view==='conv' ? 2500 : 5000) : 15000;
   if(Date.now() - CHAT.lastTick >= gap) chatSync();
 }
