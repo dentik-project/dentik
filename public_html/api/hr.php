@@ -70,6 +70,14 @@ switch ($action) {
             try { $out['empWeek'] = $pdo->query("SELECT * FROM hr_emp_week")->fetchAll(); $out['empDays'] = $pdo->query("SELECT * FROM hr_emp_shift_days")->fetchAll(); $out['holidays'] = $pdo->query("SELECT * FROM hr_holidays ORDER BY date_key")->fetchAll(); }
             catch (PDOException $e) { $out['empWeek'] = []; $out['empDays'] = []; $out['holidays'] = []; }
             $out['myIp'] = $_SERVER['REMOTE_ADDR'] ?? '';
+            // پروندهٔ کارمندِ بدون «شخص» (یا شخصِ حذف‌شده) خودکار به یک شخص از نوع کارمند وصل می‌شود تا در فهرست‌هایی مثل تنخواه‌دار بیاید
+            try {
+                foreach ($pdo->query("SELECT e.id, e.full_name, e.phone FROM hr_employees e LEFT JOIN customers c ON c.id=e.person_id WHERE c.id IS NULL AND COALESCE(e.status, 'active') <> 'terminated' AND e.active=1")->fetchAll() as $o) {
+                    $t = getCurrentPersianYMD_server();
+                    $pdo->prepare("INSERT INTO customers (name, phone, city, address, acq_year, acq_month, acq_day, person_type) VALUES (?,?,?,?,?,?,?,?)")->execute([$o['full_name'], (string)($o['phone'] ?? ''), '', '', $t[0], $t[1], $t[2], 'employee']);
+                    $pdo->prepare("UPDATE hr_employees SET person_id=? WHERE id=?")->execute([(int)$pdo->lastInsertId(), (int)$o['id']]);
+                }
+            } catch (PDOException $e) { /* تا اجرای 0021 */ }
             $emps = $pdo->query("SELECT * FROM hr_employees ORDER BY full_name")->fetchAll();
             // پرونده: همه نام و سمت همکاران را برای چارت می‌بینند؛ جزئیات (حقوق، حساب، …) فقط در محدودهٔ خودش و حقوق فقط با دسترسی حقوق
             foreach ($emps as &$e) {

@@ -516,13 +516,13 @@ async function deleteFinTxn(id){
 function pettyHolderOptions(a){
   if(typeof hrEnsure==='function') hrEnsure();
   const keep = a ? +a.personId : 0, byId = new Map(), byName = new Map();
-  CUSTOMERS.forEach(c=>{ byId.set(+c.id, c); if(c.personType==='employee' && !c.mergedInto) byName.set(String(c.name||'').trim(), c); });
+  CUSTOMERS.forEach(c=>{ byId.set(+c.id, c); if(c.personType==='employee' && !c.mergedInto) byName.set(srchNorm(c.name||'').replace(/ /g,''), c); });
   const real = c => { for(let i=0; c && c.mergedInto && i<5; i++) c = byId.get(+c.mergedInto) || null; return c; };   /* شخص ادغام‌شده → شخص اصلی */
   const out = new Map();
   if(typeof HR!=='undefined' && HR.loaded){
     /* فقط کارمندانی که الان «در حال همکاری»اند (قطع همکاری نه) */
     HR.employees.filter(e=>e.active!==false && e.status!=='terminated').forEach(e=>{
-      const c = real(byId.get(+e.personId)) || byName.get(String(e.name||'').trim());
+      const c = real(byId.get(+e.personId)) || byName.get(srchNorm(e.name||'').replace(/ /g,''));
       if(c) out.set(+c.id, [c.id, personLabel(c)]);
     });
   }
