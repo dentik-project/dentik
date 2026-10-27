@@ -84,7 +84,7 @@ if ($action === 'doc_lock') {
     reply(['ok' => true, 'count' => count($ids)]);
 }
 
-foreach (['users', 'performance', 'product', 'marketing', 'sales', 'finance', 'assets', 'settings', 'hr', 'training', 'business', 'legacy', 'didar', 'sarabi', 'bpm', 'sms', 'site'] as $domain) {
+foreach (['users', 'performance', 'product', 'marketing', 'sales', 'finance', 'assets', 'settings', 'hr', 'training', 'business', 'chat', 'legacy', 'didar', 'sarabi', 'bpm', 'sms', 'site'] as $domain) {
     require __DIR__ . "/api/$domain.php";
 }
 fail('عملیات نامعتبر', 404);

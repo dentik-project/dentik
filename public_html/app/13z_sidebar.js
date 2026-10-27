@@ -28,6 +28,7 @@ function sidebar(){
       <button type="button" class="sb-ico" title="جست‌وجوی هوشمند (Ctrl+K)" onclick="openGlobalSearch()">${SB_ICO.search}</button>
       <button type="button" id="sb-user-btn" class="sb-ico" title="${formEsc(fullName)}" onclick="event.stopPropagation();toggleSidebarUserMenu()">${ICO.user}</button>${userMenu}
       <button type="button" class="sb-ico" title="حالت تیره / روشن" onclick="toggleTheme();render()">${ICO.moon}</button>
+      ${typeof CHAT!=='undefined' && !PREVIEW_UID ? `<button type="button" id="sb-chat-btn" class="sb-ico notif-btn" title="گفتگوی داخلی" aria-label="گفتگوی داخلی" onclick="event.stopPropagation();chatToggle()">${CHAT_ICO}<span class="notif-badge" id="sb-chat-badge" style="${CHAT.unread ? '' : 'display:none'}">${CHAT.unread > 99 ? '۹۹+' : fmtNum(CHAT.unread)}</span></button>` : ''}
       <button type="button" class="sb-ico" title="ثبت تیکت" onclick="openFeedbackModal()">${ICO.support}</button>
       ${notifBellHtml('sb-ico') || ''}
     </div>
