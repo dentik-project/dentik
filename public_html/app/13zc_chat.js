@@ -124,7 +124,7 @@ function chatConvShell(){
     <div class="dkc-typing" id="dkc-typing" aria-live="polite"></div>
     <div class="dkc-comp"><button type="button" class="dkc-ib" aria-label="پیوست فایل" title="پیوست فایل (حداکثر ۱۰ مگابایت؛ بعد از دانلود از سرور پاک می‌شود)" onclick="document.getElementById('dkc-file').click()">📎</button>
       <input type="file" id="dkc-file" hidden onchange="if(this.files[0]) chatUpload(this.files[0]); this.value=''"/>
-      <textarea id="dkc-in" rows="1" maxlength="4000" placeholder="پیام بنویسید…" aria-label="متن پیام" enterkeyhint="send"></textarea>
+      <textarea id="dkc-in" data-latin rows="1" maxlength="4000" placeholder="پیام بنویسید…" aria-label="متن پیام" enterkeyhint="send"></textarea>
       <button type="button" class="dkc-send" id="dkc-send" aria-label="ارسال" title="ارسال (Enter)" onclick="chatSend()">➤</button></div>
     <div class="dkc-up" id="dkc-up" hidden></div>`;
 }
@@ -163,11 +163,11 @@ function chatMsgHtml(m, prev){
   const day = !prev || String(prev.at).slice(0, 10)!==String(m.at).slice(0, 10) ? `<div class="dkc-day"><span>${chatDayLabel(m.at)}</span></div>` : '';
   if(m.kind==='system') return `${day}<div class="dkc-sys" data-id="${m.id}"><span>${chatE(m.body)}</span></div>`;
   let body;
-  if(m.deleted) body = '<span class="dkc-del">این پیام پاک شد</span>';
+  if(m.deleted) body = '<span class="dkc-del" data-latin>این پیام پاک شد</span>';
   else if(m.file){
     const f = m.file, state = f.gone ? '<span class="dkc-fs">دریافت شد و از سرور پاک شد</span>' : (mine ? `<span class="dkc-fs">منتظر دانلود گیرنده‌ها</span>` : `<button type="button" class="btn small" onclick="chatDownload(${f.id})">${f.got ? 'دانلود دوباره' : 'دانلود'}</button>`);
-    body = `<div class="dkc-file ${f.gone ? 'gone' : ''}"><span class="dkc-fi" aria-hidden="true">📄</span><span class="dkc-fm"><b dir="auto">${chatE(f.name)}</b><small>${chatSize(f.size)}</small></span>${state}</div>${m.body ? `<div class="dkc-txt" dir="auto">${chatLinkify(m.body)}</div>` : ''}`;
-  } else body = `<div class="dkc-txt" dir="auto">${chatLinkify(m.body)}</div>`;
+    body = `<div class="dkc-file ${f.gone ? 'gone' : ''}"><span class="dkc-fi" aria-hidden="true">📄</span><span class="dkc-fm"><b dir="auto">${chatE(f.name)}</b><small>${chatSize(f.size)}</small></span>${state}</div>${m.body ? `<div class="dkc-txt" data-latin dir="auto">${chatLinkify(m.body)}</div>` : ''}`;
+  } else body = `<div class="dkc-txt" data-latin dir="auto">${chatLinkify(m.body)}</div>`;
   const tick = mine && !m.deleted ? `<i class="dkc-tk ${chatSeen(m) ? 'seen' : ''}" role="img" aria-label="${chatSeen(m) ? 'خوانده شد' : 'ارسال شد'}">${chatSeen(m) ? '✓✓' : '✓'}</i>` : '';
   return `${day}<div class="dkc-m ${mine ? 'mine' : 'other'}" data-id="${m.id}">${!mine && group ? `<span class="dkc-who">${chatE(chatName(m.user))}</span>` : ''}
     <div class="dkc-b">${body}<span class="dkc-meta"><time>${isoToFaDateTime(m.at).time}</time>${tick}</span>${mine && !m.deleted ? `<button type="button" class="dkc-x" aria-label="پاک کردن پیام" title="پاک کردن" onclick="chatDeleteMsg(${m.id})">✕</button>` : ''}</div></div>`;
