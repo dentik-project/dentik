@@ -354,7 +354,7 @@ function mkLeadsHtml(){
   const P = mkPeriod();
   const inPeriod = l => { const d = mkDayNum(l.year, l.month, l.day); return d===null || (d>=P.a && d<=P.b); };
   const view = viewPref('mkLeads')==='board' ? 'board' : 'list';
-  const status = viewPref('mkOppStatus') || 'open';
+  const status = viewPref('mkOppStatus') || 'all';
   const cacheSig = dtSig('mkLeads', [objSig(MK.leads), objSig(MK.nextByOpp), objSig(CUSTOMERS), objSig(PRODUCTS), objSig(MKT_CHANNELS), objSig(APP_USERS), view, status, JSON.stringify(P), state.authUser && state.authUser.id].join('|'));
   const chName = id => id ? mktChannelName(id) : '—';
   let list = MK.leads.filter(inPeriod).filter(inScope);

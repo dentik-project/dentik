@@ -575,7 +575,6 @@ function finAccountFormHtml(){
         <div class="field"><label>سقف تنخواه (تومان)</label><input id="fa-limit" class="num" inputmode="numeric" ${dis} value="${a && a.limit ? fmtNum(a.limit) : ''}" placeholder="۰" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
       </div>
       <div class="field"><label>حساب معین دفتر کل</label>${mkSelectHtml('fa-coa', coaLeaves().filter(x=>/^11/.test(x.code)).map(x=>[x.code, `${faDigits(x.code)} — ${x.name}`]), a ? a.coaCode : '', 'پیش‌فرض: موجودی نقد و بانک (۱۱۱۰)', dis)}</div>
-      <div class="field"><label>مراکز هزینهٔ این تنخواه <span class="fin-dim">(در ثبت پرداخت تنخواه فقط همین‌ها پیشنهاد می‌شود؛ خالی = همه. اتصال یک گروه، مراکز زیرش را هم شامل می‌شود)</span></label>${typeof ccPickerHtml==='function' ? ccPickerHtml(a ? a.id : 0, dis) : ''}</div>
       <div class="field"><label>گروه‌ها و معین‌های مجاز برای ثبت <span class="fin-dim">(خالی = همهٔ سرفصل‌ها؛ با انتخاب یک گروه، زیرمجموعه‌هایش هم مجازند)</span></label>${pettyCatPickerHtml(a ? a.catCodes : [], dis)}</div>
     </div>
     ${a ? `<div class="fin-accbal">موجودی فعلی: <b class="num">${fmtMoney(finAccBalance(a.id))}</b> تومان</div>` : ''}
@@ -585,7 +584,7 @@ async function saveFinAccount(){
   const v = id => (document.getElementById(id)||{}).value || '';
   const name = v('fa-name').trim(); if(!name){ alert('نام حساب را وارد کنید.'); return; }
   const body = { name, kind:v('fa-kind'), accountNo:readLatinNum('fa-no'), opening:parseFa(v('fa-open')) };
-  if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:parseFa(v('fa-limit')), catCodes:pettyPickValue(), ccIds:ccPickValue() }); }
+  if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:parseFa(v('fa-limit')), catCodes:pettyPickValue() }); }
   if(state.finAccForm!=='new'){ body.id = state.finAccForm; body.active = !!(document.getElementById('fa-active')||{}).checked; }
   try{ await api('fin_account_save', {method:'POST', body}); await loadFinData(); closeFinAccount(); showToast('ثبت شد'); return true; }
   catch(e){ alert(e.message||'خطا در ثبت'); }
