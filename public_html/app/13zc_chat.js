@@ -2,7 +2,7 @@
    سبک و بدون وب‌سوکت: مرورگر هر ۲٫۵ ثانیه (گفتگوی باز) / ۵ ثانیه (فهرست) / ۱۵ ثانیه (بسته) / ۳۰ ثانیه (تب پنهان) یک درخواست کوچک می‌فرستد.
    • گفتگوی دونفره؛ با «افزودن» هر گفتگو گروه می‌شود (عضو تازه فقط پیام‌های بعد از ورودش را می‌بیند).
    • رسید خواندن (✓ فرستاده، ✓✓ همه خواندند)، «در حال نوشتن…»، آنلاین، شمارندهٔ نخوانده (روی دکمهٔ منو و عنوان تب)، صدای اعلان (قابل خاموش شدن).
-   • فایل پیوست: حداکثر ۱۰ مگابایت؛ روی سرور فقط تا دانلود همهٔ گیرنده‌ها (حداکثر ۷ روز) می‌ماند و بعد پاک می‌شود.
+   • فایل پیوست: حداکثر ۱۰۰ مگابایت؛ روی سرور فقط تا دانلود همهٔ گیرنده‌ها (حداکثر ۷ روز) می‌ماند و بعد پاک می‌شود.
    • دسترسی‌پذیری: نقش‌های ARIA، ناحیهٔ زندهٔ پیام‌ها، کلیدهای Enter / Shift+Enter / Esc، RTL، کاهش حرکت. متن پیام همیشه escape می‌شود.
    پنل خودش DOM را مدیریت می‌کند (بیرون از render) تا هنگام تایپ، فوکوس و متن نپرد. */
 const CHAT = { open:false, view:'list', convs:[], ver:'', conv:0, msgs:[], lastId:0, oldest:0, more:false, online:new Set(), typing:[], reads:{}, unread:0, inflight:false, lastTick:0, syncN:0,
@@ -56,7 +56,7 @@ function chatShow(view){
   chatRender(); if(view==='conv') chatSync(true);
 }
 function chatHeadHtml(title, sub, back, extra){
-  return `<div class="dkc-head">${back ? `<button type="button" class="dkc-ib" aria-label="بازگشت" onclick="chatShow('${back}')">›</button>` : ''}
+  return `<div class="dkc-head">${back ? `<button type="button" class="dkc-ib" aria-label="بازگشت" onclick="chatShow('${back}')">‹</button>` : ''}
     <div class="dkc-ht"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div>${extra||''}<button type="button" class="dkc-ib" aria-label="بستن گفتگو" onclick="chatToggle(false)">✕</button></div>`;
 }
 function chatRender(){
@@ -122,7 +122,7 @@ function chatConvShell(){
     <div class="dkc-msgs" id="dkc-msgs" role="log" aria-live="polite" aria-label="پیام‌ها" tabindex="0" onscroll="chatOnScroll()"></div>
     <button type="button" class="dkc-newb" id="dkc-newb" hidden onclick="chatScrollEnd(true)">پیام تازه ↓</button>
     <div class="dkc-typing" id="dkc-typing" aria-live="polite"></div>
-    <div class="dkc-comp"><button type="button" class="dkc-ib" aria-label="پیوست فایل" title="پیوست فایل (حداکثر ۱۰ مگابایت؛ بعد از دانلود از سرور پاک می‌شود)" onclick="document.getElementById('dkc-file').click()">📎</button>
+    <div class="dkc-comp"><button type="button" class="dkc-ib" aria-label="پیوست فایل" title="پیوست فایل (حداکثر ۱۰۰ مگابایت؛ بعد از دانلود از سرور پاک می‌شود)" onclick="document.getElementById('dkc-file').click()">📎</button>
       <input type="file" id="dkc-file" hidden onchange="if(this.files[0]) chatUpload(this.files[0]); this.value=''"/>
       <textarea id="dkc-in" data-latin rows="1" maxlength="4000" placeholder="پیام بنویسید…" aria-label="متن پیام" enterkeyhint="send"></textarea>
       <button type="button" class="dkc-send" id="dkc-send" aria-label="ارسال" title="ارسال (Enter)" onclick="chatSend()">➤</button></div>
@@ -206,7 +206,7 @@ function chatUpload(file){
   const ext = String(file.name).split('.').pop().toLowerCase();
   if(CHAT.uploading){ showToast('یک فایل در حال ارسال است'); return; }
   if(!CHAT_OK_EXT.includes(ext)){ showToast('این نوع فایل مجاز نیست'); return; }
-  if(file.size > 10*1048576){ showToast('حجم فایل نباید بیشتر از ۱۰ مگابایت باشد'); return; }
+  if(file.size > 100*1048576){ showToast('حجم فایل نباید بیشتر از ۱۰۰ مگابایت باشد'); return; }
   const fd = new FormData(); fd.append('convId', CHAT.conv); fd.append('file', file); const cap = document.getElementById('dkc-in'); if(cap && cap.value.trim()){ fd.append('caption', cap.value.trim()); }
   const bar = document.getElementById('dkc-up'), x = new XMLHttpRequest(); CHAT.uploading = x;
   const show = (pct) => { if(bar){ bar.hidden = false; bar.innerHTML = `<span>${chatE(file.name)} — ${fmtNum(pct)}٪</span><i style="width:${pct}%"></i><button type="button" class="dkc-ib" aria-label="لغو ارسال" onclick="CHAT.uploading&&CHAT.uploading.abort()">✕</button>`; } };

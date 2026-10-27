@@ -3,7 +3,7 @@
 // گفتگوی دونفره و گروهی، رسید خواندن، «در حال نوشتن»، آنلاین، و فایل پیوست موقت: فایل بیرون از وب نگه داشته می‌شود و وقتی همهٔ گیرنده‌ها
 // دانلودش کردند (یا بعد از ۷ روز) از سرور پاک می‌شود. همهٔ کارها فقط برای عضوهای همان گفتگو؛ هر کسب‌وکار دیتابیس و پوشهٔ فایل جدا دارد.
 
-const CHAT_MAX_BODY = 4000, CHAT_MAX_FILE = 10 * 1048576, CHAT_FILE_TTL_DAYS = 7, CHAT_RATE_PER_MIN = 40;
+const CHAT_MAX_BODY = 4000, CHAT_MAX_FILE = 100 * 1048576, CHAT_FILE_TTL_DAYS = 7, CHAT_RATE_PER_MIN = 40;
 const CHAT_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt', 'zip', 'mp3', 'mp4'];
 
 function chat_dir() {
@@ -160,12 +160,12 @@ switch ($action) {
         $pdo->prepare("UPDATE chat_members SET last_read_id=?, typing_at=NULL WHERE conv_id=? AND user_id=?")->execute([$id, $conv, $uid]);
         reply(['id' => $id]);
     }
-    case 'chat_upload': {   // فایل پیوست: فقط با مجوز اعضا، حداکثر ۱۰ مگابایت، پسوند مجاز، نام تصادفی بیرون از وب
+    case 'chat_upload': {   // فایل پیوست: فقط با مجوز اعضا، حداکثر ۱۰۰ مگابایت، پسوند مجاز، نام تصادفی بیرون از وب
         require_login(); $uid = chat_uid(); $conv = (int)($_POST['convId'] ?? 0);
-        if (empty($_FILES['file']) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) fail('حجم فایل از حد مجاز سرور بیشتر است (حداکثر ۱۰ مگابایت)', 413);
+        if (empty($_FILES['file']) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) fail('حجم فایل از حد مجاز سرور بیشتر است (حداکثر ۱۰۰ مگابایت)', 413);
         chat_member($pdo, $conv); chat_rate($pdo);
-        $f = $_FILES['file'] ?? null; if (!$f || $f['error'] !== UPLOAD_ERR_OK) fail($f && in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? 'حجم فایل از حد مجاز بیشتر است (حداکثر ۱۰ مگابایت)' : 'فایل دریافت نشد', 400);
-        if ($f['size'] > CHAT_MAX_FILE) fail('حجم فایل نباید بیشتر از ۱۰ مگابایت باشد', 413);
+        $f = $_FILES['file'] ?? null; if (!$f || $f['error'] !== UPLOAD_ERR_OK) fail($f && in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? 'حجم فایل از حد مجاز بیشتر است (حداکثر ۱۰۰ مگابایت)' : 'فایل دریافت نشد', 400);
+        if ($f['size'] > CHAT_MAX_FILE) fail('حجم فایل نباید بیشتر از ۱۰۰ مگابایت باشد', 413);
         if ($f['size'] <= 0) fail('فایل خالی است', 400);
         $name = preg_replace('/[\x00-\x1f\\\\\/:*?"<>|]+/u', '_', basename((string)$f['name'])); $name = mb_substr($name, -150);
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION)); if (!in_array($ext, CHAT_EXT, true)) fail('این نوع فایل مجاز نیست', 400);
