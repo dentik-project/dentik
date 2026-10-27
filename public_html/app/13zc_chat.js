@@ -143,7 +143,7 @@ const chatGrow = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scr
 function chatLinkify(s){
   s = String(s==null ? '' : s); const out = []; let last = 0; const re = /(?:https?:\/\/|www\.)[^\s<>"]+/gi; let m;
   while((m = re.exec(s))){
-    let url = m[0];
+    let url = m[0].replace(/[۰-۹٠-٩]/g, d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d) >= 0 ? '۰۱۲۳۴۵۶۷۸۹'.indexOf(d) : '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));   /* رقم فارسی در آدرس کار نمی‌کند: همیشه انگلیسی */
     for(;;){ const c = url.slice(-1); if(/[.,;:!?؟،؛'"»]/.test(c) || (c===')' && (url.match(/\(/g)||[]).length < (url.match(/\)/g)||[]).length)){ url = url.slice(0, -1); } else break; }
     if(!/^(?:https?:\/\/|www\.)./i.test(url)){ continue; }
     const href = /^www\./i.test(url) ? 'http://' + url : url;

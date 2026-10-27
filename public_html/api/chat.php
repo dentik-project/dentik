@@ -154,7 +154,7 @@ switch ($action) {
     }
     case 'chat_send': {
         require_login(); $uid = chat_uid(); $in = input(); $conv = (int)($in['convId'] ?? 0); chat_member($pdo, $conv); chat_rate($pdo);
-        $body = trim((string)($in['body'] ?? '')); if ($body === '') fail('پیام خالی است'); if (mb_strlen($body) > CHAT_MAX_BODY) fail('پیام بیش از ' . CHAT_MAX_BODY . ' حرف است');
+        $body = fix_url_digits(trim((string)($in['body'] ?? ''))); if ($body === '') fail('پیام خالی است'); if (mb_strlen($body) > CHAT_MAX_BODY) fail('پیام بیش از ' . CHAT_MAX_BODY . ' حرف است');
         $pdo->prepare("INSERT INTO chat_messages (conv_id, user_id, kind, body) VALUES (?,?, 'text', ?)")->execute([$conv, $uid, $body]); $id = (int)$pdo->lastInsertId();
         $pdo->prepare("UPDATE chat_conversations SET last_msg_id=?, last_at=NOW() WHERE id=?")->execute([$id, $conv]);
         $pdo->prepare("UPDATE chat_members SET last_read_id=?, typing_at=NULL WHERE conv_id=? AND user_id=?")->execute([$id, $conv, $uid]);
@@ -176,7 +176,7 @@ switch ($action) {
         chat_purge($pdo);
         $stored = bin2hex(random_bytes(20)) . '.bin';
         if (!move_uploaded_file($f['tmp_name'], chat_dir() . '/' . $stored)) fail('ذخیره فایل ناموفق بود', 500);
-        $cap = mb_substr(trim((string)($_POST['caption'] ?? '')), 0, 500);
+        $cap = mb_substr(fix_url_digits(trim((string)($_POST['caption'] ?? ''))), 0, 500);
         $pdo->prepare("INSERT INTO chat_messages (conv_id, user_id, kind, body) VALUES (?,?, 'file', ?)")->execute([$conv, $uid, $cap]); $mid = (int)$pdo->lastInsertId();
         $pdo->prepare("INSERT INTO chat_files (conv_id, message_id, uploader_id, orig_name, stored_name, size) VALUES (?,?,?,?,?,?)")->execute([$conv, $mid, $uid, $name, $stored, (int)$f['size']]);
         $pdo->prepare("UPDATE chat_conversations SET last_msg_id=?, last_at=NOW() WHERE id=?")->execute([$mid, $conv]);

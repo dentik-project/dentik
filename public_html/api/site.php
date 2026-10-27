@@ -33,6 +33,7 @@ switch ($action) {
         $in = input(); $id = (int)($in['id'] ?? 0);
         $kind = ($in['kind'] ?? '') === 'form_request' ? 'form_request' : 'text';
         $text = mb_substr(trim((string)($in['text'] ?? '')), 0, 2000);
+        $text = fix_url_digits($text);
         if ($kind === 'form_request' && $text === '') $text = 'لطفاً نام و شماره‌تان را وارد کنید تا کارشناس ما با شما تماس بگیرد.';
         if ($text === '') fail('پیام خالی است');
         $pdo->prepare("INSERT INTO site_chat_messages (chat_id, sender, user_id, kind, text) VALUES (?, 'agent', ?, ?, ?)")->execute([$id, (int)$_SESSION['user_id'], $kind, $text]);
