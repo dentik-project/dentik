@@ -138,11 +138,18 @@ function chatBindComposer(){
   setTimeout(()=>t.focus(), 30);
 }
 const chatGrow = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 110) + 'px'; };
-/* لینک‌ها از روی متن خام پیدا می‌شوند (نه متنِ escape‌شده) و فقط تا اولین نویسهٔ غیر-ASCII (مثل «،» یا حرف فارسیِ چسبیده) ادامه دارند؛ لینک همیشه چپ‌به‌راست و جدا از جهت متن فارسی نمایش داده می‌شود */
+/* لینک = هر چیزی که با http:// ، https:// یا www. شروع شود تا اولین فاصله یا خط جدید، دقیقاً همان‌طور که فرستاده شده (حرف فارسی، رقم فارسی، %، # و … هیچ‌کدام تغییر نمی‌کند).
+   فقط علامت‌های نگارشیِ انتهای جمله (. ، , ; : ! ؟ ؛ و پرانتز بسته‌ی بی‌جفت) از آخر لینک جدا می‌شوند. متن اطرافش escape می‌شود. */
 function chatLinkify(s){
-  const out = []; let last = 0; const re = /\bhttps?:\/\/[A-Za-z0-9\-._~:\/?#\[\]@!$&'()*+,;=%]+/g; let m; s = String(s==null ? '' : s);
-  while((m = re.exec(s))){ let url = m[0]; const trim = url.match(/[.,;:!?)\]']+$/); if(trim) url = url.slice(0, url.length - trim[0].length);
-    out.push(chatE(s.slice(last, m.index)).replace(/\n/g, '<br>'), `<a href="${chatE(url)}" target="_blank" rel="noopener noreferrer nofollow" dir="ltr" class="dkc-a">${chatE(url)}</a>`); last = m.index + url.length; re.lastIndex = last; }
+  s = String(s==null ? '' : s); const out = []; let last = 0; const re = /(?:https?:\/\/|www\.)[^\s<>"]+/gi; let m;
+  while((m = re.exec(s))){
+    let url = m[0];
+    for(;;){ const c = url.slice(-1); if(/[.,;:!?؟،؛'"»]/.test(c) || (c===')' && (url.match(/\(/g)||[]).length < (url.match(/\)/g)||[]).length)){ url = url.slice(0, -1); } else break; }
+    if(!/^(?:https?:\/\/|www\.)./i.test(url)){ continue; }
+    const href = /^www\./i.test(url) ? 'http://' + url : url;
+    out.push(chatE(s.slice(last, m.index)).replace(/\n/g, '<br>'), `<a href="${chatE(href)}" target="_blank" rel="noopener noreferrer nofollow" dir="ltr" class="dkc-a">${chatE(url)}</a>`);
+    last = m.index + url.length; re.lastIndex = last;
+  }
   out.push(chatE(s.slice(last)).replace(/\n/g, '<br>')); return out.join('');
 }
 function chatSize(n){ return n >= 1048576 ? (n/1048576).toFixed(1).replace('.0', '') + ' مگابایت' : Math.max(1, Math.round(n/1024)) + ' کیلوبایت'; }
