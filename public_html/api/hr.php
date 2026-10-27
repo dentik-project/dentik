@@ -74,7 +74,7 @@ switch ($action) {
             // پرونده: همه نام و سمت همکاران را برای چارت می‌بینند؛ جزئیات (حقوق، حساب، …) فقط در محدودهٔ خودش و حقوق فقط با دسترسی حقوق
             foreach ($emps as &$e) {
                 $mine = $scope === null || in_array((int)$e['id'], $scope, true);
-                if (!$mine) $e = ['id' => $e['id'], 'full_name' => $e['full_name'], 'position_id' => $e['position_id'], 'user_id' => $e['user_id'], 'active' => $e['active'], 'limited' => 1];
+                if (!$mine) $e = ['id' => $e['id'], 'full_name' => $e['full_name'], 'position_id' => $e['position_id'], 'user_id' => $e['user_id'], 'active' => $e['active'], 'person_id' => $e['person_id'] ?? null, 'status' => $e['status'] ?? null, 'limited' => 1];
                 elseif (!$pay && !($me && (int)$me['id'] === (int)$e['id']) && !$manage) { unset($e['salary'], $e['commission_pct'], $e['bank_account']); }
             } unset($e);
             $out['employees'] = $emps;

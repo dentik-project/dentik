@@ -517,7 +517,9 @@ function pettyHolderOptions(a){
   if(typeof hrEnsure==='function') hrEnsure();
   const keep = a ? +a.personId : 0;
   if(typeof HR!=='undefined' && HR.loaded && HR.employees && HR.employees.length){
-    const act = new Set(HR.employees.filter(e=>e.active!==false && e.status!=='terminated' && e.personId).map(e=>+e.personId));
+    const live = HR.employees.filter(e=>e.active!==false && e.status!=='terminated');
+    const act = new Set(live.filter(e=>e.personId).map(e=>+e.personId)), noP = new Set(live.filter(e=>!e.personId).map(e=>String(e.name||'').trim()));
+    if(noP.size) CUSTOMERS.forEach(c=>{ if(!c.mergedInto && noP.has(String(c.name||'').trim())) act.add(+c.id); });   /* پروندهٔ کارمندی بدون شخص وصل‌شده: با نام تطبیق داده می‌شود */
     return CUSTOMERS.filter(c=>!c.mergedInto && (act.has(+c.id) || c.personType==='employee' || +c.id===keep)).map(c=>[c.id, personLabel(c)]);
   }
   return CUSTOMERS.filter(c=>!c.mergedInto && (c.personType==='employee' || +c.id===keep)).map(c=>[c.id, personLabel(c)]);
