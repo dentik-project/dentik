@@ -822,7 +822,7 @@ function fin_budget_guard($pdo, $catId, $unitId, $year, $dk, $amount, $id, $purc
     $m0 = (int)$st->fetchColumn() ?: 1;
     if ($m < $m0) return;
     $spent = fin_budget_spent($pdo, $cat, $unitId, $year, (int)$year * 10000 + $m * 100 + 99, $id, $purchaseId, $fam, (int)$year * 10000 + $m0 * 100);
-    if ($spent + $amount > $budget) fail('این مبلغ از بودجهٔ «' . $cat['name'] . '» بیشتر است — مانده: ' . number_format(max(0, $budget - $spent)) . ' تومان');
+    if ($spent + $amount > $budget) fail('این مبلغ از بودجهٔ «' . $cat['name'] . '» بیشتر است — مانده: ' . number_format(max(0, $budget - $spent) * 10) . ' ریال');   // نرم‌افزار به ریال نمایش می‌دهد (ذخیره تومان)
 }
 
 // ---------- انبارها (database/migrations/0007) ----------

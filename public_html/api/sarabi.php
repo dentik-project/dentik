@@ -35,12 +35,12 @@ function sarabi_check(PDO $pdo, array $in) {
     foreach ($V as $v) {
         $no = (string)(int)$v['no']; $seen[$no] = 1; $j = $J[$no] ?? null;
         $fileAmt = array_sum(array_map(fn($l) => (int)$l['debit'], $v['lines']));
-        if (!$j) { $R['vouchers']['missing'][] = "سند $no — " . sarabi_fmt($v['date']) . ' — ' . number_format($fileAmt / 10) . ' تومان'; continue; }
+        if (!$j) { $R['vouchers']['missing'][] = "سند $no — " . sarabi_fmt($v['date']) . ' — ' . number_format($fileAmt) . ' ریال'; continue; }
         $a = array_map(fn($l) => (int)$l['debit'] . '/' . (int)$l['credit'], array_filter($v['lines'], fn($l) => (int)$l['debit'] || (int)$l['credit'])); sort($a);
         $nz = array_values(array_filter($j['lines'], fn($l) => (int)$l['debit_rial'] || (int)$l['credit_rial']));
         $b = array_map(fn($l) => (int)$l['debit_rial'] . '/' . (int)$l['credit_rial'], $nz); sort($b);
         if ($a === $b) { if (count($nz) !== count($j['lines'])) $R['vouchers']['zero_lines_only']++; }
-        else $R['vouchers']['amount'][] = "سند $no (" . sarabi_fmt($v['date']) . ', ' . mb_substr($j['desc'], 0, 40) . '): فایل ' . implode('، ', array_map(fn($x) => number_format(max(array_map('intval', explode('/', $x))) / 10), $a)) . ' — DENTIK ' . implode('، ', array_map(fn($x) => number_format(max(array_map('intval', explode('/', $x))) / 10), $b)) . ' تومان';
+        else $R['vouchers']['amount'][] = "سند $no (" . sarabi_fmt($v['date']) . ', ' . mb_substr($j['desc'], 0, 40) . '): فایل ' . implode('، ', array_map(fn($x) => number_format(max(array_map('intval', explode('/', $x)))), $a)) . ' — DENTIK ' . implode('، ', array_map(fn($x) => number_format(max(array_map('intval', explode('/', $x)))), $b)) . ' ریال';
         if ((int)$v['date'] !== $j['date']) {
             $R['vouchers']['date'][] = "سند $no: DENTIK " . sarabi_fmt($j['date']) . ' ← فایل ' . sarabi_fmt($v['date']);
             $R['fixes'][] = ['id' => "date:$no", 'kind' => 'date', 'journal' => $j['id'], 'ref' => $no, 'from' => $j['date'], 'to' => (int)$v['date'],
@@ -50,7 +50,7 @@ function sarabi_check(PDO $pdo, array $in) {
     }
     foreach ($J as $no => $j) if (!isset($seen[$no]) && $j['date'] <= $maxK) {
         $amt = array_sum(array_map(fn($l) => (int)$l['debit_rial'], $j['lines']));
-        if ($amt) $R['vouchers']['not_in_file'][] = "سند $no — " . sarabi_fmt($j['date']) . ' — ' . mb_substr($j['desc'], 0, 40) . ' — ' . number_format($amt / 10) . ' تومان';
+        if ($amt) $R['vouchers']['not_in_file'][] = "سند $no — " . sarabi_fmt($j['date']) . ' — ' . mb_substr($j['desc'], 0, 40) . ' — ' . number_format($amt) . ' ریال';
     }
     $R['vouchers']['range'] = [$minK, $maxK];
 
@@ -64,7 +64,7 @@ function sarabi_check(PDO $pdo, array $in) {
         if (abs($after) <= intdiv($amt, 1000) / 100 && abs($after) < abs($bal[$pid])) {
             $pn = $pdo->prepare("SELECT name FROM customers WHERE id=?"); $pn->execute([$pid]);
             $R['fixes'][] = ['id' => "x1000:$no", 'kind' => 'x1000', 'journal' => $j['id'], 'ref' => $no, 'amount' => $amt,
-                'label' => "سند $no (" . sarabi_fmt($j['date']) . ', ' . ($pn->fetchColumn() ?: 'شخص') . '): مبلغ ' . number_format($amt / 10) . ' تومان هزار برابر ثبت شده؛ ' . number_format($amt / 10000) . ' تومان می‌شود (ماندهٔ شخص صفر می‌شود)'];
+                'label' => "سند $no (" . sarabi_fmt($j['date']) . ', ' . ($pn->fetchColumn() ?: 'شخص') . '): مبلغ ' . number_format($amt) . ' ریال هزار برابر ثبت شده؛ ' . number_format($amt / 1000) . ' ریال می‌شود (ماندهٔ شخص صفر می‌شود)'];
         }
     }
 
@@ -75,10 +75,10 @@ function sarabi_check(PDO $pdo, array $in) {
         foreach ($F as $f) {
             $no = (int)$f['no']; $seen[$no] = 1; $d = $D[$no] ?? null;
             $tot = array_sum(array_map(fn($l) => (float)$l['qty'] * (int)$l['fee'] - (int)$l['discount'] + (int)$l['tax'], $f['lines']));
-            if (!$d) { $out['missing'][] = "شمارهٔ $no — " . sarabi_fmt($f['date']) . ' — ' . $f['party'] . ' — ' . number_format($tot / 10) . ' تومان'; continue; }
+            if (!$d) { $out['missing'][] = "شمارهٔ $no — " . sarabi_fmt($f['date']) . ' — ' . $f['party'] . ' — ' . number_format($tot) . ' ریال'; continue; }
             $diff = [];
             if ((int)$f['date'] !== $d['date']) $diff[] = 'تاریخ: فایل ' . sarabi_fmt($f['date']) . '، DENTIK ' . sarabi_fmt($d['date']);
-            if (abs($tot - $d['total']) > 10) $diff[] = 'مبلغ: فایل ' . number_format($tot / 10) . '، DENTIK ' . number_format($d['total'] / 10) . ' تومان';
+            if (abs($tot - $d['total']) > 10) $diff[] = 'مبلغ: فایل ' . number_format($tot) . '، DENTIK ' . number_format($d['total']) . ' ریال';
             $q = []; foreach ($f['lines'] as $l) { $k = sarabi_norm($l['name']); $q[$k] = ($q[$k] ?? 0) + (float)$l['qty']; }
             $qd = []; foreach ($d['lines'] as $l) { $k = sarabi_norm($l['name']); $qd[$k] = ($qd[$k] ?? 0) + (float)$l['qty']; }
             ksort($q); ksort($qd);
@@ -89,7 +89,7 @@ function sarabi_check(PDO $pdo, array $in) {
             }
             if ($diff) $out['diff'][] = "شمارهٔ $no (" . $f['party'] . '): ' . implode(' — ', $diff); else $out['same']++;
         }
-        foreach ($D as $no => $d) if (!isset($seen[$no]) && $d['date'] <= $maxK && $d['date'] >= 14050101) $out['not_in_file'][] = "شمارهٔ $no — " . sarabi_fmt($d['date']) . ' — ' . number_format($d['total'] / 10) . ' تومان';
+        foreach ($D as $no => $d) if (!isset($seen[$no]) && $d['date'] <= $maxK && $d['date'] >= 14050101) $out['not_in_file'][] = "شمارهٔ $no — " . sarabi_fmt($d['date']) . ' — ' . number_format($d['total']) . ' ریال';
     };
     $D = [];
     foreach ($pdo->query("SELECT s.id, s.legacy_ref, s.year, s.month, s.day, i.product_name, i.qty, i.price, i.discount, i.tax FROM sales s JOIN sale_items i ON i.sale_id=s.id
@@ -121,7 +121,7 @@ function sarabi_check(PDO $pdo, array $in) {
         $st = $pdo->prepare("SELECT SUM((price*qty - discount + tax)*10) FROM sale_items WHERE sale_id=?"); $st->execute([(int)$c['id']]); $td = (float)$st->fetchColumn();
         if (abs($tf - $td) > 10) continue;
         $R['fixes'][] = ['id' => 'split:' . $c['id'], 'kind' => 'split', 'sale' => (int)$c['id'], 'nos' => $nos,
-            'label' => 'فاکتور تلفیقی ' . implode(' و ', $nos) . ' (' . number_format($td / 10) . ' تومان) مثل فایل به ' . count($nos) . ' فاکتور جدا تقسیم شود'];
+            'label' => 'فاکتور تلفیقی ' . implode(' و ', $nos) . ' (' . number_format($td) . ' ریال) مثل فایل به ' . count($nos) . ' فاکتور جدا تقسیم شود'];
     }
     $D = [];
     foreach ($pdo->query("SELECT p.doc_no, p.date_key, i.description, i.product_id, i.qty, i.unit_cost, i.discount, i.tax, pr.name pname FROM fin_purchases p JOIN fin_purchase_items i ON i.purchase_id=p.id

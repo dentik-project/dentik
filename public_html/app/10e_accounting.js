@@ -143,7 +143,7 @@ function openFinJournal(id){
 function closeFinJournal(){ state.fjForm = null; state.fjLines = null; state.fjCopyDesc = ''; render(); }
 function fjRead(){
   (state.fjLines||[]).forEach((l, i)=>{ const g = f => document.getElementById(`fj-${i}-${f}`); if(!g('code')) return;
-    l.code = fjCodeOf(g('code').value); l.personId = fjPersonOf(g('person').value); l.debit = parseFa(g('debit').value); l.credit = parseFa(g('credit').value); l.note = g('note').value; });
+    l.code = fjCodeOf(g('code').value); l.personId = fjPersonOf(g('person').value); l.debit = moneyOut(g('debit').value); l.credit = moneyOut(g('credit').value); l.note = g('note').value; });
 }
 /* حساب و شخص با تایپ جست‌وجو می‌شوند (datalist): «کد — نام» و نام شخص */
 const fjAccLabel = a => `${faDigits(a.code)} — ${a.name}`;
@@ -155,15 +155,15 @@ function fjAdd(){ fjRead(); state.fjLines.push(fjEmptyLine()); render(); }
 function fjDel(i){ fjRead(); state.fjLines.splice(i, 1); if(state.fjLines.length<2) state.fjLines.push(fjEmptyLine()); render(); }
 function fjRecalc(){
   fjRead(); const d = state.fjLines.reduce((s,l)=>s+(+l.debit||0), 0), c = state.fjLines.reduce((s,l)=>s+(+l.credit||0), 0);
-  const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = fmtNum(v); };
-  set('fj-sum-d', d); set('fj-sum-c', c); const df = document.getElementById('fj-diff'); if(df) df.innerHTML = d===c ? '<span class="fin-a-receipt">متوازن</span>' : `<span class="fin-a-payment">اختلاف ${fmtNum(Math.abs(d-c))}</span>`;
+  const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = fmtMoney(v); };
+  set('fj-sum-d', d); set('fj-sum-c', c); const df = document.getElementById('fj-diff'); if(df) df.innerHTML = d===c ? '<span class="fin-a-receipt">متوازن</span>' : `<span class="fin-a-payment">اختلاف ${fmtMoney(Math.abs(d-c))}</span>`;
 }
 function finJournalFormHtml(){
   if(!state.fjForm) return '';
   const isEdit = state.fjForm!=='new', j = isEdit ? (FIN.journals||[]).find(x=>x.id===state.fjForm) : null;
   if(isEdit && !j){ state.fjForm = null; return ''; }
   const t = getCurrentPersianYMD(), d = j ? { year:j.year, month:j.month, day:j.day } : t;
-  const accs = coaLeaves(), money = (i, f, v) => `<input id="fj-${i}-${f}" class="inv-in num" data-no-value-restore inputmode="numeric" value="${v ? fmtNum(v) : ''}" placeholder="—" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):'';fjRecalc()"/>`;
+  const accs = coaLeaves(), money = (i, f, v) => `<input id="fj-${i}-${f}" class="inv-in num" data-no-value-restore inputmode="numeric" value="${v ? moneyIn(v) : ''}" placeholder="—" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):'';fjRecalc()"/>`;
   const lines = state.fjLines || [];
   const sumD = lines.reduce((s,l)=>s+(+l.debit||0), 0), sumC = lines.reduce((s,l)=>s+(+l.credit||0), 0);
   const row = (l, i) => `<tr>
@@ -199,7 +199,7 @@ async function saveFinJournal(){
   if(lines.some(l=>l.debit && l.credit)){ alert('هر ردیف فقط بدهکار یا بستانکار است.'); return; }
   if(lines.length<2){ alert('سند حداقل دو ردیف با مبلغ دارد.'); return; }
   const d = lines.reduce((s,l)=>s+l.debit, 0), c = lines.reduce((s,l)=>s+l.credit, 0);
-  if(d!==c){ alert(`جمع بدهکار (${fmtNum(d)}) و بستانکار (${fmtNum(c)}) برابر نیست.`); return; }
+  if(d!==c){ alert(`جمع بدهکار (${fmtMoney(d)}) و بستانکار (${fmtMoney(c)}) برابر نیست.`); return; }
   const body = { year:v('cal-date-year-finj'), month:v('cal-date-month-finj'), day, description:v('fj-desc'), ownerId:v('fj-owner'), lines };
   if(state.fjForm!=='new') body.id = state.fjForm;
   try{ const r = await api('fin_journal_save', {method:'POST', body}); await loadFinData(); RPT_MEMO = null; state.fjForm = r.id; sfForgetInputs('closeFinJournal'); showToast('سند ثبت شد'); render(); return true; }

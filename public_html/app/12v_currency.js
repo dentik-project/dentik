@@ -1,12 +1,12 @@
-/* ======================= واحد پول (فقط انتخاب همین کاربر، نه سراسری) =======================
-   مبلغ‌ها در دیتابیس همیشه «تومان» می‌مانند؛ فقط نمایش عوض می‌شود: ریال = ×۱۰ ، دلار = تومان ÷ نرخ دلار.
-   انتخاب و نرخ در مرورگر همین کاربر ذخیره می‌شود (کلید جدا برای هر کاربر)؛ فیلدهای ورودی مبلغ در فرم‌ها همچنان تومان‌اند. */
-const CUR_UNITS = { toman:{ word:'تومان', label:'تومان' }, rial:{ word:'ریال', label:'ریال (یک صفر بیشتر)' }, usd:{ word:'دلار', label:'دلار (با نرخ دلار)' } };
+/* ======================= واحد پول: پیش‌فرض کل نرم‌افزار «ریال» =======================
+   مبلغ‌ها در دیتابیس همیشه «تومان» می‌مانند؛ نمایش و ورود عوض می‌شود: ریال = ×۱۰ (ورود ÷۱۰)، دلار = تومان ÷ نرخ دلار (فقط نمایش).
+   در حالت ریال همهٔ فیلدهای مبلغ فرم‌ها هم ریالی‌اند (moneyIn / moneyOut). کاربر می‌تواند برای خودش تومان یا دلار را انتخاب کند. */
+const CUR_UNITS = { toman:{ word:'تومان', label:'تومان' }, rial:{ word:'ریال', label:'ریال (پیش‌فرض نرم‌افزار)' }, usd:{ word:'دلار', label:'دلار (با نرخ دلار)' } };
 const CUR = { code:'toman', rate:0, uid:null };
 function curLoad(){
   const uid = state.authUser ? bizUid() : 0;
   if(CUR.uid===uid) return CUR;
-  CUR.uid = uid; CUR.code = 'toman'; CUR.rate = 0;
+  CUR.uid = uid; CUR.code = 'rial'; CUR.rate = 0;
   try{ const o = JSON.parse(localStorage.getItem('dentik.cur.' + uid) || 'null'); if(o){ if(CUR_UNITS[o.code]) CUR.code = o.code; CUR.rate = +o.rate || 0; } }catch(e){}
   return CUR;
 }
@@ -16,6 +16,15 @@ const curRate = () => { const c = curLoad(); return c.rate > 0 ? c.rate : (typeo
 const curCode = () => { const c = curLoad(); return c.code==='usd' && !curRate() ? 'toman' : c.code; };
 const curWord = () => CUR_UNITS[curCode()].word;
 function curConv(n){ n = +n || 0; const c = curCode(); return c==='rial' ? n * 10 : c==='usd' ? n / curRate() : n; }
+/* فیلدهای ورودی مبلغ: در حالت ریال، مقدار ×۱۰ نشان داده و ÷۱۰ ذخیره می‌شود (ذخیره همیشه تومان)؛ تومان و دلار = تومان */
+const curIn = () => curCode()==='rial' ? 10 : 1;
+const curInWord = () => curIn()===10 ? 'ریال' : 'تومان';
+function moneyIn(v){ v = +v || 0; return v ? fmtNum(Math.round(v * curIn())) : ''; }
+function moneyOut(s){ const n = typeof s==='number' ? s : parseFa(String(s||'').replace(/[٬,]/g, '')); return Math.round((+n || 0) / curIn()); }
+/* مبلغ به حروف با واحد ورود (ریال یا تومان) */
+/* متن پرینت و PDF: کلمهٔ «تومان» به واحد نمایش (مبلغ‌ها با fmtMoney همان واحدند) */
+function curText(html){ return curCode()==='toman' ? html : String(html).replace(/تومان/g, curWord()); }
+function moneyWords(v){ v = +v || 0; return v ? `${faNumWords(Math.round(v * curIn()))} ${curInWord()}` : ''; }
 function fmtMoney(n){
   const v = curConv(n);
   if(curCode()==='usd') return v.toLocaleString('fa-IR', { maximumFractionDigits: Math.abs(v) >= 100 ? 0 : 2 });
@@ -36,10 +45,10 @@ function fmtTomanShort1(n){
 /* برچسب‌ها و متن‌های ثابت «تومان» بعد از هر رندر به واحد انتخابی عوض می‌شوند (فقط وقتی واحد تومان نیست) */
 function curApplyDom(){
   if(curCode()==='toman') return;
-  const root = document.getElementById('app'); if(!root) return;   /* فرم‌ها (.modal) همیشه تومان‌اند: فیلدهای مبلغشان تومان است */
-  const w = curWord(), tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-  let n; while((n = tw.nextNode())){ const t = n.nodeValue; if(t && t.indexOf('تومان')>=0 && !(n.parentNode && (/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName) || (n.parentNode.closest && n.parentNode.closest('.cur-keep, .modal'))))) n.nodeValue = t.replace(/تومان/g, w); }
-  root.querySelectorAll('[placeholder*="تومان"], [title*="تومان"]').forEach(e=>{ ['placeholder','title'].forEach(a=>{ const v = e.getAttribute(a); if(v && v.indexOf('تومان')>=0) e.setAttribute(a, v.replace(/تومان/g, w)); }); });
+  const root = document.getElementById('app'); if(!root) return;   /* در حالت ریال فرم‌ها هم ریالی‌اند؛ در حالت دلار فرم‌ها (.modal) همان تومان می‌مانند */
+  const w = curWord(), keepSel = curIn()===10 ? '.cur-keep, .tk-proto, .sf-protobox, .tkf-nl, .note-body' : '.cur-keep, .modal', tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  let n; while((n = tw.nextNode())){ const t = n.nodeValue; if(t && t.indexOf('تومان')>=0 && !(n.parentNode && (/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName) || (n.parentNode.closest && n.parentNode.closest(keepSel))))) n.nodeValue = t.replace(/تومان/g, w); }
+  root.querySelectorAll('[placeholder*="تومان"], [title*="تومان"]').forEach(e=>{ if(e.closest(keepSel)) return; ['placeholder','title'].forEach(a=>{ const v = e.getAttribute(a); if(v && v.indexOf('تومان')>=0) e.setAttribute(a, v.replace(/تومان/g, w)); }); });
 }
 function curSetCode(code){ const c = curLoad(); if(!CUR_UNITS[code]) return; c.code = code; if(code==='usd' && !(c.rate > 0) && curRate()) c.rate = curRate(); curSave(); render(); }
 function curSetRate(v){ const c = curLoad(); c.rate = Math.max(0, parseFa(String(v||'').replace(/[٬,]/g,''))||0); curSave(); render(); }

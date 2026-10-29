@@ -142,9 +142,9 @@ function pageAssetsTab(){
     { id:'method', label:'روش استهلاک', defaultHidden:true, text:a=>ASSET_METHOD[a.method], cell:a=>ASSET_METHOD[a.method] },
     { id:'life', label:'عمر مفید (ماه)', defaultHidden:true, sort:a=>a.lifeMonths, text:a=>String(a.lifeMonths), cell:a=>`<span class="num">${fmtNum(a.lifeMonths)}</span>` },
     { id:'cost', label:'بهای تمام‌شده', range:'num', sort:a=>N.get(a.id).gross, total:L=>`<b class="num">${fmtMoney(L.reduce((t, a)=>t + N.get(a.id).gross, 0))}</b>`, text:a=>String(N.get(a.id).gross), cell:a=>`<span class="num">${fmtMoney(N.get(a.id).gross)}</span>` },
-    { id:'accdep', label:'استهلاک انباشته', range:'num', sort:a=>N.get(a.id).accDep, total:L=>`<b class="num">${fmtNum(L.reduce((t, a)=>t + N.get(a.id).accDep, 0))}</b>`, text:a=>String(N.get(a.id).accDep), cell:a=>`<span class="num">${fmtNum(N.get(a.id).accDep)}</span>` },
-    { id:'imp', label:'کاهش ارزش انباشته', range:'num', defaultHidden:true, sort:a=>N.get(a.id).accImp, total:L=>`<b class="num">${fmtNum(L.reduce((t, a)=>t + N.get(a.id).accImp, 0))}</b>`, text:a=>String(N.get(a.id).accImp), cell:a=>`<span class="num">${fmtNum(N.get(a.id).accImp)}</span>` },
-    { id:'nbv', label:'ارزش دفتری', range:'num', sort:a=>N.get(a.id).nbv, total:L=>`<b class="num">${fmtNum(L.reduce((t, a)=>t + N.get(a.id).nbv, 0))}</b>`, text:a=>String(N.get(a.id).nbv), cell:a=>`<b class="num">${fmtNum(N.get(a.id).nbv)}</b>` },
+    { id:'accdep', label:'استهلاک انباشته', range:'num', sort:a=>N.get(a.id).accDep, total:L=>`<b class="num">${fmtMoney(L.reduce((t, a)=>t + N.get(a.id).accDep, 0))}</b>`, text:a=>String(N.get(a.id).accDep), cell:a=>`<span class="num">${fmtMoney(N.get(a.id).accDep)}</span>` },
+    { id:'imp', label:'کاهش ارزش انباشته', range:'num', defaultHidden:true, sort:a=>N.get(a.id).accImp, total:L=>`<b class="num">${fmtMoney(L.reduce((t, a)=>t + N.get(a.id).accImp, 0))}</b>`, text:a=>String(N.get(a.id).accImp), cell:a=>`<span class="num">${fmtMoney(N.get(a.id).accImp)}</span>` },
+    { id:'nbv', label:'ارزش دفتری', range:'num', sort:a=>N.get(a.id).nbv, total:L=>`<b class="num">${fmtMoney(L.reduce((t, a)=>t + N.get(a.id).nbv, 0))}</b>`, text:a=>String(N.get(a.id).nbv), cell:a=>`<b class="num">${fmtMoney(N.get(a.id).nbv)}</b>` },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['active','در اختیار'],['disposed','واگذارشده']], match:(a,v)=>(N.get(a.id).disposed ? 'disposed' : 'active')===v,
       text:a=>N.get(a.id).disposed ? 'واگذارشده' : 'در اختیار', cell:a=>N.get(a.id).disposed ? stPill('واگذارشده','n') : stPill('در اختیار','g') },
   ];
@@ -168,10 +168,10 @@ function closeAsset(){ state.assetForm = null; state.assetEv = null; render(); }
 function assetVal(id){ return (document.getElementById(id)||{}).value || ''; }
 function assetRead(){
   const F = state.assetForm; if(!F) return;
-  const g = (id, k, num) => { const el = document.getElementById(id); if(el) F[k] = num ? parseFa(el.value) : el.value; };
+  const g = (id, k, num) => { const el = document.getElementById(id); if(el) F[k] = num===2 ? moneyOut(el.value) : num ? parseFa(el.value) : el.value; };   /* 2 = مبلغ (واحد ورود) */
   g('as-name','name'); g('as-code','code'); g('as-cat','category'); g('as-serial','serial'); g('as-loc','location'); g('as-cust','custodianUserId'); g('as-note','note');
-  g('as-cost','cost',1); g('as-res','residual',1); g('as-life','lifeMonths',1); g('as-method','method'); g('as-fund','funding'); g('as-acc','accountId',1); g('as-opdep','openingAccDep',1);
-  g('as-dispamt','dispAmount',1); g('as-dispacc','dispAccountId',1); g('as-dispnote','dispNote');
+  g('as-cost','cost',2); g('as-res','residual',2); g('as-life','lifeMonths',1); g('as-method','method'); g('as-fund','funding'); g('as-acc','accountId',1); g('as-opdep','openingAccDep',2);
+  g('as-dispamt','dispAmount',2); g('as-dispacc','dispAccountId',1); g('as-dispnote','dispNote');
   const sup = document.getElementById('as-sup'); if(sup){ const n = srchNorm(sup.value), c = CUSTOMERS.find(x=>!x.mergedInto && srchNorm(x.name)===n); F.supplierId = c ? c.id : 0; F.supplierText = sup.value; }
   const y = document.getElementById('cal-date-year-asacq'); if(y){ F.acqYear = y.value; F.acqMonth = assetVal('cal-date-month-asacq'); F.acqDay = assetVal('cal-date-day-asacq'); }
   const dy = document.getElementById('cal-date-year-asdisp'); if(dy){ F.dispYear = dy.value; F.dispMonth = assetVal('cal-date-month-asdisp'); F.dispDay = assetVal('cal-date-day-asdisp'); }
@@ -181,7 +181,7 @@ function assetSetTab(t){ assetRead(); state.assetTab = t; render(); }
 function assetToggleDisp(on){ assetRead(); const F = state.assetForm; F.disposed = on; if(on && !F.dispYear){ const t = getCurrentPersianYMD(); Object.assign(F, { dispYear:t.year, dispMonth:t.month, dispDay:t.day }); } render(); }
 function assetFormHtml(){
   const F = state.assetForm; if(!F) return '';
-  const isEdit = !!F.id, can = isEdit ? perm('asset.edit') : perm('asset.create'), money = (id, v, ph) => `<input id="${id}" class="num" inputmode="numeric" value="${v ? fmtNum(v) : ''}" placeholder="${ph||'۰'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" ${can ? '' : 'disabled'}/>`;
+  const isEdit = !!F.id, can = isEdit ? perm('asset.edit') : perm('asset.create'), money = (id, v, ph) => `<input id="${id}" class="num" inputmode="numeric" value="${v ? moneyIn(v) : ''}" placeholder="${ph||'۰'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" ${can ? '' : 'disabled'}/>`;
   const txt = (id, v, ph) => `<input id="${id}" value="${assetEsc(v)}" placeholder="${ph||''}" ${can ? '' : 'disabled'}/>`;
   const accOpts = sel => `<option value="">— انتخاب حساب —</option>` + (FIN.accounts||[]).filter(a=>a.active!==false || a.id===sel).map(a=>`<option value="${a.id}" ${a.id===sel ? 'selected' : ''}>${assetEsc(a.name)}</option>`).join('');
   const sups = CUSTOMERS.filter(c=>!c.mergedInto && (c.personType==='supplier' || c.id===F.supplierId));
@@ -200,7 +200,7 @@ function assetFormHtml(){
     </div><div class="field"><label>توضیح</label><textarea id="as-note" rows="2" ${can ? '' : 'disabled'}>${assetEsc(F.note)}</textarea></div></div>`;
   body += `<div ${show('value')}><div class="ip-head ip-3">
       <div class="field"><label>تاریخ تحصیل / آمادهٔ استفاده *</label>${calendarPopupHtml('asacq', F.acqYear, F.acqMonth, F.acqDay)}</div>
-      <div class="field"><label>بهای تمام‌شده (ریال) *</label>${money('as-cost', F.cost)}</div>
+      <div class="field"><label>بهای تمام‌شده (تومان) *</label>${money('as-cost', F.cost)}</div>
       <div class="field"><label>ارزش باقی‌مانده (اسقاط)</label>${money('as-res', F.residual)}</div>
       <div class="field"><label>عمر مفید (ماه) *</label><input id="as-life" class="num" inputmode="numeric" value="${F.lifeMonths ? faDigits(F.lifeMonths) : ''}" placeholder="مثلاً ۶۰" oninput="this.value=faDigits(parseFa(this.value)||'')" ${can ? '' : 'disabled'}/></div>
       <div class="field"><label>روش استهلاک</label><select id="as-method" ${can ? '' : 'disabled'}>${Object.entries(ASSET_METHOD).map(([k, l])=>`<option value="${k}" ${F.method===k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -221,7 +221,7 @@ function assetFormHtml(){
         <div class="field"><label>مبلغ دریافتی (صفر = اسقاط)</label>${money('as-dispamt', F.dispAmount)}</div>
         <div class="field"><label>واریز به حساب</label><select id="as-dispacc" ${can ? '' : 'disabled'}>${accOpts(F.dispAccountId)}</select></div></div>
         <div class="field"><label>شرح</label>${txt('as-dispnote', F.dispNote, 'مثلاً فروش به …، سرقت، خرابی')}</div>
-        ${(()=>{ const s = assetSchedule(Object.assign({}, a, { dispKey:finKey(F.dispYear, F.dispMonth, F.dispDay) })).S, c = s.gross - s.accDep - s.accImp, gl = (F.dispAmount||0) - c; return `<div class="tf-note">ارزش دفتری در تاریخ واگذاری حدود <b class="num">${fmtNum(c)}</b> ریال — ${gl>=0 ? `سود واگذاری <b class="num">${fmtNum(gl)}</b>` : `زیان واگذاری <b class="num">${fmtNum(-gl)}</b>`}. بعد از ذخیره، استهلاک متوقف و دارایی از دفاتر برداشته می‌شود.</div>`; })()}` : ''}</div>`;
+        ${(()=>{ const s = assetSchedule(Object.assign({}, a, { dispKey:finKey(F.dispYear, F.dispMonth, F.dispDay) })).S, c = s.gross - s.accDep - s.accImp, gl = (F.dispAmount||0) - c; return `<div class="tf-note">ارزش دفتری در تاریخ واگذاری حدود <b class="num">${fmtMoney(c)}</b> ریال — ${gl>=0 ? `سود واگذاری <b class="num">${fmtMoney(gl)}</b>` : `زیان واگذاری <b class="num">${fmtMoney(-gl)}</b>`}. بعد از ذخیره، استهلاک متوقف و دارایی از دفاتر برداشته می‌شود.</div>`; })()}` : ''}</div>`;
   }
   const now = isEdit ? assetNow(ASSETS.list.find(x=>x.id===F.id) || F) : null;
   const summary = now ? `<div class="as-sum"><span>بها <b class="num">${fmtMoney(now.gross)}</b></span><span>استهلاک انباشته <b class="num">${fmtNum(now.accDep)}</b></span>${now.accImp ? `<span>کاهش ارزش <b class="num">${fmtNum(now.accImp)}</b></span>` : ''}<span>ارزش دفتری امروز <b class="num">${fmtNum(now.nbv)}</b></span>${now.disposed ? stPill('واگذارشده','n') : ''}</div>` : '';
@@ -237,8 +237,8 @@ function assetScheduleTableHtml(sch, today){
   const ty = assetYM(today)[0];
   return `<div class="ip-wrap" style="max-height:420px;overflow:auto"><table class="fin-jr"><thead><tr><th>دوره</th><th>استهلاک</th><th>استهلاک انباشته</th><th>کاهش ارزش انباشته</th><th>ارزش دفتری پایان دوره</th><th>رویداد</th></tr></thead><tbody>
     ${Object.keys(years).map(y=>{ const R = years[y], last = R[R.length-1], sum = R.reduce((s, r)=>s + r.dep, 0);
-      return `<tr class="as-yr ${+y===ty ? 'cur' : ''}"><td><b>سال ${faDigits(y)}</b></td><td class="num"><b>${fmtMoney(sum)}</b></td><td class="num">${fmtNum(last.accDep)}</td><td class="num">${fmtNum(last.accImp)}</td><td class="num"><b>${fmtNum(last.nbv)}</b></td><td></td></tr>`
-        + R.map(r=>`<tr class="${r.key>today ? 'fin-dim' : ''}"><td>${MONTHS[r.m-1]}</td><td class="num">${fmtNum(r.dep)}</td><td class="num">${fmtNum(r.accDep)}</td><td class="num">${fmtNum(r.accImp)}</td><td class="num">${fmtNum(r.nbv)}</td><td>${evTxt(r)}</td></tr>`).join(''); }).join('')}
+      return `<tr class="as-yr ${+y===ty ? 'cur' : ''}"><td><b>سال ${faDigits(y)}</b></td><td class="num"><b>${fmtMoney(sum)}</b></td><td class="num">${fmtMoney(last.accDep)}</td><td class="num">${fmtMoney(last.accImp)}</td><td class="num"><b>${fmtMoney(last.nbv)}</b></td><td></td></tr>`
+        + R.map(r=>`<tr class="${r.key>today ? 'fin-dim' : ''}"><td>${MONTHS[r.m-1]}</td><td class="num">${fmtMoney(r.dep)}</td><td class="num">${fmtMoney(r.accDep)}</td><td class="num">${fmtMoney(r.accImp)}</td><td class="num">${fmtMoney(r.nbv)}</td><td>${evTxt(r)}</td></tr>`).join(''); }).join('')}
     </tbody></table></div><div class="tf-note">ماه‌های کم‌رنگ هنوز نرسیده‌اند (پیش‌بینی). سند استهلاک هر ماه در پایان همان ماه در دفتر کل می‌آید.</div>`;
 }
 function assetEventsHtml(a, can){
@@ -250,7 +250,7 @@ function assetEventsHtml(a, can){
     ${can ? (E ? `<div class="ip-head ip-3" style="margin-top:12px">
         <div class="field"><label>نوع</label><select id="asev-kind"><option value="impair" ${E.kind==='impair' ? 'selected' : ''}>کاهش ارزش (IAS 36)</option><option value="reval" ${E.kind==='reval' ? 'selected' : ''}>تجدید ارزیابی (+ افزایش / − کاهش)</option></select></div>
         <div class="field"><label>تاریخ</label>${calendarPopupHtml('asev', E.year, E.month, E.day)}</div>
-        <div class="field"><label>مبلغ (ریال)</label><input id="asev-amt" class="num" inputmode="numeric" placeholder="برای کاهش در تجدید ارزیابی: با − شروع کنید"/></div></div>
+        <div class="field"><label>مبلغ (تومان)</label><input id="asev-amt" class="num" inputmode="numeric" placeholder="برای کاهش در تجدید ارزیابی: با − شروع کنید"/></div></div>
         <div class="field"><label>شرح / مستند</label><input id="asev-note" placeholder="مثلاً گزارش کارشناس رسمی، خرابی جزئی"/></div>
         <div class="bp-outs"><button type="button" class="btn" onclick="saveAssetEvent()">ثبت رویداد</button><button type="button" class="btn secondary" onclick="state.assetEv=null;render()">انصراف</button></div>`
       : `<button type="button" class="inv-add" style="margin-top:10px" onclick="assetNewEvent()">+ ثبت کاهش ارزش یا تجدید ارزیابی</button>`) : ''}
@@ -259,7 +259,7 @@ function assetEventsHtml(a, can){
 function assetNewEvent(){ assetRead(); const t = getCurrentPersianYMD(); state.assetEv = { kind:'impair', year:t.year, month:t.month, day:t.day }; render(); }
 async function saveAssetEvent(){
   const F = state.assetForm; if(!F || !F.id) return;
-  const raw = assetVal('asev-amt'), neg = /^\s*[-−]/.test(raw), amount = parseFa(raw) * (neg ? -1 : 1);
+  const raw = assetVal('asev-amt'), neg = /^\s*[-−]/.test(raw), amount = moneyOut(raw) * (neg ? -1 : 1);
   const body = { assetId:F.id, kind:assetVal('asev-kind'), year:assetVal('cal-date-year-asev'), month:assetVal('cal-date-month-asev'), day:assetVal('cal-date-day-asev'), amount, note:assetVal('asev-note') };
   try{ await api('asset_event_save', {method:'POST', body}); state.assetEv = null; await assetReload(); showToast('رویداد ثبت شد'); render(); }
   catch(e){ alert(e.message || 'ثبت نشد'); }

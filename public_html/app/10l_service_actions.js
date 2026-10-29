@@ -26,7 +26,7 @@ function svcActionsHtml(){
   const left = s => saleTotal(s.id) - (FIN.loaded ? finSalePaid(s.id) : 0);
   const btn = (label, js, dis, tip) => `<button type="button" class="sa-btn" ${dis ? `disabled title="${tip||''}" style="opacity:.45;cursor:default"` : `onclick="${js}"`}>${ICO.plus}<span>${label}</span></button>`;
   return `<div class="svc-acts" style="border-top:1px solid var(--border);padding-top:12px;margin-top:4px">
-    ${sales.length ? `<div class="svc-sales">${sales.map(s=>{ const l = left(s); return `<a class="svc-sale" onclick="openSaleModal(null, ${s.id})"><span>فاکتور خدمات <b class="num">${faDigits(saleNo(s))}</b></span><span class="num">${fmtMoney(saleTotal(s.id))}</span>${FIN.loaded ? (l>0 ? stPill(`مانده ${fmtNum(l)}`, 'r') : stPill('تسویه', 'g')) : ''}</a>`; }).join('')}</div>` : ''}
+    ${sales.length ? `<div class="svc-sales">${sales.map(s=>{ const l = left(s); return `<a class="svc-sale" onclick="openSaleModal(null, ${s.id})"><span>فاکتور خدمات <b class="num">${faDigits(saleNo(s))}</b></span><span class="num">${fmtMoney(saleTotal(s.id))}</span>${FIN.loaded ? (l>0 ? stPill(`مانده ${fmtMoney(l)}`, 'r') : stPill('تسویه', 'g')) : ''}</a>`; }).join('')}</div>` : ''}
   </div>`;
 }
 function svcNewInvoice(){
@@ -117,7 +117,7 @@ function svcStepDocsHtml(kind){
   const free = FIN.loaded && cid ? FIN.txns.filter(t=>t.kind==='receipt' && +t.personId===+cid && !t.saleId).sort((a, b)=>b.key - a.key).slice(0, 30) : [];
   return `<div class="svc-step">
     ${sales.length ? `<div class="svc-sales">${sales.map(s=>{ const l = left(s); return `<div class="svc-sale"><a onclick="openSaleModal(null, ${s.id})"><span>${s.warranty ? 'فاکتور گارانتی' : 'فاکتور خدمات'} <b class="num">${faDigits(saleNo(s))}</b></span></a>
-      <span class="num">${s.warranty ? 'گارانتی — بدون دریافت' : l>0 ? 'مانده ' + fmtNum(l) : 'تسویه‌شده'}</span></div>`; }).join('')}</div>` : '<div class="fin-dim" style="margin-bottom:8px">اول در مرحلهٔ «صدور فاکتور» فاکتور خدمات را وصل کنید.</div>'}
+      <span class="num">${s.warranty ? 'گارانتی — بدون دریافت' : l>0 ? 'مانده ' + fmtMoney(l) : 'تسویه‌شده'}</span></div>`; }).join('')}</div>` : '<div class="fin-dim" style="margin-bottom:8px">اول در مرحلهٔ «صدور فاکتور» فاکتور خدمات را وصل کنید.</div>'}
     ${rec.length ? `<div class="sa-list">${rec.map(t=>`<div onclick="openFinTxn(${t.id})" style="cursor:pointer"><span>${fmtDateShort(t.day, t.month, t.year)} · ${mkLabel(FIN_METHODS, t.method)}${(finAcc(t.accountId)||{}).name ? ' · ' + finAcc(t.accountId).name : ''}</span><b class="num">${fmtMoney(t.amount)}</b></div>`).join('')}</div>` : ''}
     <div class="sa-bar">${btn('ثبت دریافت', 'svcReceipt()', !last || !fin || last.warranty, !last ? 'اول فاکتور خدمات را وصل کنید' : last.warranty ? 'فاکتور گارانتی دریافت ندارد' : 'دسترسی ثبت دریافت ندارید')}${pickBtn('انتخاب از دریافت‌های موجود', 'receipt', !last || !free.length || last.warranty, 'دریافتِ بدون فاکتورِ این مشتری نیست')}</div>
     ${pick==='receipt' ? `<div class="svc-pick">${free.map(t=>`<button type="button" onclick="svcLinkReceipt(${t.id})"><span>${fmtDateShort(t.day, t.month, t.year)} · ${mkLabel(FIN_METHODS, t.method)}</span><b class="num">${fmtMoney(t.amount)}</b></button>`).join('')}</div>` : ''}

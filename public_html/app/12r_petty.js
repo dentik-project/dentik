@@ -37,7 +37,7 @@ function pettyHtml(){
     { id:'by', label:'تأییدکننده', filter:true, text:apprBy, cell:t=>t.kind==='transfer' ? '—' : (apprBy(t) || '<span class="fin-dim">—</span>') },
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:t=>docUserName(t.createdBy), cell:t=>docUserName(t.createdBy)||'—' },
   ];
-  const chips = funds.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+personLabel(custById(a.personId)) : ''}</div><div class="pt-v num" title="موجودی فعلی">${fmtMoney(finAccBalance(a.id))}</div><div class="pt-h">موجودی اول دوره: <span class="num">${fmtMoney(finAccBalance(a.id, P.a - 1))}</span></div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
+  const chips = funds.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+personLabel(custById(a.personId)) : ''}</div><div class="pt-v num" title="موجودی فعلی">${fmtMoney(finAccBalance(a.id))}</div><div class="pt-h">موجودی اول دوره: <span class="num">${fmtMoney(finAccBalance(a.id, P.a - 1))}</span></div>${a.limit ? `<div class="pt-h">سقف ${fmtMoney(a.limit)}</div>` : ''}</div>`).join('');
   const canAdd = perm('petty.create') && pettyUsable().length;
   return pageShell({ title:'تنخواه', tableKey:'pettyTxns', tools:`${dateFilterDropdownHtml('fin')}${dtToolsHtml('pettyTxns', cols)}
       ${canAdd ? `<button class="btn secondary" onclick="openPettyTxn('new','receipt')">+ دریافت</button><button class="btn" onclick="openPettyTxn('new','payment')">+ پرداخت</button>` : ''}`,
@@ -62,7 +62,7 @@ function pettyTxnFormHtml(){
   const cats = finCatTree(types, true).filter(x=>pettyCatOk(accSel, x.c) || (t && t.catId===x.c.id)).map(x=>`<option value="${x.c.id}" ${t && t.catId===x.c.id ? 'selected' : ''}>${x.depth ? '— ' : ''}${x.c.name}</option>`).join('');
   return stdFormHtml({ entity:kind==='payment' ? 'پرداخت تنخواه' : 'دریافت تنخواه', isEdit, name:t ? finSubject(t) : '', width:520, onSave:'savePettyTxn()', onClose:'closePettyTxn', onDelete:isEdit && perm('petty.delete') ? `deletePettyTxn(${t.id})` : null, readOnly:isEdit && !perm('petty.edit'), body:`
     <div class="sf-row">
-      <div class="field"><label>مبلغ (تومان)</label><input id="pt-amount" class="num fin-amount-in" inputmode="numeric" placeholder="۰" value="${t ? fmtNum(t.amount) : ''}" oninput="finAmountInput(this)"/><div class="de-hint" id="ft-words">${t ? faNumWords(t.amount)+' تومان' : ''}</div></div>
+      <div class="field"><label>مبلغ (تومان)</label><input id="pt-amount" class="num fin-amount-in" inputmode="numeric" placeholder="۰" value="${t ? moneyIn(t.amount) : ''}" oninput="finAmountInput(this)"/><div class="de-hint" id="ft-words">${t ? faNumWords(t.amount)+' تومان' : ''}</div></div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('pettytx', d.year, d.month, d.day)}</div>
     </div>
     <div class="sf-row">
@@ -78,7 +78,7 @@ function pettyTxnFormHtml(){
 }
 async function savePettyTxn(){
   const v = id => (document.getElementById(id)||{}).value || '';
-  const amount = parseFa(v('pt-amount'));
+  const amount = moneyOut(v('pt-amount'));
   if(!(amount>0)){ alert('مبلغ را وارد کنید.'); return; }
   if(!v('cal-date-day-pettytx')){ alert('تاریخ را انتخاب کنید.'); return; }
   if(!v('pt-acc')){ alert('تنخواه را انتخاب کنید.'); return; }
@@ -155,7 +155,7 @@ function pettyReportHtml(){
   const pay = rows.filter(t=>t.kind==='payment').reduce((a,t)=>a+t.amount, 0), rec = rows.filter(t=>t.kind==='receipt').reduce((a,t)=>a+t.amount, 0);
   nodes.push({ id:'tot', label:'جمع', vals:[pay, rec + chgSum, rec + chgSum - pay], cls:'rt-net rt-final' });
   const pick = pgSelectHtml('pettyRepFund', [['', funds.length>1 ? 'همهٔ تنخواه‌ها' : 'تنخواه من'], ...funds.map(f=>[String(f.id), `${f.name}${f.personId ? ' — '+personLabel(custById(f.personId)) : ''}`])], one ? String(one.id) : '', "state.pettyRepFund='%V%';render()");
-  const chips = fs.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+personLabel(custById(a.personId)) : ''}</div><div class="pt-v num" title="موجودی فعلی">${fmtMoney(finAccBalance(a.id))}</div><div class="pt-h">موجودی اول دوره: <span class="num">${fmtMoney(finAccBalance(a.id, P.a - 1))}</span></div>${a.limit ? `<div class="pt-h">سقف ${fmtNum(a.limit)}</div>` : ''}</div>`).join('');
+  const chips = fs.map(a=>`<div class="pt-c"><div class="pt-l">${a.name}${a.personId ? ' — '+personLabel(custById(a.personId)) : ''}</div><div class="pt-v num" title="موجودی فعلی">${fmtMoney(finAccBalance(a.id))}</div><div class="pt-h">موجودی اول دوره: <span class="num">${fmtMoney(finAccBalance(a.id, P.a - 1))}</span></div>${a.limit ? `<div class="pt-h">سقف ${fmtMoney(a.limit)}</div>` : ''}</div>`).join('');
   return rptShell('گزارش تنخواه', `${finNotes()}${fs.length ? `<div class="pt-cards">${chips}</div>` : ''}
     ${rptTreeHtml('ptr', ['پرداخت', 'دریافت', 'خالص'], nodes, { first:'سرفصل' })}
     <div class="tf-note">روی هر سرفصل بزنید تا ریز رسیدهایش باز شود؛ روی هر ریز بزنید تا خود سند باز شود. مدیر همهٔ تنخواه‌ها را می‌بیند و هر تنخواه‌دار فقط تنخواه خودش را. مانده کارت‌ها موجودی دفتری فعلی است.</div>`, pick);

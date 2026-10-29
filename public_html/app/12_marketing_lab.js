@@ -676,8 +676,8 @@ function mkCampaignsHtml(rpt){
     { id:'leads', label:'لید', sort:r=>r.m.leads, cell:r=>mkInt(r.m.leads) },
     { id:'cust', label:'مشتری جدید', sort:r=>r.m.newCustomers, cell:r=>mkInt(r.m.newCustomers) },
     { id:'revenue', label:'فروش', sort:r=>r.m.revenue, cell:r=>fmtMoney(Math.round(r.m.revenue)) },
-    { id:'cpl', label:'CPL', sort:r=>r.m.cpl||0, cell:r=>r.m.cpl===null? '—' : fmtNum(Math.round(r.m.cpl)) },
-    { id:'cac', label:'CAC', sort:r=>r.m.cac||0, cell:r=>r.m.cac===null? '—' : fmtNum(Math.round(r.m.cac)) },
+    { id:'cpl', label:'CPL', sort:r=>r.m.cpl||0, cell:r=>r.m.cpl===null? '—' : fmtMoney(Math.round(r.m.cpl)) },
+    { id:'cac', label:'CAC', sort:r=>r.m.cac||0, cell:r=>r.m.cac===null? '—' : fmtMoney(Math.round(r.m.cac)) },
     { id:'roas', label:'ROAS', sort:r=>r.m.roas||0, cell:r=>mkRoas(r.m.roas) },
   ];
   if(rpt) return pageShell({ title:'کمپین‌ها', tools:`${mkPeriodTool()}${dtSearchBoxHtml('rptMkCampaigns', cols)}`, body:`${mkNotReadyHtml()}${dentikTable('rptMkCampaigns', { cols, list:rows, totals:false, emptyText:'کمپینی ثبت نشده' })}
@@ -723,7 +723,7 @@ function mkCampaignFormHtml(){
   const ro = !perm('campaign.edit');
   const chIds = String(meta.channel_ids||'').split(',').filter(Boolean), prIds = String(meta.product_ids||'').split(',').filter(Boolean);
   const checks = (name, list, sel) => `<div class="mk-checks">${list.map(([v,l])=>`<label><input type="checkbox" name="${name}" value="${v}" ${sel.includes(String(v))?'checked':''} ${ro?'disabled':''}/> ${l}</label>`).join('') || '<span style="color:var(--ink-faint)">—</span>'}</div>`;
-  const money = (id, v) => `<input id="${id}" type="text" inputmode="numeric" value="${+v? fmtNum(v) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/>`;
+  const money = (id, v) => `<input id="${id}" type="text" inputmode="numeric" value="${+v? moneyIn(v) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/>`;
   const today = getCurrentPersianYMD();
   const tgtL = +meta.target_leads, tgtR = +meta.target_revenue;
   return stdFormHtml({ entity:'کمپین', isEdit:true, name:c.name, width:620, readOnly:ro, onSave: ro? null : 'saveMkCampaign()', onClose:'closeMkCampaign',
@@ -734,7 +734,7 @@ function mkCampaignFormHtml(){
       <div><span>لید</span><b class="num">${mkInt(m.leads)}</b>${tgtL? `<i>هدف: ${fmtNum(tgtL)}</i>` : ''}</div>
       <div><span>مشتری جدید</span><b class="num">${mkInt(m.newCustomers)}</b><i>${statusBadge3(c.data.status)}</i></div>
       <div><span>فروش</span><b class="num">${fmtMoney(Math.round(m.revenue))}</b>${tgtR? `<i>${mkPct(rate(m.revenue, tgtR))} از هدف</i>` : ''}</div>
-      <div><span>CPL</span><b class="num">${m.cpl===null?'—':fmtNum(Math.round(m.cpl))}</b></div>
+      <div><span>CPL</span><b class="num">${m.cpl===null?'—':fmtMoney(Math.round(m.cpl))}</b></div>
       <div><span>ROAS</span><b class="num">${mkRoas(m.roas)}</b></div>
     </div>
     <div class="sf-row"><div class="field"><label>هدف کمپین</label>${mkSelectHtml('mkc-objective', MK_OBJECTIVES, meta.objective, null, ro?'disabled':'')}</div>
@@ -757,7 +757,7 @@ async function saveMkCampaign(){
   const body = { runId:id, objective:v('mkc-objective'), ownerId:v('mkc-owner'),
     startYear: sd? v('cal-date-year-mkcstart') : '', startMonth: sd? v('cal-date-month-mkcstart') : '', startDay: sd,
     endYear: ed? v('cal-date-year-mkcend') : '', endMonth: ed? v('cal-date-month-mkcend') : '', endDay: ed,
-    budget:parseFa(v('mkc-budget')), segmentId:v('mkc-segment'), targetLeads:parseFa(v('mkc-tleads')), targetRevenue:parseFa(v('mkc-trevenue')),
+    budget:moneyOut(v('mkc-budget')), segmentId:v('mkc-segment'), targetLeads:parseFa(v('mkc-tleads')), targetRevenue:moneyOut(v('mkc-trevenue')),
     manualLeads:parseFa(v('mkc-mleads')), channelIds:checked('mkc-ch'), productIds:checked('mkc-pr') };
   try{ await api('mk_campaign_meta_save', {method:'POST', body}); await loadMkData(); closeMkCampaign(); return true; }
   catch(e){ alert(e.message||'خطا در ثبت کمپین'); }
@@ -782,12 +782,12 @@ function mkAdsHtml(rpt){
     { id:'cat', label:'دستهٔ هزینه', filter:true, text:r=>mkCostCatName(mkAdTypeCat(r.ad.type)), cell:r=>mkCostCatName(mkAdTypeCat(r.ad.type))||'—' },
     { id:'type', label:'روش', filter:true, text:r=>r.ad.type||'', cell:r=>r.ad.type||'—' },
     { id:'cost', label:'هزینه در بازه', sort:r=>r.cost, cell:r=>`${fmtMoney(Math.round(r.cost))}${r.fr<0.999 ? ` <span class="fin-dim" title="سهم روزهای داخل بازه از کل ${fmtNum(r.days)} روز اجرای تبلیغ">(${fmtNum(Math.round(r.fr*100))}٪)</span>` : ''}`, total:l=>fmtNum(Math.round(l.reduce((s,r)=>s+r.cost,0))) },
-    { id:'full', label:'کل هزینهٔ تبلیغ', defaultHidden:true, sort:r=>r.full, cell:r=>fmtNum(r.full) },
+    { id:'full', label:'کل هزینهٔ تبلیغ', defaultHidden:true, sort:r=>r.full, cell:r=>fmtMoney(r.full) },
     { id:'imp', label:'نمایش', sort:r=>r.n.impressions, cell:r=>r.n.impressions? fmtNum(Math.round(r.n.impressions)) : '—' },
     { id:'clicks', label:'کلیک', sort:r=>r.n.clicks, cell:r=>r.n.clicks? fmtNum(Math.round(r.n.clicks)) : '—' },
     { id:'ctr', label:'CTR', cell:r=>r.n.impressions? fmtPct(rate(r.n.clicks, r.n.impressions)) : '—' },
-    { id:'cpc', label:'CPC', cell:r=>r.n.clicks? fmtNum(Math.round(r.cost/r.n.clicks)) : '—' },
-    { id:'cpm', label:'CPM', cell:r=>r.n.impressions? fmtNum(Math.round(r.cost/r.n.impressions*1000)) : '—' },
+    { id:'cpc', label:'CPC', cell:r=>r.n.clicks? fmtMoney(Math.round(r.cost/r.n.clicks)) : '—' },
+    { id:'cpm', label:'CPM', cell:r=>r.n.impressions? fmtMoney(Math.round(r.cost/r.n.impressions*1000)) : '—' },
     { id:'leads', label:'لید', sort:r=>r.leads, cell:r=>fmtNum(r.leads) },
     { id:'cpl', label:'CPL', cell:r=>r.leads? fmtMoney(Math.round(r.cost/r.leads)) : '—' },
   ];
@@ -821,7 +821,7 @@ function mkAdFormHtml(){
     <div class="sf-row"><div class="field"><label>کانال</label>${mkSelectHtml('mka-channel', MKT_CHANNELS.map(c=>[c.id, c.name]), ad? ad.channelId : '', null, ro?'disabled':'')}</div>
       <div class="field"><label>کمپین</label>${mkSelectHtml('mka-campaign', campaignRunsList().map(c=>[c.id, c.name]), ad? mkAdCampaign(ad) : '', 'بدون کمپین', ro?'disabled':'')}</div></div>
     <div class="sf-row"><div class="field"><label>روش تبلیغ</label><select id="mka-type" ${ro?'disabled':''}><option value="">—</option>${mkAdTypeOptionsHtml(ad? ad.type : '')}</select></div>
-      <div class="field"><label>هزینه (تومان)</label>${num('mka-cost', ad? ad.cost : 0)}</div></div>
+      <div class="field"><label>هزینه (تومان)</label>${num('mka-cost', ad && ad.cost ? Math.round(ad.cost * curIn()) : 0)}</div></div>
     <div class="sf-row"><div class="field"><label>نمایش (Impressions)</label>${num('mka-imp', n.impressions)}</div>
       <div class="field"><label>کلیک / بازدید</label>${num('mka-clicks', n.clicks)}</div></div>
     <div class="field"><label>توضیحات</label><textarea id="mka-note" ${ro?'disabled':''}>${ad? String(ad.note||'').replace(/</g,'&lt;') : ''}</textarea></div>` });
@@ -837,7 +837,7 @@ async function saveMkAd(){
   const imp = parseFa(v('mka-imp')), clicks = parseFa(v('mka-clicks'));
   /* فیلدهای قدیمی ورودی/خروجی دست نمی‌خورند؛ برای تبلیغ جدید با نمایش/کلیک پر می‌شوند تا نسخهٔ فعلی هم نشانشان دهد */
   const body = { year:from.year, month:from.month, day:parseFa(from.day), yearTo: single? '' : to.year, monthTo: single? '' : to.month, dayTo: single? '' : parseFa(to.day),
-    title:v('mka-title'), channelId:v('mka-channel'), campaignId: ad ? (ad.campaignId||'') : '', type:v('mka-type'), cost:parseFa(v('mka-cost')), note:v('mka-note'),
+    title:v('mka-title'), channelId:v('mka-channel'), campaignId: ad ? (ad.campaignId||'') : '', type:v('mka-type'), cost:moneyOut(v('mka-cost')), note:v('mka-note'),
     input: ad ? (ad.input===null||ad.input===undefined ? '' : ad.input) : (imp||''), inputType: ad ? ad.inputType : (imp? 'نمایش' : ''),
     output: ad ? ad.output : clicks, outputType: ad ? ad.outputType : (clicks? 'کلیک' : '') };
   if(isEdit) body.id = ad.id;
@@ -861,10 +861,10 @@ function mkChannelsHtml(){
     { id:'visitors', label:'بازدیدکننده', sort:r=>r.m.visitors, cell:r=>mkInt(r.m.visitors) },
     { id:'leads', label:'لید', sort:r=>r.m.leads, cell:r=>`${mkInt(r.m.leads)}${r.m.leadsManual? `<span class="mk-sub"> (دستی ${mkInt(r.m.leadsManual)})</span>` : ''}` },
     { id:'cust', label:'مشتری جدید', sort:r=>r.m.newCustomers, cell:r=>mkInt(r.m.newCustomers) },
-    { id:'revenue', label:'فروش منتسب', sort:r=>r.m.revenue, cell:r=>fmtMoney(Math.round(r.m.revenue)), total:l=>fmtNum(Math.round(l.reduce((s,r)=>s+r.m.revenue,0))) },
-    { id:'cost', label:'هزینه', sort:r=>r.m.cost, cell:r=>fmtMoney(Math.round(r.m.cost)), total:l=>fmtNum(Math.round(l.reduce((s,r)=>s+r.m.cost,0))) },
-    { id:'cpl', label:'CPL', cell:r=>r.m.cpl===null? '—' : fmtNum(Math.round(r.m.cpl)) },
-    { id:'cac', label:'CAC', cell:r=>r.m.cac===null? '—' : fmtNum(Math.round(r.m.cac)) },
+    { id:'revenue', label:'فروش منتسب', sort:r=>r.m.revenue, cell:r=>fmtMoney(Math.round(r.m.revenue)), total:l=>fmtMoney(Math.round(l.reduce((s,r)=>s+r.m.revenue,0))) },
+    { id:'cost', label:'هزینه', sort:r=>r.m.cost, cell:r=>fmtMoney(Math.round(r.m.cost)), total:l=>fmtMoney(Math.round(l.reduce((s,r)=>s+r.m.cost,0))) },
+    { id:'cpl', label:'CPL', cell:r=>r.m.cpl===null? '—' : fmtMoney(Math.round(r.m.cpl)) },
+    { id:'cac', label:'CAC', cell:r=>r.m.cac===null? '—' : fmtMoney(Math.round(r.m.cac)) },
     { id:'roas', label:'ROAS', sort:r=>r.m.roas||0, cell:r=>mkRoas(r.m.roas) },
   ];
   return pageShell({ title:'کانال‌ها', tools:`${mkPeriodTool()}${dtSearchBoxHtml('mkChannels', cols)}${mkExcelTools('channels')}`,
@@ -933,7 +933,7 @@ function mkReportsHtml(){
   const ys = mkMonthSpan(y, MONTHS[0]), ye = mkMonthSpan(y, MONTHS[11]);
   const tot = ys && ye ? mkMetrics(ys[0], ye[1], null, ctx) : null;
   const tr = (label, m, bold) => `<tr${bold?' style="font-weight:800"':''}><td style="font-weight:700">${label}</td><td class="num">${fmtMoney(Math.round(m.cost))}</td><td class="num">${mkInt(m.leads)}</td><td class="num">${m.cpl===null?'—':fmtNum(Math.round(m.cpl))}</td>
-    <td class="num">${mkInt(m.newCustomers)}</td><td class="num">${mkPct(m.conv)}</td><td class="num">${m.cac===null?'—':fmtNum(Math.round(m.cac))}</td><td class="num">${fmtMoney(Math.round(m.revenue))}</td><td class="num">${mkRoas(m.roas)}</td></tr>`;
+    <td class="num">${mkInt(m.newCustomers)}</td><td class="num">${mkPct(m.conv)}</td><td class="num">${m.cac===null?'—':fmtMoney(Math.round(m.cac))}</td><td class="num">${fmtMoney(Math.round(m.revenue))}</td><td class="num">${mkRoas(m.roas)}</td></tr>`;
   const head = `<thead><tr><th>__</th><th>هزینه</th><th>لید</th><th>CPL</th><th>مشتری جدید</th><th>نرخ تبدیل</th><th>CAC</th><th>فروش</th><th>ROAS</th></tr></thead>`;
   const groups = MK_CHANNEL_GROUPS.concat([['', 'تعیین‌نشده']]).map(([g, label])=>{
     const chs = MKT_CHANNELS.filter(ch=>((MK.channelMeta[String(ch.id)]||{}).grp||'')===g);

@@ -347,8 +347,9 @@ function dbDelta(cur, prev, label){
   return `<span class="db-delta ${p>=0?'up':'down'}">${p>=0?'▲':'▼'} ${fmtNum(Math.abs(p))}٪</span><span class="db-delta-l">نسبت به ${label}</span>`;
 }
 /* واحد خوانای مبلغ برای محور و مرکز نمودار: میلیارد/میلیون/تومان */
-function dbUnit(max){ return max>=1e9 ? { div:1e9, word:'میلیارد تومان' } : max>=1e6 ? { div:1e6, word:'میلیون تومان' } : { div:1, word:'تومان' }; }
-function dbNum(v, u){ return (v/u.div).toLocaleString('fa-IR', { maximumFractionDigits: v/u.div<10 ? 1 : 0 }); }
+/* مبلغ‌های نمودار (تومانِ حافظه) به واحد نمایش (ریال) تبدیل و بعد میلیون/میلیارد می‌شوند */
+function dbUnit(max){ const m = curConv(max), w = curWord(); return m>=1e9 ? { div:1e9, word:'میلیارد '+w } : m>=1e6 ? { div:1e6, word:'میلیون '+w } : { div:1, word:w }; }
+function dbNum(v, u){ const x = curConv(v)/u.div; return x.toLocaleString('fa-IR', { maximumFractionDigits: x<10 ? 1 : 0 }); }
 function dbKpi(label, value, sub, hint){ return `<div class="db-kpi" ${hint?`data-hint="${hint}"`:''}><div class="db-kpi-l">${label}</div><div class="db-kpi-v">${value}</div><div class="db-kpi-s">${sub||'&nbsp;'}</div></div>`; }
 function dbCard(title, body, opts){ opts = opts||{}; return `<div class="db-card">${title? `<div class="db-card-h"><span>${title}</span>${opts.tools||''}</div>` : ''}${body}</div>`; }
 function dbEmpty(msg){ return `<div class="db-empty">${ICO.inbox}<span>${msg||'داده‌ای برای این دوره نیست'}</span></div>`; }

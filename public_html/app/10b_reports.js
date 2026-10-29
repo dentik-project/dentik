@@ -35,9 +35,9 @@ function rptPeriod(){
 }
 const rptTools = (extra) => `${extra||''}${dateFilterDropdownHtml('rpt')}`;
 const rptDate = k => k ? faDigits(`${Math.floor(k/10000)}/${String(Math.floor(k%10000/100)).padStart(2,'0')}/${String(k%100).padStart(2,'0')}`) : '—';
-const rptMoney = v => `<span class="num ${v<0?'fin-a-payment':''}">${v<0?'−':''}${fmtNum(Math.abs(Math.round(v)))}</span>`;
+const rptMoney = v => `<span class="num ${v<0?'fin-a-payment':''}">${v<0?'−':''}${fmtMoney(Math.abs(Math.round(v)))}</span>`;
 const rptSum = (L, f) => L.reduce((s, r)=>s + (f(r)||0), 0);
-const rptMoneyCol = (id, label, f, extra) => Object.assign({ id, label, sort:f, text:r=>Math.round(f(r)||0), cell:r=>rptMoney(f(r)||0), total:L=>rptMoney(rptSum(L, f)) }, extra||{});
+const rptMoneyCol = (id, label, f, extra) => Object.assign({ id, label, money:true, sort:f, text:r=>Math.round(f(r)||0), cell:r=>rptMoney(f(r)||0), total:L=>rptMoney(rptSum(L, f)) }, extra||{});
 const rptQtyCol = (id, label, f) => ({ id, label, sort:f, text:r=>f(r)||0, cell:r=>invQtyFmt(f(r)||0), total:L=>invQtyFmt(rptSum(L, f)) });
 /* دکمهٔ «بازگشت» استاندارد و مینیمال برای همهٔ جدول‌ها و جزئیات گزارش‌ها */
 const backBtnHtml = (js, label) => `<button type="button" class="back-btn" onclick="${js}" title="${label||'بازگشت'}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg><span>${label||'بازگشت'}</span></button>`;
@@ -197,6 +197,7 @@ const rptIsTemp = code => /^[4-9]/.test(String(code));   /* حساب‌های م
 /* ======================= گزارش‌های مالی ======================= */
 /* inAcct: در «حسابداری › سند حسابداری» با دکمهٔ «سند دستی»؛ ردیف سند دستی فرمش را باز می‌کند */
 function rptJournalHtml(inAcct){
+  if(inAcct) return acctDocsHtml();
   const P = rptPeriod(), list = rptLedger().lines.filter(l=>l.entry.key>=P.a && l.entry.key<=P.b);
   const cols = [
     { id:'no', label:'ردیف سند', sort:l=>l.entry.no, cell:l=>`<span class="num">${faDigits(l.entry.no)}</span>`, text:l=>l.entry.no },
@@ -212,6 +213,37 @@ function rptJournalHtml(inAcct){
   return rptShell(inAcct ? 'سند حسابداری' : 'دفتر روزنامه', `<span data-nokpi hidden></span>${dentikTable('rptJournal', { cols, list, totals:true, emptyText:'در این بازه سندی نیست', rowClick: l=>rptEntryOpen(l.entry) })}
     ${rptNote('همهٔ اسناد این بازه، دوطرفه: فروش، بهای تمام‌شده، خرید، دریافت و پرداخت انجام‌شده، موجودی و اصلاح انبار، و سندهای دستی. جمع بدهکار و بستانکار همیشه برابر است.' + (man ? ' سندهای خودکار از روی فاکتورها و تراکنش‌ها ساخته می‌شوند؛ برای اصلاح یا ثبت‌های دیگر (استهلاک، اصلاحی، افتتاحیه) «سند دستی» بزنید.' : ''))}`,
     man ? `<button class="btn" onclick="openFinJournal('new')">+ سند</button>` : '');
+}
+/* حسابداری › سند حسابداری: فهرست خود اسناد (هر ردیف یک سند)؛ کلیک = اقلام همان سند؛ کلیک روی هر قلم = سند مرتبط (فاکتور، دریافت، …) */
+function acctDocsHtml(){
+  const d = state.rptDrill;
+  if(d && d.rep==='jdoc'){ const e = rptLedger().entries.find(x=>x.no===+d.id); if(e) return acctDocItemsHtml(e); state.rptDrill = null; }
+  const P = rptPeriod(), list = rptLedger().entries.filter(e=>e.key>=P.a && e.key<=P.b && e.lines.length);
+  const sum = e => e.lines.reduce((t, l)=>t + l.debit, 0);
+  const cols = [
+    { id:'no', label:'ردیف', sort:e=>e.no, text:e=>e.no, cell:e=>`<span class="num">${faDigits(e.no)}</span>` },
+    { id:'date', label:'تاریخ', range:'date', sort:e=>e.key, text:e=>rptDate(e.key), cell:e=>`<span class="num">${rptDate(e.key)}</span>` },
+    { id:'doc', label:'نوع سند', sort:e=>e.title, filter:'select', options:[['all','همه'], ...Object.values(JR_TITLES).map(t=>[t, t])], match:(e, v)=>e.title===v, text:e=>e.title, cell:e=>e.title },
+    { id:'num', label:'شماره سند', keepDigits:true, sort:e=>parseFa(e.num)||0, text:e=>e.num, cell:e=>e.num ? `<span class="num">${e.num}</span>` : '—' },
+    { id:'desc', label:'شرح', align:'right', keepDigits:true, filter:true, sort:e=>e.desc||'', text:e=>e.desc||'', cell:e=>e.desc||'—' },
+    { id:'n', label:'اقلام', sort:e=>e.lines.length, text:e=>e.lines.length, cell:e=>fmtNum(e.lines.length) },
+    rptMoneyCol('amount', 'مبلغ سند', sum),
+  ];
+  return rptShell('سند حسابداری', `<span data-nokpi hidden></span>${dentikTable('acctDocs', { cols, list, totals:true, paging:true, emptyText:'در این بازه سندی نیست', rowClick:e=>`rptDrill('jdoc',${e.no})` })}
+    ${rptNote('هر ردیف یک سند حسابداری است (خودکارِ فاکتور، دریافت و پرداخت، انبار، حقوق یا دستی). روی سند بزنید تا اقلامش باز شود؛ روی هر قلم بزنید تا سند مرتبطش (فاکتور، دریافت، …) باز شود.')}`,
+    perm('journal.create') ? `<button class="btn" onclick="openFinJournal('new')">+ سند</button>` : '');
+}
+function acctDocItemsHtml(e){
+  const open = rptEntryOpen(e);
+  const cols = [
+    { id:'code', label:'کد حساب', sort:l=>l.code, text:l=>l.code, cell:l=>`<span class="num">${faDigits(l.code)}</span>` },
+    { id:'acc', label:'حساب', align:'right', keepDigits:true, sort:l=>l.name, text:l=>l.name, cell:l=>l.name },
+    { id:'person', label:'تفصیلی (شخص)', align:'right', keepDigits:true, sort:l=>l.pid ? rptPersonName(l.pid) : '', text:l=>l.pid ? rptPersonName(l.pid) : '', cell:l=>l.pid ? partyLinkHtml(l.pid) : '—' },
+    rptMoneyCol('debit', 'بدهکار', l=>l.debit), rptMoneyCol('credit', 'بستانکار', l=>l.credit),
+  ];
+  return rptShell(`${e.title}${e.num ? ' ' + e.num : ''} — ${rptDate(e.key)}`, `<span data-nokpi hidden></span>${rptNote(`${e.desc ? e.desc + ' — ' : ''}${open ? 'روی هر قلم بزنید تا سند مرتبط (' + e.title.replace(/^سند /, '') + ') باز شود.' : 'این سند، سند مرتبط دیگری ندارد.'}`)}
+    ${dentikTable('acctDocItems', { cols, list:e.lines, totals:true, select:false, emptyText:'قلمی ندارد', rowClick:()=>open })}`,
+    rptBack('بازگشت به اسناد') + (open ? `<button class="btn secondary" onclick="${open.replace(/"/g, '&quot;')}">سند مرتبط</button>` : ''));
 }
 function rptTrialHtml(){
   const P = rptPeriod(), list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);
@@ -673,10 +705,10 @@ function invOpeningCostHtml(){
   return stdFormHtml({ entity:'بهای اول دوره', isEdit:false, name:'', width:620, noPrint:true, saveLabel:'ثبت', onSave:'saveInvOpeningCost()', onClose:'closeInvOpeningCost', body:`
     <div class="de-hint" style="margin-bottom:8px">بهای واحد موجودی اول دورهٔ هر کالا را بنویسید (تومان). «پیشنهاد» = اولین قیمت خرید ثبت‌شدهٔ بعدی همان کالا؛ خالی بماند یعنی تغییر نکند.</div>
     <div class="sa-list">${rows.map(r=>`<div><span>${mkEsc(r.name)} <span class="fin-dim num">(${invQtyFmt(r.a.qty)})</span></span>
-      <input id="ioc-${r.a.id}" class="num" inputmode="numeric" style="width:150px" value="${r.sug ? fmtNum(r.sug) : ''}" placeholder="${r.sug ? '' : 'قیمت سال قبل'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>`).join('') || '<div>همهٔ موجودی‌های اول دوره بها دارند.</div>'}</div>` });
+      <input id="ioc-${r.a.id}" class="num" inputmode="numeric" style="width:150px" value="${r.sug ? moneyIn(r.sug) : ''}" placeholder="${r.sug ? '' : 'قیمت سال قبل'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>`).join('') || '<div>همهٔ موجودی‌های اول دوره بها دارند.</div>'}</div>` });
 }
 async function saveInvOpeningCost(){
-  const rows = invZeroOpening().map(a=>({ id:a.id, unitCost: parseFa((document.getElementById('ioc-'+a.id)||{}).value||'') })).filter(r=>r.unitCost>0);
+  const rows = invZeroOpening().map(a=>({ id:a.id, unitCost: moneyOut((document.getElementById('ioc-'+a.id)||{}).value||'') })).filter(r=>r.unitCost>0);
   if(!rows.length){ closeInvOpeningCost(); return true; }
   try{ await api('inv_opening_cost_save', {method:'POST', body:{ rows }}); state.invOpenCost = false; await loadInvData(); INV_MEMO = null; RPT_MEMO = null; showToast(`بهای اول دورهٔ ${fmtNum(rows.length)} کالا ثبت شد`); render(); return true; }
   catch(e){ alert(e.message||'خطا در ثبت'); return false; }

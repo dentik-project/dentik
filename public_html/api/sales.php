@@ -292,7 +292,10 @@ switch ($action) {
                 $tax = $taxMode === null ? 0 : (int)round($taxMode === 'percent' ? ($base - $disc) * $tv / 100 : $tv);
                 $itemStmt->execute([$saleId, $productId, $item['productName'], $serial, $price, $sign * $qty, $discMode ? $dv : 0, $taxMode ? $tv : 0]);
                 // گارانتی ردیف (0026)
-                if (!empty($item['warrantyId']) && $warStmt) { $iid = (int)$pdo->lastInsertId(); try { $warStmt->execute([(int)$item['warrantyId'], $iid]); } catch (PDOException $e) {} }
+                $iid = (int)$pdo->lastInsertId();
+                if (!empty($item['warrantyId']) && $warStmt) { try { $warStmt->execute([(int)$item['warrantyId'], $iid]); } catch (PDOException $e) {} }
+                // انبار ردیف (0099)؛ خالی = انبار فاکتور
+                if (!empty($item['warehouseId'])) { try { $pdo->prepare("UPDATE sale_items SET warehouse_id=? WHERE id=?")->execute([(int)$item['warehouseId'], $iid]); } catch (PDOException $e) {} }
                 $total += $sign * ($base - $disc + $tax);
                 $names[] = $item['productName'];
             }

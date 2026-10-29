@@ -296,9 +296,10 @@ switch ($action) {
         }
         $n = fn($k) => (float)($in['stats'][$k] ?? 0);
         $fmt = fn($v) => fa_digits(number_format(round($v)));
+        $fmtR = fn($v) => $fmt($v * 10) . ' ریال';   // مبلغ‌ها ذخیرهٔ تومانی‌اند؛ پیامک به ریال
         $pct = function ($a, $b) { if ($b <= 0) return ''; $p = round(($a - $b) / $b * 100); return ' (' . ($p >= 0 ? '+' : '−') . fa_digits((string)abs($p)) . '٪)'; };
-        $lines = ['دنتیک — خلاصهٔ هفته', 'فروش ۷ روز: ' . $fmt($n('sales')) . ' ت' . $pct($n('sales'), $n('salesPrev')) . ' — ' . $fmt($n('invoices')) . ' فاکتور',
-            'دریافتی ۷ روز: ' . $fmt($n('receipts')) . ' ت', 'نقد و بانک: ' . $fmt($n('cash')) . ' ت', 'مطالبات: ' . $fmt($n('receivable')) . ' ت · بدهی: ' . $fmt($n('payable')) . ' ت',
+        $lines = ['دنتیک — خلاصهٔ هفته', 'فروش ۷ روز: ' . $fmtR($n('sales')) . $pct($n('sales'), $n('salesPrev')) . ' — ' . $fmt($n('invoices')) . ' فاکتور',
+            'دریافتی ۷ روز: ' . $fmtR($n('receipts')), 'نقد و بانک: ' . $fmtR($n('cash')), 'مطالبات: ' . $fmtR($n('receivable')) . ' · بدهی: ' . $fmtR($n('payable')),
             'مشتری جدید: ' . $fmt($n('newCust')) . ' · فرصت باز: ' . $fmt($n('openOpps')), 'تسک معوق: ' . $fmt($n('lateTasks'))];
         $text = implode("\n", $lines);
         $r = sms_send_many($pdo, 'ceo', array_map(fn($mb) => ['mobile' => $mb, 'text' => $text], $mobs), (int)$_SESSION['user_id']);

@@ -467,7 +467,7 @@ switch ($action) {
         $docType = ($in['docType'] ?? '') === 'return' ? 'return' : 'invoice';
         $refId = !empty($in['refId']) ? (int)$in['refId'] : null;
         $sign = $docType === 'return' ? -1 : 1;
-        $items = [];
+        $items = []; $itemWh = [];
         foreach ((array)($in['items'] ?? []) as $it) {
             $kind = ($it['kind'] ?? '') === 'expense' ? 'expense' : 'stock';
             $qty = abs(round((float)fa2en($it['qty'] ?? 0), 2));
@@ -478,6 +478,7 @@ switch ($action) {
             if ($kind === 'stock' && !$pid) fail('برای هر ردیف کالا، کالا را انتخاب کنید');
             if ($kind === 'expense' && !$cid) fail('برای هر ردیف هزینه، سرفصل را انتخاب کنید');
             $items[] = [$kind, $pid, $cid, mb_substr((string)($it['description'] ?? ''), 0, 255), $sign * $qty, $cost, $sign * abs((int)($it['discount'] ?? 0)), $sign * abs((int)($it['tax'] ?? 0))];
+            $itemWh[] = $kind === 'stock' && !empty($it['warehouseId']) ? (int)$it['warehouseId'] : null;   // انبار ردیف (0099)؛ خالی = انبار فاکتور
         }
         if (!$items) fail('حداقل یک ردیف با تعداد و مبلغ وارد کنید');
         // کنترل بودجه: کالا ← «خرید کالا»، هزینه ← سرفصل خودش (بدون مالیات)
@@ -505,7 +506,8 @@ switch ($action) {
             if ($wh) { try { $pdo->prepare("UPDATE fin_purchases SET warehouse_id=? WHERE id=?")->execute([$wh, $id]); } catch (PDOException $e) {} }
             try { $pdo->prepare("UPDATE fin_purchases SET doc_type=?, ref_id=? WHERE id=?")->execute([$docType, $refId, $id]); } catch (PDOException $e) {}
             $ins = $pdo->prepare("INSERT INTO fin_purchase_items (purchase_id, kind, product_id, category_id, description, qty, unit_cost, discount, tax) VALUES (?,?,?,?,?,?,?,?,?)");
-            foreach ($items as $it) $ins->execute(array_merge([$id], $it));
+            $whRow = null; try { $whRow = $pdo->prepare("UPDATE fin_purchase_items SET warehouse_id=? WHERE id=?"); } catch (PDOException $e) {}
+            foreach ($items as $n => $it) { $ins->execute(array_merge([$id], $it)); if (!empty($itemWh[$n]) && $whRow) { $iid = (int)$pdo->lastInsertId(); try { $whRow->execute([$itemWh[$n], $iid]); } catch (PDOException $e) {} } }
             // سریال‌ها (0026): خرید = ورود، برگشت از خرید = خروج
             $stockIn = array_values(array_filter((array)($in['items'] ?? []), fn($it) => ($it['kind'] ?? '') !== 'expense'));
             serial_sync($pdo, ($docType === 'return' ? 'pr:' : 'p:') . $id, $docType === 'return' ? 'out' : 'in', $dk, $supplier, $wh, serial_rows($pdo, $stockIn, 'productId', 'qty', 'serials', 'خرید'));

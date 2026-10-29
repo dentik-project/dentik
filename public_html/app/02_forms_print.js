@@ -23,6 +23,30 @@ function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o
 let SF_INLINE = false;
 function sfStatusToggle(key){ state.sfStatusOpen = state.sfStatusOpen===key ? null : key; render(); }
 function sfToggleShare(key){ state.sfShare = state.sfShare===key ? null : key; render(); }
+/* منوی «⋯ عملیات» سربرگ فرم: [{ico, label, js, ord, danger}] به ترتیب ord؛ حذف (danger) آخر، قرمز و با خط جدا */
+function sfMoreHtml(key, acts, z){
+  acts = (acts||[]).filter(Boolean).sort((x, y)=>(x.ord||30) - (y.ord||30)); if(!acts.length) return '';
+  const qa = t => String(t||'').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return `<button type="button" id="sf-more-${key}" class="sf-ico ${state.sfMore===key?'on':''}" title="عملیات" onclick="event.stopPropagation();sfToggleMore('${key}')">${SF_MORE_ICO}</button>
+      ${state.sfMore===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu sf-acts" data-align-start="1" data-btn-id="sf-more-${key}" style="visibility:hidden;z-index:${Math.max(2000, (z||0)+10)}" onclick="event.stopPropagation()">
+        ${acts.map((x, i)=>`${x.danger && i ? '<div class="sf-act-sep"></div>' : ''}<button type="button" class="pg-select-item ${x.danger ? 'sf-act-del' : ''}" ${x.js ? `onclick="state.sfMore=null;${qa(x.js)};setTimeout(sfMoreGone)"` : 'disabled'}>${x.ico||''}<span>${x.label}</span></button>`).join('')}</div>` : ''}`;
+}
+function sfMoreGone(){ if(!state.sfMore) document.querySelectorAll('.sf-acts').forEach(e=>e.remove()); }
+function sfToggleMore(key){ state.sfMore = state.sfMore===key ? null : key; state.sfShare = null; render(); }
+const SF_MORE_ICO = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';
+/* دکمه‌های سربرگ (ابزار و سندهای مرتبط) ← ردیف‌های منوی عملیات؛ پنجره‌های بازشوی آن‌ها به دکمهٔ ⋯ وصل می‌شوند */
+function sfHarvest(html, acts, panels, keep, ord, key){
+  if(!html || !String(html).trim()) return;
+  const t = document.createElement('template'); t.innerHTML = String(html);
+  [...t.content.children].forEach(el=>{
+    if(el.classList.contains('row-menu-panel')){ el.setAttribute('data-btn-id', 'sf-more-' + key); panels.push(el.outerHTML); return; }
+    if(el.tagName==='BUTTON'){ const n = el.querySelector('.dl-n'), cnt = n ? n.textContent : ''; if(n) n.remove();
+      const js = el.getAttribute('onclick')||'', links = /docLinksToggle/.test(js);
+      acts.push({ ico:el.innerHTML, label:(el.getAttribute('title') || el.textContent || '').trim().replace(/\s*[(:—].*$/, '') + (cnt ? ` (${cnt})` : ''), js: js.replace(/^event\.stopPropagation\(\);?/, ''), ord: links ? 50 : ord }); return; }
+    if(el.tagName==='SPAN' && el.classList.contains('sf-ico')){ acts.push({ ico:el.innerHTML, label:el.getAttribute('title')||'', js:'', ord:1 }); return; }
+    keep.push(el.outerHTML);
+  });
+}
 /* تاریخچهٔ تغییرات هر فرم: زیر فرم، یک خط خلاصه («ثبت: نفر تاریخ ← آخرین ویرایش: نفر تاریخ») با آیکون کوچک؛ با کلیک تاریخچهٔ کامل باز می‌شود.
    خلاصه از همان لاگ تغییرات (record_history) یک‌بار برای هر رکورد گرفته می‌شود؛ کسی که دسترسی تاریخچه ندارد این خط را نمی‌بیند. */
 const HIST_ICO = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.8v4.7h4.7M12 7.5V12l3 2"/></svg>';
@@ -56,17 +80,24 @@ function stdFormHtml(o){
   const protoBtn = hasProto ? `<button type="button" class="sf-pico ${protoOpen ? 'on' : ''}" title="پروتکل" data-tip-fast="1" onclick="event.stopPropagation();sfToggleProto('${key}')">${ICO.protocol}</button>` : '';
   const protoBox = protoOpen ? `<div class="sf-protobox"><div class="tk-proto">${(hasProto ? formProtocols(o.formKey) : []).map((p, i, L)=>`${L.length>1 ? `<div class="sf-pt">${formEsc(p.title)}</div>` : ''}${p.body ? protocolHtml(p.body) : '<span class="fin-dim">متنی ثبت نشده</span>'}`).join('<hr class="sf-phr">')}</div>${typeof formCanDesign==='function' && formCanDesign() ? `<button type="button" class="sf-pedit" title="ویرایش پروتکل" onclick="openProtocolFor({type:'form', key:'${o.formKey}'})">${ICO.edit}</button>` : ''}</div>` : '';
   const width = o.width ? `width:${o.width}px;` : '';
+  /* سربرگ هر فرم فقط سه آیکون دارد: بستن، خروجی (پرینت / PDF) و «⋯ عملیات»؛ همهٔ کارهای ممکن روی سند (ویرایش، کپی، برگشت،
+     سندهای مرتبط، طراحی فرم، …) با آیکون و نام در همان منو و به ترتیب استاندارد؛ «حذف» همیشه آخر و قرمز */
+  const acts = [], panels = [], keepHead = [];
+  if(o.onEdit) acts.push({ ico:ICO.edit, label:'ویرایش', js:o.onEdit, ord:10 });
+  (o.actions||[]).forEach(x=>x && acts.push(Object.assign({ ord:30 }, x)));
+  sfHarvest(o.tools, acts, panels, keepHead, 30, key);
+  sfHarvest(o.links, acts, panels, keepHead, 50, key);
+  if(canDesign) acts.push({ ico:ICO.settings, label:'ویرایش فرم', js:`openFormDesigner('${o.formKey}')`, ord:80 });
+  if(o.isEdit && o.onDelete) acts.push({ ico:ICO.trash, label:'حذف', js:o.onDelete, danger:true, ord:99 });
+  const more = sfMoreHtml(key, acts, o.z);
   const row2 = [
-    canDesign? `<button type="button" class="sf-ico" title="ویرایش فرم: پروتکل، چک‌لیست و فیلدها" onclick="openFormDesigner('${o.formKey}')">${ICO.settings}</button>` : '',
-    o.links||'',
-    o.onEdit? `<button type="button" class="sf-ico" title="ویرایش" onclick="${o.onEdit}">${ICO.edit}</button>` : '',
-    o.isEdit && o.onDelete? `<button type="button" class="sf-ico sf-del" title="حذف" onclick="${o.onDelete}">${ICO.trash}</button>` : '',
-    o.tools||'',
-    /* پرینت و PDF در منوی اشتراک‌گذاری، همیشه آخرین (چپ‌ترین) دکمهٔ سربرگ */
-    canPrint? `<button type="button" id="sf-share-${key}" class="sf-ico ${state.sfShare===key?'on':''}" title="اشتراک‌گذاری: پرینت، PDF" onclick="event.stopPropagation();sfToggleShare('${key}')">${ICO.share}</button>
+    keepHead.join(''),
+    /* پرینت و PDF در منوی خروجی */
+    canPrint? `<button type="button" id="sf-share-${key}" class="sf-ico ${state.sfShare===key?'on':''}" title="خروجی: پرینت، PDF" onclick="event.stopPropagation();sfToggleShare('${key}')">${ICO.share}</button>
       ${state.sfShare===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-start="1" data-btn-id="sf-share-${key}" style="visibility:hidden;z-index:${Math.max(2000, (o.z||0)+10)}" onclick="event.stopPropagation()">
         <button type="button" class="pg-select-item" onclick="state.sfShare=null;${(o.onPrint || `openPrintDialog('form','${key}','print')`).replace(/"/g,'&quot;')}">${ICO.print}<span>پرینت</span></button>
         <button type="button" class="pg-select-item" onclick="state.sfShare=null;${(o.onPdf || `openPrintDialog('form','${key}','pdf')`).replace(/"/g,'&quot;')}">${ICO.pdfMin}<span>PDF</span></button></div>` : ''}` : '',
+    more, panels.join(''),
   ].join('').trim();
   /* فیلدهای اضافهٔ فرم‌های نرم‌افزار (از تب فرم‌ها) خودکار پایین فرم می‌آیند؛ مقدارها در حالت ویرایش با بستن فرم ذخیره می‌شوند */
   const xfFields = o.formKey ? (APP_FORM_EXTRA[o.formKey]||[]) : [];
@@ -179,9 +210,9 @@ function formPrintFields(sfKey){
   return out.map(f=>{ const n = (seen[f.label] = (seen[f.label]||0)+1); return {...f, key: n>1? `${f.label}#${n}` : f.label, shown: n>1? `${f.label} (${fmtNum(n)})` : f.label}; });
 }
 function tablePrintCols(key){ return (DT_COLS[key]||[]).filter(c=>c.label || c.menuLabel).map(c=>({ key:c.id, shown:c.label||c.menuLabel, col:c })); }
-function openPrintDialog(kind, key, mode){
+function openPrintDialog(kind, key, mode, opt){
   const src = kind==='form' ? SF_REG[key] : null;
-  state.printDlg = { kind, key, mode, pkey: kind==='form' ? src.printKey : 'table:'+key,
+  state.printDlg = { kind, key, mode, selOnly: !!(opt && opt.selOnly), pkey: kind==='form' ? src.printKey : 'table:'+key,
     title: kind==='form' ? src.title : ((TABLE_REGISTRY.find(t=>t[0]===key)||[])[1] || document.querySelector('.page-title')?.textContent || 'جدول'),
     fields: kind==='form' ? formPrintFields(key) : tablePrintCols(key) };
   render();
@@ -215,7 +246,8 @@ function printDocHtml(d){
     body = `<table class="pf-form">${fields.map(f=>f.html && /<table/i.test(f.value) ? `<tr><td colspan="2" class="pf-wide"><div class="pf-sec">${f.shown}</div>${f.value}</td></tr>` : `<tr><th>${f.shown}</th><td>${f.html||/<[a-z]/i.test(f.value)? f.value : String(f.value).replace(/</g,'&lt;').replace(/\n/g,'<br>')}</td></tr>`).join('')}</table>`;
   } else {
     const cols = tablePrintCols(d.key).filter(c=>!hidden.includes(c.key));
-    const list = DT_FILTERED_LISTS[d.key]||[];
+    /* ردیف‌های تیک‌خورده: فقط همان‌ها پرینت / PDF می‌شوند */
+    const list = d.selOnly && typeof dtSelRows==='function' && dtSelRows(d.key).length ? dtSelRows(d.key) : (DT_FILTERED_LISTS[d.key]||[]);
     const cellOf = (c,r) => { if(c.col.exportCell) return c.col.exportCell(r); const t = stripTagsForExport(c.col.cell(r)); return (t && t.trim()) ? t : (c.col.text ? String(c.col.text(r)).replace(/</g,'&lt;') : ''); };
     /* ستون عددی (پول، تعداد، تاریخ): چپ‌چین و چپ‌به‌راست، تا علامت منفی و ارقام زیر هم و سمت چپ بنشینند */
     const isNum = t => /^[\s\-−+]*[\d۰-۹٠-٩][\d۰-۹٠-٩٬,٫.\s\/:٪%]*$/.test(String(t).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim());
@@ -544,7 +576,7 @@ async function loadSales(){
     /* پیش‌فاکتورها جدا نگه داشته می‌شوند تا هیچ محاسبه‌ای (انبار، حساب‌ها، گزارش‌ها) آن‌ها را نبیند؛ برگشت‌ها تعداد منفی دارند و در SALES می‌مانند */
     SALES = all.filter(s=>s.docType!=='proforma'); PROFORMAS = all.filter(s=>s.docType==='proforma');
     const pf = new Set(PROFORMAS.map(s=>s.id));
-    SALE_ITEMS_ALL = itemRows.map(i=>({ id:+i.id, saleId:+i.sale_id, productId:i.product_id, productName:i.product_name, serial:i.serial||'', price:+i.price||0, qty:+i.qty||1, discount:+i.discount||0, tax:+i.tax||0, warrantyId: i.warranty_id ? +i.warranty_id : 0 }));
+    SALE_ITEMS_ALL = itemRows.map(i=>({ id:+i.id, whId: i.warehouse_id ? +i.warehouse_id : 0, saleId:+i.sale_id, productId:i.product_id, productName:i.product_name, serial:i.serial||'', price:+i.price||0, qty:+i.qty||1, discount:+i.discount||0, tax:+i.tax||0, warrantyId: i.warranty_id ? +i.warranty_id : 0 }));
     SALE_ITEMS = SALE_ITEMS_ALL.filter(i=>!pf.has(i.saleId));
     SALES_LOADED = true;
     PURCHASES = purchasesFromSales();
@@ -608,7 +640,7 @@ function pageSales(docType){
     { id:'products', label:'اقلام', sort:s=>saleItemsFor(s.id).length, text:s=>saleItemsFor(s.id).length, cell:s=>`<span class="num">${fmtNum(saleItemsFor(s.id).length)}</span>` },
     { id:'names', label:'محصولات', align:'right', filter:true, text:prodStr, cell:s=>prodStr(s)||'—' },
     ...saleMoneyCols(),
-    { id:'total', label:'مبلغ (تومان)', width:110, range:'num', sort:s=>saleTotal(s.id), text:s=>String(saleTotal(s.id)), cell:s=>s.warranty ? `<span class="num fin-dim" title="هزینهٔ گارانتی (بدهی مشتری نیست)">${fmtMoney(saleWarrantyCost(s).total)}</span>` : `<span class="num">${fmtMoney(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtNum(l.reduce((t,a)=>t+(a.docType==='proforma' ? 0 : saleTotal(a.id)),0))}</span>` },
+    { id:'total', label:'مبلغ (تومان)', width:110, range:'num', sort:s=>saleTotal(s.id), text:s=>String(saleTotal(s.id)), cell:s=>s.warranty ? `<span class="num fin-dim" title="هزینهٔ گارانتی (بدهی مشتری نیست)">${fmtMoney(saleWarrantyCost(s).total)}</span>` : `<span class="num">${fmtMoney(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtMoney(l.reduce((t,a)=>t+(a.docType==='proforma' ? 0 : saleTotal(a.id)),0))}</span>` },
     /* وضعیت دریافت (فقط برای کسی که مالی را می‌بیند) */
     ...(canFin() && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده'],['warranty','گارانتی']],
       match:(s,v)=> v==='proforma' || v==='return' ? s.docType===v : s.docType==='invoice' && salePayState(s)===v, sort:s=>s.docType==='proforma' ? -1 : finSalePaid(s.id)/Math.max(1, saleTotal(s.id)),
@@ -721,7 +753,7 @@ async function renderPdfFromHtml(innerHtml, filename, orientation){
   const land = orientation==='landscape';
   const stage = document.createElement('div');
   stage.className = 'pdf-stage';
-  stage.innerHTML = `<div class="pdf-export pdf-sheet ${land?'land':''}" dir="rtl">${innerHtml}</div>`;
+  stage.innerHTML = `<div class="pdf-export pdf-sheet ${land?'land':''}" dir="rtl">${curText(innerHtml)}</div>`;
   document.body.appendChild(stage);
   const sheet = stage.firstElementChild;
   pdfWrapWords(sheet);
@@ -766,7 +798,7 @@ function pdfWrapWords(root){
 function printHtmlInPage(html){
   let root = document.getElementById('print-root');
   if(!root){ root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
-  root.innerHTML = `<div class="pdf-export pdf-sheet" dir="rtl">${html}</div>`;
+  root.innerHTML = `<div class="pdf-export pdf-sheet" dir="rtl">${curText(html)}</div>`;
   document.body.classList.add('printing');
   const done = ()=>{ document.body.classList.remove('printing'); root.innerHTML = ''; window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);

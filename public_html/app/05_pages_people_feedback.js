@@ -603,28 +603,28 @@ function priceUpdateModalHtml(){
     return stdFormHtml({ entity:'به‌روزرسانی لیست قیمت', isEdit:true, name:'', onSave:`calcBulkPrices()`, saveLabel:'محاسبه', onClose:'closePriceUpdateModal', body:`
         <div style="font-size:12px;color:var(--ink-faint);margin-bottom:14px;display:flex;flex-direction:column;gap:3px">
           <div>آخرین به‌روزرسانی: ${lastUpdate}</div>
-          <div>آخرین نرخ ارز: ${PRICE_SETTINGS.lastRate? fmtNum(PRICE_SETTINGS.lastRate)+' تومان' : '—'}</div>
+          <div>آخرین نرخ ارز: ${PRICE_SETTINGS.lastRate? fmtMoney(PRICE_SETTINGS.lastRate)+' تومان' : '—'}</div>
         </div>
         <div class="field"><label>نرخ دلار جدید (تومان)</label><input id="price-rate-input" type="text" inputmode="numeric" oninput="this.value=fmtNum(parseFa(this.value))"/></div>` });
   }
   const draft = state.priceUpdateDraft;
   return stdFormHtml({ entity:'بازبینی لیست قیمت جدید', isEdit:true, name:'', width:560, onSave:`saveBulkPrices()`, saveLabel:'ثبت لیست قیمت', onClose:'closePriceUpdateModal', body:`
-      <div style="font-size:12px;color:var(--ink-faint);margin-bottom:12px">نرخ دلار: ${fmtNum(draft.rate)} تومان — می‌تونی قیمت هرکدوم رو قبل از ذخیره ویرایش کنی</div>
+      <div style="font-size:12px;color:var(--ink-faint);margin-bottom:12px">نرخ دلار: ${fmtMoney(draft.rate)} تومان — می‌تونی قیمت هرکدوم رو قبل از ذخیره ویرایش کنی</div>
       <div class="xlsx-wrap" style="max-height:360px;overflow-y:auto">
         <table class="xlsx">
-          <thead><tr><th style="text-align:right">محصول</th><th>قیمت ($)</th><th>قیمت جدید (IRR)</th></tr></thead>
+          <thead><tr><th style="text-align:right">محصول</th><th>قیمت ($)</th><th>قیمت جدید (تومان)</th></tr></thead>
           <tbody>
             ${draft.items.map((it,idx)=>`<tr>
               <td style="text-align:right;padding-right:8px">${it.name}</td>
               <td class="num">${fmtNum(it.priceUsd)}</td>
-              <td><input id="price-draft-${idx}" type="text" inputmode="numeric" value="${fmtNum(it.newPrice)}" oninput="this.value=fmtNum(parseFa(this.value))" style="width:100%"/></td>
+              <td><input id="price-draft-${idx}" type="text" inputmode="numeric" value="${moneyIn(it.newPrice)}" oninput="this.value=fmtNum(parseFa(this.value))" style="width:100%"/></td>
             </tr>`).join('')}
           </tbody>
         </table>
       </div>` });
 }
 function calcBulkPrices(){
-  const rate = parseFa(document.getElementById('price-rate-input').value||'0');
+  const rate = moneyOut(document.getElementById('price-rate-input').value||'0');
   if(!rate){ alert('نرخ دلار را وارد کنید.'); return; }
   const priced = PRODUCTS.filter(p=>p.priceUsd!==null && p.priceUsd>0);
   if(!priced.length){ alert('هیچ محصولی قیمت دلاری ثبت‌شده ندارد.'); return; }
@@ -637,7 +637,7 @@ function calcBulkPrices(){
 }
 async function saveBulkPrices(){
   const draft = state.priceUpdateDraft;
-  const prices = draft.items.map((it,idx)=>({ id:it.id, price: parseFa(document.getElementById(`price-draft-${idx}`).value||'0') }));
+  const prices = draft.items.map((it,idx)=>({ id:it.id, price: moneyOut(document.getElementById(`price-draft-${idx}`).value||'0') }));
   const today = getCurrentPersianYMD();
   try{
     await api('bulk_price_update', {method:'POST', body:{ rate:draft.rate, prices, year:today.year, month:today.month, day:today.day }});
@@ -694,7 +694,7 @@ function productModalHtml(){
       <div class="field"><label>عنوان</label><input id="pr-name" value="${p?p.name:''}"/></div>
       <div class="sf-row">
         <div class="field"><label>قیمت (دلار)</label><input id="pr-price-usd" type="text" inputmode="numeric" value="${p&&p.priceUsd?fmtNum(p.priceUsd):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
-        <div class="field"><label>قیمت (تومان)</label><input id="pr-price" type="text" inputmode="numeric" value="${p&&p.price?fmtNum(p.price):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
+        <div class="field"><label>قیمت (تومان)</label><input id="pr-price" type="text" inputmode="numeric" value="${p&&p.price?moneyIn(p.price):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
       </div>
       <div class="field" id="pr-wh-field" style="${(p ? p.isStock===false : state.productNewKind==='service') ? 'display:none' : ''}"><label>انبار</label><div class="pr-whs">${WAREHOUSES.filter(w=>w.active || (p && p.warehouseIds.includes(w.id))).map(w=>`<label class="fin-check"><input type="checkbox" name="pr-wh" value="${w.id}" ${!p || !p.warehouseIds.length || p.warehouseIds.includes(w.id) ? 'checked' : ''}/> ${w.name}</label>`).join('') || '<div class="tf-static">انبار اصلی</div>'}</div></div>
       <label class="ts-row" id="pr-serial-field" style="${p && p.isStock===false ? 'display:none' : ''}" title="هر عدد هنگام ورود به انبار یک سریال می‌گیرد و هنگام فروش انتخاب می‌شود"><input type="checkbox" id="pr-serial" ${p && p.isSerial ? 'checked' : ''}/> سریال‌دار</label>
@@ -744,7 +744,7 @@ async function saveProductModal(){
   const isEdit = state.productModal!=='new';
   const isStock = (document.getElementById('pr-type')||{}).value!=='service';
   const warehouseIds = [...document.querySelectorAll('input[name="pr-wh"]:checked')].map(x=>+x.value);
-  const body = { category, name, price: parseFa(document.getElementById('pr-price').value||'0'), priceUsd: document.getElementById('pr-price-usd').value? parseFa(document.getElementById('pr-price-usd').value) : '', isStock, warehouseIds, isSerial: isStock && !!(document.getElementById('pr-serial')||{}).checked, active: (document.getElementById('pr-active')||{checked:true}).checked };
+  const body = { category, name, price: moneyOut(document.getElementById('pr-price').value||'0'), priceUsd: document.getElementById('pr-price-usd').value? parseFa(document.getElementById('pr-price-usd').value) : '', isStock, warehouseIds, isSerial: isStock && !!(document.getElementById('pr-serial')||{}).checked, active: (document.getElementById('pr-active')||{checked:true}).checked };
   /* برنامهٔ خرید (0015) */
   const pv = id => toLatinDigits((document.getElementById(id)||{}).value||'').trim();
   if(isStock && document.getElementById('pr-min')) Object.assign(body, { minStock:pv('pr-min'), leadDays:pv('pr-lead'), minOrder:pv('pr-moq'), supplierId:pv('pr-supplier') });

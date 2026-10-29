@@ -197,7 +197,8 @@ function meetingActionModalHtml(){
         </div>
         <div class="sf-row2">
           ${a ? shareBtn : ''}
-          ${a && canDeleteTask(a.id) ? ib('sf-del', 'حذف تسک', `deleteMeetingAction(${a.id})`, ICO.trash) : ''}
+          ${a ? sfMoreHtml('tkf', [canReferTask(a) ? { ico:ICO.refer, label:'ارجاع به نفر دیگر', js:`openTaskRefer(${a.id})`, ord:20 } : null,
+            canDeleteTask(a.id) ? { ico:ICO.trash, label:'حذف تسک', js:`deleteMeetingAction(${a.id})`, danger:true, ord:99 } : null], 1200) : ''}
           ${ib('', 'بستن (ثبت می‌شود)', 'tkfClose()', TKF_ICO.x)}
         </div>
       </div>${protoBox || protoView ? `<div class="tkf-hdesc">${protoBox || protoView}</div>` : ''}</div>

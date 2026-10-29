@@ -50,7 +50,7 @@ function rptPlHtml(){
   const spans = monthly ? MONTHS.map((m, i)=>({ label:m, a:y*10000 + (i+1)*100, b:y*10000 + (i+1)*100 + 99 })).concat([{ label:`جمع ${faDigits(y)}`, a:y*10000, b:y*10000 + 9999, sum:true }])
     : [{ label:'مبلغ', a:P.a, b:P.b }];
   const C = spans.map(sp=>rptPlCompute(sp.a, sp.b, unit));
-  const n = x => `<span class="num ${x<0?'fin-a-payment':''}">${x<0?'(' : ''}${fmtNum(Math.abs(Math.round(x)))}${x<0?')':''}</span>`;
+  const n = x => `<span class="num ${x<0?'fin-a-payment':''}">${x<0?'(' : ''}${fmtMoney(Math.abs(Math.round(x)))}${x<0?')':''}</span>`;
   const pctCol = !monthly, revP = C[0].rev;
   const pct = v => pctCol ? `<td class="fin-dim">${revP && Math.round(v) ? rptPct(v, revP) : '—'}</td>` : '';
   const row = (label, vals, cls, child) => `<tr class="${cls||''}"><td class="fin-bt-name ${child?'fin-child':''}">${label}</td>${vals.map(v=>`<td>${n(v)}</td>`).join('')}${pct(vals[0])}</tr>`;

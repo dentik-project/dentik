@@ -33,7 +33,7 @@ function pageSuppliersTab(){
     { id:'lead', label:'تحویل', sort:c=>+D(c).leadDays||0, text:c=>D(c).leadDays||'', cell:c=>D(c).leadDays ? `${faDigits(D(c).leadDays)} روز` : '—' },
     { id:'rating', label:'امتیاز', sort:c=>+D(c).rating||0, filter:'select', options:[['all','همه'],['5','۵'],['4','۴ و بیشتر'],['low','کمتر از ۳']], match:(c,v)=>{ const r = +D(c).rating||0; return v==='low' ? r && r<3 : r>=+v; }, text:c=>D(c).rating||'', cell:c=>`<span class="supp-stars">${suppStars(+D(c).rating||0)}</span>` },
     { id:'n', label:'خرید', sort:c=>(st[c.id]||{}).n||0, text:c=>(st[c.id]||{}).n||0, cell:c=>fmtNum((st[c.id]||{}).n||0) },
-    { id:'sum', label:'جمع خرید (تومان)', sort:c=>(st[c.id]||{}).sum||0, text:c=>(st[c.id]||{}).sum||0, cell:c=>`<span class="num">${fmtMoney((st[c.id]||{}).sum||0)}</span>`, total:L=>`<span class="num">${fmtNum(L.reduce((s,c)=>s+((st[c.id]||{}).sum||0), 0))}</span>` },
+    { id:'sum', label:'جمع خرید (تومان)', sort:c=>(st[c.id]||{}).sum||0, text:c=>(st[c.id]||{}).sum||0, cell:c=>`<span class="num">${fmtMoney((st[c.id]||{}).sum||0)}</span>`, total:L=>`<span class="num">${fmtMoney(L.reduce((s,c)=>s+((st[c.id]||{}).sum||0), 0))}</span>` },
     { id:'last', label:'آخرین خرید', sort:c=>(st[c.id]||{}).last||0, text:c=>(st[c.id]||{}).last||'', cell:c=>(st[c.id]||{}).last ? `<span class="num">${personDateKey((st[c.id]||{}).last)}</span>` : '—' },
   ];
   return pageShell({ title:'بانک تأمین‌کنندگان', tableKey:'suppliers', tools:`${dtSearchBoxHtml('suppliers', cols)}${canPersons() ? `<button class="btn" onclick="openCustomerModal(false, 'supplier')">+ تأمین‌کننده</button>` : ''}`, body:`

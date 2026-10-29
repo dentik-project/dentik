@@ -133,7 +133,7 @@ function processRunFieldCell(data, col){
   if(Array.isArray(val) && val.length && val.every(x=>typeof x==='string')) return val.join('، ');
   if(Array.isArray(val)) return val.filter(Boolean).length ? `${fmtNum(val.filter(Boolean).length)} مورد` : '—';
   if(val===true) return 'بله'; if(val===false) return 'خیر';
-  if(col.type==='money'){ const n = parseFa(val); return n ? fmtNum(n) : String(val); }
+  if(col.type==='money'){ const n = parseFa(val); return n ? fmtMoney(n) : String(val); }
   return String(val);
 }
 function processRunBadge(data){ return statusBadge3(data && data.status); }
@@ -702,7 +702,7 @@ function legacyImportHtml(){
     : `<div style="font-size:12.5px;line-height:2;margin-top:6px">
       <div style="color:${r.applied?'var(--green)':'var(--ink)'};font-weight:600">${r.applied ? `وارد شد${r.backup ? ' — بکاپ قبل از ورود: '+r.backup : ''}` : 'نتیجهٔ بررسی (چیزی ثبت نشد):'}</div>
       <ul style="margin:4px 18px 8px">${list(r.created, 'تازه')}${list(r.matched, 'از قبل در DENTIK بود (دوباره ساخته نشد؛ فقط جاهای خالی‌اش پر شد)')}</ul>
-      ${src ? `<div class="fin-dim">جمع بدهکار سندها: ${fmtNum(src.debit_rial)} ریال (${fmtNum(src.debit_toman)} تومان) · جمع فروش: ${fmtNum(src.sales_rial)} ریال · جمع خرید: ${fmtNum(src.purchases_rial)} ریال</div>` : ''}
+      ${src ? `<div class="fin-dim cur-keep">جمع بدهکار سندها: ${fmtNum(src.debit_rial)} ریال (${fmtNum(src.debit_toman)} تومان) · جمع فروش: ${fmtNum(src.sales_rial)} ریال · جمع خرید: ${fmtNum(src.purchases_rial)} ریال</div>` : ''}
       ${(r.warnings||[]).length ? `<div style="color:var(--amber, #b7791f);margin-top:6px">${r.warnings.map(w=>`<div>• ${w}</div>`).join('')}</div>` : ''}
       ${(r.possible_duplicates||[]).length ? `<div style="color:var(--red);margin-top:6px">${r.possible_duplicates.map(w=>`<div>• ${w}</div>`).join('')}</div>` : ''}</div>`;
   return `<div class="settings-h" style="margin-bottom:6px">ورود اطلاعات نرم‌افزار قبلی</div>

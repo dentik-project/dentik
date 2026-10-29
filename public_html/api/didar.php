@@ -229,7 +229,7 @@ function didar_sales_run(PDO $pdo, $uid) {
         if ($k > $cut) {   // the opening day itself (last day of the year before) is still history
             $Y($y, 'sales_in_books');
             $L = $haveByName[legacy_norm_name($s['person'])] ?? [];
-            if (!$same($L, $k, (int)$s['total'], 15) && count($R['not_in_dentik']) < 60) $R['not_in_dentik'][] = "فاکتور {$s['ref']} — {$y}/{$s['date']['m']}/{$s['date']['d']} — {$s['person']} — " . number_format($s['total']) . ' تومان';
+            if (!$same($L, $k, (int)$s['total'], 15) && count($R['not_in_dentik']) < 60) $R['not_in_dentik'][] = "فاکتور {$s['ref']} — {$y}/{$s['date']['m']}/{$s['date']['d']} — {$s['person']} — " . number_format($s['total'] * 10) . ' ریال';
             continue;
         }
         $cid = $pid($s['person']);

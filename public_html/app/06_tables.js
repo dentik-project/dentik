@@ -63,10 +63,13 @@ function dtExportExcel(key){
   const plain = (c, r)=>{ try{ return String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim(); }catch(e){ return ''; } };
   /* عددها به‌صورت عدد واقعی (قابل جمع در Excel)؛ مقدار با صفر اول مثل تلفن متن می‌ماند */
   const cellVal = t=>{ const n = toLatinDigits(t).replace(/[٬,]/g,'').trim(); return /^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(n) ? +n : t; };
-  const rows = (DT_FILTERED_LISTS[key]||[]).map(r=>vis.map(c=>c.asText ? plain(c, r) : cellVal(plain(c, r))));
+  /* مقدار خام ستون مبلغ (عدد لاتین از text) به واحد نمایش؛ مقدار قالب‌بندی‌شده (fmtMoney) از قبل همان واحد است */
+  const raw = (c, r)=>{ try{ const v = c.text ? c.text(r) : null; return typeof v==='number' || /^-?\d+(\.\d+)?$/.test(String(v)); }catch(e){ return false; } };
+  const val = (c, r)=>{ const v = cellVal(plain(c, r)); return typeof v==='number' && dtIsMoney(c) && raw(c, r) ? Math.round(curConv(v)*100)/100 : v; };
+  const rows = (DT_FILTERED_LISTS[key]||[]).map(r=>vis.map(c=>c.asText ? plain(c, r) : val(c, r)));
   const title = (TABLE_REGISTRY.find(t=>t[0]===key)||[])[1] || (document.querySelector('.pg-title')||{}).textContent || 'جدول';
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([vis.map(c=>c.label||c.menuLabel), ...rows]), 'Sheet1');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([vis.map(c=>curText(String(c.label||c.menuLabel).replace(/<[^>]*>/g,''))), ...rows]), 'Sheet1');
   wb.Workbook = { Views:[{ RTL:true }] };
   XLSX.writeFile(wb, `dentik-${title.trim().replace(/[\\/:*?"<>|]+/g,' ')}.xlsx`);
   setTimeout(render, 0);   /* بعد از شروع دانلود؛ رندر هم‌زمان نام فایل را در بعضی مرورگرها خراب می‌کند */
@@ -237,8 +240,12 @@ function dtRangeNum(kind, v){
   if(kind==='date'){ const p = v.split(/[\/\-.]/).map(Number); if(p.length!==3 || p.some(isNaN)) return null; if(p[0]<100) p[0] += 1400; return p[0]*10000 + p[1]*100 + p[2]; }
   const n = +v.replace(/[٬,\s]/g,''); return isNaN(n) ? null : n;
 }
-function dtRangeTest(kind, f){
-  const a = dtRangeNum(kind, f.a), b = dtRangeNum(kind, f.b); if(a===null) return null;
+/* ستون مبلغ: مقدارها در حافظه تومان‌اند؛ عددی که کاربر در فیلتر یا خروجی می‌بیند به واحد نمایش (ریال) است */
+const DT_MONEY_RX = /مبلغ|استهلاک|تومان|ریال|قیمت|مانده|بدهکار|بستانکار|بهای|ارزش|هزینه|درآمد|سود|بودجه|حقوق|تخفیف|مالیات|جمع خرید|جمع فروش|فروش \(|موجودی \(تومان|گردش (بدهکار|بستانکار)/;
+const dtIsMoney = c => { if(!c || c.notMoney) return false; if(c.money) return true; const l = String(c.label||c.menuLabel||'').replace(/<[^>]*>/g,''); return DT_MONEY_RX.test(l) && !/سررسید|مرخصی|روز|تعداد|درصد|٪|نرخ رشد/.test(l); };
+function dtRangeTest(kind, f, c){
+  let a = dtRangeNum(kind, f.a), b = dtRangeNum(kind, f.b); if(a===null) return null;
+  if(kind==='num' && dtIsMoney(c) && curIn()!==1){ a = a / curIn(); if(b!==null) b = b / curIn(); }
   return x => f.op==='eq' ? x===a : f.op==='lt' ? x<a : f.op==='gt' ? x>a : b===null ? x>=a : x>=Math.min(a, b) && x<=Math.max(a, b);
 }
 function dtRangeLabel(f, kind){
@@ -284,9 +291,9 @@ function dtBulkInner(key){
   const acts = (o.actions||[]).map(([label, fn], i)=>`<button type="button" class="dt-bulk-btn" onclick="dtBulkRun('${key}',${i})">${label}</button>`).join('');
   /* قفل گروهی فقط در «تأیید اسناد › قفل اسناد» (همان‌جا از bulkActions) */
   const lock = false ? `<button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',true)">قفل</button><button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',false)">باز کردن قفل</button>` : '';
-  return `<span class="dt-bulk-n"><b class="num">${fmtNum(rows.length)}</b> انتخاب‌شده</span>${sums}<span class="dt-bulk-acts">${acts}${lock}
-    ${o.del && (!o.del.can || o.del.can()) ? `<button type="button" class="dt-bulk-btn dt-bulk-del" onclick="dtBulkDelete('${key}')">${ICO.trash}<span>حذف</span></button>` : ''}
-    <button type="button" class="dt-bulk-btn" onclick="dtExportSelected('${key}')">${ICO.excelMin}<span>اکسل</span></button>
+  /* کارهای گروهی (حذف، اکسل، تأیید، …) در منوی «⋯ عملیات» بالای جدول‌اند؛ این نوار فقط تعداد و جمع انتخاب‌شده‌ها را نشان می‌دهد */
+  void acts; void lock;
+  return `<span class="dt-bulk-n"><b class="num">${fmtNum(rows.length)}</b> انتخاب‌شده</span>${sums}<span class="dt-bulk-acts"><span class="fin-dim" style="font-size:11.5px">کارهای گروهی در منوی ⋯ بالای جدول</span>
     <button type="button" class="dt-bulk-btn dt-bulk-x" title="لغو انتخاب" onclick="dtSelAll('${key}', false)">${ICO.close}</button></span>`;
 }
 /* همهٔ ردیف‌های فهرست فعلی انتخاب‌اند؟ (نه با شمارش؛ شناسهٔ تکراری یا ردیف بی‌شناسه شمارش را به‌هم می‌ریخت و «لغو انتخاب» کار نمی‌کرد) */
@@ -368,7 +375,7 @@ function dtFilterList(key, cols, src, hay){
   const searchText = (c, r) => { try{ return toLatinDigits(String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g,' ').replace(/&[a-z]+;/g,' ')).toLowerCase(); }catch(e){ return ''; } };
   /* فیلترهای فعال یک بار برای کل جدول آماده می‌شوند (قبلاً فهرست مقدارهای ستون برای هر ردیف دوباره ساخته می‌شد و جدول‌های بزرگ کند بودند) */
   const active = canFilter ? cols.map(c=>{ const sel = dtFilterVals(st.filters[c.id]); if(!sel.length) return null;
-    { const rk = dtRangeKind(key, c), f = rk && dtRangeParse(st.filters[c.id]); if(rk){ const t = f && dtRangeTest(rk, f); return t ? { c, test:r=>{ let v; try{ v = +c.sort(r); }catch(e){ return false; } return !isNaN(v) && t(v); } } : null; } }
+    { const rk = dtRangeKind(key, c), f = rk && dtRangeParse(st.filters[c.id]); if(rk){ const t = f && dtRangeTest(rk, f, c); return t ? { c, test:r=>{ let v; try{ v = +c.sort(r); }catch(e){ return false; } return !isNaN(v) && t(v); } } : null; } }
     if(c.filter==='select') return c.match ? { c, test:r=>sel.some(v=>c.match(r, v)) } : null;
     if(c.filter===true){ const vals = dtTextFilterValues(key, c); if(!vals) return null; const want = new Set(sel.map(v=>vals[+v]).filter(x=>x!==undefined)); return { c, test:r=>want.has(dtCellText(c, r)) }; }
     return null; }).filter(Boolean) : [];
@@ -393,7 +400,21 @@ function dtBoardBar(key, cols, src, unit){
   return { bar, list };
 }
 const DT_RESULT = {}, DT_HAY = {};
+/* همهٔ جدول‌ها مرتب‌سازی و فیلتر دارند: ستونی که خودش sort/filter نداده از متن سلولش مرتب می‌شود (عدد به‌صورت عددی)
+   و فیلتر انتخابی می‌گیرد (اگر ۲ تا ۳۰ مقدار متمایز دارد). nosort / nofilter برای ستون‌هایی که نباید داشته باشند */
+function dtAutoCol(c, noFilter){
+  if(!c || c._auto) return c; c._auto = true;
+  const txt = r => { try{ return String(c.text ? c.text(r) : (c.cell ? c.cell(r) : '')).replace(/<[^>]*>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim(); }catch(e){ return ''; } };
+  const hadSort = !!c.sort;   /* ستونی که خودش مرتب‌سازی داشت فیلتر بازه‌ای (عدد/تاریخ) خودکار می‌گیرد؛ فیلتر انتخابی فقط برای بقیه */
+  if(!c.sort && !c.nosort && (c.text || c.cell)){
+    c.sort = r => { const v = txt(r), l = toLatinDigits(v).replace(/[٬,\s]/g, '').replace('−', '-'); return /^-?\d+(\.\d+)?$/.test(l) ? +l : v; };
+    c.sort._auto = true;
+  }
+  if(c.filter===undefined && !hadSort && !c.nofilter && !noFilter && !c.range && c.text) c.filter = true;
+  return c;
+}
 function dentikTable(key, o){
+  { const big = (o.list||[]).length > 3000 && !o.cacheSig; o.cols.forEach(c=>dtAutoCol(c, big)); }   /* فهرست خیلی بزرگ بدون حافظهٔ امضا: فیلتر خودکار نه (کندی) */
   DT_COLS[key] = o.cols;
   DT_LISTS[key] = o.list;
   DT_SEEN[key] = true;
@@ -432,11 +453,17 @@ function dentikTable(key, o){
   const showMenu = tableCfg(key, 'columns', o.menu!==false);
   const menuOpen = showMenu && state.dtColMenu===key;
   const showMore = tableCfg(key, 'export', !o.noPrint), moreId = `dt-more-${key}`;
+  /* منوی «⋯ عملیات» جدول: با ردیف‌های تیک‌خورده، اول کارهای گروهی همان ردیف‌ها، بعد خروجی (فقط همان ردیف‌ها)، و «حذف» آخر و قرمز */
+  const selN = (DT_SELKEY[key] || o.select || o.bulkActions || o.bulkDelete) ? dtSelSet(key).size : 0;
+  const bk = DT_BULK[key] || { actions:o.bulkActions, del:o.bulkDelete };
+  const canDel = selN && bk.del && (!bk.del.can || bk.del.can());
   const moreMenu = showMore && state.dtMoreMenu===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-table="left" data-btn-id="${moreId}" style="visibility:hidden" onclick="event.stopPropagation()">
-      <button type="button" class="pg-select-item" title="پرینت جدول" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','print')">${ICO.print}<span>پرینت</span></button>
-      <button type="button" class="pg-select-item" title="دانلود PDF" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','pdf')">${ICO.pdfMin}<span>PDF</span></button>
-      <button type="button" class="pg-select-item" title="دانلود اکسل" onclick="dtExportExcel('${key}')">${ICO.excelMin}<span>اکسل</span></button>
+      ${selN ? `<div class="dt-more-h">${fmtNum(selN)} ردیف انتخاب‌شده</div>${(bk.actions||[]).map(([label], i)=>`<button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;dtBulkRun('${key}',${i})">${ICO.check||ICO.edit}<span>${label}</span></button>`).join('')}` : ''}
+      <button type="button" class="pg-select-item" title="پرینت" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','print'${selN ? ',{selOnly:true}' : ''})">${ICO.print}<span>پرینت${selN ? ' انتخاب‌شده‌ها' : ''}</span></button>
+      <button type="button" class="pg-select-item" title="دانلود PDF" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','pdf'${selN ? ',{selOnly:true}' : ''})">${ICO.pdfMin}<span>PDF${selN ? ' انتخاب‌شده‌ها' : ''}</span></button>
+      <button type="button" class="pg-select-item" title="دانلود اکسل" onclick="${selN ? `dtExportSelected('${key}')` : `dtExportExcel('${key}')`}">${ICO.excelMin}<span>اکسل${selN ? ' انتخاب‌شده‌ها' : ''}</span></button>
       <!--DT_MORE_ITEMS-->
+      ${canDel ? `<div class="sf-act-sep"></div><button type="button" class="pg-select-item sf-act-del" onclick="state.dtMoreMenu=null;dtBulkDelete('${key}')">${ICO.trash}<span>حذف ${fmtNum(selN)} ردیف</span></button>` : ''}
     </div>` : '';
   const menu = menuOpen ? `<div class="row-menu-panel dt-colmenu" data-align-table="left" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
       <div class="dt-colmenu-title"><span>ستون‌ها</span><button type="button" style="border:none;background:none;font-family:inherit;font-size:11px;color:var(--ink-faint);cursor:pointer" onclick="dtResetCols('${key}')">بازنشانی</button></div>
@@ -497,14 +524,14 @@ function dentikTable(key, o){
   const spacerCol = o.compact ? `<col class="dt-spacer" style="width:100%">` : '';
   const clipW = tableCfg(key, 'clipWidth', 0);
   /* نوار استاندارد بالای هر جدول: سمت راست ابزارهای صفحه (pageShell در <!--DT_PAGE_TOOLS--> می‌گذارد)، سمت چپ ستون‌ها، پرینت و خروجی، صفحه‌بندی */
-  const moreIcon = ICO.share;
+  const moreIcon = SF_MORE_ICO;
   /* ردیف اول: راست = عنوان جدول، تعداد و «+» (pageShell در <!--DT_PAGE_TITLE--> و <!--DT_ADD--> می‌گذارد)؛
      چپ = ابزارهای صفحه (بازهٔ زمانی، حالت نمایش، …) | جست‌وجو، فیلتر، ستون‌ها، ⋯ — همه در یک ردیف. صفحه‌بندی پایین جدول. */
   /* چپ: ابزارهای دیگر صفحه، تنظیم ستون‌ها و آخر از همه اشتراک‌گذاری (پرینت، PDF، اکسل، ورد) */
   const bar = `<div class="dt-bar">${dtTitleHtml(o.title!==undefined ? o.title : dtRegTitle(key), paging ? pageInfo.total : list.length)}<div class="dt-bar-r">
       <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP-->
       ${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn ${menuOpen?'on':''}" title="تنظیم ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}
-      ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="اشتراک‌گذاری: پرینت، PDF، اکسل" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
+      ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="عملیات: خروجی (پرینت، PDF، اکسل)${''} و کارهای گروهی ردیف‌های انتخاب‌شده" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
     </div></div>`;
   const pager = paging && pageInfo.total > Math.min(pageInfo.pageSize, 10) ? `<div class="dt-foot dt-pagefoot">${dtPagerBarHtml(key, pageInfo)}</div>` : '';
   return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}<!--DT_CHIPS-->${selOn ? `<div class="dt-bulk" id="dt-bulk-${key}">${dtBulkInner(key)}</div>` : ''}
@@ -672,8 +699,8 @@ function pagerHtml(page, totalPages, go){
    فقط وقتی ستون «تاریخ» دارد و فهرست صعودی آمده؛ جدول‌های دفتر/کاردکس (مانده‌ی جاری) و فهرست‌های مرتب‌شدهٔ دلخواه دست نمی‌خورند. */
 const DT_NO_AUTOSORT = /ledger|cardex|kardex|statement|journalLines|calendar|shift|attendance|pivot|budget/i;
 function dtAutoDesc(key, list, getters){
-  const g = getters.date || getters.at; if(!g || list.length < 2 || DT_NO_AUTOSORT.test(key)) return list;
-  if(['bal', 'run', 'balance', 'running'].some(k=>getters[k])) return list;
+  const g0 = getters.date || getters.at, g = g0 && !g0._auto ? g0 : null; if(!g || list.length < 2 || DT_NO_AUTOSORT.test(key)) return list;
+  if(['bal', 'run', 'balance', 'running'].some(k=>getters[k] && !getters[k]._auto)) return list;
   const a = g(list[0]), b = g(list[list.length - 1]);
   if(a===undefined || b===undefined || a==='' || b==='' || !(a < b)) return list;
   return list.slice().sort((x, y)=>{ const va = g(x)||'', vb = g(y)||''; return va < vb ? 1 : va > vb ? -1 : 0; });
@@ -700,6 +727,7 @@ function closeAllDropdownsGlobal(){
   if(state.dtColMenu){ state.dtColMenu=null; changed=true; }
   if(state.dtMoreMenu){ state.dtMoreMenu=null; changed=true; }
   if(state.sfShare){ state.sfShare=null; changed=true; }
+  if(state.sfMore){ state.sfMore=null; changed=true; }
   if(state.sfStatusOpen){ state.sfStatusOpen=null; changed=true; }
   if(state.dtFilterMenu){ state.dtFilterMenu=null; changed=true; }
   if(state.pgSelectOpen){ state.pgSelectOpen=null; changed=true; }
@@ -1557,7 +1585,7 @@ function fieldHtml(scope, ref, f, v, readOnly){
   else if(f.type==='date_range') inner = readOnly
       ? `<div style="font-size:13.5px">${v||'—'}</div>`
       : dateFilterDropdownHtml(`fd_${scope}_${ref}_${f.id}`, { label:v||'انتخاب بازه', onPick:(from,to)=>{ if(from && to){ const a=fmtDateShort(from.day,from.month,from.year), b=fmtDateShort(to.day,to.month,to.year); setFieldVal(scope, ref, f.id, a===b?a:`${a} - ${b}`, false); } else { setFieldVal(scope, ref, f.id, '', false); } } });
-  else if(f.type==='money') inner = `<input type="text" inputmode="numeric" value="${v?parseFa(v).toLocaleString('fa-IR'):''}" ${readOnly?'disabled':''} oninput="moneyInput(this)" onblur="setFieldVal(${ref_},String(parseFa(this.value)||''))"/>`;
+  else if(f.type==='money') inner = `<input type="text" inputmode="numeric" value="${v?moneyIn(parseFa(v)):''}" ${readOnly?'disabled':''} oninput="moneyInput(this)" onblur="setFieldVal(${ref_},String(moneyOut(this.value)||''))"/>`;   /* فیلد مبلغ فرایند: ذخیره تومان، ورود و نمایش به واحد نمایش */
   else if(f.type==='select' && (f.selectAll || f.multi)) inner = multiSelectFieldHtml(scope, ref, f, v, readOnly);
   else if(f.type==='select' && f.optionsSource) inner = readOnly
       ? `<div style="font-size:13.5px">${v||'—'}</div>`

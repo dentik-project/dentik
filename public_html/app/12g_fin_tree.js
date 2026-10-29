@@ -7,7 +7,7 @@ function rptTreeAll(key, on){ const o = state.rtOpen = state.rtOpen || {}; Objec
 /* باز کردن درخت تا یک سطح: ۱ = فقط گروه‌ها، ۲ = تا حساب کل، ۳ = تا معین، ۴ = تا تفصیلی */
 function rptTreeLevel(key, n){ const o = state.rtOpen = state.rtOpen || {}; state['rtLevel_'+key] = n; Object.entries(RT_DEPTH[key]||{}).forEach(([id, d])=>{ o[id] = d < n - 1; }); render(); }
 const RT_IDS = {}, RT_DEPTH = {};
-const rtNum = x => x===null || x===undefined || x==='' ? '' : typeof x==='string' ? x : `<span class="num ${x<0?'fin-a-payment':''}">${x<0?'(':''}${fmtNum(Math.abs(Math.round(x)))}${x<0?')':''}</span>`;
+const rtNum = x => x===null || x===undefined || x==='' ? '' : typeof x==='string' ? x : `<span class="num ${x<0?'fin-a-payment':''}">${x<0?'(':''}${fmtMoney(Math.abs(Math.round(x)))}${x<0?')':''}</span>`;
 /* nodes: [{ id, label, vals:[…], cls, children:[…], onclick }] — vals عدد (مبلغ) یا رشته (مثل درصد) */
 function rptTreeHtml(key, heads, nodes, o){
   o = o || {}; const open = state.rtOpen || {}, ids = RT_IDS[key] = []; let first = true;

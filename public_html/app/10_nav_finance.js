@@ -361,19 +361,19 @@ CC_ON_PICK.fin = id => { state.finTxnPerson = +id||0; state.finTxnSale = 0; stat
 function finTxnPickPurchase(el){
   state.finTxnPurchase = +el.value||0;
   const p = invPurchase(state.finTxnPurchase), amt = document.getElementById('ft-amount');
-  if(p && amt){ const own = FIN.txns.find(x=>x.id===+state.finTxnForm); const pd = invPaid(p.id); const left = invPurchaseTotal(p.id) - pd.paid - pd.open + (own && own.purchaseId===p.id ? own.amount : 0); if(left>0) amt.value = fmtNum(left); }
+  if(p && amt){ const own = FIN.txns.find(x=>x.id===+state.finTxnForm); const pd = invPaid(p.id); const left = invPurchaseTotal(p.id) - pd.paid - pd.open + (own && own.purchaseId===p.id ? own.amount : 0); if(left>0) amt.value = moneyIn(left); }
   render();
 }
 function finTxnPickSale(el){
   state.finTxnSale = +el.value||0;
   const s = SALES.find(x=>+x.id===state.finTxnSale);
   const amt = document.getElementById('ft-amount');
-  if(s && amt){ const left = saleTotal(s.id) - finSalePaid(s.id, +state.finTxnForm||0) - finSaleOpen(s.id, +state.finTxnForm||0); if(left>0) amt.value = fmtNum(left); }
+  if(s && amt){ const left = saleTotal(s.id) - finSalePaid(s.id, +state.finTxnForm||0) - finSaleOpen(s.id, +state.finTxnForm||0); if(left>0) amt.value = moneyIn(left); }
   render();
 }
 function finAmountInput(el){
   const v = parseFa(el.value); el.value = v ? fmtNum(v) : '';
-  const w = document.getElementById('ft-words'); if(w) w.textContent = v ? faNumWords(v)+' تومان' : '';
+  const w = document.getElementById('ft-words'); if(w) w.textContent = v ? `${faNumWords(v)} ${curInWord()}` : '';   /* عدد همان واحد ورود است */
 }
 async function finTxnUpload(el){
   const file = el.files[0]; if(!file) return;
@@ -399,9 +399,9 @@ function finBudgetBarHtml(st, amount){
   const after = st.left - (amount||0);
   const block = after<0 && st.cat.ctrl && !perm('payment.overbudget');
   return `<div class="fin-bud ${after<0?'is-over':''}">
-    <div class="fin-bud-h"><span>بودجهٔ «${st.cat.name}»${FIN.allUnits? ` — ${finUnitName(+((document.getElementById('ft-unit')||{}).value)||finScopeUnit())}` : ''} تا پایان این ماه</span><b class="num">${fmtNum(Math.max(0, st.left))} <small>مانده از ${fmtMoney(st.budget)}</small></b></div>
+    <div class="fin-bud-h"><span>بودجهٔ «${st.cat.name}»${FIN.allUnits? ` — ${finUnitName(+((document.getElementById('ft-unit')||{}).value)||finScopeUnit())}` : ''} تا پایان این ماه</span><b class="num">${fmtMoney(Math.max(0, st.left))} <small>مانده از ${fmtMoney(st.budget)}</small></b></div>
     <div class="fin-bar"><i class="${finPctClass(p)}" style="width:${Math.min(100, Math.round(p*100))}%"></i></div>
-    <div class="fin-bud-f">${st.open? `تعهدشده: ${fmtNum(st.open)} — ` : ''}${amount? (after<0 ? `<b>${fmtNum(-after)} تومان بیش از بودجه</b>${block? ' — این سرفصل کنترلی است و پرداخت بیش از بودجه مجاز نیست' : ''}` : `بعد از این پرداخت: ${fmtNum(after)} تومان`) : ''}</div>
+    <div class="fin-bud-f">${st.open? `تعهدشده: ${fmtMoney(st.open)} — ` : ''}${amount? (after<0 ? `<b>${fmtMoney(-after)} تومان بیش از بودجه</b>${block? ' — این سرفصل کنترلی است و پرداخت بیش از بودجه مجاز نیست' : ''}` : `بعد از این پرداخت: ${fmtMoney(after)} تومان`) : ''}</div>
   </div>`;
 }
 function finTxnFormHtml(){
@@ -419,7 +419,7 @@ function finTxnFormHtml(){
   const d = t ? { year:t.year, month:t.month, day:t.day } : today;
   const v = id => (document.getElementById(id)||{}).value;
   /* مقدارهای جاری فرم (برای نوار بودجه و فهرست فاکتورها) */
-  const curAmount = v('ft-amount')!==undefined ? parseFa(v('ft-amount')) : (t ? t.amount : (pre.amount||0));
+  const curAmount = v('ft-amount')!==undefined ? moneyOut(v('ft-amount')) : (t ? t.amount : (pre.amount||0));
   const curAccount = v('ft-account')!==undefined ? +v('ft-account') : (t ? t.accountId : (pre.accountId || 0));
   const curCat = v('ft-cat')!==undefined ? +v('ft-cat') : (t ? t.catId : (pre.catId||0));
   const defUnit = t ? t.unitId : (pre.unitId || (FIN.allUnits ? (+state.finUnit || (finAcc(curAccount)||{}).unitId || finMyUnitId()) : finMyUnitId()));
@@ -429,7 +429,7 @@ function finTxnFormHtml(){
   const accounts = FIN.accounts.filter(a=>(a.active || (t && [t.accountId, t.toAccountId].includes(a.id))) && (kind==='transfer' || a.kind!=='petty' || (t && t.accountId===a.id)));
   const accOpts = list => list.map(a=>[a.id, finAccLabel(a)]);
   const catTypes = kind==='payment' ? ['expense','balance'] : ['income','balance'];
-  const catOpts = finCatTree(catTypes, true).filter(x=>x.c.sys!=='sales' && (finCatAllowed(x.c) || x.c.id===curCat)).map(x=>`<option value="${x.c.id}" ${curCat===x.c.id?'selected':''}>${x.depth? '— ' : ''}${x.c.name}</option>`).join('');
+  const catOpts = finCatTree(catTypes, true).filter(x=>x.c.sys!=='sales' && (finCatAllowed(x.c) || x.c.id===curCat)).map(x=>`<option value="${x.c.id}" ${curCat===x.c.id?'selected':''}>${x.depth? '— ' : ''}${x.c.code ? faDigits(x.c.code) + ' ' : ''}${x.c.name}</option>`).join('');
   const person = state.finTxnPerson;
   const sales = person ? SALES.filter(s=>+s.customerId===+person).map(s=>({ s, left: saleTotal(s.id) - finSalePaid(s.id, t? t.id : 0) - finSaleOpen(s.id, t? t.id : 0) })).filter(x=>x.left>0 || +x.s.id===state.finTxnSale) : [];
   const purchases = kind==='payment' && person ? INV.purchases.filter(p=>p.supplierId===+person).map(p=>{ const pd = invPaid(p.id); const own = t && t.purchaseId===p.id ? t.amount : 0;
@@ -443,8 +443,8 @@ function finTxnFormHtml(){
     ${locked? `<div class="tf-note">این سند در دورهٔ قفل‌شده است و قابل تغییر نیست.</div>` : ''}
     ${t && t.reconciled ? `<div class="tf-note">این سند تأیید شده و قابل ویرایش نیست؛ برای تغییر، اول در «حسابداری › تأیید اسناد» تأییدش را لغو کنید.</div>` : ''}
     <div class="sf-row">
-      <div class="field"><label>مبلغ (تومان)</label><input id="ft-amount" class="num fin-amount-in" inputmode="numeric" placeholder="۰" ${dis} value="${curAmount? fmtNum(curAmount) : ''}" oninput="finAmountInput(this)" onchange="finTxnRefresh()"/>
-        <div class="de-hint" id="ft-words">${curAmount? faNumWords(curAmount)+' تومان' : ''}</div></div>
+      <div class="field"><label>مبلغ (تومان)</label><input id="ft-amount" class="num fin-amount-in" inputmode="numeric" placeholder="۰" ${dis} value="${curAmount? moneyIn(curAmount) : ''}" oninput="finAmountInput(this)" onchange="finTxnRefresh()"/>
+        <div class="de-hint" id="ft-words">${moneyWords(curAmount)}</div></div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('fintx', d.year, d.month, d.day)}</div>
     </div>
     <div class="sf-row">
@@ -453,10 +453,10 @@ function finTxnFormHtml(){
     </div>
     ${kind!=='transfer' ? `
     <div class="sf-row">
-      <div class="field"><label>${kind==='receipt' ? 'دریافت از' : 'پرداخت به'} (طرف حساب)</label>${ro ? `<div class="tf-static">${person? customerLinkHtml(person) : '—'}</div>` : customerComboHtml('fin', person||'')}</div>
-      ${kind==='receipt' && sales.length ? `<div class="field"><label>بابت فاکتور</label><select id="ft-sale" ${dis} onchange="finTxnPickSale(this)"><option value="">بدون فاکتور</option>${sales.map(x=>`<option value="${x.s.id}" ${+x.s.id===state.finTxnSale?'selected':''}>فاکتور ${faDigits(saleNo(x.s))} — ${fmtDateShort(x.s.day, x.s.month, x.s.year)} — مانده ${fmtNum(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
-      ${kind==='payment' && purchases.length ? `<div class="field"><label>بابت فاکتور خرید</label><select id="ft-pur" ${dis} onchange="finTxnPickPurchase(this)"><option value="">بدون فاکتور</option>${purchases.map(x=>`<option value="${x.p.id}" ${x.p.id===state.finTxnPurchase?'selected':''}>خرید ${faDigits(x.p.docNo)} — ${fmtDateShort(x.p.day, x.p.month, x.p.year)} — مانده ${fmtNum(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
-      ${!(kind==='receipt' && state.finTxnSale) && !(kind==='payment' && state.finTxnPurchase) ? `<div class="field"><label>بابت (سرفصل)</label><select id="ft-cat" ${dis} onchange="finTxnRefresh()"><option value="">${person ? (kind==='receipt' ? 'دریافت از طرف حساب (تسویه / پیش‌دریافت)' : 'پرداخت به طرف حساب (تسویه / پیش‌پرداخت)') : 'انتخاب سرفصل'}</option>${catOpts}</select></div>` : ''}
+      <div class="field"><label>تفصیلی — ${kind==='receipt' ? 'دریافت از' : 'پرداخت به'} (طرف حساب)</label>${ro ? `<div class="tf-static">${person? customerLinkHtml(person) : '—'}</div>` : customerComboHtml('fin', person||'')}</div>
+      ${kind==='receipt' && sales.length ? `<div class="field"><label>بابت فاکتور</label><select id="ft-sale" ${dis} onchange="finTxnPickSale(this)"><option value="">بدون فاکتور</option>${sales.map(x=>`<option value="${x.s.id}" ${+x.s.id===state.finTxnSale?'selected':''}>فاکتور ${faDigits(saleNo(x.s))} — ${fmtDateShort(x.s.day, x.s.month, x.s.year)} — مانده ${fmtMoney(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
+      ${kind==='payment' && purchases.length ? `<div class="field"><label>بابت فاکتور خرید</label><select id="ft-pur" ${dis} onchange="finTxnPickPurchase(this)"><option value="">بدون فاکتور</option>${purchases.map(x=>`<option value="${x.p.id}" ${x.p.id===state.finTxnPurchase?'selected':''}>خرید ${faDigits(x.p.docNo)} — ${fmtDateShort(x.p.day, x.p.month, x.p.year)} — مانده ${fmtMoney(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
+      ${!(kind==='receipt' && state.finTxnSale) && !(kind==='payment' && state.finTxnPurchase) ? `<div class="field"><label>حساب معین (بابت)</label><select id="ft-cat" ${dis} onchange="finTxnRefresh()"><option value="">${person ? (kind==='receipt' ? `${faDigits(RPT_ACC.ar[0])} ${RPT_ACC.ar[1]} — تسویه / پیش‌دریافت از طرف حساب` : `${faDigits(RPT_ACC.ap[0])} ${RPT_ACC.ap[1]} — تسویه / پیش‌پرداخت به طرف حساب`) : 'انتخاب حساب معین'}</option>${catOpts}</select></div>` : ''}
     </div>
     ${kind==='payment' && ccAll().length ? `<div class="sf-row"><div class="field"><label>مرکز هزینه</label>${ccSelectHtml('ft-cc', t ? t.costCenterId : (pre.costCenterId||''), dis)}</div></div>` : ''}
     ${finBudgetBarHtml(budget, curAmount)}` : ''}
@@ -486,7 +486,7 @@ async function saveFinTxn(){
   finTxnHarvest();
   const v = id => (document.getElementById(id)||{}).value || '';
   const kind = state.finTxnKind, isEdit = state.finTxnForm!=='new';
-  const amount = parseFa(v('ft-amount'));
+  const amount = moneyOut(v('ft-amount'));
   if(!(amount>0)){ alert('مبلغ را وارد کنید.'); return; }
   const day = v('cal-date-day-fintx'); if(!day){ alert('تاریخ را انتخاب کنید.'); return; }
   if(!v('ft-account')){ alert('حساب را انتخاب کنید.'); return; }
@@ -498,7 +498,7 @@ async function saveFinTxn(){
   const year = v('cal-date-year-fintx'), month = v('cal-date-month-fintx');
   if(kind==='payment' && catId){
     const st = finBudgetStatus(+catId, +unitId, year, MONTHS.indexOf(month)+1, isEdit ? state.finTxnForm : 0, 0);
-    if(st && st.left - amount < 0 && st.cat.ctrl && !perm('payment.overbudget')){ alert(`این پرداخت از بودجهٔ «${st.cat.name}» بیشتر است و این سرفصل کنترلی است.\nمانده بودجه: ${fmtNum(Math.max(0, st.left))} تومان`); return; }
+    if(st && st.left - amount < 0 && st.cat.ctrl && !perm('payment.overbudget')){ alert(`این پرداخت از بودجهٔ «${st.cat.name}» بیشتر است و این سرفصل کنترلی است.\nمانده بودجه: ${fmtMoney(Math.max(0, st.left))} ${curWord()}`); return; }
   }
   const body = { kind, amount, year, month, day, accountId:v('ft-account'), toAccountId: kind==='transfer' ? v('ft-to') : '', unitId, categoryId:catId, personId,
     saleId: kind==='receipt' ? (state.finTxnSale||'') : '', purchaseId: kind==='payment' ? (state.finTxnPurchase||'') : '', method:v('ft-method'), refNo:readLatinNum('ft-ref'), chequeNo:readLatinNum('ft-cheque'), sayadNo:readLatinNum('ft-sayad'),
@@ -546,8 +546,8 @@ function finAccountsHtml(){
     ...(FIN.allUnits ? [{ id:'unit', label:'واحد', filter:true, text:a=>finUnitName(a.unitId)||'مرکزی', cell:a=>finUnitName(a.unitId)||'مرکزی' }] : []),
     ...(list.some(a=>a.kind==='petty') ? [{ id:'who', label:'تنخواه‌دار', align:'right', keepDigits:true, filter:true, text:a=>a.kind==='petty' ? personLabel(custById(a.personId)) : '', cell:a=>a.kind==='petty' && a.personId ? partyLinkHtml(a.personId) : '—' }] : []),
     { id:'no', label:'شمارهٔ حساب / کارت', cell:a=>a.accountNo ? `<span class="num">${faDigits(a.accountNo)}</span>` : '—' },
-    { id:'opening', label:'مانده اول دوره', sort:a=>a.opening, cell:a=>fmtNum(a.opening) },
-    { id:'balance', label:'موجودی (تومان)', sort:a=>finAccBalance(a.id), cell:a=>{ const b = finAccBalance(a.id); return `<span class="num fin-amt ${b<0?'fin-a-payment':''}">${b<0?'−':''}${fmtNum(Math.abs(b))}</span>`; },
+    { id:'opening', label:'مانده اول دوره', sort:a=>a.opening, cell:a=>`<span class="num">${fmtMoney(a.opening)}</span>` },
+    { id:'balance', label:'موجودی (تومان)', sort:a=>finAccBalance(a.id), cell:a=>{ const b = finAccBalance(a.id); return `<span class="num fin-amt ${b<0?'fin-a-payment':''}">${b<0?'−':''}${fmtMoney(Math.abs(b))}</span>`; },
       total:L=>fmtMoney(L.reduce((s,a)=>s+finAccBalance(a.id), 0)) },
   ];
   return pageShell({ title:'حساب‌ها', tableKey:'finAccounts', tools:`${finUnitPicker()}${dtToolsHtml('finAccounts', cols)}${perm('finAccount.create')? `<button class="btn" onclick="openFinAccount('new')">+ حساب جدید</button>` : ''}`,
@@ -571,7 +571,7 @@ function finAccountFormHtml(){
     }).reverse();
     ledger = `<details class="fin-jr-d" data-print="گردش حساب"><summary>گردش حساب${rows.length ? ` <span class="fin-dim">(${fmtNum(rows.length)} ردیف)</span>` : ''}</summary>${rows.length ? `<div class="fin-ledger"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>شماره</th><th>شرح</th><th>واریز</th><th>برداشت</th><th>مانده</th></tr></thead><tbody>
       ${rows.map(r=>`<tr class="fin-ledger-row" onclick="openFinTxn(${r.t.id})"><td class="num">${fmtDateShort(r.t.day, r.t.month, r.t.year)}</td><td class="num">${faDigits(r.t.docNo)}</td><td>${finSubject(r.t)}${r.t.personId? ' — '+personLabel(custById(r.t.personId)) : ''}</td><td class="num">${r.inn? fmtMoney(r.inn) : ''}</td><td class="num">${r.out? fmtMoney(r.out) : ''}</td><td class="num">${fmtMoney(r.run)}</td></tr>`).join('')}
-      <tr><td></td><td></td><td>مانده اول دوره</td><td></td><td></td><td class="num">${fmtNum(a.opening)}</td></tr></tbody></table></div>` : '<div class="de-hint" style="padding:0 12px 10px">هنوز گردشی ندارد.</div>'}</details>`;
+      <tr><td></td><td></td><td>مانده اول دوره</td><td></td><td></td><td class="num">${fmtMoney(a.opening)}</td></tr></tbody></table></div>` : '<div class="de-hint" style="padding:0 12px 10px">هنوز گردشی ندارد.</div>'}</details>`;
   }
   return stdFormHtml({ entity:'حساب', isEdit, name: a ? a.name : '', width:620, readOnly:ro, onSave: ro ? null : 'saveFinAccount()', onClose:'closeFinAccount', onDelete: isEdit && !ro ? `deleteFinAccount(${a.id})` : null, body:`
     <div class="sf-row">
@@ -582,13 +582,13 @@ function finAccountFormHtml(){
       <div class="field"><label>شمارهٔ حساب / کارت / شبا</label>${latinNumInputHtml('fa-no', a ? a.accountNo : '', 'text')}</div>
     </div>
     <div class="sf-row">
-      <div class="field"><label>مانده اول دوره (تومان)</label><input id="fa-open" class="num" inputmode="numeric" ${dis} value="${a && a.opening ? fmtNum(a.opening) : ''}" placeholder="۰" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
+      <div class="field"><label>مانده اول دوره (تومان)</label><input id="fa-open" class="num" inputmode="numeric" ${dis} value="${a && a.opening ? moneyIn(a.opening) : ''}" placeholder="۰" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
       ${isEdit ? `<div class="field"><label>وضعیت</label><label class="fin-check"><input type="checkbox" id="fa-active" ${dis} ${a.active?'checked':''}/> فعال (در فرم‌ها قابل انتخاب)</label></div>` : '<div class="field"></div>'}
     </div>
     <div id="fa-petty" style="${a && a.kind==='petty' ? '' : 'display:none'}">
       <div class="sf-row">
         <div class="field"><label>تنخواه‌دار (شخص)</label>${mkSelectHtml('fa-person', pettyHolderOptions(a), a ? a.personId : '', 'انتخاب شخص', dis)}</div>
-        <div class="field"><label>سقف تنخواه (تومان)</label><input id="fa-limit" class="num" inputmode="numeric" ${dis} value="${a && a.limit ? fmtNum(a.limit) : ''}" placeholder="۰" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
+        <div class="field"><label>سقف تنخواه (تومان)</label><input id="fa-limit" class="num" inputmode="numeric" ${dis} value="${a && a.limit ? moneyIn(a.limit) : ''}" placeholder="۰" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
       </div>
       <div class="field"><label>حساب معین دفتر کل</label>${mkSelectHtml('fa-coa', coaLeaves().filter(x=>/^11/.test(x.code)).map(x=>[x.code, `${faDigits(x.code)} — ${x.name}`]), a ? a.coaCode : '', 'پیش‌فرض: موجودی نقد و بانک (۱۱۱۰)', dis)}</div>
       <div class="field"><label>گروه‌ها و معین‌های مجاز برای ثبت <span class="fin-dim">(خالی = همهٔ سرفصل‌ها؛ با انتخاب یک گروه، زیرمجموعه‌هایش هم مجازند)</span></label>${pettyCatPickerHtml(a ? a.catCodes : [], dis)}</div>
@@ -599,8 +599,8 @@ function finAccountFormHtml(){
 async function saveFinAccount(){
   const v = id => (document.getElementById(id)||{}).value || '';
   const name = v('fa-name').trim(); if(!name){ alert('نام حساب را وارد کنید.'); return; }
-  const body = { name, kind:v('fa-kind'), accountNo:readLatinNum('fa-no'), opening:parseFa(v('fa-open')) };
-  if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:parseFa(v('fa-limit')), catCodes:pettyPickValue() }); }
+  const body = { name, kind:v('fa-kind'), accountNo:readLatinNum('fa-no'), opening:moneyOut(v('fa-open')) };
+  if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:moneyOut(v('fa-limit')), catCodes:pettyPickValue() }); }
   if(state.finAccForm!=='new'){ body.id = state.finAccForm; body.active = !!(document.getElementById('fa-active')||{}).checked; }
   try{ await api('fin_account_save', {method:'POST', body}); await loadFinData(); closeFinAccount(); showToast('ثبت شد'); return true; }
   catch(e){ alert(e.message||'خطا در ثبت'); }
@@ -634,11 +634,11 @@ function finBudgetHtml(){
   const budOf = (c, m) => c.type==='income' ? finBudgetCell(c.id, 0, year, m) : unit ? finBudgetCell(c.id, unit, year, m) : mode==='plan' && canEditExp ? finBudgetCell(c.id, 0, year, m) : finBudgetSum(c.id, null, year, m, m);
   const head = `<thead><tr><th class="fin-bt-name">سرفصل</th>${MONTHS.map(m=>`<th>${m}</th>`).join('')}<th>جمع سال</th></tr></thead>`;
   const cellIn = (c, m, val, editable) => editable
-    ? `<input class="fin-bcell num" inputmode="numeric" placeholder="—" value="${val? fmtNum(val) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="finBudSet(${c.id},${m},this.value,${c.type==='income'?0:(unit||0)})"/>`
+    ? `<input class="fin-bcell num" inputmode="numeric" placeholder="—" value="${val? moneyIn(val) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="finBudSet(${c.id},${m},this.value,${c.type==='income'?0:(unit||0)})"/>`
     : `<span class="num">${val? fmtMoney(val) : '—'}</span>`;
   const ctlCell = (bud, act) => {
     const p = bud ? (act.done+act.open)/bud : (act.done+act.open ? 2 : 0);
-    const hint = `بودجه: ${fmtNum(bud)} — انجام‌شده: ${fmtNum(act.done)}${act.open? ' — تعهدشده: '+fmtNum(act.open) : ''}${bud? ' — '+Math.round(p*100)+'٪' : ''}`;
+    const hint = `بودجه: ${fmtMoney(bud)} — انجام‌شده: ${fmtMoney(act.done)}${act.open? ' — تعهدشده: '+fmtMoney(act.open) : ''}${bud? ' — '+Math.round(p*100)+'٪' : ''}`;
     if(!bud && !act.done && !act.open) return '<span class="fin-dim">—</span>';
     return `<div class="fin-cc" data-hint="${faDigits(hint)}"><span class="num">${dbNum(act.done, mUnit)}</span><span class="fin-mini"><i class="${finPctClass(p)}" style="width:${Math.min(100, Math.round(p*100))}%"></i></span></div>`;
   };
@@ -657,13 +657,13 @@ function finBudgetHtml(){
       }).join('');
       tot[0] += sum;
       const last = mode==='plan'
-        ? (editable ? `<input class="fin-bcell fin-bsum num" inputmode="numeric" title="مبلغ سالانه — به‌طور مساوی بین ۱۲ ماه پخش می‌شود" value="${sum? fmtNum(sum) : ''}" placeholder="سالانه" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="finBudSpread(${c.id},this.value,${c.type==='income'?0:(unit||0)})"/>` : `<b class="num">${sum? fmtNum(sum) : '—'}</b>`)
+        ? (editable ? `<input class="fin-bcell fin-bsum num" inputmode="numeric" title="مبلغ سالانه — به‌طور مساوی بین ۱۲ ماه پخش می‌شود" value="${sum? moneyIn(sum) : ''}" placeholder="سالانه" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" onchange="finBudSpread(${c.id},this.value,${c.type==='income'?0:(unit||0)})"/>` : `<b class="num">${sum? fmtMoney(sum) : '—'}</b>`)
         : ctlCell(sum, yAct);
       return `<tr><td class="fin-bt-name ${depth?'fin-child':''}">${c.name}${c.ctrl? ' <span class="fin-ctrl" data-hint="سرفصل کنترلی: پرداخت بیش از بودجه مجاز نیست">●</span>' : ''}</td>${cells}<td class="fin-bt-sum">${last}</td></tr>`;
     }).join('');
     if(mode!=='plan') finCatTree([type], false).forEach(({c})=>MONTHS.forEach((mn, i)=>{ const own = finActual(c, uFilter, year, i+1, i+1);
       tAct[i+1].done += own.done; tAct[i+1].open += own.open; tAct[0].done += own.done; tAct[0].open += own.open; }));
-    const foot = `<tr class="fin-bt-tot"><td class="fin-bt-name">جمع ${title}</td>${MONTHS.map((mn,i)=>`<td>${mode==='plan' ? `<span class="num">${tot[i+1]? fmtNum(tot[i+1]) : '—'}</span>` : ctlCell(tot[i+1], tAct[i+1])}</td>`).join('')}<td class="fin-bt-sum">${mode==='plan' ? `<b class="num">${fmtNum(tot[0])}</b>` : ctlCell(tot[0], tAct[0])}</td></tr>`;
+    const foot = `<tr class="fin-bt-tot"><td class="fin-bt-name">جمع ${title}</td>${MONTHS.map((mn,i)=>`<td>${mode==='plan' ? `<span class="num">${tot[i+1]? fmtMoney(tot[i+1]) : '—'}</span>` : ctlCell(tot[i+1], tAct[i+1])}</td>`).join('')}<td class="fin-bt-sum">${mode==='plan' ? `<b class="num">${fmtMoney(tot[0])}</b>` : ctlCell(tot[0], tAct[0])}</td></tr>`;
     return `<tr class="fin-bt-group"><td colspan="14">${title}</td></tr>${body}${foot}`;
   };
   const tools = `${finUnitPicker('همهٔ واحدها')}${pgSelectHtml('finBudYear', YEARS.slice(-4).concat([faDigits(parseFa(YEARS[YEARS.length-1])+1)]).map(y=>[y,y]), year, "state.finBudYear='%V%';render()")}
@@ -693,9 +693,9 @@ async function finBudSave(year, unitId, cells){
   try{ await api('fin_budget_save', {method:'POST', body:{ year, unitId, cells }}); showToast('ثبت شد'); }
   catch(e){ showToast(e.message||'خطا در ثبت بودجه'); await loadFinData(); render(); }
 }
-function finBudSet(catId, m, val, unitId){ const year = state.finBudYear || fiscalYear(); finBudSave(year, +unitId||0, [{ catId, month:m, amount:parseFa(val) }]); }
+function finBudSet(catId, m, val, unitId){ const year = state.finBudYear || fiscalYear(); finBudSave(year, +unitId||0, [{ catId, month:m, amount:moneyOut(val) }]); }
 function finBudSpread(catId, val, unitId){
-  const year = state.finBudYear || fiscalYear(), total = parseFa(val), base = Math.floor(total/12);
+  const year = state.finBudYear || fiscalYear(), total = moneyOut(val), base = Math.floor(total/12);
   finBudSave(year, +unitId||0, MONTHS.map((_,i)=>({ catId, month:i+1, amount: i===11 ? total - base*11 : base })));
 }
 async function finBudCopyPrev(){
@@ -718,10 +718,10 @@ function finPlReportHtml(chips){
     const rows = finCatTree([type], false).map(({c, depth})=>({ c, depth, v: MONTHS.map((_,i)=>line(c, i+1)) })).filter(r=>r.v.some(Boolean));
     const tot = MONTHS.map((_,i)=>rows.reduce((s,r)=>s+r.v[i], 0));
     return { tot, html: `<tr class="fin-bt-group"><td colspan="14">${title}</td></tr>${rows.map(r=>`<tr><td class="fin-bt-name ${r.depth?'fin-child':''}">${r.c.name}</td>${r.v.map(x=>`<td class="num">${x? fmtMoney(x) : '—'}</td>`).join('')}<td class="num fin-bt-sum"><b>${fmtMoney(r.v.reduce((a,b)=>a+b, 0))}</b></td></tr>`).join('') || `<tr><td class="fin-bt-name fin-dim">—</td>${'<td></td>'.repeat(13)}</tr>`}
-      <tr class="fin-bt-tot"><td class="fin-bt-name">جمع ${title}</td>${tot.map(x=>`<td class="num">${fmtNum(x)}</td>`).join('')}<td class="num fin-bt-sum">${fmtNum(tot.reduce((a,b)=>a+b, 0))}</td></tr>` };
+      <tr class="fin-bt-tot"><td class="fin-bt-name">جمع ${title}</td>${tot.map(x=>`<td class="num">${fmtMoney(x)}</td>`).join('')}<td class="num fin-bt-sum">${fmtMoney(tot.reduce((a,b)=>a+b, 0))}</td></tr>` };
   };
   const inc = block('income', 'درآمدها'), exp = block('expense', 'هزینه‌ها');
-  const n = x => `<span class="num ${x<0?'fin-a-payment':''}">${x<0?'−':''}${fmtNum(Math.abs(x))}</span>`;
+  const n = x => `<span class="num ${x<0?'fin-a-payment':''}">${x<0?'−':''}${fmtMoney(Math.abs(x))}</span>`;
   /* بهای تمام‌شده (فقط کل شرکت؛ فروش واحد ندارد) و کسری انبار — میانگین موزون */
   const yk = parseFa(year)*10000, mk = i => [yk + (i+1)*100, yk + (i+1)*100 + 99];
   const cogs = MONTHS.map((_,i)=> unit ? 0 : invSalesCogs(...mk(i)));
@@ -944,7 +944,7 @@ function dbFinBudgetHtml(){
     return { c, bud, used: a.done + a.open, done:a.done };
   }).filter(r=>r.bud).sort((x,y)=>y.used/y.bud - x.used/x.bud).slice(0, 6);
   return dbCard(`مصرف بودجه تا پایان ${t.month}`, !FIN.loaded ? dbEmpty('در حال دریافت…') : rows.length ? rows.map(r=>{ const p = r.used/r.bud;
-      return `<div class="db-hbar" onclick="nav('finance');setFinTab('budget')" style="cursor:pointer" data-hint="${faDigits(`بودجه ${fmtNum(r.bud)} — انجام‌شده ${fmtNum(r.done)} — با تعهدشده ${fmtNum(r.used)}`)}">
+      return `<div class="db-hbar" onclick="nav('finance');setFinTab('budget')" style="cursor:pointer" data-hint="${faDigits(`بودجه ${fmtMoney(r.bud)} — انجام‌شده ${fmtMoney(r.done)} — با تعهدشده ${fmtMoney(r.used)}`)}">
         <div class="db-hbar-top"><span class="db-hbar-n">${r.c.name}</span><span class="db-hbar-v">${Math.round(p*100).toLocaleString('fa-IR')}٪</span></div>
         <div class="fin-bar"><i class="${finPctClass(p)}" style="width:${Math.min(100, Math.max(2, Math.round(p*100)))}%"></i></div></div>`; }).join('') : dbEmpty('برای امسال بودجه‌ای تعیین نشده'),
     { tools:`<button class="db-link" onclick="nav('finance');setFinTab('budget')">همه</button>` });
@@ -973,7 +973,7 @@ function finSalePayHtml(sale){
   const tile = (l, v, cls) => `<div class="sp-tile ${cls||''}"><span>${l}</span><b class="num">${fmtMoney(v)}</b></div>`;
   return `<div class="sp-card" data-print="دریافت‌ها">
     <div class="sp-head"><div class="sp-title">${ICO.wallet||''}<span>دریافت‌ها</span>${stPill(st[0], st[1])}</div>
-      ${can ? `<button type="button" class="btn small" onclick="${state.saleModalOpen ? `if(state.saleAct!=='receipt')saleAct('receipt')` : `openFinTxn('new','receipt',{personId:${+sale.customerId}, saleId:${+sale.id}, amount:${left}})`}">+ ثبت دریافت <span class="num">${fmtNum(left)}</span></button>` : ''}</div>
+      ${can ? `<button type="button" class="btn small" onclick="${state.saleModalOpen ? `if(state.saleAct!=='receipt')saleAct('receipt')` : `openFinTxn('new','receipt',{personId:${+sale.customerId}, saleId:${+sale.id}, amount:${left}})`}">+ ثبت دریافت <span class="num">${fmtMoney(left)}</span></button>` : ''}</div>
     <div class="sp-tiles">${tile('مبلغ فاکتور', total)}${tile('دریافت‌شده', paid, 'g')}${open ? tile('در جریان (چک و …)', open, 'a') : ''}${tile('مانده', left, left ? 'r' : '')}</div>
     <div class="sp-bar"><i class="g" style="width:${pct(paid)}%"></i><i class="a" style="width:${pct(open)}%"></i></div>
     ${recs.length ? `<div class="sp-list">${recs.map(t=>`<div class="sp-row" onclick="openFinTxn(${t.id})">

@@ -3484,3 +3484,13 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .dkc-tk{ font-size:13px !important; font-weight:800; opacity:1 !important; } .dkc-m.mine .dkc-tk:not(.seen){ color:rgba(255,255,255,.75); } .dkc-tk.seen{ color:#6cb6ff; }
 
 .sms-rx{ text-decoration:line-through; opacity:.5; } .sms-rm{ width:130px; height:30px; border:0; border-radius:8px; background:var(--field-bg,#F7F7F7); padding:0 8px; font:inherit; font-size:12.5px; text-align:left; } .sms-rm.bad{ box-shadow:inset 0 0 0 1.5px #d64545; }
+/* منوی «⋯ عملیات» فرم‌ها و جدول‌ها: آیکون + نام ریز؛ حذف آخر، قرمز و جدا */
+.sf-acts .pg-select-item, .dt-moremenu .pg-select-item{ gap:8px; font-size:12.5px; }
+.sf-acts .pg-select-item svg, .dt-moremenu .pg-select-item svg{ width:15px; height:15px; flex:none; opacity:.8; }
+.sf-acts .pg-select-item[disabled]{ cursor:default; color:var(--ink-faint); }
+.pg-select-item.sf-act-del{ color:#D23B3B; }
+.pg-select-item.sf-act-del svg{ opacity:1; }
+.pg-select-item.sf-act-del:hover{ background:#FDEDED; }
+.sf-act-sep{ height:1px; background:var(--border, #eee); margin:4px 6px; }
+.dt-more-h{ font-size:11.5px; color:var(--ink-faint); padding:6px 12px 4px; font-weight:700; }
+.chq-st{ font-family:inherit; font-size:12px; border:none; background:var(--field-bg, #F4F4F4); border-radius:8px; padding:3px 6px; }
