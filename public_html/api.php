@@ -71,6 +71,11 @@ if (isset($LOCK_GUARD[$action]) && $_SERVER['REQUEST_METHOD'] === 'POST' && ($li
     catch (PDOException $e) { $isLocked = false; }
     if ($isLocked) fail('این سند توسط مدیر مالی تأیید و قفل شده و قابل تغییر نیست', 403);
 }
+// دریافت و پرداختِ «تأییدشده» (تأیید اسناد) تا لغو تأیید قابل ویرایش یا حذف نیست
+if (in_array($action, ['fin_txn_save', 'fin_txn_delete'], true) && $_SERVER['REQUEST_METHOD'] === 'POST' && ($rid = (int)(input()['id'] ?? 0))) {
+    try { $st = $pdo->prepare("SELECT reconciled FROM fin_transactions WHERE id=?"); $st->execute([$rid]); $isRec = (int)$st->fetchColumn() === 1; } catch (PDOException $e) { $isRec = false; }
+    if ($isRec) fail('این سند تأیید شده است؛ برای ویرایش یا حذف، اول در «حسابداری › تأیید اسناد» تأییدش را لغو کنید', 403);
+}
 if ($action === 'doc_lock') {
     need($pdo, 'approval.lock');
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);

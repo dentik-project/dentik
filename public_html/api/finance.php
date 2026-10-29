@@ -48,6 +48,20 @@ function petty_cc_check($pdo, $fund, $in, $kind) {
     $st = $pdo->prepare("SELECT COALESCE(c.petty_account_id, p.petty_account_id) FROM cost_centers c LEFT JOIN cost_centers p ON p.id=c.parent_id WHERE c.id=?"); $st->execute([$cc]);
     $f = (int)$st->fetchColumn(); if ($f && $f !== (int)$fund['id']) fail('این مرکز هزینه به تنخواه دیگری وصل است', 403);
 }
+// چک دریافتیِ «انتقالی» که وضعیتش عوض یا حذف شود: پرداختِ خرج همان چک هم حذف می‌شود؛ حذفِ آن پرداخت، چک را به «پاس نشده» برمی‌گرداند
+function fin_cheque_unspend($pdo, $id, $oldStatus, $newStatus) {
+    try {
+        if ($oldStatus === 'spent' && $newStatus !== 'spent') $pdo->prepare("DELETE FROM fin_transactions WHERE src_cheque_id=?")->execute([(int)$id]);
+        if ($newStatus === null) { $st = $pdo->prepare("SELECT src_cheque_id FROM fin_transactions WHERE id=?"); $st->execute([(int)$id]); $src = (int)$st->fetchColumn();
+            if ($src) $pdo->prepare("UPDATE fin_transactions SET status='pending' WHERE id=? AND status='spent'")->execute([$src]); }
+    } catch (PDOException $e) {}
+}
+// شمارهٔ صیاد چک (0097): ۱۶ رقم؛ برای غیرچک خالی
+function fin_txn_sayad($pdo, $id, $in, $method) {
+    if (!array_key_exists('sayadNo', $in)) return;
+    $v = $method === 'cheque' ? substr(preg_replace('/\D/', '', fa2en((string)$in['sayadNo'])), 0, 20) : '';
+    try { $pdo->prepare("UPDATE fin_transactions SET sayad_no=? WHERE id=?")->execute([$v !== '' ? $v : null, (int)$id]); } catch (PDOException $e) {}
+}
 // مرکز هزینهٔ یک سند پرداخت (اختیاری)
 function fin_txn_cc($pdo, $id, $in, $kind) {
     cc_ensure($pdo);
@@ -215,6 +229,8 @@ switch ($action) {
                 if ($kind !== 'transfer') doc_approval_touch($pdo, 'fin_transactions', $id, $kind === 'receipt' ? 'receipt' : 'payment', false);
                 fin_txn_link_purchase($pdo, $id, $kind, $in);
                 fin_txn_cc($pdo, $id, $in, $kind);
+                fin_txn_sayad($pdo, $id, $in, $method);
+                fin_cheque_unspend($pdo, $id, $old['status'], $status);
                 reply(['ok' => true, 'id' => $id]);
             }
             $st = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_transactions WHERE year=?"); $st->execute([$year]);
@@ -224,8 +240,47 @@ switch ($action) {
             if ($kind !== 'transfer') doc_approval_touch($pdo, 'fin_transactions', $newId, $kind === 'receipt' ? 'receipt' : 'payment', true);
             fin_txn_link_purchase($pdo, $newId, $kind, $in);
             fin_txn_cc($pdo, $newId, $in, $kind);
+            fin_txn_sayad($pdo, $newId, $in, $method);
             reply(['ok' => true, 'id' => $newId]);
         } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
+    }
+    // خرج (انتقال) چک دریافتی به شخص دیگر: چک دریافتی «انتقالی» می‌شود و یک پرداخت چکی به گیرنده با همان مبلغ، شماره و سررسید
+    // از همان حساب ثبت می‌شود (اثر خالص روی حساب صفر؛ بدهی گیرنده کم و طلب از صادرکننده تسویه). لغو = حذف همان پرداخت و برگشت به «پاس نشده».
+    case 'fin_cheque_spend': {
+        require_login();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        need($pdo, 'payment.create');
+        $in = input(); $id = (int)($in['id'] ?? 0); $to = (int)($in['personId'] ?? 0);
+        $st = $pdo->prepare("SELECT * FROM fin_transactions WHERE id=?"); $st->execute([$id]); $c = $st->fetch();
+        if (!$c || $c['kind'] !== 'receipt' || $c['method'] !== 'cheque') fail('چک دریافتی پیدا نشد', 404);
+        if (!empty($c['locked_at']) || (int)$c['reconciled'] === 1) fail('این چک تأیید یا قفل شده است', 403);
+        $lock = fin_lock_key($pdo);
+        try { $old = $pdo->prepare("SELECT id FROM fin_transactions WHERE src_cheque_id=?"); $old->execute([$id]); $oldPay = (int)$old->fetchColumn(); }
+        catch (PDOException $e) { fail('برای انتقال چک، مایگریشن 0097 را از تنظیمات › سیستم › دیتابیس اجرا کنید', 500); }
+        if (!empty($in['undo'])) {
+            if ($oldPay) { $pdo->prepare("DELETE FROM fin_transactions WHERE id=?")->execute([$oldPay]); }
+            $pdo->prepare("UPDATE fin_transactions SET status='pending' WHERE id=?")->execute([$id]);
+            reply(['ok' => true]);
+        }
+        if ($to <= 0) fail('گیرندهٔ چک (شخص) را انتخاب کنید');
+        if ($to === (int)$c['person_id']) fail('گیرندهٔ چک نمی‌تواند همان صادرکننده باشد');
+        if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ انتقال را انتخاب کنید');
+        $year = fa2en($in['year']); $dk = fin_date_key($in['year'], $in['month'], $in['day']);
+        if ($lock && $dk <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند');
+        $pdo->beginTransaction();
+        try {
+            if ($oldPay) $pdo->prepare("DELETE FROM fin_transactions WHERE id=?")->execute([$oldPay]);
+            $st = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_transactions WHERE year=?"); $st->execute([$year]);
+            $pn = $pdo->prepare("SELECT name FROM customers WHERE id=?"); $pn->execute([(int)$c['person_id']]); $from = (string)$pn->fetchColumn();
+            $pdo->prepare("INSERT INTO fin_transactions (kind, year, month, day, date_key, amount, account_id, person_id, unit_id, method, cheque_no, due_year, due_month, due_day, status, note, doc_no, created_by, src_cheque_id, sayad_no)
+                VALUES ('payment',?,?,?,?,?,?,?,?,'cheque',?,?,?,?,'done',?,?,?,?,?)")->execute([$year, $in['month'], fa2en($in['day']), $dk, (int)$c['amount'], $c['account_id'], $to, $c['unit_id'],
+                $c['cheque_no'], $c['due_year'], $c['due_month'], $c['due_day'], 'خرج چک دریافتی' . ($c['cheque_no'] ? ' شمارهٔ ' . $c['cheque_no'] : '') . ($from !== '' ? ' از ' . $from : ''), (int)$st->fetchColumn(), $_SESSION['user_id'] ?? null, $id, $c['sayad_no'] ?? null]);
+            $pid = (int)$pdo->lastInsertId();
+            $pdo->prepare("UPDATE fin_transactions SET status='spent' WHERE id=?")->execute([$id]);
+            $pdo->commit();
+        } catch (PDOException $e) { $pdo->rollBack(); fail('ثبت انتقال چک ممکن نشد — مایگریشن 0097 را اجرا کنید', 500); }
+        doc_approval_touch($pdo, 'fin_transactions', $pid, 'payment', true);
+        reply(['ok' => true, 'id' => $pid]);
     }
     // وصل کردن یک دریافتِ بدون فاکتور به یک فاکتور (فرم خدمات › تسویه مالی › «انتخاب از دریافت‌های موجود»)
     case 'fin_txn_link_sale': {
@@ -251,6 +306,7 @@ switch ($action) {
         if ($old['unit_id'] !== null && !fin_all_units($pdo) && (int)$old['unit_id'] !== fin_my_unit($pdo)) fail('این سند مربوط به واحد دیگری است', 403);
         $lock = fin_lock_key($pdo);
         if ($lock && (int)$old['date_key'] <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند و قابل حذف نیستند');
+        fin_cheque_unspend($pdo, (int)$old['id'], $old['status'], null);   // چک انتقالی ← پرداخت خرجش هم حذف؛ پرداختِ خرج چک ← چک دوباره «پاس نشده»
         $pdo->prepare("DELETE FROM fin_transactions WHERE id=?")->execute([(int)$old['id']]);
         reply(['ok' => true]);
     }

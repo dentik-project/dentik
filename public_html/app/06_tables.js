@@ -181,8 +181,8 @@ function dtFilterSelectsHtml(key, cols){
     if(c.filter==='select'){
       /* فقط گزینه‌هایی که در دادهٔ همین جدول ردیفی دارند (و گزینهٔ انتخاب‌شده)؛ فیلتر با کمتر از دو گزینه نمی‌آید */
       const rows = DT_LISTS[key] || [];
-      const opts = c.options.filter(o=>o[0]!=='all' && o[0]!==null).filter(o=>!c.match || !rows.length || cur.includes(String(o[0])) || dtMemo(key, 'sel|'+c.id+'|'+o[0], ()=>rows.some(r=>{ try{ return c.match(r, o[0]); }catch(e){ return false; } })));
-      return opts.length >= 2 || cur.length ? pgMultiHtml('dtf_'+key+'_'+c.id, opts, cur, key, c.id) : '';
+      const opts = c.options.filter(o=>o[0]!=='all' && o[0]!==null).filter(o=>c.allOpts || !c.match || !rows.length || cur.includes(String(o[0])) || dtMemo(key, 'sel|'+c.id+'|'+o[0], ()=>rows.some(r=>{ try{ return c.match(r, o[0]); }catch(e){ return false; } })));
+      return opts.length >= 2 || cur.length || c.allOpts ? pgMultiHtml('dtf_'+key+'_'+c.id, opts, cur, key, c.id) : '';
     }
     if(c.filter===true){ const vals = dtTextFilterValues(key, c); if(!vals) return '';
       return pgMultiHtml('dtf_'+key+'_'+c.id, vals.map((v,i)=>[String(i), v]), cur, key, c.id); }

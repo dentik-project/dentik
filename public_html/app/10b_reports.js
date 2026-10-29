@@ -95,7 +95,7 @@ function rptLedger(){
   SALES.forEach(s=>{
     if(s.legacy) return;
     const items = saleItemsFor(s.id), m = saleSums(items, saleCfgOf(s)), rev = m.gross - m.disc;
-    const pname = s.customerName || (custById(+s.customerId)||{}).name || '';
+    const pname = personLabel(custById(+s.customerId)) || s.customerName || '';
     if(s.warranty){   /* گارانتی: هزینه به‌جای فروش؛ قطعه از موجودی، خدمات به‌عنوان انتقال داخلی؛ طرف حساب بدهکار نمی‌شود */
       const w = saleWarrantyCost(s), WL = [ ln(RPT_ACC.warranty, null, w.total, 0) ];
       if(w.parts) WL.push(ln(RPT_ACC.stock, null, 0, w.parts));
@@ -278,7 +278,7 @@ function rptBalanceSheetHtml(){
 function rptPersons(a, b){
   const by = {};
   rptLedger().lines.forEach(l=>{ if(!l.pid) return; const k = l.entry.key; if(k>b) return;
-    const r = by[l.pid] || (by[l.pid] = { id:l.pid, name:(custById(l.pid)||{}).name || '—', open:0, debit:0, credit:0 });
+    const r = by[l.pid] || (by[l.pid] = { id:l.pid, name:personLabel(custById(l.pid)) || '—', open:0, debit:0, credit:0 });
     if(k<a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
   return Object.values(by).map(r=>Object.assign(r, { close: r.open + r.debit - r.credit }));
 }
@@ -300,21 +300,34 @@ function rptDebtorsHtml(){
     ${dentikTable('rptDebtors', { cols, list, totals:true, paging:true, emptyText:'شخصی گردش یا مانده ندارد', rowClick:r=>`rptDrill('person',${r.id})` })}`, rptModeHtml('rptArapMode', modes) + dtFilterSelectsHtml('rptDebtors', cols));
 }
 /* دفتر یک طرف حساب در گزارش‌ها (همان بازه): ماندهٔ اول، ردیف‌ها با ماندهٔ جاری؛ کلیک = سند منبع */
+/* گردش یک شخص: هر ردیف یک سند تجاری (فاکتور فروش و خرید، برگشت، دریافت، پرداخت، حقوق، سند حسابداری)، نه سطرهای حسابداری؛
+   سند افتتاحیه همیشه «مانده اول دوره» است (ردیف اول)، نه یک گردش داخل بازه. کلیک = همان سند در همین‌جا */
+const PL_TYPE = { sale:'فاکتور فروش', saleReturn:'برگشت از فروش', purchase:'فاکتور خرید', purReturn:'برگشت از خرید', receipt:'دریافت', payment:'پرداخت', transfer:'انتقال', payroll:'حقوق', opening:'افتتاحیه', stock:'سند انبار', manual:'سند حسابداری' };
+function personDocRows(pid, a, b){
+  const by = new Map(); let open = 0, openDoc = 0;
+  rptLedger().lines.forEach(l=>{ if(+l.pid!==+pid || l.entry.key>(b||99999999)) return;
+    const e = l.entry, v = l.debit - l.credit;
+    if(e.type==='opening' || (a && e.key<a)){ open += v; if(e.type==='opening') openDoc += v; return; }
+    let r = by.get(e); if(!r){ r = { e, debit:0, credit:0 }; by.set(e, r); } r.debit += l.debit; r.credit += l.credit; });
+  let run = open;
+  const rows = [...by.values()].sort((x, y)=>x.e.key-y.e.key || 0).map(r=>Object.assign(r, { bal:(run += r.debit - r.credit) }));
+  return { open, openDoc, rows, close:run };
+}
 function rptPersonLedgerHtml(pid, back){
-  const P = rptPeriod(); let open = 0, run;
-  const all = rptLedger().lines.filter(l=>+l.pid===pid && l.entry.key<=rptEndKey(P));
-  all.forEach(l=>{ if(l.entry.key<P.a) open += l.debit - l.credit; });
-  run = open;
-  const list = all.filter(l=>l.entry.key>=P.a).map((l, i)=>({ l, i, bal:(run += l.debit - l.credit) }));
+  const P = rptPeriod(), D = personDocRows(pid, P.a, rptEndKey(P));
+  const openRow = { e:{ key:P.a, type:'opening', doc:'مانده اول دوره', desc: D.openDoc ? 'شامل سند افتتاحیه' : '' }, debit:Math.max(0, D.open), credit:Math.max(0, -D.open), bal:D.open, isOpen:true };
+  const list = [openRow, ...D.rows];
+  const typ = r => r.isOpen ? 'اول دوره' : (PL_TYPE[r.e.type] || 'سند');
   const cols = [
-    { id:'date', label:'تاریخ', range:'date', sort:r=>r.l.entry.key, text:r=>rptDate(r.l.entry.key), cell:r=>`<span class="num">${rptDate(r.l.entry.key)}</span>` },
-    { id:'doc', label:'سند', keepDigits:true, filter:true, text:r=>r.l.entry.doc, cell:r=>r.l.entry.doc },
-    { id:'desc', label:'شرح', align:'right', keepDigits:true, text:r=>r.l.name, cell:r=>r.l.name },
-    rptMoneyCol('debit', 'بدهکار', r=>r.l.debit), rptMoneyCol('credit', 'بستانکار', r=>r.l.credit),
+    { id:'date', label:'تاریخ', range:'date', sort:r=>r.isOpen ? 0 : r.e.key, text:r=>r.isOpen ? '' : rptDate(r.e.key), cell:r=>r.isOpen ? '—' : `<span class="num">${rptDate(r.e.key)}</span>` },
+    { id:'type', label:'نوع سند', filter:'select', options:[['all','همه'], ...[...new Set(list.map(typ))].map(x=>[x, x])], match:(r, v)=>typ(r)===v, sort:typ, text:typ, cell:r=>r.isOpen ? '<b>مانده اول دوره</b>' : typ(r) },
+    { id:'no', label:'شماره', sort:r=>+toLatinDigits(r.e.num||'')||0, text:r=>r.e.num||'', cell:r=>r.e.num ? `<span class="num">${r.e.num}</span>` : '—' },
+    { id:'desc', label:'شرح', align:'right', keepDigits:true, filter:true, text:r=>r.e.desc||'', cell:r=>r.e.desc||'' },
+    rptMoneyCol('debit', 'بدهکار', r=>r.debit), rptMoneyCol('credit', 'بستانکار', r=>r.credit),
     { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>`${rptMoney(Math.abs(r.bal))} <span class="fin-dim">${r.bal>0 ? 'بد' : r.bal<0 ? 'بس' : ''}</span>` },
   ];
-  return rptShell(`دفتر حساب — ${rptPersonName(pid)}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(Math.abs(open))} ${open>0?'بدهکار':open<0?'بستانکار':''} — مانده پایان بازه: ${rptMoney(Math.abs(run))} ${run>0?'بدهکار':run<0?'بستانکار':''}`)}
-    ${dentikTable('rptPersonLedger', { cols, list, totals:true, paging:true, select:false, emptyText:'در این بازه گردشی نیست', rowClick:r=>rptEntryOpen(r.l.entry) })}`, rptBack(back||'بازگشت'));
+  return rptShell(`گردش حساب — ${rptPersonName(pid)}`, `${rptNote(`مانده اول دوره (با سند افتتاحیه): ${rptMoney(Math.abs(D.open))} ${D.open>0?'بدهکار':D.open<0?'بستانکار':''} — مانده پایان بازه: ${rptMoney(Math.abs(D.close))} ${D.close>0?'بدهکار':D.close<0?'بستانکار':''}. هر ردیف یک سند است (فاکتور، برگشت، دریافت، پرداخت)؛ روی هر ردیف بزنید تا خود سند باز شود.`)}
+    ${dentikTable('rptPersonLedger', { cols, list, totals:true, paging:true, select:false, emptyText:'در این بازه گردشی نیست', rowClick:r=>r.isOpen ? '' : rptEntryOpen(r.e) })}`, rptBack(back||'بازگشت'));
 }
 function rptCashFlowHtml(){
   const P = rptPeriod(), d = state.rptDrill;

@@ -214,6 +214,14 @@ switch ($action) {
         require_login();
         $in = input();
         $newEntity = sale_entity(in_array($in['docType'] ?? '', ['invoice', 'proforma', 'return'], true) ? $in['docType'] : 'invoice', $in['isService'] ?? 0);
+        // شمارهٔ فاکتور دستی (فقط با دسترسی «ویرایش شمارهٔ فاکتور»): عدد مثبت و تکراری‌نبودن، قبل از هر تغییر بررسی می‌شود
+        $wantNo = null;
+        if (isset($in['invoiceNo']) && trim((string)$in['invoiceNo']) !== '' && ($in['docType'] ?? 'invoice') !== 'proforma' && can($pdo, 'saleInvoice.number')) {
+            $wantNo = (int)preg_replace('/\D/', '', fa2en((string)$in['invoiceNo']));
+            if ($wantNo <= 0) fail('شمارهٔ فاکتور باید عدد مثبت باشد');
+            $st = $pdo->prepare("SELECT COUNT(*) FROM sales WHERE invoice_no=? AND id<>?"); $st->execute([$wantNo, (int)($in['id'] ?? 0)]);
+            if ((int)$st->fetchColumn()) fail('این شمارهٔ فاکتور قبلاً برای فاکتور دیگری ثبت شده است');
+        }
         if (!empty($in['id'])) {
             $st = $pdo->prepare("SELECT doc_type, is_service, owner_user_id, created_by FROM sales WHERE id=?"); $st->execute([(int)$in['id']]); $os = $st->fetch();
             if (!$os) fail('فاکتور یافت نشد', 404);
@@ -254,6 +262,7 @@ switch ($action) {
             doc_approval_touch($pdo, 'sales', $saleId, sale_entity($docType, !empty($in['isService'])), empty($in['id']));
             if (empty($in['id'])) { try { $pdo->prepare("UPDATE sales SET created_by=? WHERE id=?")->execute([(int)$_SESSION['user_id'], $saleId]); } catch (PDOException $e) {} }
             // شمارهٔ فاکتور پشت‌سرهم؛ پیش‌فاکتور شماره ندارد و با تبدیل به فاکتور شماره می‌گیرد
+            if ($docType !== 'proforma' && $wantNo) $pdo->prepare("UPDATE sales SET invoice_no=? WHERE id=?")->execute([$wantNo, $saleId]);
             if ($docType !== 'proforma') $pdo->prepare("UPDATE sales SET invoice_no = (SELECT n FROM (SELECT COALESCE(MAX(invoice_no), 0) + 1 AS n FROM sales) x) WHERE id=? AND invoice_no IS NULL")->execute([$saleId]);
             // تخفیف/مالیات
             $modeOf = function ($v) { return in_array($v, ['amount', 'percent'], true) ? $v : null; };

@@ -67,8 +67,8 @@ function invTotals(items){ const r = { gross:0, disc:0, tax:0, total:0, stock:0,
 function invPurchaseTotal(pid){ return invTotals(invItemsOf(pid)).total; }
 function invPaid(pid){ const p = invPurchase(pid); if(p && p.legacy) return { paid: legacyPayMap().pur[+pid]||0, open:0 }; return INV.paid[+pid] || { paid:0, open:0 }; }
 function invSupplierName(p){ return p && p.supplierId ? personLabel(custById(p.supplierId)) : ''; }
-/* نام نمایشی شخص: نام شرکت (اگر دارد)، وگرنه نام */
-const personLabel = c => c ? (c.company || c.name || '') : '';
+/* نام نمایشی شخص (استاندارد حساب تفصیلی): «نام شرکت - نام نماینده / مدیرعامل»؛ اگر نام خودش شامل نام شرکت است همان نام، بدون شرکت همان نام */
+const personLabel = c => { if(!c) return ''; const n = String(c.name||'').trim(), co = String(c.company||'').trim(); return !co ? n : (!n || n.includes(co)) ? (n || co) : `${co} - ${n}`; };
 function invAllUnits(){ return INV.allUnits || FIN.allUnits; }
 function invMyUnit(){ return INV.myUnit || finMyUnitId(); }
 function invPurchasesInScope(){ if(invAllUnits()) return INV.purchases; const u = invMyUnit(); return INV.purchases.filter(p=>p.unitId===u); }
@@ -366,6 +366,7 @@ function invPurchaseFormHtml(){
     <div class="ip-head">
       <div class="field"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
       ${!isRet && !ro ? `<div class="field"><label>نوع</label><div class="seg2 doc-kind"><button type="button" class="${(state.invKindDef||'stock')==='stock'?'on':''}" onclick="setPurKind('stock')">خرید کالا</button><button type="button" class="${state.invKindDef==='expense'?'on':''}" onclick="setPurKind('expense')">خدمات و هزینه</button></div></div>` : ''}
+      <div class="field" style="max-width:130px"><label>شمارهٔ فاکتور</label>${!ro && perm('purchaseInvoice.number') ? latinNumInputHtml('ip-no', p ? p.docNo : '', 'text', 'خودکار') : `<div class="tf-static num">${p ? faDigits(p.docNo) : 'خودکار'}</div>`}</div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('invp', d.year, d.month, d.day)}</div>
       <div class="field"><label>انبار</label>${whSelectHtml('ip-wh', v('ip-wh') || (p ? whOf(p.whId) : pre ? whOf(pre.whId) : whLast()), dis)}</div>
       <div class="field"><label>واحد</label>${invAllUnits() ? mkSelectHtml('ip-unit', BUSINESS_UNITS.map(u=>[u.id, u.name]), curUnit, 'انتخاب واحد', `${dis} onchange="invRowRefresh()"`) : `<div class="tf-static">${finUnitName(invMyUnit())||'—'}</div>`}</div>
@@ -411,7 +412,7 @@ async function saveInvPurchase(){
   }
   if(!items.length){ alert('حداقل یک ردیف وارد کنید.'); return; }
   const isEdit = state.invPurForm!=='new';
-  const body = { supplierId:state.invSupplier, unitId, warehouseId:v('ip-wh'), year:v('cal-date-year-invp'), month:v('cal-date-month-invp'), day, refNo:(isEdit && invPurchase(state.invPurForm) ? invPurchase(state.invPurForm).refNo : ''), note:v('ip-note'), ownerId:v('ip-owner'),
+  const body = { docNo:(document.getElementById('ip-no') ? readLatinNum('ip-no') : ''), supplierId:state.invSupplier, unitId, warehouseId:v('ip-wh'), year:v('cal-date-year-invp'), month:v('cal-date-month-invp'), day, refNo:(isEdit && invPurchase(state.invPurForm) ? invPurchase(state.invPurForm).refNo : ''), note:v('ip-note'), ownerId:v('ip-owner'),
     filePath: state.invFile ? state.invFile.path : '', fileName: state.invFile ? state.invFile.name : '', items, docType: state.invDocType || 'invoice', refId: state.invRefId || null };
   if(isEdit) body.id = state.invPurForm;
   try{

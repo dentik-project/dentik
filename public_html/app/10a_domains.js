@@ -27,12 +27,10 @@ const DOMAINS = {
   /* تأمین: فاکتورهای خرید + کالا و انبار (حواله، انبار، کالا، دسته‌بندی، موجودی، گردش، برنامهٔ خرید) */
   /* محصول: کالا و انبار (بعد از شخص)؛ تأمین فقط خرید و برنامهٔ تأمین */
   /* کالا (کالا و انبار در یک منو): اول کار روزانهٔ انبار، بعد اطلاعات پایه */
-  /* انبار: حواله، انبارها، موجودی و گردش کالا */
+  /* انبار: سند انبار، انبارها و اموال (کاردکس و گردش کالا در «گزارش › انبار») */
   goods: { title:'انبار', key:'goodsTab', setter:'setGoodsTab', pre:()=>{ invEnsure(); if(canFin()) finEnsure(); }, tabs:[
     ['docs','سند انبار', ()=>STOCK_DOC.some(seeAny), 'purchasing', ()=>invReady(invDocsHtml)],
     ['warehouses','انبار', ()=>perm('warehouse.view'), 'purchasing', ()=>invReady(settingsWarehousesHtml)],
-    ['adjust','گردش کالا', ()=>perm('stock.view'), 'purchasing', ()=>invReady(invMovesHtml)],
-    ['cardex','کاردکس کالا', ()=>perm('stock.view'), 'purchasing', ()=>invReady(invCardexPageHtml)],
     ['assets','اموال', ()=>perm('asset.view'), 'purchasing', ()=>pageAssetsTab()],
   ]},
   /* محصول: اطلاعات پایهٔ کالاها و خدمات (جدول جدا)، دسته‌بندی و سریال */

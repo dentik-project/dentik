@@ -13,7 +13,7 @@ const rptYearPick = key => pgSelectHtml(key, YEARS.slice(-5).map(y=>[y,y]), rptY
 const rptMode = (key, opts) => opts.some(o=>o[0]===state[key]) ? state[key] : opts[0][0];
 const rptModeHtml = (key, opts) => { const cur = rptMode(key, opts);
   return `<div class="inv-mode fin-budmode dt-right">${opts.map(([v,l])=>`<button type="button" class="${cur===v?'on':''}" onclick="state.${key}='${v}';render()">${l}</button>`).join('')}</div>`; };
-const rptPersonName = id => (custById(+id)||{}).name || '—';
+const rptPersonName = id => personLabel(custById(+id)) || '—';
 const rptKpis = tiles => `<div class="db-kpis mk-kpis" style="margin-bottom:14px">${tiles.join('')}</div>`;
 const rptDelta = (cur, prev) => { if(!prev) return cur ? '<span class="fin-dim">تازه</span>' : '—'; const d = (cur - prev)/Math.abs(prev);
   return `<span class="num ${d>=0?'fin-a-receipt':'fin-a-payment'}">${d>=0?'+':'−'}${(Math.round(Math.abs(d)*1000)/10).toLocaleString('fa-IR')}٪</span>`; };
@@ -136,8 +136,11 @@ function rptStockAtHtml(mode){
     { id:'cat', label:'دسته', filter:true, sort:r=>r.p.category||'', text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
     ...(byWh ? whs.map(w=>rptQtyCol('w'+w.id, w.name, r=>r.w[w.id]||0)) : []),
+    /* مبلغ موجودی هر انبار = تعداد همان انبار × بهای واحد کالا (همان معیار ارزش‌گذاری) */
+    ...(byWh && perm('product.cost') ? whs.map(w=>rptMoneyCol('wv'+w.id, `مبلغ ${w.name}`, r=>Math.max(0, r.w[w.id]||0)*(r.unit||0))) : []),
     ...(byWh || mode==='value' ? [] : [rptQtyCol('open', 'اول دوره', r=>r.open), rptQtyCol('inQ', 'ورود', r=>r.inQ), rptQtyCol('outQ', 'خروج', r=>r.outQ)]),
     rptQtyCol('qty', byWh ? 'جمع موجودی' : 'موجودی (تعداد)', r=>r.qty),
+    ...(byWh && perm('product.cost') ? [rptMoneyCol('value', `جمع مبلغ موجودی (${crit})`, r=>r.value)] : []),
     ...(cost ? [rptMoneyCol('unit', `بهای واحد (${crit})`, r=>r.unit||0, { total:null }), rptMoneyCol('avg', 'بهای میانگین', r=>r.avg, { total:null }), rptMoneyCol('last', 'آخرین قیمت خرید', r=>r.last||0, { total:null }), rptMoneyCol('value', `ارزش موجودی (${crit})`, r=>r.value)] : []),
   ];
   return rptShell(mode==='value' ? 'موجودی مبلغی' : mode==='wh' ? 'موجودی به تفکیک انبار' : 'موجودی تعدادی', `${cost ? rptKpis([dbKpi('ارزش موجودی', fmtToman(rptSum(list, r=>r.value)), `معیار: ${crit} · در ${rptDate(endK)}`), dbKpi('کالای دارای موجودی', fmtNum(list.filter(r=>r.qty>0).length), '')]) : ''}
@@ -353,7 +356,7 @@ function rptOkrHtml(){
   const G = RPT_GROUPS, fin = ()=>true, pur = ()=>canInv(), sal = ()=>canSales();
   const add = (g, after, items) => { const i = G[g].items.findIndex(x=>x[0]===after); G[g].items.splice(i<0 ? G[g].items.length : i+1, 0, ...items); };
   add('product', 'profit', [['abc','تحلیل ABC', ()=>sal() || pur(), rptAbcHtml]]);
-  add('product', 'stock', [['stockAt','موجودی تعدادی', pur, rptStockQtyHtml], ['stockValue','موجودی مبلغی', ()=>pur() && perm('product.cost'), rptStockValueHtml], ['stockWh','موجودی به تفکیک انبار', ()=>pur() && whMany(), rptStockWhHtml]]);
+  add('product', 'stock', [['stockAt','موجودی تعدادی', pur, rptStockQtyHtml], ['stockValue','موجودی مبلغی', ()=>pur() && perm('product.cost'), rptStockValueHtml], ['stockWh','موجودی به تفکیک انبار', ()=>pur() && whMany(), rptStockWhHtml], ['cardex','کاردکس کالا', pur, ()=>invReady(invCardexPageHtml)]]);
   add('product', 'dead', [['countDiff','اختلاف انبارگردانی', pur, rptCountDiffHtml]]);
   add('product', 'purInvoice', [['purSupplier','خرید به تفکیک تأمین‌کننده', pur, rptPurchasesBySupplierHtml]]);
   add('sale', 'byExpert', [['byCustomer','فروش به تفکیک مشتری', sal, rptSalesByCustomerHtml], ['discounts','تخفیف‌ها', sal, rptDiscountsHtml],

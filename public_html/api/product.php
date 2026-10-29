@@ -431,6 +431,13 @@ switch ($action) {
         $in = input();
         $id = (int)($in['id'] ?? 0);
         $pe = purchase_entity(($in['docType'] ?? '') === 'return' ? 'return' : 'invoice');
+        $wantNo = null;   // شمارهٔ فاکتور خرید دستی (دسترسی «ویرایش شمارهٔ فاکتور»)؛ در همان سال تکراری نباشد
+        if (isset($in['docNo']) && trim((string)$in['docNo']) !== '' && can($pdo, 'purchaseInvoice.number')) {
+            $wantNo = (int)preg_replace('/\D/', '', fa2en((string)$in['docNo']));
+            if ($wantNo <= 0) fail('شمارهٔ فاکتور باید عدد مثبت باشد');
+            $st = $pdo->prepare("SELECT COUNT(*) FROM fin_purchases WHERE doc_no=? AND year=? AND id<>?"); $st->execute([$wantNo, fa2en((string)($in['year'] ?? '')), $id]);
+            if ((int)$st->fetchColumn()) fail('این شمارهٔ فاکتور در همین سال برای خرید دیگری ثبت شده است');
+        }
         if ($id) {
             $st = $pdo->prepare("SELECT doc_type, created_by FROM fin_purchases WHERE id=?"); $st->execute([$id]); $op = $st->fetch();
             if (!$op) fail('فاکتور یافت نشد', 404);
@@ -493,6 +500,7 @@ switch ($action) {
                 $pdo->prepare("INSERT INTO fin_purchases (supplier_id, unit_id, year, month, day, date_key, ref_no, note, file_path, file_name, doc_no, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")->execute($vals);
                 $id = (int)$pdo->lastInsertId();
             }
+            if ($wantNo) $pdo->prepare("UPDATE fin_purchases SET doc_no=? WHERE id=?")->execute([$wantNo, $id]);
             doc_approval_touch($pdo, 'fin_purchases', $id, purchase_entity($docType), !$isEditPurchase);
             if ($wh) { try { $pdo->prepare("UPDATE fin_purchases SET warehouse_id=? WHERE id=?")->execute([$wh, $id]); } catch (PDOException $e) {} }
             try { $pdo->prepare("UPDATE fin_purchases SET doc_type=?, ref_id=? WHERE id=?")->execute([$docType, $refId, $id]); } catch (PDOException $e) {}

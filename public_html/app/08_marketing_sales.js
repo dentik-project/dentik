@@ -513,7 +513,7 @@ function personHistoryModalHtml(){
 function customerLinkHtml(id, name){
   const c = custByIdS(id) || (name ? CUSTOMERS.find(x=>(x.name||'').trim()===String(name).trim()) : null);
   if(!c) return name || '—';
-  return `<a class="cust-link" onclick="event.stopPropagation();openCustomerProfile(${c.id})">${c.name}</a>`;
+  return `<a class="cust-link" onclick="event.stopPropagation();openCustomerProfile(${c.id})">${personLabel(c)}</a>`;
 }
 function customerNamesLinkHtml(text){
   if(!text || text==='—') return text||'—';
@@ -990,7 +990,7 @@ function saleFeedbackFieldsHtml(sale){
 function saleInvoiceTableHtml(items, head){
   const adj = state.saleAdj || {}, sum = saleSums(saleSpread(items), saleAdjCfg());
   return `<div class="ip-head ${head.warehouse || head.kind ? '' : 'ip-3'}">
-      <div class="field">${head.customer}</div><div class="field">${head.date}</div><div class="field">${head.owner}</div>${head.warehouse ? `<div class="field">${head.warehouse}</div>` : head.kind ? `<div class="field">${head.kind}</div>` : ''}
+      ${head.no ? `<div class="field" style="max-width:130px">${head.no}</div>` : ''}<div class="field">${head.customer}</div><div class="field">${head.date}</div><div class="field">${head.owner}</div>${head.warehouse ? `<div class="field">${head.warehouse}</div>` : head.kind ? `<div class="field">${head.kind}</div>` : ''}
     </div>
     <div class="field"><div class="ip-wrap ip-sale-wrap"><table class="ip-table ip-sale ${adj.disc ? 'ip-hasdisc' : ''}">
       <thead><tr><th>#</th><th>محصول</th><th>شرح / سریال</th><th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
@@ -1083,6 +1083,7 @@ function saleModalHtml(){
 
       ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openSaleDetailModal(${ref.id})">فاکتور ${faDigits(saleNo(ref))}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها به انبار برمی‌گردند و مبلغ از حساب مشتری کم می‌شود.</div>` : ''}
       ${saleInvoiceTableHtml(items, {
+        no: dt==='proforma' ? '' : `<label>شمارهٔ فاکتور</label>${perm('saleInvoice.number') && !(editSaleObj && editSaleObj.lockedAt) ? latinNumInputHtml('sale-no', editSaleObj ? (editSaleObj.invoiceNo||'') : '', 'text', 'خودکار') : `<div class="tf-static num">${editSaleObj ? faDigits(saleNo(editSaleObj)) : 'خودکار'}</div>`}`,
         date: `<label>تاریخ</label>${calendarPopupHtml('sale', saleDate.year, saleDate.month, saleDate.day)}`,
         customer: `<label>مشتری</label>${preselected ? `<div class="tf-static" style="font-weight:700"><a class="cust-link" title="پروفایل مشتری" onclick="event.stopPropagation();openCustomerProfile(${preselected.id})">${preselected.name}</a>${preselected.phone?' — '+faDigits(preselected.phone):''}</div>` : customerComboHtml('sale', state.saleModalCustomerOverride||'')}`,
         /* نوع فاکتور: از «فروش» پیش‌فرض فاکتور فروش، از «خدمات» فاکتور خدمات؛ کاربر می‌تواند عوضش کند */
@@ -1136,7 +1137,7 @@ async function saveSaleModal(asType){
   if(short.length && !negOk){ alert(`موجودی کافی نیست${whMany() && wh ? ' در '+whName(wh) : ''}:\n${short.join('\n')}\n\nبرای کالای بدون موجودی فقط پیش‌فاکتور صادر می‌شود؛ اول خرید یا سند انبار را ثبت کنید یا «پیش‌فاکتور» را بزنید.`); return; }
   try{
     const body = {
-      customerId,
+      customerId, invoiceNo: document.getElementById('sale-no') ? readLatinNum('sale-no') : '',
       ownerId: document.getElementById('sale-owner').value,
       year: document.getElementById('cal-date-year-sale').value,
       month: document.getElementById('cal-date-month-sale').value,
@@ -1695,8 +1696,7 @@ function changeCustomerReportYear(sel){ state.customerReportYear = sel.value; re
 /* ---- دریافت چندروشی از همین فاکتور (نقد + کارت + چک + …) ----
    هر ردیف یک سند دریافت جدا با روش و حساب خودش می‌شود؛ جمع‌شان مانده فاکتور را کم می‌کند. دریافت‌های قبلی همین فاکتور بالا فهرست‌اند. */
 function saleRecNewRow(amount){
-  const acc = (finAccountsInScope().filter(a=>a.active)[0]) || {};
-  return { method:'cash', accountId:acc.id ? String(acc.id) : '', amount:amount ? String(Math.round(amount)) : '', ref:'', cheque:'', due:'' };
+  return { method:'cash', accountId:'', amount:amount ? String(Math.round(amount)) : '', ref:'', cheque:'', due:'' };
 }
 function saleRecHarvest(){
   (state.saleRecRows||[]).forEach((r, i)=>{ const g = k => document.getElementById(`srec-${i}-${k}`); if(!g('amount')) return;
@@ -1714,7 +1714,7 @@ function saleSplitRecHtml(sale){
   const prev = FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+sale.id).sort((a, b)=>a.key - b.key);
   const row = (r, i)=>`<div class="srec-row">
       <select id="srec-${i}-method" class="inv-in" onchange="saleRecMethod(${i})">${FIN_METHODS.map(([v, l])=>`<option value="${v}" ${r.method===v?'selected':''}>${l}</option>`).join('')}</select>
-      <select id="srec-${i}-acc" class="inv-in">${accs.map(a=>`<option value="${a.id}" ${String(a.id)===String(r.accountId)?'selected':''}>${a.name}</option>`).join('')}</select>
+      <select id="srec-${i}-acc" class="inv-in"><option value="">انتخاب حساب</option>${accs.map(a=>`<option value="${a.id}" ${String(a.id)===String(r.accountId)?'selected':''}>${a.name}</option>`).join('')}</select>
       <input id="srec-${i}-amount" class="inv-in num" inputmode="numeric" placeholder="مبلغ" value="${r.amount ? fmtNum(+r.amount) : ''}" oninput="this.value = fmtNum(+toLatinDigits(this.value).replace(/[^\\d]/g,'') || 0) || ''"/>
       ${r.method==='cheque' ? `<input id="srec-${i}-cheque" class="inv-in" placeholder="شمارهٔ چک" value="${mkEsc(r.cheque)}"/><input id="srec-${i}-due" class="inv-in" placeholder="سررسید ۱۴۰۵/۰۷/۲۰" value="${mkEsc(r.due)}"/>`
         : `<input id="srec-${i}-ref" class="inv-in" placeholder="شمارهٔ پیگیری / توضیح" value="${mkEsc(r.ref)}"/>`}

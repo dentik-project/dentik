@@ -5,7 +5,7 @@
    • قفل: سند تأییدشدهٔ مدیر مالی دیگر تغییر یا حذف نمی‌شود (دسترسی «تأیید و قفل اسناد»؛ قفل در سرور هم بررسی می‌شود) */
 const DOC_CLOSE = { sale:'closeSaleModal', purchase:'closeInvPurchase', txn:'closeFinTxn', journal:'closeFinJournal', stock:'closeInvMove', auto:'closeInvAutoDoc' };
 const docDate = o => o && o.year ? fmtDateShort(o.day, o.month, o.year) : '';
-function docPartyName(pid){ return pid ? ((custById(+pid)||{}).name || '') : ''; }
+function docPartyName(pid){ return pid ? personLabel(custById(+pid)) : ''; }
 /* سندهای انبار دستیِ وصل به یک فاکتور (ref_doc = s:id یا p:id) */
 function docStockOf(ref){ if(!INV.loaded) return []; const seen = {}; return INV.adjust.filter(a=>a.refDoc===ref).filter(a=>{ const k = invDocKey(a); if(seen[k]) return false; return seen[k] = true; }); }
 function docRelated(type, o){
@@ -157,26 +157,22 @@ function rptEntryOpen(e){
   if(e.kind==='manual') return `openFinJournal(${e.ref.id})`;
   return '';
 }
-function partyLedgerRows(pid, a, b){
-  let run = 0; const rows = [];
-  rptLedger().lines.filter(l=>+l.pid===+pid && l.entry.key<=(b||99999999)).forEach(l=>{ run += l.debit - l.credit; if(a && l.entry.key<a) return; rows.push({ l, bal:run }); });
-  return rows;
-}
 function partyLedgerHtml(){
   const pid = state.partyLedger; if(!pid) return '';
   if(!FIN.loaded || !INV.loaded) return '';
-  const rows = partyLedgerRows(pid).slice().reverse(), last = rows.length ? rows[0].bal : 0;
-  const d = rows.reduce((s, r)=>s + r.l.debit, 0), c = rows.reduce((s, r)=>s + r.l.credit, 0);
-  return stdFormHtml({ entity:'دفتر حساب', isEdit:true, name:docPartyName(pid), width:860, readOnly:true, z:1350, onClose:'closePartyLedger', body:`
-    <div class="fin-accbal">مانده: ${last ? `<b class="num ${last>0?'fin-a-payment':'fin-a-receipt'}">${fmtNum(Math.abs(last))}</b> تومان ${last>0 ? 'بدهکار' : 'بستانکار'}` : '<b>تسویه</b>'}
-      <span class="fin-dim" style="margin-inline-start:12px">جمع بدهکار <b class="num">${fmtNum(d)}</b> — جمع بستانکار <b class="num">${fmtNum(c)}</b></span></div>
-    <div class="field" data-print="دفتر حساب">${rows.length ? `<div class="fin-ledger" style="max-height:480px"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>سند</th><th>شرح</th><th>بدهکار</th><th>بستانکار</th><th>مانده</th></tr></thead><tbody>
-      ${rows.map(r=>{ const o = rptEntryOpen(r.l.entry); return `<tr class="${o ? 'fin-ledger-row' : ''}" ${o ? `onclick="docLinkGo('closePartyLedger', &quot;${o}&quot;)"` : ''}><td class="num">${rptDate(r.l.entry.key)}</td><td>${r.l.entry.doc}</td><td>${r.l.name}</td>
-        <td class="num">${r.l.debit ? fmtNum(r.l.debit) : ''}</td><td class="num">${r.l.credit ? fmtNum(r.l.credit) : ''}</td><td class="num">${fmtMoney(Math.abs(r.bal))} ${r.bal>0 ? 'بد' : r.bal<0 ? 'بس' : ''}</td></tr>`; }).join('')}
-      </tbody></table></div>` : '<div class="de-hint">این شخص گردش حسابداری ندارد.</div>'}</div>` });
+  const D = personDocRows(pid), rows = D.rows.slice().reverse(), last = D.close;
+  const d = D.rows.reduce((s, r)=>s + r.debit, 0) + Math.max(0, D.open), c = D.rows.reduce((s, r)=>s + r.credit, 0) + Math.max(0, -D.open);
+  const balTd = v => `<td class="num">${fmtMoney(Math.abs(v))} ${v>0 ? 'بد' : v<0 ? 'بس' : ''}</td>`;
+  return stdFormHtml({ entity:'گردش حساب', isEdit:true, name:docPartyName(pid), width:860, readOnly:true, z:1350, onClose:'closePartyLedger', body:`
+    <div class="fin-accbal">مانده: ${last ? `<b class="num ${last>0?'fin-a-payment':'fin-a-receipt'}">${fmtMoney(Math.abs(last))}</b> تومان ${last>0 ? 'بدهکار' : 'بستانکار'}` : '<b>تسویه</b>'}
+      <span class="fin-dim" style="margin-inline-start:12px">جمع بدهکار <b class="num">${fmtMoney(d)}</b> — جمع بستانکار <b class="num">${fmtMoney(c)}</b></span></div>
+    <div class="field" data-print="گردش حساب">${rows.length || D.open ? `<div class="fin-ledger" style="max-height:480px"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>نوع سند</th><th>شماره</th><th>شرح</th><th>بدهکار</th><th>بستانکار</th><th>مانده</th></tr></thead><tbody>
+      ${rows.map(r=>{ const o = rptEntryOpen(r.e); return `<tr class="${o ? 'fin-ledger-row' : ''}" ${o ? `onclick="docLinkGo('closePartyLedger', &quot;${o}&quot;)"` : ''}><td class="num">${rptDate(r.e.key)}</td><td>${PL_TYPE[r.e.type]||'سند'}</td><td class="num">${r.e.num||'—'}</td><td>${r.e.desc||''}</td>
+        <td class="num">${r.debit ? fmtMoney(r.debit) : ''}</td><td class="num">${r.credit ? fmtMoney(r.credit) : ''}</td>${balTd(r.bal)}</tr>`; }).join('')}
+      <tr><td>—</td><td><b>مانده اول دوره</b></td><td></td><td>${D.openDoc ? 'سند افتتاحیه' : ''}</td><td class="num">${D.open>0 ? fmtMoney(D.open) : ''}</td><td class="num">${D.open<0 ? fmtMoney(-D.open) : ''}</td>${balTd(D.open)}</tr>
+      </tbody></table></div>` : '<div class="de-hint">این شخص گردشی ندارد.</div>'}</div>` });
 }
 
-/* ---- وضعیت چک: پاس شده، پاس نشده، انتقالی (خرج شده)، عودت، برگشتی ---- */
 const CHQ_STATUS = [['done','پاس شده'],['pending','پاس نشده'],['spent','انتقالی'],['returned','عودت'],['bounced','برگشتی']];
 const chqStatusOf = t => ['spent','returned','bounced'].includes(t.rawStatus) ? t.rawStatus : t.status==='done' ? 'done' : 'pending';
 function chqStatusLabel(t){ if(!t || t.method!=='cheque') return ''; return mkLabel(CHQ_STATUS, chqStatusOf(t)); }
@@ -228,6 +224,7 @@ let FIN_LOCK_ROWS = {}, FIN_LOCK_MEMO = null;
 async function finRecBulk(rows, approved){
   const ids = rows.filter(Boolean).filter(r=>r.type==='txn' && r.rec && (approved ? r.rec==='no' : r.rec==='yes')).map(r=>r.ids[0]);
   if(!ids.length){ showToast(approved ? 'دریافت یا پرداخت تأییدنشده‌ای انتخاب نشده' : 'سند تأییدشده‌ای انتخاب نشده'); return; }
+  if(!await dkConfirm(approved ? `آیا از تأیید ${ids.length>1 ? fmtNum(ids.length)+' سند' : 'این سند'} اطمینان دارید؟ سند تأییدشده تا لغو تأیید قابل ویرایش نیست.` : `تأیید ${ids.length>1 ? fmtNum(ids.length)+' سند' : 'این سند'} لغو شود؟`)) return;
   try{ await api('fin_txn_approve', {method:'POST', body:{ ids, approved }}); const idset = new Set(ids); (FIN.txns||[]).forEach(t=>{ if(idset.has(t.id)) t.reconciled = approved; }); dtSelSet('finLockDocs').clear(); showToast(approved ? 'تأیید شد' : 'تأیید لغو شد'); render(); }
   catch(e){ alert(e.message||'خطا'); }
 }
