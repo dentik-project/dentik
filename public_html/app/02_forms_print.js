@@ -1303,7 +1303,10 @@ function pageShell(o){
   /* توضیحات صفحه (tf-note) مثل پیش‌نمایش: ریز و کم‌رنگ، زیر اولین جدول */
   if(/class="(tf-note|de-hint)/.test(body)) body = dtNotesUnder(body);
   /* «+» و عنوان صفحه به ردیف اول اولین جدول می‌روند (کنار عنوان جدول)؛ صفحه‌ای که جدول ندارد همان + بالای صفحه را نگه می‌دارد */
-  if(inTable || inPivot) body = body.replace('<!--DT_PAGE_TITLE-->', ()=>dtPluralTitle(h ? (o.tableTitle || o.title || '') : (o.tableTitle || '')));
+  /* ریز گزارش/سند: آیکون بازگشت جلوی عنوان */
+  const backIco = h && h.crumbBack ? `<button type="button" class="pg-backico" title="بازگشت" onclick="state.rptDrill=null;render()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>` : '';
+  const backInTable = !!backIco && !(h && h.crumb) && (inTable || inPivot) && body.indexOf('<!--DT_PAGE_TITLE-->')>=0;
+  if(inTable || inPivot) body = body.replace('<!--DT_PAGE_TITLE-->', ()=>(backInTable ? backIco : '') + dtPluralTitle(h ? (o.tableTitle || o.title || '') : (o.tableTitle || '')));
   body = body.replace(/<!--DT_PAGE_TITLE-->|<!--DT_ADD-->/g, '');
   /* صفحهٔ بی‌جدول با زیرتب (مثل داشبوردها): ابزارها (تاریخ، …) در سمت چپ همان ردیف زیرتب‌ها */
   const subTools = subTabs && tools && !inTable && !inPivot ? tools : '';
@@ -1312,10 +1315,10 @@ function pageShell(o){
   const mob = window.innerWidth <= 700;
   /* گزارش‌ها: مسیر کوچک کنار عنوان («گزارش / فروش / به تفکیک کالا»)، آیکون بازگشت برای ریز گزارش، و تقویم بازه در ردیف عنوان (چپ) */
   const crumbOn = !!(h && h.crumb);
-  let titleHtml = title;
+  let titleHtml = (backInTable ? '' : backIco) + title;
   if(crumbOn){
     const parts = h.crumb.concat(h.crumbLast ? [h.crumbLast] : []);
-    titleHtml = `${title}<span class="pg-crumb"><span class="pg-sep"> / </span>${parts.map(x=>formEsc(x)).join(' / ')}</span>${h.crumbBack ? `<button type="button" class="pg-backico" title="بازگشت" onclick="state.rptDrill=null;render()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>` : ''}`;
+    titleHtml = `${backIco}${title}<span class="pg-crumb"><span class="pg-sep"> / </span>${parts.map(x=>formEsc(x)).join(' / ')}</span>`;
   }
   const headTools = crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : (mob ? tabTools : '');
   const barTools = crumbOn || mob ? '' : tabTools;

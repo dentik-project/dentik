@@ -49,8 +49,8 @@ async function loadFinData(){
   try{
     if(!canFin()) throw new Error('no access');
     const d = await api('fin_data');
-    FIN.ready = d.ready!==false; FIN.myUnit = +d.myUnit||0; FIN.allUnits = !!d.allUnits;
-    FIN.accounts = (d.accounts||[]).map(a=>({ id:+a.id, name:a.name||'', kind:a.kind||'bank', unitId: a.unit_id? +a.unit_id : 0, accountNo:a.account_no||'', opening:+a.opening_balance||0, active:+a.active!==0, sortOrder:+a.sort_order||0, personId:+a.person_id||0, coaCode:a.coa_code||'', limit:+a.petty_limit||0, catCodes:String(a.cat_codes||'').split(',').filter(Boolean) }));
+    FIN.ready = d.ready!==false; FIN.readyError = d.readyError||""; FIN.myUnit = +d.myUnit||0; FIN.allUnits = !!d.allUnits;
+    FIN.accounts = (d.accounts||[]).map(a=>({ id:+a.id, name:a.name||'', kind:a.kind||'bank', unitId: a.unit_id? +a.unit_id : 0, accountNo:a.account_no||'', opening:+a.opening_balance||0, active:+a.active!==0, sortOrder:+a.sort_order||0, personId:+a.person_id||0, coaCode:a.coa_code||'', limit:+a.petty_limit||0, catCodes:String(a.cat_codes||'').split(',').filter(Boolean), holderName:a.holder_name||'', ownerUserId: a.owner_user_id ? String(a.owner_user_id) : '' }));
     FIN.costCenters = (d.costCenters||[]).map(c=>({ id:+c.id, parentId:+c.parent_id||0, code:c.code||'', name:c.name||'', sortOrder:+c.sort_order||0, active:+c.active!==0, pettyAccountId:+c.petty_account_id||0 }));
     FIN.myPersons = (d.myPersons||[]).map(Number); FIN.pettySettlements = (d.pettySettlements||[]).map(s=>({ id:+s.id, accountId:+s.account_id, sourceId:+s.source_account_id||0, transferId:+s.transfer_id||0, year:s.year, month:s.month, day:s.day, key:+s.date_key||0, amount:+s.amount||0, n:+s.expense_count||0, note:s.note||'', createdBy:s.created_by||'' }));
     FIN.cats = finMapCats(d.categories);
@@ -58,7 +58,7 @@ async function loadFinData(){
       accountId: t.account_id? +t.account_id : 0, toAccountId: t.to_account_id? +t.to_account_id : 0, personId: t.person_id? +t.person_id : 0, catId: t.category_id? +t.category_id : 0,
       unitId: t.unit_id? +t.unit_id : 0, saleId: t.sale_id? +t.sale_id : 0, purchaseId: t.purchase_id? +t.purchase_id : 0, method:t.method||'transfer', refNo:t.ref_no||'', chequeNo:t.cheque_no||'',
       dueYear:t.due_year||'', dueMonth:t.due_month||'', dueDay:t.due_day||'', status:status3(t.status), rawStatus:t.status||'', note:t.note||'', filePath:t.file_path||'', fileName:t.file_name||'', settlementId:+t.settlement_id||0, costCenterId:+t.cost_center_id||0,
-      reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', ownerId: t.owner_user_id ? String(t.owner_user_id) : '', lockedAt:t.locked_at||'', legacy: +t.legacy===1,
+      reconciled:+t.reconciled===1, createdBy: t.created_by? String(t.created_by) : '', createdAt:t.created_at||'', ownerId: t.owner_user_id ? String(t.owner_user_id) : '', lockedAt:t.locked_at||'', legacyRef: t.legacy_ref||'', legacy: +t.legacy===1,
       sayadNo:t.sayad_no||'', srcChequeId:+t.src_cheque_id||0 }));
     /* چک دریافتیِ خرج‌شده (انتقالی) که پرداختِ خرجش ثبت است، در دفاتر «انجام‌شده» است: به حساب آمده و با همان پرداخت از حساب رفته */
     { const spentBy = new Map(); FIN.txns.forEach(t=>{ if(t.srcChequeId) spentBy.set(t.srcChequeId, t); });
@@ -75,7 +75,7 @@ async function loadFinData(){
     if(d.assets && typeof assetMap==='function') assetMap(d.assets, d.assetEvents);
     FIN.coa = (d.coa||[]).map(c=>({ id:+c.id, code:String(c.code), name:c.name||'', level:+c.level||String(c.code).length }));
     if(FIN.settings.vatRate!==undefined) FIN_VAT = +FIN.settings.vatRate||0;
-  }catch(e){ FIN.ready = false; }
+  }catch(e){ FIN.ready = false; FIN.readyError = (e && e.message) || ""; }
   FIN.loaded = true;
 }
 function finEnsure(){
@@ -101,7 +101,7 @@ function finMyUnitId(){
 }
 /* واحدِ انتخاب‌شده در صفحه: 0 = همهٔ واحدها (فقط برای کسی که دسترسی همهٔ واحدها دارد) */
 function finScopeUnit(){ return FIN.allUnits ? (+state.finUnit||0) : finMyUnitId(); }
-function finAccountsInScope(){ const u = finScopeUnit(); return FIN.accounts.filter(a=>!u || a.unitId===u); }
+function finAccountsInScope(){ const u = finScopeUnit(); return FIN.accounts.filter(a=>!u || a.unitId===u || !a.unitId); }   /* حساب مرکزی برای همه */
 function finTxnsInScope(){
   const u = finScopeUnit(); if(!u) return FIN.txns;
   return FIN.txns.filter(t=>t.unitId===u || (t.kind==='transfer' && [t.accountId, t.toAccountId].some(id=>(finAcc(id)||{}).unitId===u)));
@@ -299,7 +299,7 @@ function finPctClass(p){ return p>1 ? 'over' : p>=.9 ? 'warn' : 'ok'; }
 /* ======================= صفحه ======================= */
 function setFinTab(t){ state.finTab = t; render(); }
 function finNotes(){
-  if(!FIN.ready) return `<div class="tf-note tf-keep" style="margin-bottom:14px">جدول‌های مالی هنوز در دیتابیس ساخته نشده‌اند — فایل <b>add_finance.sql</b> را اجرا کنید.</div>`;
+  if(!FIN.ready) return `<div class="tf-note tf-keep" style="margin-bottom:14px">اطلاعات مالی از دیتابیس خوانده نشد${FIN.readyError ? `: <span dir="ltr" class="fin-dim">${mkEsc(FIN.readyError)}</span>` : ''} — از «تنظیمات › سیستم › دیتابیس» مایگریشن‌های اجرانشده را اجرا کنید.</div>`;
   if(!FIN.allUnits && !finMyUnitId()) return `<div class="tf-note tf-keep" style="margin-bottom:14px">واحد شما در پروفایل کاربری مشخص نیست؛ مدیر سیستم باید در «کاربرها» واحد شما را تعیین کند تا حساب‌ها و بودجهٔ واحدتان را ببینید.</div>`;
   return '';
 }
@@ -540,14 +540,18 @@ function pettyHolderOptions(a){
 }
 function finAccountsHtml(){
   const list = finAccountsInScope();   /* همهٔ حساب‌ها (بانک، صندوق، تنخواه) با هم؛ فقط نوعشان فرق دارد */
+  /* ستون‌های استاندارد حساب: نوع، عنوان، صاحب حساب، شماره حساب، مسئول، مانده اول دوره و در آخر موجودی */
+  const holder = a => a.holderName || (a.kind==='petty' && a.personId ? personLabel(custById(a.personId)) : '');
+  const owner = a => a.ownerUserId ? ((APP_USERS.find(u=>String(u.id)===a.ownerUserId)||{}).fullName||'') : '';
   const cols = [
-    { id:'name', label:'حساب', align:'right', strong:true, keepDigits:true, sort:a=>a.name, filter:true, text:a=>a.name, cell:a=>`${a.name}${a.active? '' : ' <span class="fin-sub">غیرفعال</span>'}` },
-    { id:'kind', label:'نوع', filter:true, text:a=>mkLabel(FIN_ACC_KINDS, a.kind), cell:a=>mkLabel(FIN_ACC_KINDS, a.kind) },
-    ...(FIN.allUnits ? [{ id:'unit', label:'واحد', filter:true, text:a=>finUnitName(a.unitId)||'مرکزی', cell:a=>finUnitName(a.unitId)||'مرکزی' }] : []),
-    ...(list.some(a=>a.kind==='petty') ? [{ id:'who', label:'تنخواه‌دار', align:'right', keepDigits:true, filter:true, text:a=>a.kind==='petty' ? personLabel(custById(a.personId)) : '', cell:a=>a.kind==='petty' && a.personId ? partyLinkHtml(a.personId) : '—' }] : []),
-    { id:'no', label:'شمارهٔ حساب / کارت', cell:a=>a.accountNo ? `<span class="num">${faDigits(a.accountNo)}</span>` : '—' },
-    { id:'opening', label:'مانده اول دوره', sort:a=>a.opening, cell:a=>`<span class="num">${fmtMoney(a.opening)}</span>` },
-    { id:'balance', label:'موجودی (تومان)', sort:a=>finAccBalance(a.id), cell:a=>{ const b = finAccBalance(a.id); return `<span class="num fin-amt ${b<0?'fin-a-payment':''}">${b<0?'−':''}${fmtMoney(Math.abs(b))}</span>`; },
+    { id:'kind', label:'نوع', filter:true, sort:a=>a.kind, text:a=>mkLabel(FIN_ACC_KINDS, a.kind), cell:a=>mkLabel(FIN_ACC_KINDS, a.kind) },
+    { id:'name', label:'عنوان', align:'right', strong:true, keepDigits:true, sort:a=>a.name, filter:true, text:a=>a.name, cell:a=>`${a.name}${a.active? '' : ' <span class="fin-sub">غیرفعال</span>'}` },
+    { id:'holder', label:'صاحب حساب', align:'right', keepDigits:true, sort:holder, filter:true, text:holder, cell:a=>a.kind==='petty' && a.personId && !a.holderName ? partyLinkHtml(a.personId) : (mkEsc(holder(a))||'—') },
+    { id:'no', label:'شماره حساب', sort:a=>a.accountNo, text:a=>a.accountNo, cell:a=>a.accountNo ? `<span class="num">${faDigits(a.accountNo)}</span>` : '—' },
+    { id:'owner', label:'مسئول', sort:owner, filter:true, text:owner, cell:a=>owner(a)||'—' },
+    ...(FIN.allUnits ? [{ id:'unit', label:'واحد', defaultHidden:true, filter:true, text:a=>finUnitName(a.unitId)||'مرکزی', cell:a=>finUnitName(a.unitId)||'مرکزی' }] : []),
+    { id:'opening', label:'مانده اول دوره', money:true, sort:a=>a.opening, cell:a=>`<span class="num">${fmtMoney(a.opening)}</span>`, total:L=>fmtMoney(L.reduce((s,a)=>s+a.opening, 0)) },
+    { id:'balance', label:'موجودی', money:true, sort:a=>finAccBalance(a.id), cell:a=>{ const b = finAccBalance(a.id); return `<span class="num fin-amt ${b<0?'fin-a-payment':''}">${b<0?'−':''}${fmtMoney(Math.abs(b))}</span>`; },
       total:L=>fmtMoney(L.reduce((s,a)=>s+finAccBalance(a.id), 0)) },
   ];
   return pageShell({ title:'حساب‌ها', tableKey:'finAccounts', tools:`${finUnitPicker()}${dtToolsHtml('finAccounts', cols)}${perm('finAccount.create')? `<button class="btn" onclick="openFinAccount('new')">+ حساب جدید</button>` : ''}`,
@@ -575,14 +579,18 @@ function finAccountFormHtml(){
   }
   return stdFormHtml({ entity:'حساب', isEdit, name: a ? a.name : '', width:620, readOnly:ro, onSave: ro ? null : 'saveFinAccount()', onClose:'closeFinAccount', onDelete: isEdit && !ro ? `deleteFinAccount(${a.id})` : null, body:`
     <div class="sf-row">
-      <div class="field"><label>نام حساب</label><input id="fa-name" ${dis} value="${a ? a.name.replace(/"/g,'&quot;') : ''}" placeholder="مثلاً بانک ملت — بازاریابی"/></div>
       <div class="field"><label>نوع</label><select id="fa-kind" ${dis} onchange="document.getElementById('fa-petty').style.display=this.value==='petty'?'':'none'">${FIN_ACC_KINDS.map(([k,l])=>`<option value="${k}" ${(a ? a.kind : 'bank')===k?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label>عنوان</label><input id="fa-name" ${dis} value="${a ? a.name.replace(/"/g,'&quot;') : ''}" placeholder="مثلاً بانک ملت — بازاریابی"/></div>
     </div>
     <div class="sf-row">
-      <div class="field"><label>شمارهٔ حساب / کارت / شبا</label>${latinNumInputHtml('fa-no', a ? a.accountNo : '', 'text')}</div>
+      <div class="field"><label>صاحب حساب</label><input id="fa-holder" ${dis} value="${a ? mkEsc(a.holderName) : ''}" placeholder="نام دارندهٔ حساب (شخص یا شرکت)"/></div>
+      <div class="field"><label>شماره حساب / کارت / شبا</label>${latinNumInputHtml('fa-no', a ? a.accountNo : '', 'text')}</div>
     </div>
     <div class="sf-row">
+      <div class="field"><label>مسئول</label>${mkSelectHtml('fa-owner', APP_USERS.map(u=>[u.id, u.fullName]), a ? a.ownerUserId : '', 'انتخاب کاربر', dis)}</div>
       <div class="field"><label>مانده اول دوره (تومان)</label><input id="fa-open" class="num" inputmode="numeric" ${dis} value="${a && a.opening ? moneyIn(a.opening) : ''}" placeholder="۰" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
+    </div>
+    <div class="sf-row">
       ${isEdit ? `<div class="field"><label>وضعیت</label><label class="fin-check"><input type="checkbox" id="fa-active" ${dis} ${a.active?'checked':''}/> فعال (در فرم‌ها قابل انتخاب)</label></div>` : '<div class="field"></div>'}
     </div>
     <div id="fa-petty" style="${a && a.kind==='petty' ? '' : 'display:none'}">
@@ -599,7 +607,7 @@ function finAccountFormHtml(){
 async function saveFinAccount(){
   const v = id => (document.getElementById(id)||{}).value || '';
   const name = v('fa-name').trim(); if(!name){ alert('نام حساب را وارد کنید.'); return; }
-  const body = { name, kind:v('fa-kind'), accountNo:readLatinNum('fa-no'), opening:moneyOut(v('fa-open')) };
+  const body = { name, kind:v('fa-kind'), accountNo:readLatinNum('fa-no'), opening:moneyOut(v('fa-open')), holderName:v('fa-holder').trim(), ownerUserId:v('fa-owner') };
   if(body.kind==='petty'){ if(!v('fa-person')){ alert('تنخواه‌دار را انتخاب کنید.'); return; } Object.assign(body, { personId:v('fa-person'), coaCode:v('fa-coa'), limit:moneyOut(v('fa-limit')), catCodes:pettyPickValue() }); }
   if(state.finAccForm!=='new'){ body.id = state.finAccForm; body.active = !!(document.getElementById('fa-active')||{}).checked; }
   try{ await api('fin_account_save', {method:'POST', body}); await loadFinData(); closeFinAccount(); showToast('ثبت شد'); return true; }

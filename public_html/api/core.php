@@ -764,7 +764,8 @@ function fin_account_ok($pdo, $accountId) {
     $st->execute([(int)$accountId]);
     $row = $st->fetch();
     if (!$row) return false;
-    return fin_all_units($pdo) || ((int)$row['unit_id'] === fin_my_unit($pdo) && fin_my_unit($pdo) > 0);
+    // حساب مرکزی (بدون واحد) برای همه؛ حساب یک واحد فقط برای همان واحد
+    return fin_all_units($pdo) || $row['unit_id'] === null || ((int)$row['unit_id'] === fin_my_unit($pdo) && fin_my_unit($pdo) > 0);
 }
 // پرداخت به تأمین‌کننده بابت فاکتور خرید (ستون purchase_id از add_purchases_inventory.sql)
 function fin_txn_link_purchase($pdo, $id, $kind, $in) {

@@ -13,7 +13,8 @@ function curLoad(){
 function curSave(){ try{ localStorage.setItem('dentik.cur.' + CUR.uid, JSON.stringify({ code:CUR.code, rate:CUR.rate })); }catch(e){} }
 /* نرخ پیش‌فرض دلار: آخرین نرخ ثبت‌شده در «به‌روزرسانی قیمت‌ها» */
 const curRate = () => { const c = curLoad(); return c.rate > 0 ? c.rate : (typeof PRICE_SETTINGS!=='undefined' && PRICE_SETTINGS && +PRICE_SETTINGS.lastRate > 0 ? +PRICE_SETTINGS.lastRate : 0); };
-const curCode = () => { const c = curLoad(); return c.code==='usd' && !curRate() ? 'toman' : c.code; };
+/* فعلاً کل نرم‌افزار برای همه فقط ریال است؛ انتخاب تومان/دلار برداشته شده (انتخاب ذخیره‌شدهٔ قبلی نادیده گرفته می‌شود) */
+const curCode = () => 'rial';
 const curWord = () => CUR_UNITS[curCode()].word;
 function curConv(n){ n = +n || 0; const c = curCode(); return c==='rial' ? n * 10 : c==='usd' ? n / curRate() : n; }
 /* فیلدهای ورودی مبلغ: در حالت ریال، مقدار ×۱۰ نشان داده و ÷۱۰ ذخیره می‌شود (ذخیره همیشه تومان)؛ تومان و دلار = تومان */

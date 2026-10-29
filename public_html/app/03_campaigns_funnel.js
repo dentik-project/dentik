@@ -409,7 +409,7 @@ function settingsGroups(){
       ['company','اطلاعات شرکت', perm('company.view'), settingsCompanyHtml],
       ['units','واحدها', perm('businessUnit.view'), ()=>settingsBusinessHtml(true, false, false)],
       ['calendar','تقویم‌ها', perm('calendarSettings.view'), settingsCalendarHtml],
-      ['currency','واحد پول', true, settingsCurrencyHtml],
+      /* واحد پول: فعلاً برای همه فقط ریال (تب انتخاب واحد برداشته شد) */
       ['businesses','کسب‌وکارها', !!(state.authUser && state.authUser.canManageBusinesses), ()=>settingsBusinessesHtml()]]],
     ['access','کاربران و دسترسی', [
       ['users','کاربرها', perm('user.view'), ()=>settingsUsersRolesHtml(true, false)],

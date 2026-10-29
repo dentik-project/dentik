@@ -56,6 +56,11 @@ function fin_cheque_unspend($pdo, $id, $oldStatus, $newStatus) {
             if ($src) $pdo->prepare("UPDATE fin_transactions SET status='pending' WHERE id=? AND status='spent'")->execute([$src]); }
     } catch (PDOException $e) {}
 }
+// صاحب حساب (نام دارندهٔ حساب بانکی) و مسئول حساب (کاربر) — 0100
+function fin_account_meta($pdo, $id, $in) {
+    if (!array_key_exists('holderName', $in) && !array_key_exists('ownerUserId', $in)) return;
+    try { $pdo->prepare("UPDATE fin_accounts SET holder_name=?, owner_user_id=? WHERE id=?")->execute([mb_substr(trim((string)($in['holderName'] ?? '')), 0, 150) ?: null, (int)($in['ownerUserId'] ?? 0) ?: null, (int)$id]); } catch (PDOException $e) {}
+}
 // شمارهٔ صیاد چک (0097): ۱۶ رقم؛ برای غیرچک خالی
 function fin_txn_sayad($pdo, $id, $in, $method) {
     if (!array_key_exists('sayadNo', $in)) return;
@@ -105,7 +110,7 @@ switch ($action) {
     // ---------- مالی: دریافت و پرداخت، حساب‌ها، سرفصل‌ها، بودجه (add_finance.sql) ----------
     // کاربری که «همهٔ واحدها» ندارد فقط حساب‌ها، تراکنش‌ها و بودجهٔ واحد خودش را می‌بیند و ثبت می‌کند.
     case 'fin_data': {
-        need($pdo, ['receipt.view', 'payment.view', 'transfer.view', 'cheque.view', 'finAccount.view', 'finCategory.view', 'budget.view', 'journal.view', 'coa.view',
+        need($pdo, ['receipt.view', 'receipt.create', 'payment.view', 'payment.create', 'transfer.view', 'cheque.view', 'finAccount.view', 'finCategory.view', 'budget.view', 'journal.view', 'coa.view',
             'approval.view', 'petty.view', 'payroll.view', 'finSettings.view', 'asset.view', 'report.treasury', 'report.statements', 'report.sales', 'report.purchase', 'report.stock', 'report.product', 'report.hr']);
         $all = fin_all_units($pdo);
         $my = fin_my_unit($pdo);
@@ -137,16 +142,17 @@ switch ($action) {
                 $out['transactions'] = $pdo->query("SELECT * FROM fin_transactions ORDER BY date_key DESC, id DESC")->fetchAll();
                 $out['budgets'] = $pdo->query("SELECT * FROM fin_budgets")->fetchAll();
             } else {
-                $st = $pdo->prepare("SELECT * FROM fin_accounts WHERE unit_id=? ORDER BY sort_order, id"); $st->execute([$my]);
+                $st = $pdo->prepare("SELECT * FROM fin_accounts WHERE unit_id=? OR unit_id IS NULL ORDER BY sort_order, id"); $st->execute([$my]);   // حساب‌های مرکزی هم (برای ثبت دریافت و پرداخت)
                 $out['accounts'] = $st->fetchAll();
-                $st = $pdo->prepare("SELECT t.* FROM fin_transactions t WHERE t.unit_id=? OR t.account_id IN (SELECT id FROM fin_accounts WHERE unit_id=?) OR t.to_account_id IN (SELECT id FROM fin_accounts WHERE unit_id=?) ORDER BY t.date_key DESC, t.id DESC");
-                $st->execute([$my, $my, $my]);
+                $st = $pdo->prepare("SELECT t.* FROM fin_transactions t WHERE t.unit_id=? OR t.account_id IN (SELECT id FROM fin_accounts WHERE unit_id=?) OR t.to_account_id IN (SELECT id FROM fin_accounts WHERE unit_id=?) OR t.created_by=? ORDER BY t.date_key DESC, t.id DESC");
+                $st->execute([$my, $my, $my, (int)($_SESSION['user_id'] ?? 0)]);   // سندهایی که خودش ثبت کرده (روی حساب مرکزی) هم
                 $out['transactions'] = $st->fetchAll();
                 $st = $pdo->prepare("SELECT * FROM fin_budgets WHERE unit_id=?"); $st->execute([$my]);
                 $out['budgets'] = $st->fetchAll();
             }
         } catch (PDOException $e) {
-            $out = ['ready' => false, 'myUnit' => $my, 'allUnits' => $all, 'categories' => [], 'settings' => [], 'accounts' => [], 'transactions' => [], 'budgets' => []];
+            $out = ['ready' => false, 'readyError' => mb_substr($e->getMessage(), 0, 300), 'myUnit' => $my, 'allUnits' => $all, 'categories' => [], 'settings' => [], 'accounts' => [], 'transactions' => [], 'budgets' => []];
+            if (function_exists('dk_log_error')) { try { dk_log_error($pdo, 'fin_data', $e->getMessage()); } catch (Throwable $x) {} }
         }
         // «_v» = در دامنهٔ مشاهدهٔ همان نوع سند (دریافت، پرداخت، انتقال؛ چک‌ها با «چک»)؛ بقیه فقط برای مانده‌ها و گزارش‌ها
         $out['transactions'] = scope_flag($out['transactions'] ?? [], fn($r) => $r['kind'], fn($r) => [$r['created_by'] ?? null]);
@@ -242,7 +248,7 @@ switch ($action) {
             fin_txn_cc($pdo, $newId, $in, $kind);
             fin_txn_sayad($pdo, $newId, $in, $method);
             reply(['ok' => true, 'id' => $newId]);
-        } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
+        } catch (PDOException $e) { fail('خطای دیتابیس در ثبت سند مالی: ' . mb_substr($e->getMessage(), 0, 200) . ' — اگر مایگریشن اجرانشده‌ای هست از تنظیمات › سیستم › دیتابیس اجرا کنید', 500); }
     }
     // خرج (انتقال) چک دریافتی به شخص دیگر: چک دریافتی «انتقالی» می‌شود و یک پرداخت چکی به گیرنده با همان مبلغ، شماره و سررسید
     // از همان حساب ثبت می‌شود (اثر خالص روی حساب صفر؛ بدهی گیرنده کم و طلب از صادرکننده تسویه). لغو = حذف همان پرداخت و برگشت به «پاس نشده».
@@ -424,6 +430,7 @@ switch ($action) {
                 $pdo->prepare("UPDATE fin_accounts SET name=?, kind=?, unit_id=?, account_no=?, opening_balance=?, active=? WHERE id=?")->execute($vals);
                 $pdo->prepare("UPDATE fin_accounts SET person_id=?, coa_code=?, petty_limit=?, cat_codes=? WHERE id=?")->execute([$pp[0], $pp[1], $pp[2], $pp[3], (int)$in['id']]);
                 if ($petty && array_key_exists('ccIds', $in)) petty_link_cc($pdo, (int)$in['id'], (array)$in['ccIds']);
+                fin_account_meta($pdo, (int)$in['id'], $in);
                 reply(['ok' => true, 'id' => (int)$in['id']]);
             }
             $vals[] = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM fin_accounts")->fetchColumn();
@@ -431,8 +438,9 @@ switch ($action) {
             $nid = (int)$pdo->lastInsertId();
             $pdo->prepare("UPDATE fin_accounts SET person_id=?, coa_code=?, petty_limit=?, cat_codes=? WHERE id=?")->execute([$pp[0], $pp[1], $pp[2], $pp[3], $nid]);
             if ($petty && array_key_exists('ccIds', $in)) petty_link_cc($pdo, $nid, (array)$in['ccIds']);
+            fin_account_meta($pdo, $nid, $in);
             reply(['ok' => true, 'id' => $nid]);
-        } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
+        } catch (PDOException $e) { fail('خطای دیتابیس در ثبت سند مالی: ' . mb_substr($e->getMessage(), 0, 200) . ' — اگر مایگریشن اجرانشده‌ای هست از تنظیمات › سیستم › دیتابیس اجرا کنید', 500); }
     }
     case 'fin_account_delete': {
         need($pdo, 'finAccount.delete');
@@ -460,7 +468,7 @@ switch ($action) {
             $pdo->prepare("INSERT INTO fin_categories (name, type, parent_id, code, ctrl, active, sort_order) VALUES (?,?,?,?,?,?,?)")->execute($vals);
             fin_cat_units_save($pdo, (int)$pdo->lastInsertId(), $in);
             reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
-        } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
+        } catch (PDOException $e) { fail('خطای دیتابیس در ثبت سند مالی: ' . mb_substr($e->getMessage(), 0, 200) . ' — اگر مایگریشن اجرانشده‌ای هست از تنظیمات › سیستم › دیتابیس اجرا کنید', 500); }
     }
     // ---------- سند حسابداری دستی (0012): سربرگ + ردیف‌های متوازن ----------
     case 'fin_journal_save': {
@@ -606,7 +614,7 @@ switch ($action) {
                 if ($m < 1 || $m > 12 || !$cat) continue;
                 if ($amt) $up->execute([$year, $m, $cat, $unit, $amt]); else $del->execute([$year, $m, $cat, $unit]);
             }
-        } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
+        } catch (PDOException $e) { fail('خطای دیتابیس در ثبت سند مالی: ' . mb_substr($e->getMessage(), 0, 200) . ' — اگر مایگریشن اجرانشده‌ای هست از تنظیمات › سیستم › دیتابیس اجرا کنید', 500); }
         reply(['ok' => true]);
     }
     case 'fin_settings_save': {
@@ -616,7 +624,7 @@ switch ($action) {
         try {
             $st = $pdo->prepare("INSERT INTO fin_settings (k, v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)");
             foreach ((array)($in['values'] ?? []) as $k => $v) if (in_array($k, $allowed, true)) $st->execute([$k, fa2en((string)$v)]);
-        } catch (PDOException $e) { fail('جدول‌های مالی ساخته نشده‌اند — add_finance.sql را اجرا کنید', 500); }
+        } catch (PDOException $e) { fail('خطای دیتابیس در ثبت سند مالی: ' . mb_substr($e->getMessage(), 0, 200) . ' — اگر مایگریشن اجرانشده‌ای هست از تنظیمات › سیستم › دیتابیس اجرا کنید', 500); }
         reply(['ok' => true]);
     }
 }

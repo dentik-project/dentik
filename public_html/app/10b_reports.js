@@ -47,7 +47,7 @@ function rptNote(t){ return `<div class="tf-note" style="margin-bottom:10px">${t
 function rptShell(title, body, extraTools){
   /* هر جزئیات یا ریز گزارش (rptDrill) دکمهٔ بازگشت دارد، حتی اگر خود گزارش نگذاشته باشد */
   let backBar = '';
-  if(state.rptDrill){ extraTools = String(extraTools||'').replace(/<button type="button" class="back-btn"[\s\S]*?<\/button>/g, ''); if(HUB_CTX){ HUB_CTX.crumbBack = true; HUB_CTX.crumbLast = title; } else backBar = `<div class="back-bar">${rptBack()}</div>`; }
+  if(state.rptDrill){ extraTools = String(extraTools||'').replace(/<button type="button" class="back-btn"[\s\S]*?<\/button>/g, ''); if(HUB_CTX){ HUB_CTX.crumbBack = true; if(HUB_CTX.crumb) HUB_CTX.crumbLast = title; } else backBar = `<div class="back-bar">${rptBack()}</div>`; }
   const segs = []; extraTools = String(extraTools||'').replace(/<div class="inv-mode[^"]*">[\s\S]*?<\/div>/g, m=>{ segs.push(m.replace(/ dt-right| fin-budmode/g, '')); return ''; });
   const bar = segs.length ? `<div class="rpt-seg">${segs.join('')}</div>` : '';
   /* نوار حالت/سطح: زیر کارت‌های خود گزارش و بالای جدول */
@@ -126,7 +126,7 @@ function rptLedger(){
     const other = e.type==='opening' ? RPT_ACC.equity : e.type==='in' ? RPT_ACC.otherIncome
       : e.type==='out' && a.reason==='internal' ? RPT_ACC.internalUse : e.type==='out' && a.reason==='sample' ? RPT_ACC.samples : RPT_ACC.shrink;
     const L = e.qty>0 ? [ln(RPT_ACC.stock, null, v, 0), ln(other, null, 0, v)] : [ln(other, null, v, 0), ln(RPT_ACC.stock, null, 0, v)];
-    E.push({ key:e.key, doc:`${INV_KINDS[a.kind]||'اصلاح موجودی'}${a.docNo ? ' '+faDigits(a.docNo) : ''}`, desc:name, kind:e.type, lines:L });
+    E.push({ key:e.key, doc:`${INV_KINDS[a.kind]||'اصلاح موجودی'}${a.docNo ? ' '+faDigits(a.docNo) : ''}`, desc:name, kind:e.type, ref:a, lines:L });
   });
   /* سندهای حسابداری دستی (0012) */
   /* سطرهای «موجودی نقد و بانک — نام حساب» اسناد دستی و نرم‌افزار قبلی به همان حساب بانک/صندوق وصل می‌شوند (برای گردش حساب‌ها) */
@@ -241,8 +241,8 @@ function acctDocItemsHtml(e){
     { id:'person', label:'تفصیلی (شخص)', align:'right', keepDigits:true, sort:l=>l.pid ? rptPersonName(l.pid) : '', text:l=>l.pid ? rptPersonName(l.pid) : '', cell:l=>l.pid ? partyLinkHtml(l.pid) : '—' },
     rptMoneyCol('debit', 'بدهکار', l=>l.debit), rptMoneyCol('credit', 'بستانکار', l=>l.credit),
   ];
-  return rptShell(`${e.title}${e.num ? ' ' + e.num : ''} — ${rptDate(e.key)}`, `<span data-nokpi hidden></span>${rptNote(`${e.desc ? e.desc + ' — ' : ''}${open ? 'روی هر قلم بزنید تا سند مرتبط (' + e.title.replace(/^سند /, '') + ') باز شود.' : 'این سند، سند مرتبط دیگری ندارد.'}`)}
-    ${dentikTable('acctDocItems', { cols, list:e.lines, totals:true, select:false, emptyText:'قلمی ندارد', rowClick:()=>open })}`,
+  return rptShell(`${e.title}${e.num ? ' ' + e.num : ''} — ${rptDate(e.key)}`, `<span data-nokpi hidden></span>${rptNote(`${e.desc ? e.desc + ' — ' : ''}${open ? 'روی هر قلم بزنید تا سند مرتبطِ همان قلم (فاکتور، دریافت/پرداخت یا سند انبار) باز شود.' : 'این سند، سند مرتبط دیگری ندارد.'}`)}
+    ${dentikTable('acctDocItems', { cols, list:e.lines, totals:true, select:false, emptyText:'قلمی ندارد', rowClick:l=>rptLineOpen(e, l) || open })}`,
     rptBack('بازگشت به اسناد') + (open ? `<button class="btn secondary" onclick="${open.replace(/"/g, '&quot;')}">سند مرتبط</button>` : ''));
 }
 function rptTrialHtml(){

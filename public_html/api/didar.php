@@ -236,7 +236,7 @@ function didar_sales_run(PDO $pdo, $uid) {
         if (isset($haveS[$cid]) && $same($haveS[$cid], $k, (int)$s['total'], 15)) { $Y($y, 'sales_already'); continue; }
         $own = $user[legacy_norm_name($s['owner'])] ?? null;
         if (!$own && $s['owner'] !== '') $R['owners_unmatched'][$s['owner']] = ($R['owners_unmatched'][$s['owner']] ?? 0) + 1;
-        $note = trim(implode("\n", array_filter([$s['note'], $own || $s['owner'] === '' ? '' : 'کارشناس در دیدار: ' . $s['owner'], 'از دیدار — فاکتور ' . $s['ref']])));
+        $note = trim(strip_tags((string)$s['note']));   // فقط توضیح خود فاکتور (شمارهٔ دیدار در legacy_ref است)
         $insS->execute([$cid, $own, $y, $s['date']['m'], $s['date']['d'], $note, mb_substr('D' . $s['ref'], 0, 20)]);
         $sid = (int)$pdo->lastInsertId();
         foreach ($s['items'] as $it) {
@@ -264,7 +264,7 @@ function didar_sales_run(PDO $pdo, $uid) {
         $docNo[$y] = ($docNo[$y] ?? 0) + 1;
         $d = $t['due'] ?: null;
         $rows[] = [$docNo[$y], 'receipt', $y, $t['date']['m'], $t['date']['d'], $k, (int)$t['amount'], $cid, $t['method'], $t['ref_no'] ?: null, $t['cheque_no'] ?: null,
-                   $d ? $d['y'] : null, $d ? $d['m'] : null, $d ? $d['d'] : null, 'done', trim('از دیدار — دریافت ' . $t['ref'] . ($t['note'] ? "\n" . $t['note'] : '')), $uid, 1, mb_substr('D' . $t['ref'], 0, 20)];
+                   $d ? $d['y'] : null, $d ? $d['m'] : null, $d ? $d['d'] : null, 'done', trim(html_entity_decode(strip_tags((string)$t['note']), ENT_QUOTES, 'UTF-8')), $uid, 1, mb_substr('D' . $t['ref'], 0, 20)];
         $Y($y, 'receipts_imported'); $Y($y, 'receipts_amount', (int)$t['amount']);
     }
     didar_batch($pdo, 'fin_transactions', ['doc_no', 'kind', 'year', 'month', 'day', 'date_key', 'amount', 'person_id', 'method', 'ref_no', 'cheque_no', 'due_year', 'due_month', 'due_day',

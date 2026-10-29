@@ -149,12 +149,43 @@ function invAutoDocHtml(){
 /* ---- دفتر طرف حساب: همهٔ سطرهای حسابداریِ یک شخص با ماندهٔ جاری؛ کلیک = سند منبع ---- */
 function openPartyLedger(pid){ finEnsure(); invEnsure(); state.partyLedger = +pid; render(); }
 function closePartyLedger(){ state.partyLedger = null; render(); }
+/* اسناد قدیمی (انتقالی از نرم‌افزار قبلی) سند دستی‌اند؛ از روی شرح/شماره به فاکتور یا دریافت/پرداخت اصلی وصل می‌شوند */
+let RPT_LEG = null;
+function rptLegacyIdx(){
+  const sig = SALES.length + '|' + ((INV.purchases||[]).length) + '|' + ((FIN.txns||[]).length);
+  if(RPT_LEG && RPT_LEG.sig===sig) return RPT_LEG;
+  const sale = new Map(), pur = new Map(), txn = new Map(), stk = new Map();
+  SALES.forEach(s=>{ if(s.legacyRef) sale.set(s.legacyRef.replace(/^D/, ''), s); });
+  (INV.purchases||[]).forEach(p=>{ if(p.legacy && p.legacyRef && !pur.has(p.legacyRef + '|' + (p.docType==='return' ? 'r' : ''))) pur.set(p.legacyRef + '|' + (p.docType==='return' ? 'r' : ''), p); });
+  (FIN.txns||[]).forEach(t=>{ if(t.legacy && t.legacyRef && !txn.has(String(t.legacyRef))) txn.set(String(t.legacyRef), t); });
+  return (RPT_LEG = { sig, sale, pur, txn });
+}
+function rptLegacySrc(e){
+  const r = e.ref || {}; if(e.kind!=='manual' || !r.legacy) return null;
+  const I = rptLegacyIdx(), d = toLatinDigits(r.description||'');
+  if(['receipt','payment','transfer'].includes(e.type)){ const t = I.txn.get(String(r.legacyRef || r.docNo)); if(t) return { kind:'txn', id:t.id }; }
+  let m = d.match(/فاکتور (فروش|خرید)\s*#?\s*(?:شماره)?\s*([A-Za-z]?[\d-]+)/) || d.match(/فاکتور شماره\s*([\d-]+)/);
+  if(m){ const no = m.length===3 ? m[2] : m[1], buy = m.length===3 ? m[1]==='خرید' : e.type==='purchase' || e.type==='purReturn';
+    if(buy){ const p = I.pur.get(no + '|' + (e.type==='purReturn' ? 'r' : '')) || I.pur.get(no + '|'); if(p) return { kind:'purchase', id:p.id }; }
+    else { const s = I.sale.get(no); if(s && ['sale','saleReturn'].includes(e.type)) return { kind:'sale', id:s.id }; } }
+  return null;
+}
 function rptEntryOpen(e){
   if(!e || !e.ref) return '';
+  const L = rptLegacySrc(e);
+  if(L) return L.kind==='sale' ? `openSaleModal(null, ${L.id})` : L.kind==='purchase' ? `openInvPurchase(${L.id})` : `openFinTxn(${L.id})`;
   if(e.kind==='sale') return `openSaleModal(null, ${e.ref.id})`;
   if(e.kind==='purchase') return `openInvPurchase(${e.ref.id})`;
   if(['receipt','payment','transfer'].includes(e.kind)) return `openFinTxn(${e.ref.id})`;
+  if(['opening','adjust','count','in','out'].includes(e.kind) ) return `openInvMove('${invDocKey(e.ref)}')`;
   if(e.kind==='manual') return `openFinJournal(${e.ref.id})`;
+  return '';
+}
+/* ریز سند: هر قلم سند مرتبط خودش — موجودی کالا/بهای تمام‌شده → سند انبار، صندوق/بانک → دریافت/پرداخت همان فاکتور */
+function rptLineOpen(e, l){
+  const src = e.kind==='sale' ? 's' : e.kind==='purchase' ? 'p' : '';
+  const L = !src && rptLegacySrc(e), sid = src ? e.ref.id : L && L.kind!=='txn' ? L.id : 0, ss = src || (L && (L.kind==='sale' ? 's' : 'p'));
+  if(sid && (RPT_ACC.stock.includes(l.code) || RPT_ACC.cogs.includes(l.code))) return `openInvAutoDoc('${ss}', ${sid})`;
   return '';
 }
 function partyLedgerHtml(){

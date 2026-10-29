@@ -1745,3 +1745,20 @@ function activityRunModalHtml(){
   if(!a) return '';
   return unifiedRunFormHtml(a);
 }
+
+/* راست‌کلیک روی ردیف جدول: فرم همان ردیف باز می‌شود و منوی «عملیات» (⋯) سربرگش هم باز است */
+document.addEventListener('contextmenu', ev=>{
+  const tr = ev.target.closest && ev.target.closest('tr.dt-click[onclick]');
+  if(!tr || ev.target.closest('input,textarea,.modal')) return;
+  ev.preventDefault();
+  const before = new Set([...document.querySelectorAll('[id^="sf-more-"]')].map(b=>b.id));
+  tr.click();
+  let n = 0;
+  const tryOpen = ()=>{
+    const btns = [...document.querySelectorAll('[id^="sf-more-"]')].filter(b=>!before.has(b.id));
+    const b = btns[btns.length - 1];
+    if(b){ if(!state.sfMore) sfToggleMore(b.id.slice(8)); return; }
+    if(++n < 20) setTimeout(tryOpen, 100);
+  };
+  setTimeout(tryOpen, 30);
+});

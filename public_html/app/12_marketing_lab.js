@@ -165,6 +165,7 @@ function mkMetrics(a, b, f, ctx){
     CHANNEL_STATS.forEach(st=>{
       if(f.channelId && st.channelId!==String(f.channelId)) return;
       const sp = mkMonthSpan(st.year, st.month); if(!sp) return;
+      if(ctx.oppMonths && ctx.oppMonths.has(toLatinDigits(st.year)+'|'+st.month)) return;   /* این ماه فرصت‌های CRM منبع است */
       const fr = mkFrac(sp[0], sp[1], a, b); if(!fr) return;
       m.visitors += st.visitors*fr; m.leadsManual += st.leads*fr;
     });
@@ -193,7 +194,9 @@ function mkMetrics(a, b, f, ctx){
     m.revenue += saleTotal(s.id); m.invoices++; buyersInR.add(s.customerId);
   });
   buyersInR.forEach(cid=>{ m.buyers++; const fd = ctx.firstDay[cid]; if(inR(fd)) m.newCustomers++; if(fd===undefined || fd<a || ctx.saleCountIn(cid, a, b)>1) m.repeatBuyers++; });
-  m.leads = m.leadsRec + m.leadsManual;
+  /* لید جدید = اولین فرصت هر شخص (نه فرصت دوبارهٔ همان شخص یا خرید مجدد مشتری) + آمار دستی کانال فقط برای ماهی که در CRM فرصتی ثبت نشده (وگرنه دوبار شمرده می‌شد) */
+  m.leadsNew = m.leadsRec - m.leadsRepeat - m.leadsAgain;
+  m.leads = m.leadsNew + m.leadsManual;
   m.cpl = m.leads>0 ? m.cost/m.leads : null;
   m.cac = m.newCustomers>0 ? m.cost/m.newCustomers : null;
   m.roas = m.cost>0 ? m.revenue/m.cost : null;
@@ -218,7 +221,8 @@ function mkCtx(){
   const leadFirst = {};
   MK.leads.forEach(l=>{ if(l.kind==='repeat' || !l.customerId) return; const d = mkDayNum(l.year, l.month, l.day); if(d===null) return;
     const f = leadFirst[l.customerId]; if(!f || d < f.d || (d===f.d && l.id < f.id)) leadFirst[l.customerId] = { d, id:l.id }; });
-  return { src: mkSourceMap(), leadFirst, saleDay, firstDay, saleCount, saleCountIn:(cid,a,b)=>(byCust[cid]||[]).filter(d=>d!==null && d>=a && d<=b).length };
+  const oppMonths = new Set(MK.leads.map(l=>toLatinDigits(l.year)+'|'+l.month));
+  return { src: mkSourceMap(), leadFirst, oppMonths, saleDay, firstDay, saleCount, saleCountIn:(cid,a,b)=>(byCust[cid]||[]).filter(d=>d!==null && d>=a && d<=b).length };
 }
 const mkMoney = v => v===null||v===undefined ? '—' : fmtToman(Math.round(v));
 const mkInt = v => fmtNum(Math.round(v||0));
@@ -254,7 +258,7 @@ function mkOverviewHtml(){
   const prev = 'دورهٔ قبل';
   const tiles = [
     dbKpi('هزینهٔ تبلیغات', mkMoney(m.cost), dbDelta(m.cost, pv.cost, prev), 'هزینهٔ تبلیغ‌های بازه‌ای به نسبت روزها تقسیم شده'),
-    dbKpi('لید', mkInt(m.leads), dbDelta(m.leads, pv.leads, prev), `ثبت‌شده: ${mkInt(m.leadsRec)} — دستی: ${mkInt(m.leadsManual)}${m.leadsAgain ? ` — که ${mkInt(m.leadsAgain)} مورد فرصت تازهٔ افراد قبلی است` : ''}${m.leadsRepeat ? ` — ${mkInt(m.leadsRepeat)} مورد خرید مجدد` : ''}`),
+    dbKpi('لید', mkInt(m.leads), dbDelta(m.leads, pv.leads, prev), `شخص تازه در CRM: ${mkInt(m.leadsNew)}${m.leadsManual ? ` — آمار دستی کانال: ${mkInt(m.leadsManual)}` : ''}${m.leadsAgain || m.leadsRepeat ? ` (شمرده نشده: ${m.leadsAgain ? mkInt(m.leadsAgain)+' فرصت دوبارهٔ افراد قبلی' : ''}${m.leadsAgain && m.leadsRepeat ? '، ' : ''}${m.leadsRepeat ? mkInt(m.leadsRepeat)+' خرید مجدد' : ''})` : ''}`),
     dbKpi('هزینهٔ هر لید (CPL)', mkMoney(m.cpl), mkDelta(m.cpl||0, pv.cpl||0, prev, true), 'هزینه ÷ لید'),
     dbKpi('نرخ تبدیل لید', mkPct(m.conv), dbDelta(m.conv||0, pv.conv||0, prev), 'مشتری جدید ÷ لید'),
     dbKpi('مشتری جدید', mkInt(m.newCustomers), dbDelta(m.newCustomers, pv.newCustomers, prev), 'اولین فاکتورشان در این دوره است'),
