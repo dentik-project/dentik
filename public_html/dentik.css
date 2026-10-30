@@ -3590,3 +3590,12 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sb-ctx{ display:flex; align-items:center; gap:6px; margin:2px 4px 8px; padding:0 6px; }
 .sb-sel{ border:0; background:var(--field-bg, #F2F2EF); border-radius:8px; font:inherit; font-size:12px; font-weight:700; color:var(--ink); cursor:pointer; outline:none; padding:5px 8px; max-width:130px; text-overflow:ellipsis; min-width:0; }
 .sb-sel:hover{ background:rgba(0,0,0,.07); }
+.proto-upd{ background:transparent; border:0; padding:0; }
+.proto-hl{ background:rgba(46,158,87,.18); border-radius:6px; box-shadow:0 0 0 3px rgba(46,158,87,.18); }
+/* انتخاب‌های ردیف دریافت: ارتفاع کامل */
+.srec-row select.inv-in{ height:34px !important; line-height:normal !important; padding-top:0 !important; padding-bottom:0 !important; box-sizing:border-box; }
+/* کسب‌وکار و سال مالی: برچسب مینیمال وسط‌چین (نه دکمه) */
+.sb-ctx{ justify-content:center; gap:10px; }
+.sb-sel{ background:transparent !important; padding:2px 2px; text-align:center; text-align-last:center; font-size:12px; font-weight:600; color:var(--ink-soft,#555); -webkit-appearance:none; appearance:none; max-width:120px; }
+.sb-sel:hover{ color:var(--ink); background:transparent !important; }
+.sb-ctx .sb-sel + .sb-sel::before{ content:''; }

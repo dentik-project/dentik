@@ -74,9 +74,19 @@ function protoSeen(id){
 }
 /* همهٔ پروتکل‌های فرم‌های نرم‌افزار که برای من هنوز «مشاهده نشده» است (برای اعلان‌ها) */
 function protoUnreadAll(){
+  protoReadsEnsure();
   if(!PROTO_READS.loaded || !PROTO_READS.ready) return [];
   protoFormBaseline();
   const forms = [...new Set([...(typeof FORM_ENTITY!=='undefined' ? Object.keys(FORM_ENTITY) : []), 'sale', 'finTxn', 'invPurchase'])], out = [], seen = new Set();
   forms.forEach(f=>formProtocols(f).forEach(p=>{ if(seen.has(p.id) || !protoPlain(p)) return; seen.add(p.id); if(PROTO_READS.map[protoRefOf(p)]!==protoHash(p.body)) out.push({ p, form:f }); }));
   return out;
+}
+
+/* هایلات سبز فقط روی جمله‌های تازه یا تغییرکرده: بلوک‌های li/p متن فعلی که در متن قبلی (prevBody) نبوده‌اند. پروتکل بدون متن قبلی (تازه) همه‌اش هایلات می‌شود. */
+function protoHighlight(html, prev){
+  const norm = e => String(e.textContent||'').replace(/\s+/g, ' ').trim();
+  const T = document.createElement('template'); T.innerHTML = String(html||'');
+  const old = new Set(); if(prev){ const P = document.createElement('template'); P.innerHTML = String(prev); P.content.querySelectorAll('li, p').forEach(e=>old.add(norm(e))); }
+  T.content.querySelectorAll('li, p').forEach(e=>{ const t = norm(e); if(t && (!prev || !old.has(t))) e.classList.add('proto-hl'); });
+  return T.innerHTML;
 }

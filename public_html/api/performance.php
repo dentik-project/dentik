@@ -105,11 +105,13 @@ switch ($action) {
         $in = input();
         need($pdo, !empty($in['id']) ? 'protocol.edit' : 'protocol.create');
         if (!empty($in['id'])) {
+            $oldBody = null; try { $q = $pdo->prepare("SELECT body FROM protocols WHERE id=?"); $q->execute([$in['id']]); $oldBody = $q->fetchColumn(); } catch (PDOException $e) {}
             $stmt = $pdo->prepare("UPDATE protocols SET title=?, body=? WHERE id=?");
             $stmt->execute([$in['title'], $in['body'] ?? '', $in['id']]);
             $savedId = (int)$in['id'];
             // تاریخ آخرین تغییر (0026) فقط وقتی متن یا عنوان واقعاً عوض شد
             if ($stmt->rowCount()) { try { $pdo->prepare("UPDATE protocols SET updated_at=NOW(), updated_by=? WHERE id=?")->execute([$_SESSION['user_id'] ?? null, $savedId]); } catch (PDOException $e) {} }
+            if ($oldBody !== null && $oldBody !== false && (string)$oldBody !== (string)($in['body'] ?? '')) { try { $pdo->prepare("UPDATE protocols SET prev_body=? WHERE id=?")->execute([$oldBody, $savedId]); } catch (PDOException $e) {} }   /* متن قبلی برای هایلات جملات تغییرکرده */
         } else {
             $stmt = $pdo->prepare("INSERT INTO protocols (title, body) VALUES (?,?)");
             $stmt->execute([$in['title'], $in['body'] ?? '']);
