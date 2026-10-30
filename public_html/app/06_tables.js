@@ -457,14 +457,17 @@ function dentikTable(key, o){
   const selN = (DT_SELKEY[key] || o.select || o.bulkActions || o.bulkDelete) ? dtSelSet(key).size : 0;
   const bk = DT_BULK[key] || { actions:o.bulkActions, del:o.bulkDelete };
   const canDel = selN && bk.del && (!bk.del.can || bk.del.can());
-  const moreMenu = showMore && state.dtMoreMenu===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-table="left" data-btn-id="${moreId}" style="visibility:hidden" onclick="event.stopPropagation()">
-      ${selN ? `<div class="dt-more-h">${fmtNum(selN)} ردیف انتخاب‌شده</div>${(bk.actions||[]).map(([label], i)=>`<button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;dtBulkRun('${key}',${i})">${ICO.check||ICO.edit}<span>${label}</span></button>`).join('')}` : ''}
+  /* اشتراک (پرینت، PDF، اکسل — با تیک، فقط همان ردیف‌ها) و «⋯» جدا: کارهای گروهی ردیف‌های تیک‌خورده و «حذف» آخر و قرمز */
+  const bulkKey = key + ':bulk', bulkId = `dt-bulkmore-${key}`, hasBulk = (bk.actions||[]).length || !!bk.del;
+  const moreMenu = (showMore && state.dtMoreMenu===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-table="left" data-btn-id="${moreId}" style="visibility:hidden" onclick="event.stopPropagation()">
       <button type="button" class="pg-select-item" title="پرینت" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','print'${selN ? ',{selOnly:true}' : ''})">${ICO.print}<span>پرینت${selN ? ' انتخاب‌شده‌ها' : ''}</span></button>
       <button type="button" class="pg-select-item" title="دانلود PDF" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','pdf'${selN ? ',{selOnly:true}' : ''})">${ICO.pdfMin}<span>PDF${selN ? ' انتخاب‌شده‌ها' : ''}</span></button>
       <button type="button" class="pg-select-item" title="دانلود اکسل" onclick="${selN ? `dtExportSelected('${key}')` : `dtExportExcel('${key}')`}">${ICO.excelMin}<span>اکسل${selN ? ' انتخاب‌شده‌ها' : ''}</span></button>
       <!--DT_MORE_ITEMS-->
+    </div>` : '') + (hasBulk && state.dtMoreMenu===bulkKey ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-table="left" data-btn-id="${bulkId}" style="visibility:hidden" onclick="event.stopPropagation()">
+      <div class="dt-more-h">${selN ? fmtNum(selN) + ' ردیف انتخاب‌شده' : 'اول ردیف‌ها را تیک بزنید'}</div>${!selN ? '' : (bk.actions||[]).map(([label], i)=>`<button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;dtBulkRun('${key}',${i})">${ICO.check||ICO.edit}<span>${label}</span></button>`).join('')}
       ${canDel ? `<div class="sf-act-sep"></div><button type="button" class="pg-select-item sf-act-del" onclick="state.dtMoreMenu=null;dtBulkDelete('${key}')">${ICO.trash}<span>حذف ${fmtNum(selN)} ردیف</span></button>` : ''}
-    </div>` : '';
+    </div>` : '');
   const menu = menuOpen ? `<div class="row-menu-panel dt-colmenu" data-align-table="left" data-btn-id="${btnId}" style="visibility:hidden" onclick="event.stopPropagation()">
       <div class="dt-colmenu-title"><span>ستون‌ها</span><button type="button" style="border:none;background:none;font-family:inherit;font-size:11px;color:var(--ink-faint);cursor:pointer" onclick="dtResetCols('${key}')">بازنشانی</button></div>
       ${prefs.order.map(id=>{ const c = o.cols.find(x=>x.id===id); const on = !prefs.hidden.includes(id);
@@ -524,14 +527,15 @@ function dentikTable(key, o){
   const spacerCol = o.compact ? `<col class="dt-spacer" style="width:100%">` : '';
   const clipW = tableCfg(key, 'clipWidth', 0);
   /* نوار استاندارد بالای هر جدول: سمت راست ابزارهای صفحه (pageShell در <!--DT_PAGE_TOOLS--> می‌گذارد)، سمت چپ ستون‌ها، پرینت و خروجی، صفحه‌بندی */
-  const moreIcon = SF_MORE_ICO;
+  const moreIcon = ICO.share;
   /* ردیف اول: راست = عنوان جدول، تعداد و «+» (pageShell در <!--DT_PAGE_TITLE--> و <!--DT_ADD--> می‌گذارد)؛
      چپ = ابزارهای صفحه (بازهٔ زمانی، حالت نمایش، …) | جست‌وجو، فیلتر، ستون‌ها، ⋯ — همه در یک ردیف. صفحه‌بندی پایین جدول. */
   /* چپ: ابزارهای دیگر صفحه، تنظیم ستون‌ها و آخر از همه اشتراک‌گذاری (پرینت، PDF، اکسل، ورد) */
   const bar = `<div class="dt-bar">${dtTitleHtml(o.title!==undefined ? o.title : dtRegTitle(key), paging ? pageInfo.total : list.length)}<div class="dt-bar-r">
       <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP-->
+      ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="اشتراک‌گذاری: پرینت، PDF، اکسل" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
+      ${hasBulk?`<button type="button" id="${bulkId}" class="dt-colbtn ${state.dtMoreMenu===bulkKey?'on':''}" title="عملیات ردیف‌های انتخاب‌شده" onclick="event.stopPropagation();dtToggleMore('${bulkKey}')">${SF_MORE_ICO}</button>`:''}
       ${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn ${menuOpen?'on':''}" title="تنظیم ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}
-      ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="عملیات: خروجی (پرینت، PDF، اکسل)${''} و کارهای گروهی ردیف‌های انتخاب‌شده" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
     </div></div>`;
   const pager = paging && pageInfo.total > Math.min(pageInfo.pageSize, 10) ? `<div class="dt-foot dt-pagefoot">${dtPagerBarHtml(key, pageInfo)}</div>` : '';
   return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}<!--DT_CHIPS-->${selOn ? `<div class="dt-bulk" id="dt-bulk-${key}">${dtBulkInner(key)}</div>` : ''}
@@ -717,7 +721,7 @@ function sortList(key, list, getters){
 }
 function closeAllDropdownsGlobal(){
   let changed = false;
-  ['mkKindOpen','adsMenuOpenId','meetingsMenuOpenId','personsMenuOpenId','productsMenuOpenId','salesMenuOpenId','tasksMenuOpenId','runAssigneeOpenIdx','fieldPickerOpen','fieldMultiOpen'].forEach(k=>{
+  ['mkKindOpen','adsMenuOpenId','meetingsMenuOpenId','personsMenuOpenId','productsMenuOpenId','salesMenuOpenId','tasksMenuOpenId','runAssigneeOpenIdx','fieldPickerOpen','fieldMultiOpen','tkStOpen'].forEach(k=>{
     if(state[k]!==null && state[k]!==undefined){ state[k]=null; changed=true; }
   });
   if(state.protoDraft){ Object.values(state.protoDraft).forEach(d=>{ if(d.pickerOpen || d.editing){ d.pickerOpen=false; d.editing=false; if(d.autoSave){ d.title=d.origTitle; d.protocolId=d.origProtocolId; } changed=true; } }); }
@@ -728,6 +732,7 @@ function closeAllDropdownsGlobal(){
   if(state.dtMoreMenu){ state.dtMoreMenu=null; changed=true; }
   if(state.sfShare){ state.sfShare=null; changed=true; }
   if(state.sfMore){ state.sfMore=null; changed=true; }
+  if(state.docLinks){ state.docLinks=null; changed=true; }
   if(state.sfStatusOpen){ state.sfStatusOpen=null; changed=true; }
   if(state.dtFilterMenu){ state.dtFilterMenu=null; changed=true; }
   if(state.pgSelectOpen){ state.pgSelectOpen=null; changed=true; }

@@ -3494,3 +3494,11 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sf-act-sep{ height:1px; background:var(--border, #eee); margin:4px 6px; }
 .dt-more-h{ font-size:11.5px; color:var(--ink-faint); padding:6px 12px 4px; font-weight:700; }
 .chq-st{ font-family:inherit; font-size:12px; border:none; background:var(--field-bg, #F4F4F4); border-radius:8px; padding:3px 6px; }
+/* چک‌لیست فرایند داخل فرم تسک: مینیمال مثل خود تسک — ردیف‌های جمع‌وجور، تیک مربعی کوچک */
+.tkf-chk .tk-chk{ padding:5px 2px; gap:9px; border-bottom:none; font-size:13px; line-height:1.6; }
+.tkf-chk .tk-chk button > span{ width:17px !important; height:17px !important; border-radius:5px !important; }
+.tkf-chk .tk-chk button > span svg{ width:11px; height:11px; }
+.tkf-chk .tkf-sh{ margin-bottom:2px; }
+.tkf-histwrap{ padding:4px 22px 12px; max-height:180px; overflow-y:auto; }
+.sf-histbar{ cursor:pointer; }
+.sf-histbar:hover .tkf-meta{ color:var(--ink); text-decoration:underline; }

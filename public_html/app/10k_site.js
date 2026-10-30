@@ -114,7 +114,7 @@ function pageSiteChats(){
   if(sel){
     const ms = SITE.msgs[sel.id] || [], can = perm('siteChat.reply');
     const bubbles = siteBubblesHtml(sel.id), typingB = '';
-    const info = [sel.mobile ? `<span class="num">${faDigits(sel.mobile)}</span>` : '', sel.device==='mobile' ? 'موبایل' : sel.device ? 'رایانه' : '', sel.page ? `<a href="${siteEsc(sel.page)}" target="_blank" rel="noopener" class="sc-page">${siteEsc(sel.page.replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : ''].filter(Boolean).join(' · ');
+    const info = [sel.mobile ? `<span class="num">${faDigits(sel.mobile)}</span>` : '', sel.device==='mobile' ? 'موبایل' : sel.device ? 'رایانه' : '', sel.page ? `<a href="${siteEsc(sel.page)}" target="_blank" rel="noopener" class="sc-page">${siteEsc(decodeURIComponentSafe(sel.page).replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : ''].filter(Boolean).join(' · ');
     thread = `<div class="sc-head"><div><b>${siteEsc(siteChatName(sel))}</b><div class="fin-dim" style="font-size:12px">${info}</div></div>
         <div class="sc-acts">${sel.leadId ? `<button class="sc-act" onclick="siteOpenLead(${sel.leadId})">فرصت</button>` : can ? `<button class="sc-act" onclick="siteChatLead(${sel.id}, this)">ثبت فرصت</button>` : ''}
           ${sel.customerId ? `<button class="sc-act" onclick="openCustomerProfile(${sel.customerId})">شخص</button>` : ''}
@@ -173,7 +173,7 @@ function pageSiteForms(){
     { id:'product', label:'کالای مورد نظر', filter:true, text:f=>f.product||'', cell:f=>siteEsc(f.product||'—') },
     { id:'form', label:'فرم', filter:true, text:f=>f.form_name||'', cell:f=>siteEsc(f.form_name||'—') },
     { id:'answers', label:'پاسخ‌ها', text:f=>siteAnswers(f).map(r=>r.label+': '+r.value).join(' | '), cell:f=>{ const a = siteAnswers(f); return a.length ? `<span class="fin-dim" title="${siteEsc(a.map(r=>r.label+': '+r.value).join('\n'))}">${siteEsc(a.slice(0, 3).map(r=>r.value).filter(Boolean).join(' · ').slice(0, 70))}${a.length>3 ? ' …' : ''}</span>` : '—'; } },
-    { id:'page', label:'صفحه', text:f=>f.page||'', cell:f=>f.page ? `<a href="${siteEsc(f.page)}" target="_blank" rel="noopener" class="sc-page" onclick="event.stopPropagation()">${siteEsc(f.page.replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : '—' },
+    { id:'page', label:'صفحه', text:f=>decodeURIComponentSafe(f.page||''), cell:f=>f.page ? `<a href="${siteEsc(f.page)}" target="_blank" rel="noopener" class="sc-page" onclick="event.stopPropagation()">${siteEsc(decodeURIComponentSafe(f.page).replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : '—' },
     { id:'opp', label:'فرصت', text:f=>f.leadId||'', cell:f=>f.leadId ? `<a class="cust-link" onclick="event.stopPropagation();siteOpenLead(${f.leadId})">باز کردن</a>` : '—' },
   ];
   return pageShell({ title:'فرم‌های سایت', tableKey:'siteForms', tools:`<button class="icon-only-btn" title="تازه کردن" onclick="SITE.forms=null;render()">${ICO.refresh||'↺'}</button>${dtSearchBoxHtml('siteForms', cols)}`, body:`

@@ -59,9 +59,9 @@ function sfHistBarHtml(formKey, recordId){
     return '';
   }
   if(rows===null || rows===false) return '';
-  const who = r=>`${formEsc(r.full_name||'—')} <span class="num">${histDate(r.created_at)}</span>`;
-  const text = !rows.length ? 'تغییری ثبت نشده' : rows.length===1 ? `ثبت: ${who(rows[0])}` : `ثبت: ${who(rows[rows.length-1])}  ←  آخرین ویرایش: ${who(rows[0])} · ${fmtNum(rows.length)} تغییر`;
-  return `<div class="sf-histbar" onclick="openRecordHistory('${entity}','${String(recordId).replace(/'/g, '')}')" title="تاریخچهٔ تغییرات"><button type="button" class="tkf-hbtn">${HIST_ICO}</button><span class="tkf-meta">${text}</span></div>`;
+  /* زیر فرم فقط نام ثبت‌کننده، مینیمال؛ تاریخچهٔ کامل با کلیک روی آن یا از منوی «⋯ عملیات» */
+  if(!rows.length) return '';
+  return `<div class="sf-histbar" onclick="openRecordHistory('${entity}','${String(recordId).replace(/'/g, '')}')" title="تاریخچهٔ تغییرات"><span class="tkf-meta">ثبت: ${formEsc(rows[rows.length-1].full_name||'—')}</span></div>`;
 }
 function sfToggleProto(key){ state.sfProtoKey = state.sfProtoKey===key ? null : key; render(); }
 function stdFormHtml(o){
@@ -87,17 +87,21 @@ function stdFormHtml(o){
   (o.actions||[]).forEach(x=>x && acts.push(Object.assign({ ord:30 }, x)));
   sfHarvest(o.tools, acts, panels, keepHead, 30, key);
   sfHarvest(o.links, acts, panels, keepHead, 50, key);
+  const histOk = o.isEdit && o.formKey && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' && typeof FORM_ENTITY!=='undefined' && FORM_ENTITY[o.formKey] && HIST_SUM[FORM_ENTITY[o.formKey] + ':' + o.recordId]!==false;
+  if(histOk) acts.push({ ico:HIST_ICO, label:'تاریخچه', js:`openRecordHistory('${FORM_ENTITY[o.formKey]}','${String(o.recordId).replace(/'/g, '')}')`, ord:70 });
+  if(!o.noRecActs && typeof recActs==='function') recActs(title.replace(/<[^>]*>/g,'').trim(), o.formKey||'', o.isEdit ? o.recordId : 0).forEach(x=>x && acts.push(x));
   if(canDesign) acts.push({ ico:ICO.settings, label:'ویرایش فرم', js:`openFormDesigner('${o.formKey}')`, ord:80 });
   if(o.isEdit && o.onDelete) acts.push({ ico:ICO.trash, label:'حذف', js:o.onDelete, danger:true, ord:99 });
   const more = sfMoreHtml(key, acts, o.z);
   const row2 = [
     keepHead.join(''),
+    more,
     /* پرینت و PDF در منوی خروجی */
-    canPrint? `<button type="button" id="sf-share-${key}" class="sf-ico ${state.sfShare===key?'on':''}" title="خروجی: پرینت، PDF" onclick="event.stopPropagation();sfToggleShare('${key}')">${ICO.share}</button>
+    canPrint? `<button type="button" id="sf-share-${key}" class="sf-ico ${state.sfShare===key?'on':''}" title="اشتراک: پرینت، PDF" onclick="event.stopPropagation();sfToggleShare('${key}')">${ICO.share}</button>
       ${state.sfShare===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-start="1" data-btn-id="sf-share-${key}" style="visibility:hidden;z-index:${Math.max(2000, (o.z||0)+10)}" onclick="event.stopPropagation()">
         <button type="button" class="pg-select-item" onclick="state.sfShare=null;${(o.onPrint || `openPrintDialog('form','${key}','print')`).replace(/"/g,'&quot;')}">${ICO.print}<span>پرینت</span></button>
         <button type="button" class="pg-select-item" onclick="state.sfShare=null;${(o.onPdf || `openPrintDialog('form','${key}','pdf')`).replace(/"/g,'&quot;')}">${ICO.pdfMin}<span>PDF</span></button></div>` : ''}` : '',
-    more, panels.join(''),
+    panels.join(''),
   ].join('').trim();
   /* فیلدهای اضافهٔ فرم‌های نرم‌افزار (از تب فرم‌ها) خودکار پایین فرم می‌آیند؛ مقدارها در حالت ویرایش با بستن فرم ذخیره می‌شوند */
   const xfFields = o.formKey ? (APP_FORM_EXTRA[o.formKey]||[]) : [];

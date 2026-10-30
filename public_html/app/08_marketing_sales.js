@@ -1082,7 +1082,7 @@ function saleModalHtml(){
   /* پیش‌فاکتور تب خودش را دارد: فرم فاکتور فقط «ثبت» دارد؛ پیش‌فاکتورِ ذخیره‌شده «تبدیل به فاکتور» */
   const footExtra = editSaleObj && dt==='proforma' ? `<button type="button" class="btn secondary" onclick="saveSaleModal('invoice')">تبدیل به فاکتور</button>` : '';
   return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity, isEdit:!!editSaleObj, footExtra, saveLabel: editSaleObj ? null : 'ثبت', name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true, links: editSaleObj && editSaleObj.docType!=='proforma' ? docLinksHtml('sale', editSaleObj) : '',
-    actions: editSaleObj && dt==='invoice' ? [ { ico:ICO.doc, label:'ساخت پیش‌فاکتور از این فاکتور', js:`saleToProforma(${editSaleObj.id})`, ord:32 },
+    actions: editSaleObj && dt==='invoice' ? [ { ico:ICO.doc, label:'+ پیش‌فاکتور', js:`saleToProforma(${editSaleObj.id})`, ord:32 },
       seeAny('saleReturn') || perm('saleReturn.create') ? { ico:ICO.refresh||ICO.plus, label:'برگشت از فروش', js:`startSaleReturn(${editSaleObj.id})`, ord:34 } : null ] : [], tools: editSaleObj ? docToolsHtml('sale', editSaleObj) : '',
     onPrint: editSaleObj? `saleFormPrint('print')` : null, onPdf: editSaleObj? `saleFormPrint('pdf')` : null,
     onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj && !editSaleObj.lockedAt ? `deleteSale(${editSaleObj.id})` : null, body:`

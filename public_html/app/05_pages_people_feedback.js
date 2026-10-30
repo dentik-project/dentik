@@ -812,7 +812,7 @@ function closeFeedbackModal(){ state.feedbackModal = false; render(); }
 function feedbackModalHtml(){
   if(!state.feedbackModal) return '';
   const mine = MY_FEEDBACK.slice().sort((a,b)=>compareYMD(b.year,b.month,b.day, a.year,a.month,a.day));
-  return stdFormHtml({ entity:'تیکت', isEdit:false, name:'', width:480, formKey:'feedback', onSave:`submitFeedback(true)`, onSaveStay:`submitFeedback(false)`, saveLabel:'ثبت و بستن', onClose:'closeFeedbackModal', body:`<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار داری، اینجا تیکت پشتیبانی ثبت کن</div>
+  return stdFormHtml({ noRecActs:true, entity:'تیکت', isEdit:false, name:'', width:480, formKey:'feedback', onSave:`submitFeedback(true)`, onSaveStay:`submitFeedback(false)`, saveLabel:'ثبت و بستن', onClose:'closeFeedbackModal', body:`<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار داری، اینجا تیکت پشتیبانی ثبت کن</div>
       <div class="field"><label>عنوان</label><input id="fb-title" placeholder="فقط عنوان تیکت را بنویسید"/></div>
       <div class="field"><label>اولویت <span class="fin-dim">(چقدر برایتان فوری است؟)</span></label>${fbPrioritySelect('fb-priority', 'medium')}</div>
       <div class="field"><label>شرح</label><textarea id="fb-text" style="min-height:90px" placeholder="مشکل را کامل و با جزئیات شرح دهید: در کدام صفحه، چه کاری کردید و چه اتفاقی افتاد"></textarea></div>
@@ -940,7 +940,7 @@ function feedbackAdminFormHtml(){
   if(st.id && !f){ state.feedbackAdminForm = null; return ''; }
   const q = v => String(v||'').replace(/"/g,'&quot;');
   const assignee = f ? (f.assigneeId || defaultAdminUserId()) : defaultAdminUserId();
-  return stdFormHtml({ recordId: f? f.id : null, entity:'تیکت', isEdit:!!f, name: f? (f.title || (f.text||'').slice(0,40)) : '', width:520, formKey:'feedback', saveLabel: f ? null : 'ثبت تیکت پشتیبانی',
+  return stdFormHtml({ noRecActs:true, recordId: f? f.id : null, entity:'تیکت', isEdit:!!f, name: f? (f.title || (f.text||'').slice(0,40)) : '', width:520, formKey:'feedback', saveLabel: f ? null : 'ثبت تیکت پشتیبانی',
     onSave:'saveFeedbackAdminForm()', onClose:'closeFeedbackAdminForm', onDelete: f? `deleteFeedback(${f.id})` : null, body:`
       ${f? `<div class="tf-note" style="margin-top:0">ثبت‌کننده: ${f.fullName||'—'} — ${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</div>` : ''}
       <div class="field"><label>عنوان</label><input id="fba-title" value="${q(f && f.title)}" placeholder="مثلاً: خطا در ثبت فروش"/></div>

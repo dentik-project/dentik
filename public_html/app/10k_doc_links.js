@@ -56,9 +56,9 @@ function docLinksHtml(type, o){
   if(!o) return '';
   const key = DOC_CLOSE[type], list = docRelated(type, o), open = state.docLinks===key;
   const groups = {}; list.forEach(r=>{ (groups[r.grp] = groups[r.grp] || []).push(r); });
-  return `<button type="button" id="dl-btn-${key}" class="sf-ico dl-btn ${open?'on':''}" title="سندهای مرتبط" onclick="event.stopPropagation();docLinksToggle('${key}')">${ICO.doc}${list.length ? `<span class="dl-n num">${faDigits(list.length)}</span>` : ''}</button>
+  return `<button type="button" id="dl-btn-${key}" class="sf-ico dl-btn ${open?'on':''}" title="اسناد" onclick="event.stopPropagation();docLinksToggle('${key}')">${ICO.doc}${list.length ? `<span class="dl-n num">${faDigits(list.length)}</span>` : ''}</button>
     ${open ? `<div class="row-menu-panel dl-pop" data-align-start="1" data-btn-id="dl-btn-${key}" style="visibility:hidden;z-index:2100" onclick="event.stopPropagation()">
-      <div class="dl-h">سندهای مرتبط</div>
+      <div class="dl-h">اسناد</div>
       ${list.length ? Object.entries(groups).map(([g, L])=>`<div class="dl-g">${g}</div>${L.map(r=>`<button type="button" class="dl-row" onclick="docLinkGo('${key}', &quot;${r.open.replace(/"/g,'&amp;quot;')}&quot;)">
         <span class="dl-l">${r.label}${r.note ? ` <span class="dl-note">${r.note}</span>` : ''}</span>
         <span class="dl-d num">${r.date}</span><span class="dl-a num">${r.amount!==null && r.amount!==undefined ? fmtMoney(Math.abs(r.amount)) : ''}</span></button>`).join('')}`).join('')
@@ -67,9 +67,8 @@ function docLinksHtml(type, o){
 function docLinksToggle(key){ state.docLinks = state.docLinks===key ? null : key; render(); }
 document.addEventListener('click', ()=>{ if(state.docLinks){ state.docLinks = null; render(); } });
 async function docLinkGo(key, js){
-  state.docLinks = null;
-  const ok = await stdFormClose(key);
-  if(ok===false) return;
+  /* سند مرتبط روی همین فرم باز می‌شود (فرم فعلی بسته نمی‌شود)؛ با بستنش دوباره همین فرم دیده می‌شود */
+  state.docLinks = null; state.sfMore = null;
   try{ (new Function(js))(); }catch(e){ console.error(e); }
 }
 /* یادداشت فقط‌خواندنی بالای فرم */
@@ -89,7 +88,7 @@ const docCanLock = () => perm('approval.lock') || (state.authUser && state.authU
 /* ابزارهای سربرگ: کپی و قفل */
 function docToolsHtml(type, o){
   if(!o) return '';
-  const copy = DOC_COPY[type] ? `<button type="button" class="sf-ico" title="کپی این سند (سند تازه با همین اقلام)" onclick="docCopy('${type}', ${o.id})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>` : '';
+  const copy = DOC_COPY[type] ? `<button type="button" class="sf-ico" title="کپی" onclick="docCopy('${type}', ${o.id})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>` : '';
   /* قفل و باز کردن قفل فقط در «تأیید اسناد › قفل اسناد» است؛ در فرم فقط نشانِ قفل */
   const lk = o.lockedAt ? `<span class="sf-ico on" title="تأیید و قفل‌شده — باز کردن قفل در «تأیید اسناد»" style="cursor:default">${DOC_ICO.lock}</span>` : '';
   const lkOld = false && docCanLock() && !o.legacy && DOC_LOCK_TYPE[type] ? `<button type="button" class="sf-ico ${o.lockedAt ? 'on' : ''}" title="${o.lockedAt ? 'باز کردن قفل سند' : 'تأیید و قفل سند (مدیر مالی)'}" onclick="docLock('${type}', [${o.id}], ${o.lockedAt ? 'false' : 'true'})">${o.lockedAt ? DOC_ICO.lock : DOC_ICO.unlock}</button>` : '';

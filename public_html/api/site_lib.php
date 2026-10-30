@@ -44,6 +44,7 @@ function site_make_lead(PDO $pdo, $name, $mobile, $product, $detail, $page) {
     $pname = (string)$pdo->query("SELECT name FROM customers WHERE id=$cid")->fetchColumn();
     $st = $pdo->prepare("SELECT id FROM mk_leads WHERE customer_id=? AND status='open' AND source_detail LIKE 'سایت%' AND created_at > NOW() - INTERVAL 30 DAY ORDER BY id DESC LIMIT 1");
     $st->execute([$cid]); $lid = (int)$st->fetchColumn();
+    if ($page !== '' && strpos($page, '%') !== false) { $dec = rawurldecode($page); if (mb_check_encoding($dec, 'UTF-8')) $page = $dec; }   /* نام فارسی صفحه به‌جای %D8%... */
     $info = trim(($product ? "کالای مورد نظر: $product" : '') . ($page ? "\nصفحه: $page" : ''));
     if ($lid) {
         $pdo->prepare("INSERT INTO notes (entity_type, entity_id, text, legacy_user) VALUES ('opportunity', ?, ?, ?)")->execute([$lid, "درخواست دوباره از $detail\n$info", 'سایت']);

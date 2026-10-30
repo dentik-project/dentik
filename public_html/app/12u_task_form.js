@@ -41,19 +41,22 @@ const tkfNotes = a => MEETING_ACTION_LOGS.filter(l=>+l.actionId===+a.id).slice()
 const tkfLiveNotes = a => tkfNotes(a).filter(l=>!tkfIsSys(l) && !l.deletedAt);
 const tkfNoteDate = (l, withTime) => l.createdAt ? (()=>{ const f = isoToFaDateTime(l.createdAt); return `${f.date}${withTime && f.time ? ' ' + f.time : ''}`; })() : fmtDateShort(l.day, l.month, l.year);
 const tkfIsSys = l => /^ارجاع از /.test(l.note||'');
+const tkfCreator = a => { const cu = a.createdBy ? userById(a.createdBy) : null; return cu ? cu.fullName : tkfAutoBy(a); };
 const tkfRefers = a => tkfNotes(a).filter(tkfIsSys).reverse();
 const tkfReferParse = l => { const m = String(l.note).match(/^ارجاع از (.+?) به (.+?)(?: \(توسط (.+?)\))?(?: — (.*))?$/); return m ? { from:m[1], to:m[2], by:m[3]||'', note:m[4]||'' } : null; };
 /* زنجیرهٔ ریز: «سازنده تاریخ ← نفر بعدی تاریخ ← …» */
+/* تسکی که فرایند ساخته «فرایند»، تسک تقویم کار «خودکار» */
+const tkfAutoBy = a => a.originType==='process' || a.originType==='activity_process' || a.processId ? 'فرایند' : a.sourceActivityId ? 'خودکار' : '';
 function tkfChain(a){
   const cu = a.createdBy ? userById(a.createdBy) : null, out = [];
-  const first = cu ? cu.fullName : (a.sourceActivityId ? 'خودکار' : '');
+  const first = cu ? cu.fullName : tkfAutoBy(a);
   if(first || a.createdAt) out.push(`${first} ${a.createdAt ? isoToFaDateTime(a.createdAt).date : ''}`.trim());
   tkfRefers(a).forEach(l=>{ const r = tkfReferParse(l); if(r) out.push(`${r.to} ${tkfNoteDate(l)}`); });
   return out.join('  ←  ');
 }
 function tkfHistoryRows(a){
   const rows = [], cu = a.createdBy ? userById(a.createdBy) : null, who = id => ((id && userById(id)) || {}).fullName || '';
-  rows.push({ d:a.createdAt ? (()=>{ const f = isoToFaDateTime(a.createdAt); return f.date + (f.time ? ' ' + f.time : ''); })() : '', t:`ایجاد توسط ${cu ? cu.fullName : (a.sourceActivityId ? 'خودکار (تقویم کار)' : '—')}` });
+  rows.push({ d:a.createdAt ? (()=>{ const f = isoToFaDateTime(a.createdAt); return f.date + (f.time ? ' ' + f.time : ''); })() : '', t:`ایجاد توسط ${cu ? cu.fullName : (tkfAutoBy(a) || '—')}` });
   tkfNotes(a).slice().reverse().forEach(l=>{
     if(tkfIsSys(l)){ const r = tkfReferParse(l); rows.push({ d:tkfNoteDate(l, true), t: r ? `ارجاع از ${r.from} به ${r.to}${r.by ? ' (توسط ' + r.by + ')' : ''}${r.note ? ' — ' + r.note : ''}` : l.note }); }
     else rows.push({ d:tkfNoteDate(l, true), t:`یادداشت${who(l.userId) ? ' (' + who(l.userId) + ')' : ''}: ${l.note}`, del:l.deletedAt ? `پاک شد${who(l.deletedBy) ? ' توسط ' + who(l.deletedBy) : ''}` : '' });
@@ -182,7 +185,7 @@ function meetingActionModalHtml(){
         <button type="button" id="tkf-send" class="tkf-send" title="ارسال" aria-label="ارسال" onclick="tkfSendNote(${a.id})">${TKF_ICO.send}</button></div>
       <div class="tkf-nl" id="tkf-nl" ${noteRows ? '' : 'style="display:none"'}>${noteRows}</div>
     </div>`;
-  const chain = a ? tkfChain(a) : '';
+
   const shareBtn = a ? `<button type="button" id="tkf-share" class="sf-ico ${state.sfShare==='tkf' ? 'on' : ''}" title="اشتراک‌گذاری: پرینت، PDF" onclick="event.stopPropagation();tkfToggleShare()">${TKF_ICO.share}</button>${state.sfShare==='tkf' ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-start="1" data-btn-id="tkf-share" style="visibility:hidden" onclick="event.stopPropagation()"><button type="button" class="pg-select-item" onclick="tkfPrint(${a.id},'print')">${ICO.print}<span>پرینت</span></button><button type="button" class="pg-select-item" onclick="tkfPrint(${a.id},'pdf')">${ICO.pdfMin}<span>PDF</span></button></div>` : ''}` : '';
   const ib = (cls, title, onclick, svg) => `<button type="button" class="sf-ico ${cls}" title="${title}" aria-label="${title}" onclick="${onclick}">${svg}</button>`;
   const ownerDefault = a ? String(a.ownerId) : '';
@@ -196,9 +199,11 @@ function meetingActionModalHtml(){
           <span class="tkf-tsz" data-v="${tkfEsc((a && a.title) || 'عنوان تسک')}"><input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان تسک" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" oninput="this.parentNode.dataset.v=this.value||'عنوان تسک'" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/></span>${protoBtn}
         </div>
         <div class="sf-row2">
-          ${a ? shareBtn : ''}
           ${a ? sfMoreHtml('tkf', [canReferTask(a) ? { ico:ICO.refer, label:'ارجاع به نفر دیگر', js:`openTaskRefer(${a.id})`, ord:20 } : null,
+            { ico:HIST_ICO, label:'تاریخچه', js:'tkfToggleHist()', ord:70 },
+            ...(typeof recActs==='function' ? recActs('تسک: ' + (a.title||''), 'task', a.id).slice(1) : []),
             canDeleteTask(a.id) ? { ico:ICO.trash, label:'حذف تسک', js:`deleteMeetingAction(${a.id})`, danger:true, ord:99 } : null], 1200) : ''}
+          ${a ? shareBtn : ''}
           ${ib('', 'بستن (ثبت می‌شود)', 'tkfClose()', TKF_ICO.x)}
         </div>
       </div>${protoBox || protoView ? `<div class="tkf-hdesc">${protoBox || protoView}</div>` : ''}</div>
@@ -215,7 +220,7 @@ function meetingActionModalHtml(){
         ${a && ((a.ownerId==='0' && a.queuePositionId) || a.rejectReason) ? taskWorkBarHtml(a) : ''}
         ${fields}${checks}${notes}
       </div>
-      ${chain ? `<div class="sf-foot tkf-foot"><button type="button" class="tkf-hbtn ${state.tkfHist ? 'on' : ''}" title="تاریخچه" onclick="tkfToggleHist()">${TKF_ICO.hist}</button><div class="tkf-meta" title="تاریخچه" onclick="tkfToggleHist()">${tkfEsc(chain)}</div>${a && state.tkfHist ? tkfHistHtml(a) : ''}</div>` : ''}
+      ${a && tkfCreator(a) ? `<div class="sf-histbar" title="تاریخچه" onclick="tkfToggleHist()"><span class="tkf-meta">ثبت: ${tkfEsc(tkfCreator(a))}</span></div>${state.tkfHist ? `<div class="tkf-histwrap">${tkfHistHtml(a)}</div>` : ''}` : ''}
     </div></div>`;
 }
 

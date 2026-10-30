@@ -144,7 +144,7 @@ function meetingActionModalHtml(){
 /* ایجادکنندهٔ تسک و زمان ثبت: «نام · ۱۴۰۵/۰۷/۱۸» (تسک‌های قدیمی که ایجادکننده ندارند فقط تاریخ) */
 function taskCreatorLabel(a){
   const u = a.createdBy ? userById(a.createdBy) : null, at = a.createdAt ? isoToFaDateTime(a.createdAt).date : '';
-  return [u ? u.fullName : (a.sourceActivityId ? 'خودکار (تقویم کار)' : ''), at].filter(Boolean).join(' · ');
+  return [u ? u.fullName : (typeof tkfAutoBy==='function' ? tkfAutoBy(a) : ''), at].filter(Boolean).join(' · ');
 }
 async function saveMeetingActionModal(){
   const title = document.getElementById('ma2-title').value.trim();
@@ -238,8 +238,10 @@ function taskTickHtml(a){
 /* انتخاب وضعیت در همان ردیف (بدون منوی بازشو) */
 /* دکمهٔ وضعیت در جدول: با هر کلیک یک حالت جلو می‌رود (انجام‌نشده ← در حال انجام ← انجام‌شده ← انجام‌نشده) */
 function taskStatusBtnHtml(a){
-  const st = taskSt(a), i = TASK_ST.findIndex(x=>x[0]===st), next = TASK_ST[(i+1) % 3];
-  return `<button type="button" class="tk-stbtn tk-b-${st}" title="کلیک: ${next[1]}" onclick="event.stopPropagation();setTaskStatus(${a.id}, '${next[0]}')">${TASK_ST[i][1]}</button>`;
+  /* کلیک: فهرست وضعیت‌ها باز می‌شود و کاربر خودش انتخاب می‌کند (نه رفتن خودکار به وضعیت بعدی) */
+  const st = taskSt(a), i = TASK_ST.findIndex(x=>x[0]===st), open = state.tkStOpen===a.id;
+  return `<button type="button" id="tkst-${a.id}" class="tk-stbtn tk-b-${st}" title="تغییر وضعیت" onclick="event.stopPropagation();state.tkStOpen=state.tkStOpen===${a.id}?null:${a.id};render()">${TASK_ST[i][1]}</button>
+    ${open ? `<div class="row-menu-panel pg-select-menu" data-align-start="1" data-btn-id="tkst-${a.id}" style="visibility:hidden" onclick="event.stopPropagation()">${TASK_ST.map(([k, l])=>`<button type="button" class="pg-select-item ${k===st ? 'on' : ''}" onclick="state.tkStOpen=null;${k===st ? 'render()' : `setTaskStatus(${a.id}, '${k}')`}"><span class="tk-stbtn tk-b-${k}">${l}</span></button>`).join('')}</div>` : ''}`;
 }
 function taskStatusSegHtml(a){
   const st = taskSt(a);
