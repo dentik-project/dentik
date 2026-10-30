@@ -997,7 +997,7 @@ function saleFeedbackFieldsHtml(sale){
 function saleInvoiceTableHtml(items, head){
   const adj = state.saleAdj || {}, sum = saleSums(saleSpread(items), saleAdjCfg());
   /* سربرگ دو ردیف: شماره فاکتور / تاریخ / نوع فروش، بعد مشتری / کارشناس / حواله انبار؛ همه با یک فونت و یک قد */
-  const cells = [[head.no], [head.date], [head.kind], [head.legal], [head.customer, 'ih-span2'], [head.owner], [head.voucher], [head.warehouse]].filter(c=>c[0]);
+  const cells = [[head.no], [head.date], [head.kind, 'ih-span2'], [head.customer], [head.owner], [head.legal], [head.voucher], [head.warehouse]].filter(c=>c[0]);
   return `<div class="ip-head ip-head3">
       ${cells.map(([c, cls])=>`<div class="field ${cls||''}">${c}</div>`).join('')}
     </div>
