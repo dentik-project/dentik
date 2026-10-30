@@ -410,7 +410,7 @@ switch ($action) {
         $in = input();
         $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 120);
         if ($name === '') fail('نام حساب را وارد کنید');
-        $vals = [$name, in_array($in['kind'] ?? '', ['cash', 'bank', 'petty'], true) ? $in['kind'] : 'bank', null,
+        $vals = [$name, in_array($in['kind'] ?? '', ['cash', 'bank', 'petty', 'pos'], true) ? $in['kind'] : 'bank', null,
             mb_substr(fa2en((string)($in['accountNo'] ?? '')), 0, 60) ?: null, (int)($in['opening'] ?? 0), isset($in['active']) && !$in['active'] ? 0 : 1];
         // تنخواه (0062): تنخواه‌دار، حساب معین و سقف
         $petty = $vals[1] === 'petty';

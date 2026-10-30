@@ -31,7 +31,7 @@ let FIN = { loaded:false, loading:false, ready:true, myUnit:0, allUnits:false, a
 let FIN_VAT = null;
 const FIN_KINDS = [['receipt','دریافت'],['payment','پرداخت'],['transfer','انتقال']];
 const FIN_METHODS = [['transfer','انتقال / کارت به کارت'],['card','کارتخوان'],['cash','نقد'],['cheque','چک']];
-const FIN_ACC_KINDS = [['bank','بانک'],['cash','صندوق'],['petty','تنخواه']];
+const FIN_ACC_KINDS = [['bank','بانک'],['cash','صندوق'],['petty','تنخواه'],['pos','کارتخوان']];
 const FIN_ACC_KINDS_ALL = FIN_ACC_KINDS;
 const FIN_CAT_TYPES = [['expense','هزینه'],['income','درآمد'],['balance','ترازنامه‌ای (آورده، وام، پیش‌پرداخت)']];
 /* ثبت سند مالی از نوع داده‌شده (دریافت/پرداخت/انتقال) */
@@ -442,18 +442,19 @@ function finTxnFormHtml(){
     <!-- هر نوع (دریافت / پرداخت / انتقال) فرم جدای خودش را دارد؛ نوع از تبی که فرم از آن باز شده می‌آید -->
     ${locked? `<div class="tf-note">این سند در دورهٔ قفل‌شده است و قابل تغییر نیست.</div>` : ''}
     ${t && t.reconciled ? `<div class="tf-note">این سند تأیید شده و قابل ویرایش نیست؛ برای تغییر، اول در «حسابداری › تأیید اسناد» تأییدش را لغو کنید.</div>` : ''}
+    <!-- ترتیب استاندارد دریافت / پرداخت / انتقال: تاریخ، مبلغ، حساب، طرف حساب، بابت فاکتور، شیوه، شمارهٔ پیگیری، شرح، پیوست -->
     <div class="sf-row">
+      <div class="field ft-date"><label>تاریخ</label>${calendarPopupHtml('fintx', d.year, d.month, d.day)}</div>
       <div class="field"><label>مبلغ (تومان)</label><input id="ft-amount" class="num fin-amount-in" inputmode="numeric" placeholder="۰" ${dis} value="${curAmount? moneyIn(curAmount) : ''}" oninput="finAmountInput(this)" onchange="finTxnRefresh()"/>
         <div class="de-hint" id="ft-words">${moneyWords(curAmount)}</div></div>
-      <div class="field"><label>تاریخ</label>${calendarPopupHtml('fintx', d.year, d.month, d.day)}</div>
     </div>
     <div class="sf-row">
-      <div class="field"><label>${kind==='receipt' ? 'واریز به حساب' : kind==='payment' ? 'پرداخت از حساب' : 'از حساب'}</label>${mkSelectHtml('ft-account', accOpts(accounts), curAccount, 'انتخاب حساب', `${dis} onchange="finTxnRefresh()"`)}</div>
-      ${kind==='transfer' ? `<div class="field"><label>به حساب</label>${mkSelectHtml('ft-to', accOpts(accounts.filter(a=>a.id!==curAccount)), t ? t.toAccountId : (pre.toAccountId||''), 'انتخاب حساب', dis)}</div>` : ''}
+      <div class="field"><label>${kind==='transfer' ? 'از حساب' : 'حساب'}</label>${mkSelectHtml('ft-account', accOpts(accounts), curAccount, 'انتخاب حساب', `${dis} onchange="finTxnRefresh()"`)}</div>
+      ${kind==='transfer' ? `<div class="field"><label>به حساب</label>${mkSelectHtml('ft-to', accOpts(accounts.filter(a=>a.id!==curAccount)), t ? t.toAccountId : (pre.toAccountId||''), 'انتخاب حساب', dis)}</div>`
+        : `<div class="field"><label>${kind==='receipt' ? 'دریافت از' : 'پرداخت به'} (طرف حساب)</label>${ro ? `<div class="tf-static">${person? customerLinkHtml(person) : '—'}</div>` : customerComboHtml('fin', person||'')}</div>`}
     </div>
     ${kind!=='transfer' ? `
     <div class="sf-row">
-      <div class="field"><label>تفصیلی — ${kind==='receipt' ? 'دریافت از' : 'پرداخت به'} (طرف حساب)</label>${ro ? `<div class="tf-static">${person? customerLinkHtml(person) : '—'}</div>` : customerComboHtml('fin', person||'')}</div>
       ${kind==='receipt' && sales.length ? `<div class="field"><label>بابت فاکتور</label><select id="ft-sale" ${dis} onchange="finTxnPickSale(this)"><option value="">بدون فاکتور</option>${sales.map(x=>`<option value="${x.s.id}" ${+x.s.id===state.finTxnSale?'selected':''}>فاکتور ${faDigits(saleNo(x.s))} — ${fmtDateShort(x.s.day, x.s.month, x.s.year)} — مانده ${fmtMoney(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
       ${kind==='payment' && purchases.length ? `<div class="field"><label>بابت فاکتور خرید</label><select id="ft-pur" ${dis} onchange="finTxnPickPurchase(this)"><option value="">بدون فاکتور</option>${purchases.map(x=>`<option value="${x.p.id}" ${x.p.id===state.finTxnPurchase?'selected':''}>خرید ${faDigits(x.p.docNo)} — ${fmtDateShort(x.p.day, x.p.month, x.p.year)} — مانده ${fmtMoney(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
       ${!(kind==='receipt' && state.finTxnSale) && !(kind==='payment' && state.finTxnPurchase) ? `<div class="field"><label>حساب معین (بابت)</label><select id="ft-cat" ${dis} onchange="finTxnRefresh()"><option value="">${person ? (kind==='receipt' ? `${faDigits(RPT_ACC.ar[0])} ${RPT_ACC.ar[1]} — تسویه / پیش‌دریافت از طرف حساب` : `${faDigits(RPT_ACC.ap[0])} ${RPT_ACC.ap[1]} — تسویه / پیش‌پرداخت به طرف حساب`) : 'انتخاب حساب معین'}</option>${catOpts}</select></div>` : ''}
@@ -461,7 +462,7 @@ function finTxnFormHtml(){
     ${kind==='payment' && ccAll().length ? `<div class="sf-row"><div class="field"><label>مرکز هزینه</label>${ccSelectHtml('ft-cc', t ? t.costCenterId : (pre.costCenterId||''), dis)}</div></div>` : ''}
     ${finBudgetBarHtml(budget, curAmount)}` : ''}
     <div class="sf-row">
-      <div class="field"><label>روش</label><select id="ft-method" ${dis} onchange="finTxnRefresh()">${FIN_METHODS.map(([k,l])=>`<option value="${k}" ${method===k?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label>شیوه</label><select id="ft-method" ${dis} onchange="finTxnRefresh()">${FIN_METHODS.map(([k,l])=>`<option value="${k}" ${method===k?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>شمارهٔ پیگیری</label>${latinNumInputHtml('ft-ref', t ? t.refNo : '', 'text')}</div>
     </div>
     ${method==='cheque' ? `<div class="sf-row">

@@ -54,7 +54,7 @@ function pageSurveysTab(){
 function startSurveyForSale(saleId){
   const s = SALES.find(x=>x.id===saleId), proc = surveyProc();
   if(!s || !proc){ alert(PROCESS_RUN_PAGES.surveys.notFoundMsg); return; }
-  closeSaleModal();
+  /* نظرسنجی روی فرم فروش باز می‌شود؛ فرم فروش بسته نمی‌شود */
   openUnifiedRunDraft(proc.id, null);
   ACTIVITY_RUN_STEPS.forEach(st=>{ const fields = activityFormFields(ACTIVITIES.find(a=>a.id===st.id)||{}) || [];
     fields.forEach(f=>{ if(f.id==='svCustomer' || (f.optionsSource==='customers' && !st.fieldValues[f.id])) st.fieldValues[f.id] = s.customerName||'';

@@ -18,6 +18,8 @@ function personActionItems(c){
   add('سوابق', `openPersonHistory(${c.id})`, true);
   return L;
 }
+/* همهٔ کارهای «برای همین شخص» مستقیم در منوی «⋯ عملیات» فرم شخص (بدون منوی جدای «+») */
+function personActs(c){ return c ? personActionItems(c).map(([label, js], i)=>({ ico: /^\+/.test(label) ? ICO.plus : ICO.doc, label, js, ord:20 + i })) : []; }
 function personActionsBtn(c){
   if(!c) return '';
   return `<button type="button" class="sf-ico pa-btn" title="ثبت برای همین شخص: فاکتور، خدمات، دریافت، پیامک، …" onclick="personActionsOpen(event, ${c.id})">${ICO.plus}</button>`;

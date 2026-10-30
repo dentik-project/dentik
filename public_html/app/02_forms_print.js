@@ -25,7 +25,7 @@ function sfStatusToggle(key){ state.sfStatusOpen = state.sfStatusOpen===key ? nu
 function sfToggleShare(key){ state.sfShare = state.sfShare===key ? null : key; render(); }
 /* منوی «⋯ عملیات» سربرگ فرم: [{ico, label, js, ord, danger}] به ترتیب ord؛ حذف (danger) آخر، قرمز و با خط جدا */
 function sfMoreHtml(key, acts, z){
-  acts = (acts||[]).filter(Boolean).sort((x, y)=>(x.ord||30) - (y.ord||30)); if(!acts.length) return '';
+  const seen = new Set(); acts = (acts||[]).filter(Boolean).sort((x, y)=>(x.ord||30) - (y.ord||30)).filter(x=>{ const k = String(x.label).replace(/\s*\(.*$/, ''); if(seen.has(k)) return false; seen.add(k); return true; }); if(!acts.length) return '';
   const qa = t => String(t||'').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   return `<button type="button" id="sf-more-${key}" class="sf-ico ${state.sfMore===key?'on':''}" title="عملیات" onclick="event.stopPropagation();sfToggleMore('${key}')">${SF_MORE_ICO}</button>
       ${state.sfMore===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu sf-acts" data-align-start="1" data-btn-id="sf-more-${key}" style="visibility:hidden;z-index:${Math.max(2000, (z||0)+10)}" onclick="event.stopPropagation()">
@@ -89,7 +89,7 @@ function stdFormHtml(o){
   sfHarvest(o.links, acts, panels, keepHead, 50, key);
   const histOk = o.isEdit && o.formKey && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' && typeof FORM_ENTITY!=='undefined' && FORM_ENTITY[o.formKey] && HIST_SUM[FORM_ENTITY[o.formKey] + ':' + o.recordId]!==false;
   if(histOk) acts.push({ ico:HIST_ICO, label:'تاریخچه', js:`openRecordHistory('${FORM_ENTITY[o.formKey]}','${String(o.recordId).replace(/'/g, '')}')`, ord:70 });
-  if(!o.noRecActs && typeof recActs==='function') recActs(title.replace(/<[^>]*>/g,'').trim(), o.formKey||'', o.isEdit ? o.recordId : 0).forEach(x=>x && acts.push(x));
+  if(!o.noRecActs && typeof recActs==='function') recActs(title.replace(/<[^>]*>/g,'').trim(), o.formKey||'', o.isEdit ? o.recordId : 0).forEach(x=>x && !acts.some(y=>y && y.label===x.label) && acts.push(x));
   if(canDesign) acts.push({ ico:ICO.settings, label:'ویرایش فرم', js:`openFormDesigner('${o.formKey}')`, ord:80 });
   if(o.isEdit && o.onDelete) acts.push({ ico:ICO.trash, label:'حذف', js:o.onDelete, danger:true, ord:99 });
   const more = sfMoreHtml(key, acts, o.z);
@@ -594,7 +594,7 @@ async function deleteSale(id){
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
 /* نوع فاکتور: فروش کالا، خدمات (همهٔ ردیف‌ها خدمت) یا گارانتی (هزینهٔ گارانتی شرکت؛ بدهی طرف حساب نیست) */
-const SALE_KIND_LABEL = { goods:'فروش کالا', service:'خدمات', warranty:'گارانتی' };
+const SALE_KIND_LABEL = { goods:'کالا', service:'خدمات', warranty:'گارانتی' };
 const saleKindOf = s => s.warranty ? 'warranty' : (typeof saleIsService==='function' && saleIsService(s) ? 'service' : 'goods');
 function salePayState(s){ if(s.warranty) return 'warranty'; const t = saleTotal(s.id), p = finSalePaid(s.id); return p >= t ? 'paid' : p > 0 ? 'part' : 'due'; }
 /* فهرست فاکتورهای فروش یا پیش‌فاکتورها (تب‌های «فاکتور»)؛ برگشت‌ها در تب «بازگشت» */
@@ -637,7 +637,7 @@ function pageSales(docType){
   const cols = [
     { id:'no', label:'شماره', width:70, sort:s=>+saleNo(s), filter:true, text:s=>String(saleNo(s)), cell:s=>`<span class="num">${s.docType==='proforma' ? '—' : faDigits(saleNo(s))}</span>${s.lockedAt ? `<span class="dt-lock" title="تأیید و قفل‌شده">${DOC_ICO.lock}</span>` : ''}` },
     { id:'date', label:'تاریخ', width:110, range:'date', sort:s=>finKey(s.year,s.month,s.day), text:s=>fmtDateShort(s.day,s.month,s.year), cell:s=>fmtDateShort(s.day,s.month,s.year) },
-    { id:'kind', label:'نوع فاکتور', width:100, filter:'select', options:[['all','همه'],['goods','فروش کالا'],['service','خدمات'],['warranty','گارانتی']], match:(s,v)=>saleKindOf(s)===v, sort:s=>saleKindOf(s), text:s=>SALE_KIND_LABEL[saleKindOf(s)], cell:s=>saleKindOf(s)==='warranty' ? stPill('گارانتی','b') : SALE_KIND_LABEL[saleKindOf(s)] },
+    { id:'kind', label:'نوع فروش', width:100, filter:'select', options:[['all','همه'],['goods','کالا'],['service','خدمات'],['warranty','گارانتی']], match:(s,v)=>saleKindOf(s)===v, sort:s=>saleKindOf(s), text:s=>SALE_KIND_LABEL[saleKindOf(s)], cell:s=>saleKindOf(s)==='warranty' ? stPill('گارانتی','b') : SALE_KIND_LABEL[saleKindOf(s)] },
     { id:'customer', label:'مشتری', width:150, sort:s=>s.customerName, filter:true, strong:true, text:s=>s.customerName||'', cell:s=>customerLinkHtml(s.customerId, s.customerName) },
     { id:'owner', label:'کارشناس', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
     { id:'wh', label:'انبار', filter:true, text:s=>saleKindOf(s)==='goods' ? whName(s.warehouseId) : '', cell:s=>saleKindOf(s)==='goods' ? whName(s.warehouseId) : '—' },

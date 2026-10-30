@@ -229,9 +229,31 @@ function acctDocsHtml(){
     { id:'n', label:'اقلام', sort:e=>e.lines.length, text:e=>e.lines.length, cell:e=>fmtNum(e.lines.length) },
     rptMoneyCol('amount', 'مبلغ سند', sum),
   ];
-  return rptShell('سند حسابداری', `<span data-nokpi hidden></span>${dentikTable('acctDocs', { cols, list, totals:true, paging:true, emptyText:'در این بازه سندی نیست', rowClick:e=>`rptDrill('jdoc',${e.no})` })}
-    ${rptNote('هر ردیف یک سند حسابداری است (خودکارِ فاکتور، دریافت و پرداخت، انبار، حقوق یا دستی). روی سند بزنید تا اقلامش باز شود؛ روی هر قلم بزنید تا سند مرتبطش (فاکتور، دریافت، …) باز شود.')}`,
+  return rptShell('سند حسابداری', `<span data-nokpi hidden></span>${dentikTable('acctDocs', { cols, list, totals:true, paging:true, emptyText:'در این بازه سندی نیست', rowClick:e=>`acctDocOpen(${e.no})` })}
+    ${rptNote('هر ردیف یک سند حسابداری است (خودکارِ فاکتور، دریافت و پرداخت، انبار، حقوق یا دستی). روی سند بزنید تا روکش سند باز شود (سند دستی همان‌جا ویرایش می‌شود)؛ روی هر قلم بزنید تا سند مرتبطش (فاکتور، دریافت، …) باز شود.')}`,
     perm('journal.create') ? `<button class="btn" onclick="openFinJournal('new')">+ سند</button>` : '');
+}
+/* کلیک روی سند حسابداری: روکش سند روی صفحه. سند دستی (و دستیِ انتقالی) همان فرم سند دستی است و تاریخ، شرح و ردیف‌هایش ویرایش و ثبت می‌شود؛
+   سند خودکار (فاکتور، دریافت/پرداخت، انبار، حقوق) فقط‌خواندنی است و از منوی عملیات سند اصلی‌اش برای ویرایش باز می‌شود */
+function acctDocOpen(no){
+  const e = rptLedger().entries.find(x=>x.no===+no); if(!e) return;
+  if(e.kind==='manual' && e.ref && e.ref.id && !rptLegacySrc(e)){ finEnsure(); openFinJournal(e.ref.id); return; }
+  state.acctDocView = +no; render();
+}
+function closeAcctDocView(){ state.acctDocView = null; render(); }
+function acctDocViewHtml(){
+  if(!state.acctDocView) return '';
+  const e = rptLedger().entries.find(x=>x.no===state.acctDocView); if(!e){ state.acctDocView = null; return ''; }
+  const open = rptEntryOpen(e), qa = t => String(t).replace(/"/g, '&quot;');
+  const d = e.lines.reduce((t, l)=>t + l.debit, 0), c = e.lines.reduce((t, l)=>t + l.credit, 0);
+  const canJr = e.kind==='manual' && e.ref && e.ref.id;
+  return stdFormHtml({ entity:`${e.title}${e.num ? ' ' + e.num : ''}`, isEdit:true, name:rptDate(e.key), width:760, z:1320, readOnly:true, noRecActs:false, onClose:'closeAcctDocView',
+    actions:[ open ? { ico:ICO.doc, label:'باز کردن سند اصلی (برای ویرایش)', js:open, ord:20 } : null, canJr ? { ico:ICO.edit, label:'سند حسابداری دستی', js:`openFinJournal(${e.ref.id})`, ord:22 } : null ],
+    body:`${e.desc ? `<div class="field"><label>شرح</label><div class="tf-static">${e.desc}</div></div>` : ''}
+      ${open ? `<div class="tf-note tf-keep">این سند خودکار از «${e.title.replace(/^سند /, '')}» ساخته شده؛ ردیف‌هایش از روی همان سند حساب می‌شوند. برای ویرایش، <a class="cust-link" onclick="${qa(open)}">سند اصلی</a> را باز و ویرایش کنید؛ روی هر ردیف هم بزنید تا سند مرتبطش باز شود.</div>` : ''}
+      <div class="field" data-print="ردیف‌های سند"><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>تفصیلی</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
+      ${e.lines.map(l=>{ const o = rptLineOpen(e, l) || open; return `<tr class="${o ? 'fin-ledger-row' : ''}" ${o ? `onclick="${qa(o)}"` : ''}><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td>${l.pid ? rptPersonName(l.pid) : '—'}</td><td class="num">${l.debit ? fmtMoney(l.debit) : ''}</td><td class="num">${l.credit ? fmtMoney(l.credit) : ''}</td></tr>`; }).join('')}
+      <tr><td></td><td><b>جمع</b></td><td></td><td class="num"><b>${fmtMoney(d)}</b></td><td class="num"><b>${fmtMoney(c)}</b></td></tr></tbody></table></div>` });
 }
 function acctDocItemsHtml(e){
   const open = rptEntryOpen(e);

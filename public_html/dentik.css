@@ -3502,3 +3502,30 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .tkf-histwrap{ padding:4px 22px 12px; max-height:180px; overflow-y:auto; }
 .sf-histbar{ cursor:pointer; }
 .sf-histbar:hover .tkf-meta{ color:var(--ink); text-decoration:underline; }
+/* ===== فرم فروش: توضیحات تمام‌عرض، مبلغ به حروف چپ‌چین، کلید «حواله» کنار نوع فروش، تب‌های پایین فرم ===== */
+.ip-note{ max-width:none; }
+.ip-sums tr.ip-words td, #sale-sum-words{ text-align:left !important; direction:rtl; }
+.sale-kindf{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:6px 12px; }
+.sale-kindf > label{ flex-basis:100%; }
+.sale-kindf .sale-vch{ height:36px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.sa-tabs{ display:flex; gap:4px; border-bottom:1px solid var(--border); margin:14px 0 0; flex-wrap:wrap; }
+.sa-tab{ border:0; background:none; font:inherit; font-size:13px; color:var(--ink-faint); padding:8px 12px; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; }
+.sa-tab.has{ color:var(--ink-soft, #555); font-weight:700; }
+.sa-tab.on{ color:var(--ink); border-bottom-color:var(--ink); font-weight:800; }
+.sa-tab:disabled{ opacity:.45; cursor:default; }
+.sa-tabs + .sa-panel, .sa-tabs ~ .sa-panel{ border:0; border-radius:0; padding:12px 0 0; margin-top:0; }
+.srec-sum{ font-size:12px; color:var(--ink-faint); margin-bottom:6px; }
+.srec-row{ grid-template-columns:110px 130px minmax(0,1fr) 120px minmax(0,1.2fr) 34px 34px !important; }
+.srec-row.srec-h{ font-size:11.5px; color:var(--ink-faint); }
+.srec-row.srec-old{ font-size:12.5px; padding:7px 4px; border-radius:8px; background:var(--field-bg); cursor:pointer; }
+.srec-row.srec-old:hover{ background:rgba(0,0,0,.06); }
+.srec-row .srec-st{ font-size:11px; color:#B26B00; }
+.srec-ref{ display:flex; gap:6px; min-width:0; } .srec-ref input{ min-width:0; flex:1; }
+.srec-file{ width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; background:var(--field-bg); cursor:pointer; color:var(--ink-faint); }
+.srec-file svg{ width:15px; height:15px; }
+.srec-save{ background:var(--ink) !important; color:#fff !important; border-radius:8px; width:32px; height:32px; }
+.sa-warrow{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.sa-wartxt{ flex-basis:100%; font-size:12px; color:var(--ink-soft, #555); background:var(--field-bg); border-radius:8px; padding:6px 10px; }
+@media (max-width:700px){ .srec-row{ grid-template-columns:1fr 1fr !important; } }
+/* تاریخ در فرم‌ها: متن تاریخ راست‌چین، کنار آیکون تقویم */
+.sf .field .dt-datefilter .pg-ctl{ justify-content:flex-start !important; text-align:right; }
