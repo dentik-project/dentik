@@ -151,6 +151,13 @@ function stdFormHtml(o){
       <div class="sf-body">${o.body}${extraHtml}</div>
       ${o.readOnly || !o.onSave ? '' : `<div class="sf-ifoot"><button type="button" class="btn secondary small" onclick="stdFormCancel('${key}')">انصراف</button><button type="button" class="btn small sf-save" onclick="${o.onSave}">${o.saveLabel||'ثبت'}</button></div>`}
     </div>`;
+  /* دکمهٔ ثبت: فقط آیکون تیکِ مشکی، گوشهٔ سمت چپ بالای فرم (راهنما: ثبت)؛ فرم تیکت پایین فرم دو دکمه دارد: «ثبت و بستن» (مشکی) و «ثبت و ادامه» (سفید) */
+  const canSave = !(o.readOnly || !o.onSave), twoBtn = canSave && !!o.onSaveStay;
+  const headSave = canSave && !twoBtn ? `<button type="button" class="sf-saveico" title="${formEsc(o.saveLabel || 'ثبت')}" aria-label="ثبت" onclick="${auto ? close : o.onSave}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : '';
+  const footHtml = o.footExtra || twoBtn ? `<div class="sf-foot"><span class="sf-foot-hint"></span>
+        ${o.footExtra||''}
+        ${twoBtn ? `<button type="button" class="btn secondary" onclick="${o.onSaveStay}">ثبت و ادامه</button><button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${o.saveLabel||'ثبت و بستن'}</button>` : ''}
+      </div>` : '';
   return `<div class="modal-bg" ${o.z?`style="z-index:${o.z}"`:''} onclick="if(event.target===this)stdFormDismiss('${key}')">
     <div class="modal tf-clean sf" data-sf="${key}" style="${width}max-width:94vw" onclick="event.stopPropagation()">
       <div class="sf-head">
@@ -158,15 +165,13 @@ function stdFormHtml(o){
           <div class="sf-titlewrap"><span class="sf-title">${title}</span>${protoBtn}${status}</div>
           <div class="sf-row2">${row2}</div>
           <button type="button" class="sf-close sf-x" title="بستن" onclick="stdFormDismiss('${key}')">${ICO.close}</button>
+          ${headSave}
         </div>
       </div>
       ${o.isEdit && o.formKey && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? sfHistBarHtml(o.formKey, o.recordId) : ''}
       ${protoBox}
       <div class="sf-body">${o.body}${extraHtml}</div>
-      <div class="sf-foot"><span class="sf-foot-hint"></span>
-        ${o.footExtra||''}
-        ${o.readOnly || !o.onSave ? '' : `${o.onSaveStay ? `<button type="button" class="btn secondary" onclick="${o.onSaveStay}">ثبت</button>` : ''}<button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ثبت' : (o.saveLabel||'ثبت')}</button>`}
-      </div>
+      ${footHtml}
     </div>
     ${o.after||''}
   </div>`;

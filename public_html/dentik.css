@@ -3632,3 +3632,7 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .ip-head3{ grid-template-columns:repeat(4,minmax(0,1fr)) !important; }
 .ip-head3 > .ih-span2{ grid-column:span 2; }
 @media (max-width:800px){ .ip-head3 > .ih-span2{ grid-column:span 2; } }
+/* دکمهٔ ثبت بالای فرم: آیکون تیک مشکی، سمت چپ‌ترین */
+.sf-saveico{ flex:none; width:30px; height:30px; border:0; border-radius:8px; background:#111; color:#fff; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; margin-inline-end:4px; }
+.sf-saveico:hover{ background:#333; }
+.sf.sf-busy .sf-saveico{ opacity:.5; pointer-events:none; }
