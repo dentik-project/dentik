@@ -669,19 +669,19 @@ function invMoveFormHtml(){
     : kind==='out' ? [...SALES.filter(s=>s.docType==='invoice').map(s=>[`s:${s.id}`, `فروش ${faDigits(saleNo(s))} — ${s.customerName||''}`]), ...(INV.purchases||[]).filter(p=>p.docType==='return').map(p=>[`p:${p.id}`, `برگشت از خرید ${faDigits(p.docNo)} — ${invSupplierName(p)}`])] : [];
   return stdFormHtml({ entity: d ? `سند انبار ${INV_KINDS[d.kind]}${d.docNo ? ' '+faDigits(d.docNo) : ''}` : `سند انبار ${INV_KINDS[kind]||''}`, isEdit, name:'', width:820, readOnly:ro, stayOpen:true, formKey:'invMove', recordId: d ? d.id : null, links: d ? docLinksHtml('stock', d) : '', tools: d && d.docNo ? docToolsHtml('stock', Object.assign({}, d, { lockedAt: d.rows.some(r=>r.lockedAt) ? d.rows.find(r=>r.lockedAt).lockedAt : '' })) : '',
     onSave: ro ? null : 'saveInvMove()', onClose:'closeInvMove', onDelete: isEdit && !ro ? 'deleteInvMove()' : null, body:`
-    <div class="ip-head">
+    <div class="ip-head ip-head-eq3">
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('invm', date.year, date.month, date.day)}</div>
       <div class="field"><label>${kind==='transfer' ? 'از انبار' : 'انبار'}</label>${whSelectHtml('im-wh', wh, `${dis} onchange="imRefresh()"`)}</div>
       ${kind==='transfer' ? `<div class="field"><label>به انبار</label>${whSelectHtml('im-towh', toWh, dis, wh)}</div>`
-        : kind==='out' ? `<div class="field"><label>علت خروج</label><select id="im-reason" ${dis}>${Object.entries(INV_REASONS).map(([k,l])=>`<option value="${k}" ${k===reason?'selected':''}>${l}</option>`).join('')}</select></div>` : '<div></div>'}
+        : kind==='out' ? `<div class="field"><label>علت خروج</label><select id="im-reason" ${dis}>${Object.entries(INV_REASONS).map(([k,l])=>`<option value="${k}" ${k===reason?'selected':''}>${l}</option>`).join('')}</select></div>` : ''}
+      ${refOpts.length ? `<div class="field"><label>فاکتور مرتبط</label><select id="im-ref" ${dis}><option value="">—</option>${refOpts.map(([v, l])=>`<option value="${v}" ${v===refNow?'selected':''}>${l}</option>`).join('')}</select></div>` : ''}
     </div>
-    ${refOpts.length ? `<div class="field"><label>فاکتور مرتبط</label><select id="im-ref" ${dis}><option value="">—</option>${refOpts.map(([v, l])=>`<option value="${v}" ${v===refNow?'selected':''}>${l}</option>`).join('')}</select></div>` : ''}
     <div class="field" data-print="اقلام"><div class="ip-wrap"><table class="ip-table im-table">
       <thead><tr><th>#</th>${head}<th class="im-x"></th></tr></thead>
       <tbody>${m.rows.map(rowHtml).join('')}</tbody></table></div>
       ${ro ? '' : `<div class="ip-actions" style="margin-top:8px"><button type="button" class="btn secondary small" onclick="imRowAdd()">+ ردیف</button>${count ? `<button type="button" class="btn secondary small" onclick="imAddAll()">همهٔ کالاها</button>` : ''}</div>`}</div>
     ${docMetaFieldsHtml('im', d ? d.rows[0] : null, dis)}
-    <div class="field"><label>شرح</label><input id="im-note" ${dis} value="${d ? String(d.note||'').replace(/"/g,'&quot;') : ''}" placeholder="${count ? 'مثلاً شمارش پایان سال' : '—'}"/></div>` });
+    <div class="field"><label>توضیحات</label><textarea id="im-note" class="im-note" ${dis} rows="3">${d ? String(d.note||'').replace(/</g,'&lt;') : ''}</textarea></div>` });
 }
 async function saveInvMove(){
   imReadDom();

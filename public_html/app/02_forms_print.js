@@ -339,9 +339,12 @@ function sfBusy(key, on){ const el = document.querySelector(`.sf[data-sf="${key}
 async function stdFormDismiss(key){
   const r = SF_REG[key]; if(!r || SF_CLOSING[key]) return false;
   const b = r.xfRef!==undefined ? XF_BUF[r.xfRef] : null;
-  if(SF_DIRTY[key] || (b && b.dirty)){
+  /* فقط وقتی بپرس که چیزی واقعاً نسبت به حالت اول فرم فرق کرده باشد (نه با یک کلیک یا باز و بسته کردن یک فهرست) */
+  const sfEl = document.querySelector(`.sf[data-sf="${key}"]`);
+  const changed = !(SF_BASE[key]!==undefined && sfEl && sfBaseSig(sfEl)===SF_BASE[key]);
+  if((SF_DIRTY[key] && changed) || (b && b.dirty)){
     SF_CLOSING[key] = true;
-    const ok = await dkConfirm('تغییرات این فرم ثبت نشده است. بدون ثبت بسته شود؟', { yes:'بستن بدون ثبت', no:'ادامهٔ ویرایش' });
+    const ok = await dkConfirm('این فرم دارای اطلاعات / تغییرات جدید می‌باشد. آیا از بستن فرم بدون ذخیره اطمینان دارید؟', { yes:'بله', no:'خیر' });
     SF_CLOSING[key] = false; if(!ok) return false;
   }
   if(b){ XF_BUF[r.xfRef] = null; }
@@ -368,6 +371,9 @@ async function stdFormClose(key){
    (نمای فیلدها هنگام اولین لمس گرفته می‌شود) یا ردیف/کلید ساختاری (افزودن و حذف ردیف، کلیدهای روشن/خاموش) عوض شده باشد. کلیک ساده کثیف نمی‌کند. */
 const sfSer = sf => [...sf.querySelectorAll('.sf-body input, .sf-body textarea, .sf-body select')].filter(el=>el.type!=='file' && el.type!=='button' && el.type!=='submit' && !el.closest('[data-no-dirty]'))
   .map(el=>(el.type==='checkbox' || el.type==='radio') ? (el.checked ? '1' : '0') : el.value).join('\u0001');
+/* امضای حالت فرم برای مقایسه با لحظهٔ باز شدن: مقدار فیلدها + کلیدهای روشن/خاموش + گزینهٔ انتخاب‌شدهٔ نوارها + تعداد ردیف‌ها */
+const SF_BASE = {};
+const sfBaseSig = sf => sfSer(sf) + '\u0002' + [...sf.querySelectorAll('.inv-tog')].map(b=>b.getAttribute('aria-checked')).join('') + '|' + [...sf.querySelectorAll('.seg2 button.on, .pp-chip.on')].map(b=>b.textContent.trim()).join(',') + '|' + sf.querySelectorAll('.sf-body tbody tr').length + '|' + [...sf.querySelectorAll('.fin-file, .srec-file, [data-sig]')].map(e=>e.textContent.trim() + (e.getAttribute('href')||'')).join(',');
 const SF_STRUCT_SEL = '.inv-add, .ip-table button, .seg2 button, .inv-tog, .ip-adj *, .ts-row, .dash-switch, .pp-chip, [data-dirty]';
 function stdFormMarkDirty(e){
   const sf = e.target && e.target.closest && e.target.closest('.sf-body') && e.target.closest('.sf');
@@ -383,7 +389,9 @@ function stdFormAfterRender(){
   const open = [...document.querySelectorAll('.sf[data-sf]')].map(el=>el.dataset.sf);
   const liveRefs = open.map(k=>SF_REG[k] && SF_REG[k].xfRef);
   XF_BUF.forEach((b,i)=>{ if(b && !liveRefs.includes(i)) commitXf(i); });
-  open.forEach(k=>{ if(!SF_OPEN.includes(k)){ SF_DIRTY[k] = false; delete SF_SNAP[k]; } });
+  open.forEach(k=>{ if(!SF_OPEN.includes(k)){ SF_DIRTY[k] = false; delete SF_SNAP[k]; delete SF_BASE[k];
+    setTimeout(()=>{ const el = document.querySelector(`.sf[data-sf="${k}"]`); if(el && SF_BASE[k]===undefined) SF_BASE[k] = sfBaseSig(el); }, 600); } });
+  Object.keys(SF_BASE).forEach(k=>{ if(!open.includes(k)) delete SF_BASE[k]; });
   SF_OPEN = open;
 }
 /* Enter در فیلدهای تک‌خطیِ فرمی که «ثبت و ادامه» دارد = ثبت و ادامه */
