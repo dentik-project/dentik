@@ -43,9 +43,9 @@ function sfMoreHtml(key, acts, z){
   acts.forEach(x=>{ const m = sfActMeta(x); x._g = m.g; x._ico = m.ico; });
   acts.sort((x, y)=>(x._g - y._g) || ((x.ord||30) - (y.ord||30))); if(!acts.length) return '';
   const qa = t => String(t||'').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  return `<button type="button" id="sf-more-${key}" class="sf-ico ${state.sfMore===key?'on':''}" title="عملیات" onclick="event.stopPropagation();sfToggleMore('${key}')">${SF_MORE_ICO}</button>
+  return `<button type="button" id="sf-more-${key}" class="sf-ico ${state.sfMore===key?'on':''}" title="بیشتر" onclick="event.stopPropagation();sfToggleMore('${key}')">${SF_MORE_ICO}</button>
       ${state.sfMore===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu sf-acts" data-align-start="1" data-btn-id="sf-more-${key}" style="visibility:hidden;z-index:${Math.max(2000, (z||0)+10)}" onclick="event.stopPropagation()">
-        ${acts.map((x, i)=>`${i && x._g!==acts[i-1]._g ? '<div class="sf-act-sep"></div>' : ''}<button type="button" class="pg-select-item ${x.danger ? 'sf-act-del' : ''}" ${x.js ? `onclick="state.sfMore=null;${qa(x.js)};setTimeout(sfMoreGone)"` : 'disabled'}>${x._ico||''}<span>${x.label}</span></button>`).join('')}</div>` : ''}`;
+        <div class="dt-more-h">اقدام</div>${acts.map((x, i)=>`${i && x._g!==acts[i-1]._g ? '<div class="sf-act-sep"></div>' : ''}<button type="button" class="pg-select-item ${x.danger ? 'sf-act-del' : ''}" ${x.js ? `onclick="state.sfMore=null;${qa(x.js)};setTimeout(sfMoreGone)"` : 'disabled'}>${x._ico||''}<span>${x.label}</span></button>`).join('')}</div>` : ''}`;
 }
 function sfMoreGone(){ if(!state.sfMore) document.querySelectorAll('.sf-acts').forEach(e=>e.remove()); }
 function sfToggleMore(key){ state.sfMore = state.sfMore===key ? null : key; state.sfShare = null; render(); }
