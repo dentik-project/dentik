@@ -745,7 +745,7 @@ function pageMyMeetingActions(){
   /* کشوی ورود و خروج: دسکتاپ جلوی تب‌های دوره، موبایل بالای صفحه */
   const punch = hrPunchSliderHtml();
   return (punch ? `<div class="punch-mob">${punch}</div>` : '') + pageShell({ title:`<span style="display:inline-flex;align-items:center;gap:8px">داشبورد ${dashOptionsMenuHtml()}</span>`,
-    tabs: stdTabsHtml(DB_PERIODS, dashPeriod(), 'setDashPeriod') + (punch ? `<div class="punch-desk">${punch}</div>` : ''), body: backupReminderHtml() + dashboardHtml() });
+    tabs: stdTabsHtml(DB_PERIODS, dashPeriod(), 'setDashPeriod'), headExtra: punch ? `<div class="punch-desk">${punch}</div>` : '', body: backupReminderHtml() + dashboardHtml() });
 }
 
 /* ---- تسک‌ها (کارتابل مدیر) ---- */

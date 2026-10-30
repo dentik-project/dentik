@@ -1344,7 +1344,7 @@ function pageShell(o){
   }
   const headTools = crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : (mob ? tabTools : '');
   const barTools = crumbOn || mob ? '' : tabTools;
-  return `<div class="pg-head"><div class="pg-title">${titleHtml}</div>${headTools}</div>
+  return `<div class="pg-head"><div class="pg-title">${titleHtml}</div>${o.headExtra||''}${headTools}</div>
   ${tabs || barTools ? `<div class="pg-tabsbar ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div>${barTools}</div>` : ''}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
   ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}

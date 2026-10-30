@@ -6,7 +6,7 @@ const bizOf = () => (state.authUser && state.authUser.business) || { id:1, name:
 const bizList = () => (state.authUser && state.authUser.businesses) || [];
 function bizSelectHtml(){
   const L = bizList(), cur = bizOf(); if(!state.authUser || !L.length) return '';
-  return `<label class="sb-fyfoot sb-biz"><span>کسب‌وکار</span><select onchange="switchBusiness(this.value)">${L.map(b=>`<option value="${b.id}" ${+b.id===+cur.id ? 'selected' : ''}>${formEsc(b.name)}</option>`).join('')}</select></label>`;
+  return `<select class="sb-sel sb-biz" title="کسب‌وکار" onchange="switchBusiness(this.value)">${L.map(b=>`<option value="${b.id}" ${+b.id===+cur.id ? 'selected' : ''}>${formEsc(b.name)}</option>`).join('')}</select>`;
 }
 async function switchBusiness(id){
   if(+id===+bizOf().id) return;

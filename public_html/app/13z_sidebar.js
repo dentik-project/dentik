@@ -32,10 +32,9 @@ function sidebar(){
       ${notifBellHtml('sb-ico') || ''}
     </div>
     <div class="logo-divider"></div>
+    <div class="sb-ctx">${typeof bizSelectHtml==='function' ? bizSelectHtml() : ''}<select class="sb-sel" title="سال مالی" onchange="setFiscalYear(this.value)">${fiscalYears().reverse().map(y=>`<option ${y===fiscalYear()?'selected':''} value="${y}">${faDigits(y)}</option>`).join('')}</select></div>
     ${state.globalSearchOpen && gsInline() ? sbSearchHtml() : ''}
     ${mainItems.filter(x=>!NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}
     ${mainItems.some(x=>NAV_BOTTOM.includes(x.page)) ? `<div class="nav-bottom">${mainItems.filter(x=>NAV_BOTTOM.includes(x.page)).map(x=>menuLinkHtml(x, 'nav-item')).join('')}</div>` : ''}
-    ${typeof bizSelectHtml==='function' ? bizSelectHtml() : ''}
-    <label class="sb-fyfoot"><span>سال مالی</span><select onchange="setFiscalYear(this.value)">${fiscalYears().reverse().map(y=>`<option ${y===fiscalYear()?'selected':''} value="${y}">${faDigits(y)}</option>`).join('')}</select></label>
   </div>`;
 }

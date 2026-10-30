@@ -3586,3 +3586,7 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .proto-seen:hover{ background:#2E9E57; color:#fff; }
 .srec-row, .srec-row.srec-old{ grid-template-columns:104px 124px minmax(0,1fr) 132px minmax(0,1fr) 34px 34px 92px !important; }
 .srec-row select.inv-in{ padding-inline:8px !important; background-position:left 6px center; }
+/* کسب‌وکار و سال مالی: کنار هم، بدون برچسب، زیر خط جداکننده بالای منو (روی هر کدام نگه دارید: عنوانش) */
+.sb-ctx{ display:flex; align-items:center; gap:6px; margin:2px 4px 8px; padding:0 6px; }
+.sb-sel{ border:0; background:var(--field-bg, #F2F2EF); border-radius:8px; font:inherit; font-size:12px; font-weight:700; color:var(--ink); cursor:pointer; outline:none; padding:5px 8px; max-width:130px; text-overflow:ellipsis; min-width:0; }
+.sb-sel:hover{ background:rgba(0,0,0,.07); }
