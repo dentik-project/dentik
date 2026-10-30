@@ -153,11 +153,8 @@ function stdFormHtml(o){
     </div>`;
   /* دکمهٔ ثبت: فقط آیکون تیکِ مشکی، گوشهٔ سمت چپ بالای فرم (راهنما: ثبت)؛ فرم تیکت پایین فرم دو دکمه دارد: «ثبت و بستن» (مشکی) و «ثبت و ادامه» (سفید) */
   const canSave = !(o.readOnly || !o.onSave), twoBtn = canSave && !!o.onSaveStay;
-  const headSave = canSave && !twoBtn ? `<button type="button" class="sf-saveico" title="${formEsc(o.saveLabel || 'ثبت')}" aria-label="ثبت" onclick="${auto ? close : o.onSave}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : '';
-  const footHtml = o.footExtra || twoBtn ? `<div class="sf-foot"><span class="sf-foot-hint"></span>
-        ${o.footExtra||''}
-        ${twoBtn ? `<button type="button" class="btn secondary" onclick="${o.onSaveStay}">ثبت و ادامه</button><button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${o.saveLabel||'ثبت و بستن'}</button>` : ''}
-      </div>` : '';
+  const headSave = canSave ? `${twoBtn ? `<button type="button" class="sf-saveico sf-saveico-w" title="ثبت و ادامه" aria-label="ثبت و ادامه" onclick="${o.onSaveStay}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12.5l4.5 4.5 8.5-9.5M10 16.5l1 1 9.5-10.5"/></svg></button>` : ''}<button type="button" class="sf-saveico" title="${formEsc(twoBtn ? (o.saveLabel || 'ثبت و بستن') : (o.saveLabel || 'ثبت'))}" aria-label="ثبت" onclick="${auto ? close : o.onSave}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : '';
+  const footHtml = o.footExtra ? `<div class="sf-foot"><span class="sf-foot-hint"></span>${o.footExtra}</div>` : '';
   return `<div class="modal-bg" ${o.z?`style="z-index:${o.z}"`:''} onclick="if(event.target===this)stdFormDismiss('${key}')">
     <div class="modal tf-clean sf" data-sf="${key}" style="${width}max-width:94vw" onclick="event.stopPropagation()">
       <div class="sf-head">

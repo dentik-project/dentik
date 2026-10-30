@@ -204,7 +204,8 @@ function meetingActionModalHtml(){
             ...(typeof recActs==='function' ? recActs('تسک: ' + (a.title||''), 'task', a.id).slice(1) : []),
             canDeleteTask(a.id) ? { ico:ICO.trash, label:'حذف تسک', js:`deleteMeetingAction(${a.id})`, danger:true, ord:99 } : null], 1200) : ''}
           ${a ? shareBtn : ''}
-          ${ib('', 'بستن (ثبت می‌شود)', 'tkfClose()', TKF_ICO.x)}
+          ${ib('', 'بستن (بدون ذخیره)', 'closeMeetingActionModal()', TKF_ICO.x)}
+          ${!ro ? `<button type="button" class="sf-saveico" title="ثبت" aria-label="ثبت" onclick="tkfClose()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}
         </div>
       </div>${protoBox || protoView ? `<div class="tkf-hdesc">${protoBox || protoView}</div>` : ''}</div>
       ${a && tkfCreator(a) ? `<div class="sf-histbar" title="تاریخچه" onclick="tkfToggleHist()"><span class="tkf-meta">${tkfEsc(tkfCreator(a))}${a.createdAt ? ` <span class="num">${(()=>{ const f = isoToFaDateTime(a.createdAt); return tkfEsc(f.date + (f.time ? " " + f.time : "")); })()}</span>` : ""}</span></div>${state.tkfHist ? `<div class="tkf-histwrap">${tkfHistHtml(a)}</div>` : ''}` : ''}
