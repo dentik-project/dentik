@@ -289,7 +289,7 @@ const DT_VIS = {};
 function dtBulkInner(key){
   const rows = dtSelRows(key), V = DT_VIS[key]; if(!rows.length || !V) return '';
   const cell = c => { if(!c.total) return ''; let v = ''; try{ v = c.total(rows); }catch(e){} return v || ''; };
-  return `<td class="dt-sel num" title="ردیف‌های انتخاب‌شده">#${fmtNum(rows.length)}</td>${V.cols.map(c=>`<td class="${V.align(c)}">${cell(c)}</td>`).join('')}${V.spacer}<td></td>`;
+  return `<td class="dt-sel num" title="ردیف‌های انتخاب‌شده">#${fmtNum(rows.length)}</td>${V.cols.map(c=>`<td class="${V.align(c)}">${cell(c)}</td>`).join('')}${V.spacer}<td class="dt-selend"><button type="button" class="dt-selbtn" id="dt-selmore-${key}" title="عملیات ردیف‌های انتخاب‌شده" onclick="event.stopPropagation();dtToggleMore('${key}:bulk')">${SF_MORE_ICO}</button><button type="button" class="dt-selbtn" title="لغو انتخاب" onclick="dtSelAll('${key}', false)"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></td>`;
 }
 /* همهٔ ردیف‌های فهرست فعلی انتخاب‌اند؟ (نه با شمارش؛ شناسهٔ تکراری یا ردیف بی‌شناسه شمارش را به‌هم می‌ریخت و «لغو انتخاب» کار نمی‌کرد) */
 function dtAllSelected(key){ const f = DT_SELKEY[key], L = DT_FILTERED_LISTS[key] || [], s = dtSelSet(key); return !!f && L.length>0 && s.size>0 && L.every(r=>s.has(String(f(r)))); }
@@ -459,7 +459,7 @@ function dentikTable(key, o){
       <button type="button" class="pg-select-item" title="دانلود PDF" onclick="state.dtMoreMenu=null;openPrintDialog('table','${key}','pdf'${selN ? ',{selOnly:true}' : ''})">${ICO.pdfMin}<span>PDF${selN ? ' انتخاب‌شده‌ها' : ''}</span></button>
       <button type="button" class="pg-select-item" title="دانلود اکسل" onclick="${selN ? `dtExportSelected('${key}')` : `dtExportExcel('${key}')`}">${ICO.excelMin}<span>اکسل${selN ? ' انتخاب‌شده‌ها' : ''}</span></button>
       <!--DT_MORE_ITEMS-->
-    </div>` : '') + (hasBulk && state.dtMoreMenu===bulkKey ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-table="left" data-btn-id="${bulkId}" style="visibility:hidden" onclick="event.stopPropagation()">
+    </div>` : '') + (hasBulk && state.dtMoreMenu===bulkKey ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-table="left" data-btn-id="${selN ? `dt-selmore-${key}` : bulkId}" style="visibility:hidden" onclick="event.stopPropagation()">
       <div class="dt-more-h">${selN ? fmtNum(selN) + ' ردیف انتخاب‌شده' : 'اول ردیف‌ها را تیک بزنید'}</div>${!selN ? '' : (bk.actions||[]).map(([label], i)=>`<button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;dtBulkRun('${key}',${i})">${ICO.check||ICO.edit}<span>${label}</span></button>`).join('')}
       ${canDel ? `<div class="sf-act-sep"></div><button type="button" class="pg-select-item sf-act-del" onclick="state.dtMoreMenu=null;dtBulkDelete('${key}')">${ICO.trash}<span>حذف ${fmtNum(selN)} ردیف</span></button>` : ''}
     </div>` : '');
@@ -531,8 +531,8 @@ function dentikTable(key, o){
   /* چپ: ابزارهای دیگر صفحه، تنظیم ستون‌ها و آخر از همه اشتراک‌گذاری (پرینت، PDF، اکسل، ورد) */
   const bar = `<div class="dt-bar">${dtTitleHtml(o.title!==undefined ? o.title : dtRegTitle(key), paging ? pageInfo.total : list.length)}<div class="dt-bar-r">
       <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP-->
-      ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="اشتراک‌گذاری: پرینت، PDF، اکسل" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
       ${hasBulk?`<button type="button" id="${bulkId}" class="dt-colbtn ${state.dtMoreMenu===bulkKey?'on':''}" title="عملیات ردیف‌های انتخاب‌شده" onclick="event.stopPropagation();dtToggleMore('${bulkKey}')">${SF_MORE_ICO}</button>`:''}
+      ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="اشتراک‌گذاری: پرینت، PDF، اکسل" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
       ${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn ${menuOpen?'on':''}" title="تنظیم ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}
     </div></div>`;
   const pager = paging && pageInfo.total > Math.min(pageInfo.pageSize, 10) ? `<div class="dt-foot dt-pagefoot">${dtPagerBarHtml(key, pageInfo)}</div>` : '';

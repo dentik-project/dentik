@@ -24,3 +24,23 @@ function recActs(title, formKey, id){
   return [perm('task.create') ? { ico:ICO.check, label:'+ تسک', js:`recNewTask(${args})`, ord:60 } : null,
     { ico:ICO.support, label:'+ تیکت', js:`recNewTicket(${args})`, ord:61 }];
 }
+
+/* ===== انتخابگر فهرستی راست‌چین برای فیلدهای متنی (حساب معین و شخص در سند دستی)؛ مثل انتخاب سریال: فهرست روی body، با انتخاب بسته می‌شود ===== */
+const LP_SRC = {
+  fjacc: q => { const t = srchTokens(q), out = []; for(const a of coaLeaves()){ const l = fjAccLabel(a); if(!t.length || t.every(k=>srchNorm(l).includes(k))){ out.push(l); if(out.length >= 80) break; } } return out; },
+  fjperson: q => { const t = srchTokens(q), out = []; for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(!t.length || srchMatchRow(c, ['name','phone'], t)){ out.push(c.name); if(out.length >= 60) break; } } return out; },
+};
+function lpOpen(inp){
+  serPickClose(); if(Date.now() - (window.__lpPicked||0) < 500) return;
+  const src = LP_SRC[inp.getAttribute('data-lp')]; if(!src) return;
+  const list = src(inp.value || ''), r = inp.getBoundingClientRect(), pop = document.createElement('div');
+  pop.className = 'row-menu-panel pg-select-menu ser-pop';
+  pop.style.cssText = `position:fixed;top:${Math.min(r.bottom + 4, innerHeight - 60)}px;right:${innerWidth - r.right}px;min-width:${Math.max(r.width, 220)}px;max-height:${Math.max(120, innerHeight - r.bottom - 16)}px;overflow-y:auto;z-index:5000;visibility:visible`;
+  pop.innerHTML = list.length ? list.map((o, n)=>`<button type="button" class="pg-select-item" data-n="${n}">${mkEsc(o)}</button>`).join('') : '<div class="pg-select-item" style="color:var(--ink-faint)">موردی پیدا نشد</div>';
+  pop.querySelectorAll('button').forEach(b=>b.addEventListener('mousedown', ev=>{
+    ev.preventDefault(); ev.stopPropagation(); window.__lpPicked = Date.now();
+    inp.value = list[+b.dataset.n]; serPickClose(); inp.blur();
+    if(/^fj-\d+-code$/.test(inp.id) && typeof fjRecalc==='function') fjRecalc();
+  }));
+  document.body.appendChild(pop);
+}

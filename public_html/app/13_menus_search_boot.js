@@ -325,13 +325,18 @@ function restoreModalFormValues(snap){
 /* ترتیب چیدن فرم‌های باز: هر فرمی که دیرتر باز شود روی بقیه می‌نشیند (قبلاً فقط ترتیب ساختن صفحه تعیین می‌کرد و فرمی که بعد از فرم تسک باز می‌شد، زیر آن می‌رفت) */
 const MODAL_SEQ = new Map(); let MODAL_N = 0;
 function modalStackAfterRender(){
-  const live = new Set();
+  /* هر فرمی که دیرتر باز شده بالای همهٔ فرم‌های بازِ قبلی می‌نشیند (حتی اگر فرم قبلی z صریح بزرگ‌تر داشته باشد) */
+  const live = new Set(), list = [];
   document.querySelectorAll('#app .modal-bg').forEach(bg=>{
-    const m = bg.querySelector('.modal[data-sf]'); if(!m || bg.style.zIndex) return;
+    const m = bg.querySelector('.modal[data-sf]'); if(!m) return;
     const k = m.getAttribute('data-sf'); live.add(k);
     if(!MODAL_SEQ.has(k)) MODAL_SEQ.set(k, ++MODAL_N);
-    bg.style.zIndex = String(60 + Math.min(MODAL_SEQ.get(k), 400));
+    if(bg.dataset.z0===undefined) bg.dataset.z0 = bg.style.zIndex || '';
+    list.push({ bg, seq:MODAL_SEQ.get(k), z0:+bg.dataset.z0 || 0 });
   });
+  list.sort((a, b)=>a.seq - b.seq);
+  let top = 59;
+  list.forEach(x=>{ const z = Math.max(x.z0, top + 1, 60 + Math.min(x.seq, 400)); top = z; x.bg.style.zIndex = String(z); });
   for(const k of [...MODAL_SEQ.keys()]) if(!live.has(k)) MODAL_SEQ.delete(k);
   if(!MODAL_SEQ.size) MODAL_N = 0;
 }

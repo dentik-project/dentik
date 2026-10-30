@@ -48,3 +48,35 @@ function runProtoBlock(stepId, protocol){
   return `<details class="bp-proto" data-proto-ref="${ref}" ontoggle="if(this.open) protoMarkRead('${ref}', RUN_PROTO_SRC['${ref}'])"><summary>پروتکل${protoNewDot(ref, protocol)}</summary><div class="run-proto">${protocol}</div></details>`;
 }
 const RUN_PROTO_SRC = {};
+
+/* ===== پروتکل فرم‌ها: تازه / به‌روزشده برای هر کاربر تا «مشاهده شد» ===== */
+const protoRefOf = p => 'proto:' + p.id;
+const protoPlain = p => String(p.body||'').replace(/<[^>]*>/g, '').trim();
+/* بار اول (کاربری که هنوز هیچ سابقهٔ پروتکل فرم ندارد): پروتکل‌های قدیمی خوانده‌شده حساب می‌شوند؛ فقط آن‌هایی که این چند روز تازه‌اند نشان داده می‌شوند */
+function protoFormBaseline(){
+  if(!PROTO_READS.loaded || !PROTO_READS.ready || PROTO_READS.fb) return;
+  PROTO_READS.fb = true;
+  if(Object.keys(PROTO_READS.map).some(k=>k.indexOf('proto:')===0)) return;
+  const items = [], recent = Date.now() - 3 * 864e5;
+  PROTOCOLS.forEach(p=>{ if(!protoPlain(p)) return; const t = Date.parse(String(p.updatedAt||'').replace(' ', 'T')); if(t && t > recent) return; const h = protoHash(p.body); PROTO_READS.map[protoRefOf(p)] = h; items.push({ ref:protoRefOf(p), hash:h }); });
+  if(items.length) api('protocol_reads_mark', {method:'POST', body:{ items }}).catch(()=>{});
+}
+function protoFormUnread(formKey){
+  protoReadsEnsure(); protoFormBaseline();
+  if(!PROTO_READS.loaded || !PROTO_READS.ready) return [];
+  return formProtocols(formKey).filter(p=>protoPlain(p) && PROTO_READS.map[protoRefOf(p)]!==protoHash(p.body)).map(p=>p.id);
+}
+function protoSeen(id){
+  const p = PROTOCOLS.find(x=>String(x.id)===String(id)); if(!p) return;
+  const h = protoHash(p.body); PROTO_READS.map[protoRefOf(p)] = h;
+  api('protocol_reads_mark', {method:'POST', body:{ items:[{ ref:protoRefOf(p), hash:h }] }}).catch(()=>{});
+  NOTIF.memoAt = 0; render();
+}
+/* همهٔ پروتکل‌های فرم‌های نرم‌افزار که برای من هنوز «مشاهده نشده» است (برای اعلان‌ها) */
+function protoUnreadAll(){
+  if(!PROTO_READS.loaded || !PROTO_READS.ready) return [];
+  protoFormBaseline();
+  const forms = [...new Set([...(typeof FORM_ENTITY!=='undefined' ? Object.keys(FORM_ENTITY) : []), 'sale', 'finTxn', 'invPurchase'])], out = [], seen = new Set();
+  forms.forEach(f=>formProtocols(f).forEach(p=>{ if(seen.has(p.id) || !protoPlain(p)) return; seen.add(p.id); if(PROTO_READS.map[protoRefOf(p)]!==protoHash(p.body)) out.push({ p, form:f }); }));
+  return out;
+}

@@ -24,12 +24,28 @@ let SF_INLINE = false;
 function sfStatusToggle(key){ state.sfStatusOpen = state.sfStatusOpen===key ? null : key; render(); }
 function sfToggleShare(key){ state.sfShare = state.sfShare===key ? null : key; render(); }
 /* منوی «⋯ عملیات» سربرگ فرم: [{ico, label, js, ord, danger}] به ترتیب ord؛ حذف (danger) آخر، قرمز و با خط جدا */
+/* ترتیب و آیکون استاندارد منوی «⋯ عملیات»: ۱) ثبتِ چیزِ تازه (برچسب «+ …»)، ۲) ویرایش و کپی و ارجاع، ۳) نمایش و گزارش (اسناد، سوابق، دفتر، تاریخچه)،
+   ۴) طراحی فرم، و در آخر و جدا «حذف» قرمز. هر قلم آیکون خودش را دارد. */
+const SF_RET_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+function sfActMeta(x){
+  const l = String(x.label||'').replace(/^\+\s*/, ''), add = /^\+/.test(String(x.label||''));
+  let g = x.danger ? 9 : add ? 1 : /^(ویرایش فرم)/.test(l) ? 4 : /^(ویرایش|کپی|ارجاع|باز کردن سند|سند حسابداری دستی)/.test(l) ? 2 : 3, ico = x.ico;
+  const I = typeof ICO!=='undefined' ? ICO : {};
+  if(/^برگشت از فروش/.test(l)) ico = SF_RET_ICO;
+  else if(/^تسک/.test(l)) ico = I.check; else if(/^تیکت/.test(l)) ico = I.support; else if(/^پیامک/.test(l)) ico = I.inbox;
+  else if(/^فرصت/.test(l)) ico = I.target; else if(/^(دریافت|پرداخت)$/.test(l)) ico = I.wallet; else if(/^(فاکتور|پیش‌فاکتور)/.test(l)) ico = I.doc; else if(/^فرم خدمات/.test(l)) ico = I.form;
+  else if(/^ارجاع/.test(l)) ico = I.refer; else if(/^ویرایش فرم/.test(l)) ico = I.settings; else if(/^(ویرایش)$/.test(l)) ico = I.edit; else if(/^کپی/.test(l)) ico = I.checklist || I.doc;
+  else if(/^اسناد/.test(l)) ico = I.doc; else if(/^(دفتر حساب)/.test(l)) ico = I.report; else if(/^سوابق/.test(l)) ico = I.clock; else if(/^تاریخچه/.test(l)) ico = I.clock; else if(x.danger) ico = I.trash;
+  return { g, ico: ico || (add ? I.plus : I.doc) };
+}
 function sfMoreHtml(key, acts, z){
-  const seen = new Set(); acts = (acts||[]).filter(Boolean).sort((x, y)=>(x.ord||30) - (y.ord||30)).filter(x=>{ const k = String(x.label).replace(/\s*\(.*$/, ''); if(seen.has(k)) return false; seen.add(k); return true; }); if(!acts.length) return '';
+  const seen = new Set(); acts = (acts||[]).filter(Boolean).filter(x=>{ const k = String(x.label).replace(/\s*\(.*$/, ''); if(seen.has(k)) return false; seen.add(k); return true; });
+  acts.forEach(x=>{ const m = sfActMeta(x); x._g = m.g; x._ico = m.ico; });
+  acts.sort((x, y)=>(x._g - y._g) || ((x.ord||30) - (y.ord||30))); if(!acts.length) return '';
   const qa = t => String(t||'').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   return `<button type="button" id="sf-more-${key}" class="sf-ico ${state.sfMore===key?'on':''}" title="عملیات" onclick="event.stopPropagation();sfToggleMore('${key}')">${SF_MORE_ICO}</button>
       ${state.sfMore===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu sf-acts" data-align-start="1" data-btn-id="sf-more-${key}" style="visibility:hidden;z-index:${Math.max(2000, (z||0)+10)}" onclick="event.stopPropagation()">
-        ${acts.map((x, i)=>`${x.danger && i ? '<div class="sf-act-sep"></div>' : ''}<button type="button" class="pg-select-item ${x.danger ? 'sf-act-del' : ''}" ${x.js ? `onclick="state.sfMore=null;${qa(x.js)};setTimeout(sfMoreGone)"` : 'disabled'}>${x.ico||''}<span>${x.label}</span></button>`).join('')}</div>` : ''}`;
+        ${acts.map((x, i)=>`${i && x._g!==acts[i-1]._g ? '<div class="sf-act-sep"></div>' : ''}<button type="button" class="pg-select-item ${x.danger ? 'sf-act-del' : ''}" ${x.js ? `onclick="state.sfMore=null;${qa(x.js)};setTimeout(sfMoreGone)"` : 'disabled'}>${x._ico||''}<span>${x.label}</span></button>`).join('')}</div>` : ''}`;
 }
 function sfMoreGone(){ if(!state.sfMore) document.querySelectorAll('.sf-acts').forEach(e=>e.remove()); }
 function sfToggleMore(key){ state.sfMore = state.sfMore===key ? null : key; state.sfShare = null; render(); }
@@ -61,7 +77,7 @@ function sfHistBarHtml(formKey, recordId){
   if(rows===null || rows===false) return '';
   /* زیر فرم فقط نام ثبت‌کننده، مینیمال؛ تاریخچهٔ کامل با کلیک روی آن یا از منوی «⋯ عملیات» */
   if(!rows.length) return '';
-  return `<div class="sf-histbar" onclick="openRecordHistory('${entity}','${String(recordId).replace(/'/g, '')}')" title="تاریخچهٔ تغییرات"><span class="tkf-meta">ثبت: ${formEsc(rows[rows.length-1].full_name||'—')}</span></div>`;
+  return `<div class="sf-histbar" onclick="openRecordHistory('${entity}','${String(recordId).replace(/'/g, '')}')" title="تاریخچهٔ تغییرات"><span class="tkf-meta">${formEsc(rows[rows.length-1].full_name||'—')} <span class="num">${histDate(rows[rows.length-1].created_at)}</span></span></div>`;
 }
 function sfToggleProto(key){ state.sfProtoKey = state.sfProtoKey===key ? null : key; render(); }
 function stdFormHtml(o){
@@ -77,8 +93,10 @@ function stdFormHtml(o){
   /* پروتکل فرم بار اول که هر کاربر آن را باز می‌کند خودش زیر عنوان باز می‌شود؛ بعد از آن با آیکون پروتکلِ جلوی نام فرم */
   if(hasProto && !o.readOnly){ const gk = 'dentik.guide.'+o.formKey+'.'+bizUid(); try{ if(!localStorage.getItem(gk)){ localStorage.setItem(gk, '1'); state.sfProtoKey = key; } }catch(e){} }
   const protoOpen = hasProto && state.sfProtoKey===key;
-  const protoBtn = hasProto ? `<button type="button" class="sf-pico ${protoOpen ? 'on' : ''}" title="پروتکل" data-tip-fast="1" onclick="event.stopPropagation();sfToggleProto('${key}')">${ICO.protocol}</button>` : '';
-  const protoBox = protoOpen ? `<div class="sf-protobox"><div class="tk-proto">${(hasProto ? formProtocols(o.formKey) : []).map((p, i, L)=>`${L.length>1 ? `<div class="sf-pt">${formEsc(p.title)}</div>` : ''}${p.body ? protocolHtml(p.body) : '<span class="fin-dim">متنی ثبت نشده</span>'}`).join('<hr class="sf-phr">')}</div>${typeof formCanDesign==='function' && formCanDesign() ? `<button type="button" class="sf-pedit" title="ویرایش پروتکل" onclick="openProtocolFor({type:'form', key:'${o.formKey}'})">${ICO.edit}</button>` : ''}</div>` : '';
+  /* پروتکلِ تازه یا به‌روزشده: نقطهٔ سبز جلوی آیکون پروتکل تا کاربر «مشاهده شد» را بزند */
+  const protoUnread = hasProto && typeof protoFormUnread==='function' ? protoFormUnread(o.formKey) : [];
+  const protoBtn = hasProto ? `<button type="button" class="sf-pico ${protoOpen ? 'on' : ''}" title="${protoUnread.length ? 'راهنما: پروتکل آپدیت شده — بخوانید و «مشاهده شد» را بزنید' : 'پروتکل'}" data-tip-fast="1" onclick="event.stopPropagation();sfToggleProto('${key}')">${ICO.protocol}${protoUnread.length ? '<span class="proto-new proto-new-ico"></span>' : ''}</button>` : '';
+  const protoBox = protoOpen ? `<div class="sf-protobox"><div class="tk-proto">${(hasProto ? formProtocols(o.formKey) : []).map((p, i, L)=>`${L.length>1 ? `<div class="sf-pt">${formEsc(p.title)}</div>` : ''}${(()=>{ const un = protoUnread.includes(p.id); return `<div class="${un ? 'proto-upd' : ''}">${un ? `<div class="proto-upd-h"><span>پروتکل آپدیت شده</span><button type="button" class="proto-seen" onclick="event.stopPropagation();protoSeen('${p.id}')">مشاهده شد</button></div>` : ''}${p.body ? protocolHtml(p.body) : '<span class="fin-dim">متنی ثبت نشده</span>'}</div>`; })()}`).join('<hr class="sf-phr">')}</div>${typeof formCanDesign==='function' && formCanDesign() ? `<button type="button" class="sf-pedit" title="ویرایش پروتکل" onclick="openProtocolFor({type:'form', key:'${o.formKey}'})">${ICO.edit}</button>` : ''}</div>` : '';
   const width = o.width ? `width:${o.width}px;` : '';
   /* سربرگ هر فرم فقط سه آیکون دارد: بستن، خروجی (پرینت / PDF) و «⋯ عملیات»؛ همهٔ کارهای ممکن روی سند (ویرایش، کپی، برگشت،
      سندهای مرتبط، طراحی فرم، …) با آیکون و نام در همان منو و به ترتیب استاندارد؛ «حذف» همیشه آخر و قرمز */
@@ -397,7 +415,7 @@ function formGuideModalHtml(){
       
       <div style="max-height:58vh;overflow-y:auto">${list.map((p,i)=>`<div style="${i>0?'border-top:1px solid var(--border);padding-top:14px;':''}margin-bottom:14px">
         ${list.length>1? `<div style="font-weight:800;font-size:13.5px;margin-bottom:8px">${p.title}</div>` : ''}
-        <div class="tk-proto">${p.body? protocolHtml(p.body) : '<span style="color:var(--ink-faint)">متنی ثبت نشده</span>'}</div>
+        ${(()=>{ const un = typeof protoFormUnread==='function' && protoFormUnread(state.formGuideKey).includes(p.id); return `<div class="${un ? 'proto-upd' : ''}">${un ? `<div class="proto-upd-h"><span>پروتکل آپدیت شده</span><button type="button" class="proto-seen" onclick="protoSeen('${p.id}')">مشاهده شد</button></div>` : ''}<div class="tk-proto">${p.body? protocolHtml(p.body) : '<span style="color:var(--ink-faint)">متنی ثبت نشده</span>'}</div></div>`; })()}
       </div>`).join('') || '<div style="color:var(--ink-faint);font-size:13px">پروتکلی به این فرم وصل نیست</div>'}</div>` });
 }
 async function saveProtocolApi(body){ return api('protocols_save', {method:'POST', body}); }

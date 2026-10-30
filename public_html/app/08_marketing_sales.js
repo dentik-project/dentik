@@ -879,14 +879,9 @@ function filterProductCombo(idx, query){
 }
 /* گارانتی که روی ردیفی روشن می‌شود، توضیح پیش‌فرضش (شرایط گارانتی) یک بار به توضیحات فاکتور اضافه می‌شود */
 function saleWarrantyNote(w){ return String(w.terms || `گارانتی ${w.title}${w.months ? ` — ${fmtNum(w.months)} ماه` : ''}`).trim(); }
-function saleNoteAddWarranty(w){
-  if(!w) return; const txt = saleWarrantyNote(w); if(!txt) return;
-  const n = document.getElementById('sale-note'), cur = n ? n.value : (state.saleModalNoteOverride || '');
-  if(cur.includes(txt)) return;
-  const v = (cur.trim() ? cur.trim() + '\n' : '') + txt;
-  if(n) n.value = v; state.saleModalNoteOverride = v;
-}
-function saleWarrantyPicked(sel){ saleNoteAddWarranty(warrantyById(sel.value)); }
+/* متن گارانتی دیگر داخل «توضیحات» نمی‌رود؛ فیلد جدای «گارانتی» (تب گارانتی) آن را می‌سازد */
+function saleNoteAddWarranty(w){}
+function saleWarrantyPicked(sel){ syncSaleItemsFromDom(); render(); }
 function selectProductForLine(idx, productId){
   syncSaleItemsFromDom();
   const p = PRODUCTS.find(x=>String(x.id)===String(productId));
@@ -952,15 +947,12 @@ function saleSwitchHtml(kind, on){ return invTogHtml(on, `toggleSaleAdj('${kind}
 /* ردیف کارهای فاکتور (زیر توضیحات): دریافت، حواله، گارانتی، بازخورد — هر کدام همین‌جا پایین فرم باز می‌شود.
    دریافت = همان فرم دریافت مالی (با فیلدهای خودش) به‌صورت درون‌فرمی؛ بقیه بخش‌هایی از خود فاکتورند و با «ثبت»ی فاکتور ثبت می‌شوند. */
 function saleAct(k){
-  const cur = state.saleAct===k ? null : k;
+  const cur = k;   /* تب با کلیک انتخاب می‌شود (دوباره‌زدن بسته‌اش نمی‌کند) */
   if(k==='receipt'){ state.saleAct = cur; const s = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
     if(cur && s){ syncSaleItemsFromDom(); state.finTxnInline = false; state.finTxnForm = null; state.saleRecRows = [saleRecNewRow(Math.max(0, saleTotal(s.id) - finSalePaid(s.id) - finSaleOpen(s.id)))]; }
     render(); return; }
   if(state.saleAct==='receipt'){ state.finTxnInline = false; state.finTxnForm = null; }
-  state.saleAct = cur;
-  document.querySelectorAll('.sa-btn').forEach(b=>b.classList.toggle('on', b.dataset.k===cur));
-  document.querySelectorAll('.sa-panel').forEach(p=>p.classList.toggle('open', p.dataset.k===cur));
-  if(!document.querySelector('.sa-panel.open') && cur) render();
+  state.saleAct = cur; syncSaleItemsFromDom(); render();
 }
 /* پایین فرم فروش: تب‌ها (دریافت، گارانتی، بازخورد، نظرسنجی)؛ تبِ پرشده پررنگ‌تر است. حواله تب نیست: کلید «حواله» بالای فرم.
    برگشت از فروش در منوی «⋯ عملیات» است. */
@@ -974,20 +966,25 @@ function saleActionsHtml(sale, dt, items){
   const has = { receipt: recN > 0, warranty: lines.some(x=>x.it.warrantyId), feedback: !!(sale && (sale.productReason || sale.whyUsReason)) };
   const tabs = [ dt==='invoice' ? ['receipt', 'دریافت' + (recN ? ` (${fmtNum(recN)})` : ''), !sale ? 'اول فاکتور را ذخیره کنید' : ''] : null,
     dt==='return' ? null : ['warranty', 'گارانتی', ''], ['feedback', 'بازخورد', ''] ].filter(Boolean);
-  const a = tabs.some(t=>t[0]===state.saleAct) ? state.saleAct : null;
+  const a = tabs.some(t=>t[0]===state.saleAct && !t[2]) ? state.saleAct : (tabs.find(t=>!t[2]) || [null])[0];
   const survey = sale && dt==='invoice' && seeAny('survey') && typeof surveyProc==='function' && surveyProc() ? `<button type="button" class="sa-tab" onclick="startSurveyForSale(${sale.id})">نظرسنجی</button>` : '';
-  const war = lines.length ? `<div class="sa-list sa-war">${lines.map(x=>{ const w = warrantyById(x.it.warrantyId);
-      return `<div class="sa-warrow"><span>${mkEsc((invProduct(x.it.productId)||{}).name || x.it.productName)}</span>${saleWarrantySelectHtml(x.idx, x.it)}${w ? `<div class="sa-wartxt">${mkEsc(saleWarrantyText(x.it, w, sale))}</div>` : ''}</div>`; }).join('')}</div>` : '<div class="sp-empty">اول کالاها را وارد کنید.</div>';
+  const wtext = saleWarrantyField(lines.map(x=>x.it), sale);
+  const war = lines.length ? `<div class="sa-list sa-war">${lines.map(x=>`<div class="sa-warrow"><span>${mkEsc((invProduct(x.it.productId)||{}).name || x.it.productName)}</span>${saleWarrantySelectHtml(x.idx, x.it)}</div>`).join('')}</div>
+      <div class="field sa-warfield"><label>گارانتی</label><div class="tf-static sa-wartxt" id="sale-warranty-text">${wtext ? mkEsc(wtext) : '<span class="fin-dim">برای هر کالا نوع گارانتی را انتخاب کنید تا متن و شرایطش اینجا بیاید.</span>'}</div></div>` : '<div class="sp-empty">اول کالاها را وارد کنید.</div>';
   return `${whHidden}<div class="sa-tabs">${tabs.map(([k, l, dis])=>`<button type="button" class="sa-tab ${a===k ? 'on' : ''} ${has[k] ? 'has' : ''}" ${dis ? `disabled title="${dis}"` : ''} onclick="saleAct('${k}')">${l}</button>`).join('')}${survey}</div>
     <div class="sa-panel ${a==='receipt'?'open':''}" data-k="receipt">${a==='receipt' && sale ? saleSplitRecHtml(sale) : ''}</div>
     <div class="sa-panel ${a==='warranty'?'open':''}" data-k="warranty">${war}</div>
     <div class="sa-panel ${a==='feedback'?'open':''}" data-k="feedback">${saleFeedbackFieldsHtml(sale)}</div>`;
 }
-/* متن گارانتی هر کالا (روی فرم و در پرینت) */
-function saleWarrantyText(it, w, sale){
-  const name = (invProduct(it.productId)||{}).name || it.productName || '', ser = String(it.serial||'').trim();
+/* متن یکپارچهٔ فیلد «گارانتی» (فرم و پرینت): برای هر کالای گارانتی‌دار یک جمله، بعدش شرایط همان نوع گارانتی (هر نوع یک‌بار) */
+function saleWarrantyField(its, sale){
   const d = sale ? fmtDateShort(sale.day, sale.month, sale.year) : (()=>{ const t = getCurrentPersianYMD(); return fmtDateShort(t.day, t.month, t.year); })();
-  return `کالای ${name}${ser ? ` به شماره سریال ${ser}` : ''} از تاریخ ${d} به مدت ${fmtNum(w.months)} ماه دارای گارانتی می‌باشد.`;
+  const out = [], terms = [], seen = new Set();
+  (its||[]).forEach(it=>{ const w = it.warrantyId ? warrantyById(it.warrantyId) : null; if(!w) return;
+    const name = (invProduct(it.productId)||{}).name || it.productName || '', ser = String(it.serial||'').trim();
+    out.push(`کالای ${name}${ser ? ` به شماره سریال ${ser}` : ''} از تاریخ ${d} به مدت ${fmtNum(w.months)} ماه دارای گارانتی می‌باشد.`);
+    if(w.terms && !seen.has(w.id)){ seen.add(w.id); terms.push(`شرایط ${w.title}:\n${w.terms}`); } });
+  return out.concat(terms).join('\n');
 }
 /* بازخورد = دلیل انتخاب محصول و دلیل انتخاب ما (Purchase drivers)؛ همیشه در DOM تا ثبت فاکتور آن‌ها را بخواند */
 function saleFeedbackFieldsHtml(sale){
@@ -997,8 +994,10 @@ function saleFeedbackFieldsHtml(sale){
 }
 function saleInvoiceTableHtml(items, head){
   const adj = state.saleAdj || {}, sum = saleSums(saleSpread(items), saleAdjCfg());
-  return `<div class="ip-head ${head.warehouse || head.kind || head.voucher ? '' : 'ip-3'}">
-      ${head.no ? `<div class="field" style="max-width:130px">${head.no}</div>` : ''}<div class="field">${head.customer}</div><div class="field">${head.date}</div><div class="field">${head.owner}</div>${head.warehouse ? `<div class="field">${head.warehouse}</div>` : head.kind || head.voucher ? `<div class="field sale-kindf">${head.kind||''}${head.voucher||''}</div>` : ''}
+  /* سربرگ دو ردیف: شماره فاکتور / تاریخ / نوع فروش، بعد مشتری / کارشناس / حواله انبار؛ همه با یک فونت و یک قد */
+  const cells = [head.no, head.date, head.kind, head.customer, head.owner, head.voucher, head.warehouse].filter(Boolean);
+  return `<div class="ip-head ip-head3">
+      ${cells.map(c=>`<div class="field">${c}</div>`).join('')}
     </div>
     <div class="field"><div class="ip-wrap ip-sale-wrap"><table class="ip-table ip-sale ${adj.disc ? 'ip-hasdisc' : ''}">
       <thead><tr><th>#</th><th>محصول</th><th>شرح / سریال</th>${saleWhCol() ? '<th>انبار</th>' : ''}<th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
@@ -1086,7 +1085,7 @@ function saleModalHtml(){
   const footExtra = editSaleObj && dt==='proforma' ? `<button type="button" class="btn secondary" onclick="saveSaleModal('invoice')">تبدیل به فاکتور</button>` : '';
   return stdFormHtml({ recordId: editSaleObj? editSaleObj.id : null, entity, isEdit:!!editSaleObj, footExtra, saveLabel: editSaleObj ? null : 'ثبت', name:editSaleObj? (editSaleObj.customerName||'') : '', formKey:'sale', width:1060, stayOpen:true, links: editSaleObj && editSaleObj.docType!=='proforma' ? docLinksHtml('sale', editSaleObj) : '',
     actions: editSaleObj && dt==='invoice' ? [ { ico:ICO.doc, label:'+ پیش‌فاکتور', js:`saleToProforma(${editSaleObj.id})`, ord:32 },
-      seeAny('saleReturn') || perm('saleReturn.create') ? { ico:ICO.refresh||ICO.plus, label:'برگشت از فروش', js:`startSaleReturn(${editSaleObj.id})`, ord:34 } : null ] : [], tools: editSaleObj ? docToolsHtml('sale', editSaleObj) : '',
+      seeAny('saleReturn') || perm('saleReturn.create') ? { ico:ICO.refresh||ICO.plus, label:'+ برگشت از فروش', js:`startSaleReturn(${editSaleObj.id})`, ord:34 } : null ] : [], tools: editSaleObj ? docToolsHtml('sale', editSaleObj) : '',
     onPrint: editSaleObj? `saleFormPrint('print')` : null, onPdf: editSaleObj? `saleFormPrint('pdf')` : null,
     onSave:`saveSaleModal()`, onClose:'closeSaleModal', onDelete:editSaleObj && !editSaleObj.lockedAt ? `deleteSale(${editSaleObj.id})` : null, body:`
       ${editSaleObj && editSaleObj.lockedAt ? `<div class="tf-note tf-keep" style="margin-bottom:10px">${docRoNote(editSaleObj)}</div>` : ''}
@@ -1098,7 +1097,7 @@ function saleModalHtml(){
         customer: `<label>مشتری</label>${preselected ? `<div class="tf-static" style="font-weight:700"><a class="cust-link" title="پروفایل مشتری" onclick="event.stopPropagation();openCustomerProfile(${preselected.id})">${preselected.name}</a>${preselected.phone?' — '+faDigits(preselected.phone):''}</div>` : customerComboHtml('sale', state.saleModalCustomerOverride||'')}`,
         /* نوع فاکتور: از «فروش» پیش‌فرض فاکتور فروش، از «خدمات» فاکتور خدمات؛ کاربر می‌تواند عوضش کند */
         kind: dt==='invoice' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>نوع فروش</label><div class="seg2 sale-kind doc-kind"><button type="button" class="${!state.saleService?'on':''}" onclick="setSaleKind(false)">کالا</button><button type="button" class="${state.saleService && !state.saleWarranty?'on':''}" onclick="setSaleKind(true)">خدمات</button><button type="button" class="${state.saleWarranty?'on':''}" title="هزینهٔ گارانتی شرکت؛ بدهی مشتری نمی‌شود" onclick="setSaleKind('warranty')">گارانتی</button></div>` : '',
-        voucher: dt!=='proforma' && !(editSaleObj && editSaleObj.lockedAt) ? `<span class="ip-adj sale-vch" title="${dt==='return' ? 'حوالهٔ ورود به انبار' : 'حوالهٔ خروج از انبار'}؛ روشن: ستون انبار در جدول"><span class="ip-adj-l">حواله</span>${invTogHtml(state.saleStockMove===true, 'toggleSaleStock()')}</span>` : '',
+        voucher: dt!=='proforma' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>حواله انبار</label><div class="sale-vch" title="${dt==='return' ? 'حوالهٔ ورود به انبار' : 'حوالهٔ خروج از انبار'}؛ روشن: ستون انبار در جدول">${invTogHtml(state.saleStockMove===true, 'toggleSaleStock()')}</div>` : '',
         owner: `<label>کارشناس</label><select id="sale-owner"><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(defaultOwnerId)===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select>`,
         note: state.saleModalNoteOverride!==null && state.saleModalNoteOverride!==undefined ? state.saleModalNoteOverride : (editSaleObj ? editSaleObj.note||'' : ''),
         actions: saleActionsHtml(editSaleObj, dt, items),
@@ -1731,25 +1730,27 @@ function saleSplitRecHtml(sale){
   if(!FIN.loaded){ finEnsure(); return '<div class="fin-dim" style="padding:8px">در حال دریافت…</div>'; }
   const rows = state.saleRecRows || (state.saleRecRows = [saleRecNewRow(saleRecLeft(sale))]);
   const accs = finAccountsInScope().filter(a=>a.active);
-  const total = saleTotal(sale.id), paid = finSalePaid(sale.id), open = finSaleOpen(sale.id);
   const prev = FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+sale.id).sort((a, b)=>a.key - b.key);
-  const can = perm('receipt.create');
+  const can = perm('receipt.create'), left0 = saleRecLeft(sale);
+  /* ردیف قبلاً ثبت‌شده دقیقاً همان قالب ردیف خالی است (همان ورودی‌ها، فقط پر و فقط‌خواندنی)؛ کلیک = فرم همان دریافت */
+  const ro = v => `<input class="inv-in" readonly tabindex="-1" value="${mkEsc(v)}"/>`;
   const old = t => `<div class="srec-row srec-old" title="باز کردن فرم این دریافت" onclick="openFinTxn(${t.id})">
-      <span class="num">${fmtDateShort(t.day, t.month, t.year)}</span><span class="num">${fmtMoney(t.amount)}</span><span>${mkEsc((finAcc(t.accountId)||{}).name || '—')}</span>
-      <span>${mkLabel(FIN_METHODS, t.method)}</span><span class="num">${mkEsc(t.chequeNo || t.refNo || '')}</span><span>${t.filePath ? `<a href="${mkEsc(t.filePath)}" target="_blank" onclick="event.stopPropagation()">${ICO.doc||'📎'}</a>` : ''}</span>
-      <span class="srec-st">${t.status==='done' ? '' : 'در جریان'}</span></div>`;
+      <input class="inv-in num" readonly tabindex="-1" value="${faDigits(fmtDateShort(t.day, t.month, t.year))}"/><input class="inv-in num" readonly tabindex="-1" value="${moneyIn(t.amount)}"/>${ro((finAcc(t.accountId)||{}).name || '')}${ro(mkLabel(FIN_METHODS, t.method))}
+      <span class="srec-ref">${ro(t.chequeNo || t.refNo || '')}</span>
+      <span class="srec-file">${t.filePath ? `<a href="${mkEsc(t.filePath)}" target="_blank" onclick="event.stopPropagation()">${ICO.doc||''}</a>` : ''}</span><span></span><span class="srec-left"></span></div>`;
   const row = (r, i)=>`<div class="srec-row">
       <input id="srec-${i}-date" class="inv-in num" placeholder="۱۴۰۵/۰۷/۲۰" value="${faDigits(r.date||'')}"/>
-      <input id="srec-${i}-amount" class="inv-in num" inputmode="numeric" placeholder="مبلغ" value="${r.amount ? moneyIn(+r.amount) : ''}" oninput="this.value = fmtNum(+toLatinDigits(this.value).replace(/[^\\d]/g,'') || 0) || ''"/>
+      <input id="srec-${i}-amount" class="inv-in num" inputmode="numeric" placeholder="مبلغ" value="${r.amount ? moneyIn(+r.amount) : ''}" oninput="this.value = fmtNum(+toLatinDigits(this.value).replace(/[^\\d]/g,'') || 0) || '';saleRecLeftUpd(${i}, ${left0})"/>
       <select id="srec-${i}-acc" class="inv-in"><option value="">حساب</option>${accs.map(a=>`<option value="${a.id}" ${String(a.id)===String(r.accountId)?'selected':''}>${a.name}</option>`).join('')}</select>
       <select id="srec-${i}-method" class="inv-in" onchange="saleRecMethod(${i})">${FIN_METHODS.map(([v, l])=>`<option value="${v}" ${r.method===v?'selected':''}>${l}</option>`).join('')}</select>
       <span class="srec-ref"><input id="srec-${i}-ref" class="inv-in" placeholder="${r.method==='cheque' ? 'شمارهٔ چک' : 'شمارهٔ پیگیری'}" value="${mkEsc(r.method==='cheque' ? r.cheque || r.ref : r.ref)}"/>${r.method==='cheque' ? `<input id="srec-${i}-due" class="inv-in num" placeholder="سررسید" value="${mkEsc(r.due)}"/>` : ''}</span>
       <label class="srec-file" title="${r.file ? mkEsc(r.file.name) : 'پیوست'}">${r.file ? '✓' : (ICO.attach || ICO.doc || '📎')}<input type="file" hidden onchange="saleRecFile(${i}, this)"/></label>
-      <button type="button" class="icon-only-btn srec-save" title="ذخیرهٔ این دریافت" onclick="saleRecSave(${i})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`;
-  return `<div class="srec-sum">جمع فاکتور <b class="num">${fmtMoney(total)}</b> · دریافت‌شده <b class="num">${fmtMoney(paid)}</b>${open ? ` · چک در جریان <b class="num">${fmtMoney(open)}</b>` : ''} · مانده <b class="num">${fmtMoney(Math.max(0, total - paid - open))}</b></div>
-    <div class="srec"><div class="srec-row srec-h"><span>تاریخ</span><span>مبلغ</span><span>حساب</span><span>روش</span><span>پیگیری</span><span>پیوست</span><span></span></div>
+      <button type="button" class="icon-only-btn srec-save" title="ذخیرهٔ این دریافت" onclick="saleRecSave(${i})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+      <span class="srec-left" id="srec-${i}-left" title="مانده فاکتور">مانده ${fmtMoney(Math.max(0, left0 - (+r.amount||0)))}</span></div>`;
+  return `<div class="srec"><div class="srec-row srec-h"><span>تاریخ</span><span>مبلغ</span><span>حساب</span><span>شیوه</span><span>پیگیری</span><span>پیوست</span><span></span><span></span></div>
       ${prev.map(old).join('')}${can ? rows.map(row).join('') : ''}</div>`;
 }
+function saleRecLeftUpd(i, left0){ const el = document.getElementById(`srec-${i}-left`), a = document.getElementById(`srec-${i}-amount`); if(el && a) el.textContent = 'مانده ' + fmtMoney(Math.max(0, left0 - (moneyOut(a.value) || 0))); }
 async function saleRecSave(i){
   saleRecHarvest();
   const s = saleById(state.saleModalEditId), r = (state.saleRecRows||[])[i]; if(!s || !r) return;
@@ -1765,7 +1766,7 @@ async function saleRecSave(i){
     await Promise.all([loadFinData(), INV.loaded ? loadInvData() : null]);
     state.saleRecRows.splice(i, 1);
     const used = state.saleRecRows.reduce((t, x)=>t + (+x.amount||0), 0);
-    if(!state.saleRecRows.length || saleRecLeft(s, used) > 0) state.saleRecRows.push(saleRecNewRow(saleRecLeft(s, used)));
+    state.saleRecRows.push(saleRecNewRow(saleRecLeft(s, used)));
     showToast('دریافت ثبت شد'); render();
   }catch(e){ alert(e.message || 'خطا در ثبت دریافت'); }
 }

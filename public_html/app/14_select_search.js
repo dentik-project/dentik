@@ -2,11 +2,11 @@
    هر <select> تک‌انتخابی نرم‌افزار (هر جا و با هر رندری ساخته شود) با کلیک، به‌جای فهرست خود مرورگر، فهرستی راست‌چین با جست‌وجو باز می‌کند.
    خود select با همان شکل، مقدار، id و onchange سر جایش است؛ پس هیچ فرمی نباید عوض شود.
    استثنا: select[multiple] و select[data-native]. شکل فقط در CSS (بخش «.ss-» در dentik.css) تعریف شده است. */
-const SS = { open:null };
+const SS = { open:null, picked:0 };   /* picked: زمان آخرین انتخاب؛ تا نیم‌ثانیه بعدش هیچ رویدادِ تکراری (تکرار Enter/لمس/کلیک) فهرست را دوباره باز نمی‌کند */
 function ssEnhance(sel){
   if(sel.__ss || sel.multiple || sel.size>1 || sel.hasAttribute('data-native') || sel.closest('[data-native-selects]')) return;
   sel.__ss = true; sel.classList.add('ss-on-sel');
-  const go = e=>{ if(sel.disabled) return; e.preventDefault(); SS.open && SS.open.sel===sel ? ssClose() : ssOpen(sel); };
+  const go = e=>{ if(sel.disabled) return; if(Date.now() - SS.picked < 600){ e.preventDefault(); return; } e.preventDefault(); SS.open && SS.open.sel===sel ? ssClose() : ssOpen(sel); };
   sel.addEventListener('mousedown', e=>{ if(e.button===0 && !sel.__ssTouch) go(e); });
   /* لمس: فقط ضربهٔ کوتاه (نه کشیدن برای اسکرول) فهرست را باز می‌کند و جلوی انتخابگر خود گوشی را می‌گیرد */
   sel.addEventListener('touchstart', e=>{ const t = e.touches[0]; sel.__ssTouch = { x:t.clientX, y:t.clientY }; }, { passive:true });
@@ -16,7 +16,7 @@ function ssEnhance(sel){
 }
 function ssScan(root){ (root||document).querySelectorAll('select').forEach(ssEnhance); }
 function ssOpen(sel){
-  ssClose();
+  ssClose(); if(Date.now() - SS.picked < 600) return;
   const b = sel; if(sel.disabled) return;
   const pop = document.createElement('div');
   pop.className = 'ss-pop'; pop.dir = 'rtl';
@@ -71,6 +71,7 @@ function ssOpen(sel){
 function ssPick(i){
   const o = SS.open; if(!o) return;
   const sel = o.sel, changed = sel.selectedIndex!==i;
+  SS.picked = Date.now();
   sel.selectedIndex = i;
   ssClose(true);
   if(changed){ sel.dispatchEvent(new Event('input', { bubbles:true })); sel.dispatchEvent(new Event('change', { bubbles:true })); }
