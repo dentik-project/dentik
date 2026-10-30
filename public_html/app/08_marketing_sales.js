@@ -997,7 +997,7 @@ function saleFeedbackFieldsHtml(sale){
 function saleInvoiceTableHtml(items, head){
   const adj = state.saleAdj || {}, sum = saleSums(saleSpread(items), saleAdjCfg());
   /* سربرگ دو ردیف: شماره فاکتور / تاریخ / نوع فروش، بعد مشتری / کارشناس / حواله انبار؛ همه با یک فونت و یک قد */
-  const cells = [[head.no], [head.date], [head.kind], [head.legal], [head.customer, 'ih-span2'], [head.owner], [head.voucher], [head.warehouse]].filter(c=>c[0]);
+  const cells = [[head.no], [head.date], [head.kind], [head.legal], [head.customer], [head.owner], [head.voucher], [head.warehouse]].filter(c=>c[0]);
   return `<div class="ip-head ip-head3">
       ${cells.map(([c, cls])=>`<div class="field ${cls||''}">${c}</div>`).join('')}
     </div>
@@ -1100,7 +1100,7 @@ function saleModalHtml(){
         /* نوع فاکتور: از «فروش» پیش‌فرض فاکتور فروش، از «خدمات» فاکتور خدمات؛ کاربر می‌تواند عوضش کند */
         kind: dt==='invoice' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>نوع فروش</label><div class="seg2 sale-kind doc-kind"><button type="button" class="${!state.saleService?'on':''}" onclick="setSaleKind(false)">کالا</button><button type="button" class="${state.saleService && !state.saleWarranty?'on':''}" onclick="setSaleKind(true)">خدمات</button><button type="button" class="${state.saleWarranty?'on':''}" title="هزینهٔ گارانتی شرکت؛ بدهی مشتری نمی‌شود" onclick="setSaleKind('warranty')">گارانتی</button></div>` : '',
         legal: !(editSaleObj && editSaleObj.lockedAt) ? `<label>نوع فاکتور</label><div class="seg2 doc-kind"><button type="button" class="${!(state.saleAdj||{}).tax?'on':''}" title="بدون ارزش افزوده" onclick="saleSetLegal(false)">حقیقی</button><button type="button" class="${(state.saleAdj||{}).tax?'on':''}" title="مالیات ۱۰٪ خودکار روشن می‌شود" onclick="saleSetLegal(true)">حقوقی</button></div>` : '',
-        voucher: dt!=='proforma' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>حواله انبار</label><div class="sale-vch">${invTogHtml(state.saleStockMove===true, 'toggleSaleStock()', 'فعال/غیرفعال کردن صدور حواله انبار خودکار')}</div>` : '',
+        voucher: dt!=='proforma' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>سند انبار</label><div class="sale-vch">${invTogHtml(state.saleStockMove===true, 'toggleSaleStock()', 'فعال/غیرفعال کردن صدور سند انبار خودکار')}</div>` : '',
         owner: `<label>کارشناس</label><select id="sale-owner"><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(defaultOwnerId)===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select>`,
         note: state.saleModalNoteOverride!==null && state.saleModalNoteOverride!==undefined ? state.saleModalNoteOverride : (editSaleObj ? editSaleObj.note||'' : ''),
         actions: saleActionsHtml(editSaleObj, dt, items),

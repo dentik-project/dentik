@@ -152,8 +152,8 @@ function stdFormHtml(o){
       ${o.readOnly || !o.onSave ? '' : `<div class="sf-ifoot"><button type="button" class="btn secondary small" onclick="stdFormCancel('${key}')">انصراف</button><button type="button" class="btn small sf-save" onclick="${o.onSave}">${o.saveLabel||'ثبت'}</button></div>`}
     </div>`;
   /* دکمهٔ ثبت: فقط آیکون تیکِ مشکی، گوشهٔ سمت چپ بالای فرم (راهنما: ثبت)؛ فرم تیکت پایین فرم دو دکمه دارد: «ثبت و بستن» (مشکی) و «ثبت و ادامه» (سفید) */
-  /* آزمایشی فقط روی فرم فروش: عنوان وسط، اشتراک و بیشتر راست، بستن و ثبت چپ */
-  const centerHead = o.formKey==='sale';
+  /* سربرگ استاندارد همهٔ فرم‌ها: عنوان وسط، اشتراک و بیشتر راست، بستن (چپ‌ترین) و ثبت چپ */
+  const centerHead = true;
   const canSave = !(o.readOnly || !o.onSave), twoBtn = canSave && !!o.onSaveStay;
   const headSave = canSave ? `${twoBtn ? `<button type="button" class="sf-saveico sf-saveico-w" title="ثبت و ادامه" aria-label="ثبت و ادامه" onclick="${o.onSaveStay}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}<button type="button" class="sf-saveico" title="${formEsc(twoBtn ? (o.saveLabel || 'ثبت و بستن') : (o.saveLabel || 'ثبت'))}" aria-label="ثبت" onclick="${auto ? close : o.onSave}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : '';
   const footHtml = o.footExtra ? `<div class="sf-foot"><span class="sf-foot-hint"></span>${o.footExtra}</div>` : '';

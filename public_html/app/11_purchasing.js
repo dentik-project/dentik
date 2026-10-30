@@ -35,8 +35,8 @@ async function loadInvData(){
     INV.ready = d.ready!==false;
     INV.purchases = digitsIn(d.purchases||[]).map(p=>({ _v: p._v===undefined ? 1 : +p._v, approval:p.approval||'approved', id:+p.id, docNo:+p.doc_no||0, supplierId: p.supplier_id? +p.supplier_id : 0, unitId: p.unit_id? +p.unit_id : 0,
       year:p.year, month:p.month, day:p.day, key:+p.date_key||0, whId: p.warehouse_id ? +p.warehouse_id : 0, docType: p.doc_type==='return' ? 'return' : 'invoice', refId: p.ref_id ? +p.ref_id : 0, refNo:p.ref_no||'', note:p.note||'', filePath:p.file_path||'', fileName:p.file_name||'', createdBy: p.created_by? String(p.created_by) : '',
-      createdAt: p.created_at||'', ownerId: p.owner_user_id ? String(p.owner_user_id) : '', legacy: +p.legacy===1, lockedAt: p.locked_at||'', legacyRef: p.legacy_ref||'' }));
-    INV.items = (d.items||[]).map(i=>({ id:+i.id, purchaseId:+i.purchase_id, kind:i.kind==='expense' ? 'expense' : 'stock', productId: i.product_id? +i.product_id : 0, catId: i.category_id? +i.category_id : 0,
+      createdAt: p.created_at||'', ownerId: p.owner_user_id ? String(p.owner_user_id) : '', legacy: +p.legacy===1, lockedAt: p.locked_at||'', legacyRef: p.legacy_ref||'', stockMove: +p.stock_move!==0 }));
+    INV.items = (d.items||[]).map(i=>({ id:+i.id, purchaseId:+i.purchase_id, kind:i.kind==='expense' ? 'expense' : 'stock', subKind:i.sub_kind==='service' ? 'service' : '', productId: i.product_id? +i.product_id : 0, catId: i.category_id? +i.category_id : 0,
       description:i.description||'', qty:+i.qty||0, unitCost:+i.unit_cost||0, discount:+i.discount||0, tax:+i.tax||0, whId: i.warehouse_id ? +i.warehouse_id : 0 }));
     INV.adjust = digitsIn(d.adjust||[]).map(a=>({ _v: a._v===undefined ? 1 : +a._v, id:+a.id, kind: INV_KINDS[a.kind] ? a.kind : 'adjust', productId:+a.product_id, year:a.year, month:a.month, day:a.day, key:+a.date_key||0,
       qty:+a.qty||0, unitCost:+a.unit_cost||0, note:a.note||'', docNo: a.doc_no ? +a.doc_no : 0, whId: a.warehouse_id ? +a.warehouse_id : 0, toWhId: a.to_warehouse_id ? +a.to_warehouse_id : 0,
@@ -102,7 +102,7 @@ function invCompute(){
     }
     ev.push({ pid:a.productId, key:a.key, ord: a.kind==='count' ? 4 : a.qty>0 ? 0 : 2, qty:a.qty, cost:a.unitCost, wh:whOf(a.whId), type:a.kind, ref:a });
   });
-  INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p) return; ev.push({ pid:i.productId, key:p.key, ord:1, qty:i.qty, cost: i.qty ? invLineNet(i)/i.qty : 0, wh:whOf(i.whId || p.whId), type:'purchase', ref:p, item:i }); });
+  INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p || p.stockMove===false) return; ev.push({ pid:i.productId, key:p.key, ord:1, qty:i.qty, cost: i.qty ? invLineNet(i)/i.qty : 0, wh:whOf(i.whId || p.whId), type:'purchase', ref:p, item:i }); });
   SALE_ITEMS.forEach(si=>{ const pr = invProductForItem(si); if(!pr || pr.isStock===false) return; const s = saleById(si.saleId); if(!s || s.docType==='proforma' || s.stockMove===false) return;   /* فروش بدون حواله موجودی را تکان نمی‌دهد */
     ev.push({ pid:+pr.id, key:finKey(s.year, s.month, s.day), ord:3, qty:-(+si.qty||0), wh:whOf(si.whId || s.warehouseId), type:'sale', ref:s, item:si }); });
   ev.sort((a,b)=>a.key-b.key || a.ord-b.ord || (a.ref.id||0)-(b.ref.id||0) || (a.toSide?1:0)-(b.toSide?1:0));
@@ -212,12 +212,12 @@ function invPurchasesHtml(){
 /* ---- فرم خرید ----
    ردیف‌ها فقط تعداد و مبلغ واحد دارند؛ تخفیف (مبلغ) و مالیات (درصد، پیش‌فرض از تنظیمات مالی) کلی‌اند و با دکمهٔ رادیویی
    کنار برچسبشان روشن می‌شوند. هنگام ذخیره به نسبت مبلغ ردیف‌ها روی ردیف‌ها پخش می‌شوند (سند حسابداری و گزارش‌ها همان ردیف‌ها را می‌خوانند). */
-const invEmptyRow = () => ({ kind:state.invKindDef==='expense' ? 'expense' : 'stock', productId:'', catId:'', description:'', qty:1, unitCost:0, discount:0, tax:0 });
+const invEmptyRow = () => ({ kind:['expense','service'].includes(state.invKindDef) ? state.invKindDef : 'stock', productId:'', catId:'', description:'', qty:1, unitCost:0, discount:0, tax:0 });
 const invGross = r => Math.round((+r.qty||0)*(+r.unitCost||0));
 /* برگشت از خرید (docType = 'return'): همان فرم با ردیف‌های فاکتور اصلی؛ در دیتابیس تعداد، تخفیف و مالیات منفی‌اند و فرم مقدار مثبت نشان می‌دهد */
 const invRowsOf = (p, asReturn) => { const ref = (p.docType==='return' ? 'pr:' : 'p:') + p.id, used = {};
   return invItemsOf(p.id).map(i=>{ const pid = i.productId||'', all = !asReturn && pid ? serialsOfRef(ref, pid) : [], q = Math.round(Math.abs(i.qty)), from = used[pid]||0; used[pid] = from + q;
-    return { kind:i.kind, productId:pid, catId:i.catId||'', description:i.description, qty:Math.abs(i.qty), unitCost:i.unitCost, discount:Math.abs(i.discount), tax:Math.abs(i.tax), whId:i.whId||0, serials: all.slice(from, from+q) }; }); };
+    return { kind:i.kind==='expense' && i.subKind==='service' ? 'service' : i.kind, productId:pid, catId:i.catId||'', description:i.description, qty:Math.abs(i.qty), unitCost:i.unitCost, discount:Math.abs(i.discount), tax:Math.abs(i.tax), whId:i.whId||0, serials: all.slice(from, from+q) }; }); };
 function startPurchaseReturn(id){
   const p = invPurchase(id); if(!p) return;
   closeInvPurchase();
@@ -233,7 +233,7 @@ function openInvPurchase(id, opts){
   state.invPrefill = src ? { unitId:src.unitId, whId:src.whId } : null;
   state.invSupplier = p ? p.supplierId : src ? src.supplierId : 0;
   serialsEnsure();
-  state.invKindDef = 'stock';
+  state.invKindDef = 'stock'; state.invStockMove = p ? p.stockMove!==false : true;
   state.invRows = p ? invRowsOf(p) : src ? invRowsOf(src, true) : [invEmptyRow()];
   state.invFile = p && p.filePath ? { path:p.filePath, name:p.fileName } : null;
   /* تخفیف و مالیات کلی از ردیف‌های ذخیره‌شده */
@@ -243,7 +243,7 @@ function openInvPurchase(id, opts){
   if(!FIN_VAT && FIN_VAT!==0) loadFinVat();
   render();
 }
-function closeInvPurchase(){ state.invPurForm = null; state.invRows = null; state.invFile = null; state.invDocType = 'invoice'; state.invRefId = 0; state.invPrefill = null; render(); }
+function closeInvPurchase(){ state.purPayRows = null; state.purPayFor = null; state.invPurForm = null; state.invRows = null; state.invFile = null; state.invDocType = 'invoice'; state.invRefId = 0; state.invPrefill = null; render(); }
 CC_ON_PICK.inv = id => { invHarvest(); state.invSupplier = +id||0; render(); };
 /* invHarvest = خواندن فرم پیش از تغییر state در یک کنترل‌کننده؛ رندرِ بعدی دوباره از DOM نمی‌خواند */
 let INV_SYNCED = false;
@@ -276,6 +276,7 @@ function invDiscAll(mode, el){
   invRecalc();
 }
 const invTaxPct = () => { const a = state.invAdj || {}; return a.taxPct===null || a.taxPct===undefined ? (FIN_VAT||0) : +a.taxPct; };
+function invToggleStock(){ invHarvest(); state.invStockMove = state.invStockMove===false; SF_DIRTY.closeInvPurchase = true; render(); }
 function setPurKind(k){ invHarvest(); state.invKindDef = k; (state.invRows||[]).forEach(r=>{ if(!r.productId && !r.catId && !r.description) r.kind = k; }); SF_DIRTY.closeInvPurchase = true; render(); }
 function invRowAdd(){ invHarvest(); state.invRows.push(invEmptyRow()); SF_DIRTY.closeInvPurchase = true; render(); }
 function invRowDel(i){ invHarvest(); state.invRows.splice(i, 1); if(!state.invRows.length) state.invRows.push(invEmptyRow()); SF_DIRTY.closeInvPurchase = true; render(); }
@@ -330,11 +331,11 @@ function invPurchaseFormHtml(){
   const expCats = finCatTree(['expense'], true);
   const t = invTotals(invSpread(rows)), adj = state.invAdj || {};
   /* انبار هر ردیف (چند انبار): پیش‌فرض همان انبار فاکتور */
-  const rowWh = whMany(), hdrWh = v('ip-wh') || (p ? whOf(p.whId) : pre ? whOf(pre.whId) : whLast());
+  const stockOn = state.invStockMove!==false, rowWh = whMany() && stockOn, hdrWh = v('ip-wh') || (p ? whOf(p.whId) : pre ? whOf(pre.whId) : whLast());
   const money = (i, f, val) => `<input id="ip-${i}-${f}" class="inv-in num" data-no-value-restore inputmode="numeric" ${dis} value="${val? moneyIn(val) : ''}" placeholder="—" oninput="invMoneyInput(this)"/>`;
   const rowHtml = (r, i) => `<tr>
     <td class="num ip-n">${faDigits(i+1)}</td>
-    <td><select id="ip-${i}-kind" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="stock" ${r.kind==='stock'?'selected':''}>کالا</option><option value="expense" ${r.kind==='expense'?'selected':''}>هزینه</option></select></td>
+    <td><select id="ip-${i}-kind" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="stock" ${r.kind==='stock'?'selected':''}>کالا</option><option value="service" ${r.kind==='service'?'selected':''}>خدمات</option><option value="expense" ${r.kind==='expense'?'selected':''}>هزینه</option></select></td>
     <td>${r.kind==='stock'
       ? `<select id="ip-${i}-product" class="inv-in" data-no-value-restore ${dis} onchange="invPickProduct(${i}, this)"><option value="">انتخاب کالا</option>${products.map(x=>`<option value="${x.id}" ${String(r.productId)===String(x.id)?'selected':''}>${x.name}</option>`).join('')}</select>`
       : `<select id="ip-${i}-cat" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="">انتخاب سرفصل</option>${expCats.map(x=>`<option value="${x.c.id}" ${String(r.catId)===String(x.c.id)?'selected':''}>${x.depth?'— ':''}${x.c.name}</option>`).join('')}</select>`}</td>
@@ -353,7 +354,7 @@ function invPurchaseFormHtml(){
     const m = MONTHS.indexOf(curMonth)+1, stockCat = FIN.cats.find(c=>c.sys==='stock');
     const parts = [];
     if(stockCat && t.stock) parts.push([stockCat.id, t.stock]);
-    const byCat = {}; invSpread(rows).filter(r=>r.kind==='expense' && r.catId).forEach(r=>{ byCat[r.catId] = (byCat[r.catId]||0) + invGross(r) - r.discount; });
+    const byCat = {}; invSpread(rows).filter(r=>r.kind!=='stock' && r.catId).forEach(r=>{ byCat[r.catId] = (byCat[r.catId]||0) + invGross(r) - r.discount; });
     Object.entries(byCat).forEach(([c, a])=>parts.push([+c, a]));
     bars = parts.map(([c, a])=>finBudgetBarHtml(finBudgetStatus(c, curUnit, curYear, m, 0, p ? p.id : 0), a)).join('');
   }
@@ -369,13 +370,13 @@ function invPurchaseFormHtml(){
     onSave: ro ? null : 'saveInvPurchase()', onClose:'closeInvPurchase', onDelete: isEdit && !ro ? `deleteInvPurchase(${p.id})` : null, body:`
     ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openInvPurchase(${ref.id})">خرید ${faDigits(ref.docNo)}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها از انبار خارج می‌شوند و مبلغ از بدهی به تأمین‌کننده کم می‌شود.</div>` : ''}
     <div class="ip-head ip-head3 ip-head-pur">
-      <div class="field ih-span2" style="order:5"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
-      ${!isRet && !ro ? `<div class="field" style="order:3"><label>نوع</label><div class="seg2 doc-kind"><button type="button" class="${(state.invKindDef||'stock')==='stock'?'on':''}" onclick="setPurKind('stock')">خرید کالا</button><button type="button" class="${state.invKindDef==='expense'?'on':''}" onclick="setPurKind('expense')">خدمات و هزینه</button></div></div>` : ''}
+      <div class="field" style="order:5"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
+      ${!isRet && !ro ? `<div class="field" style="order:3"><label>نوع خرید</label><div class="seg2 doc-kind"><button type="button" class="${(state.invKindDef||'stock')==='stock'?'on':''}" onclick="setPurKind('stock')">کالا</button><button type="button" class="${state.invKindDef==='service'?'on':''}" onclick="setPurKind('service')">خدمات</button><button type="button" class="${state.invKindDef==='expense'?'on':''}" onclick="setPurKind('expense')">هزینه</button></div></div>` : ''}
       ${!ro ? `<div class="field" style="order:4"><label>نوع فاکتور</label><div class="seg2 doc-kind"><button type="button" class="${!(state.invAdj||{}).tax?'on':''}" title="بدون ارزش افزوده" onclick="invSetLegal(false)">حقیقی</button><button type="button" class="${(state.invAdj||{}).tax?'on':''}" title="مالیات ۱۰٪ خودکار روشن می‌شود" onclick="invSetLegal(true)">حقوقی</button></div></div>` : ''}
       <div class="field" style="order:1"><label>شمارهٔ فاکتور</label>${!ro && perm('purchaseInvoice.number') ? latinNumInputHtml('ip-no', p ? p.docNo : '', 'text', 'خودکار') : `<div class="tf-static num">${p ? faDigits(p.docNo) : 'خودکار'}</div>`}</div>
       <div class="field" style="order:2"><label>تاریخ</label>${calendarPopupHtml('invp', d.year, d.month, d.day)}</div>
-      <div class="field" style="order:6"><label>انبار</label>${whSelectHtml('ip-wh', v('ip-wh') || (p ? whOf(p.whId) : pre ? whOf(pre.whId) : whLast()), dis)}</div>
-      <div class="field" style="order:7"><label>واحد</label>${invAllUnits() ? mkSelectHtml('ip-unit', BUSINESS_UNITS.map(u=>[u.id, u.name]), curUnit, 'انتخاب واحد', `${dis} onchange="invRowRefresh()"`) : `<div class="tf-static">${finUnitName(invMyUnit())||'—'}</div>`}</div>
+      <div class="field" style="order:7"><label>سند انبار</label><div class="sale-vch">${ro ? `<span class="fin-dim">${stockOn ? 'فعال' : 'غیرفعال'}</span>` : invTogHtml(stockOn, 'invToggleStock()', 'فعال/غیرفعال کردن صدور سند انبار خودکار')}</div></div>
+      <input type="hidden" id="ip-wh" value="${hdrWh}"/><input type="hidden" id="ip-unit" value="${curUnit||''}"/>
     </div>
     <div class="field" data-print="اقلام"><div class="ip-wrap"><table class="ip-table ip-t2 ${adj.disc ? 'ip-hasdisc' : ''}">
       <thead><tr><th>#</th><th>نوع</th><th>کالا / سرفصل</th><th>شرح / سریال</th>${rowWh ? '<th>انبار</th>' : ''}<th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
@@ -395,30 +396,94 @@ function invPurchaseFormHtml(){
       <div class="field"><label>توضیحات</label><textarea id="ip-note" ${dis} rows="2">${p ? String(p.note).replace(/</g,'&lt;') : ''}</textarea></div>
       <div class="field"><label>پیوست</label>${state.invFile ? `<div class="tf-static fin-file"><a href="${state.invFile.path}" target="_blank" rel="noopener">${state.invFile.name||'فایل'}</a>${ro? '' : `<button type="button" title="حذف پیوست" onclick="invHarvest();state.invFile=null;SF_DIRTY.closeInvPurchase=true;render()">×</button>`}</div>` : (ro ? '<div class="tf-static">—</div>' : `<input type="file" onchange="invUpload(this)"/>`)}</div>
     </div>
-    ${pay}
+    ${p && !isRet ? purPayTabsHtml(p) : ''}
     ${p && canFin() ? `<details class="fin-jr-d" data-print="سند حسابداری"><summary>سند حسابداری</summary><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
       ${invJournal(p).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtMoney(l.debit) : ''}</td><td class="num">${l.credit? fmtMoney(l.credit) : ''}</td></tr>`).join('')}</tbody></table></details>` : ''}` });
+}
+/* ===== تب «پرداخت» فاکتور خرید: دقیقاً مثل تب «دریافت» فرم فروش — هر ردیف یک پرداخت (تاریخ / مبلغ / حساب / شیوه / پیگیری / پیوست) ===== */
+const purPayLeft = (p, used) => Math.max(0, invPurchaseTotal(p.id) - invPaid(p.id).paid - invPaid(p.id).open - (used||0));
+function purPayNewRow(amount){
+  const t = getCurrentPersianYMD();
+  return { date:`${toLatinDigits(t.year)}/${String(MONTHS.indexOf(t.month) + 1).padStart(2, '0')}/${String(toLatinDigits(t.day)).padStart(2, '0')}`, method:'', accountId:'', amount:amount ? String(Math.round(amount)) : '', ref:'', cheque:'', due:'', file:null };
+}
+function purPayHarvest(){
+  (state.purPayRows||[]).forEach((r, i)=>{ const g = k => document.getElementById(`spay-${i}-${k}`); if(!g('amount')) return;
+    r.date = toLatinDigits(g('date').value).trim(); r.method = g('method').value; r.accountId = g('acc').value; r.amount = String(moneyOut(g('amount').value) || '');
+    r.ref = g('ref') ? g('ref').value : ''; r.due = g('due') ? g('due').value : ''; r.cheque = r.method==='cheque' ? r.ref : ''; });
+}
+function purPayMethod(i){ purPayHarvest(); render(); }
+function purPayLeftUpd(i, left0){ const el = document.getElementById(`spay-${i}-left`), a = document.getElementById(`spay-${i}-amount`); if(el && a) el.textContent = 'مانده ' + fmtMoney(Math.max(0, left0 - (moneyOut(a.value) || 0))); }
+async function purPayFile(i, el){
+  const file = el.files[0]; if(!file) return; purPayHarvest();
+  const fd = new FormData(); fd.append('file', file);
+  try{ const res = await fetch('api.php?action=upload_file', { method:'POST', credentials:'include', body:fd }), data = await res.json();
+    if(!res.ok) throw new Error(data.error || 'خطا در آپلود'); state.purPayRows[i].file = { path:data.path, name:data.name }; render();
+  }catch(e){ showToast(e.message || 'خطا در آپلود فایل'); }
+}
+function purPayTabsHtml(p){
+  if(!FIN.loaded){ finEnsure(); return '<div class="fin-dim" style="padding:8px">در حال دریافت…</div>'; }
+  if(!state.purPayRows || state.purPayFor!==p.id){ state.purPayFor = p.id; state.purPayRows = [purPayNewRow(purPayLeft(p))]; }
+  const rows = state.purPayRows, accs = finAccountsInScope().filter(a=>a.active), left0 = purPayLeft(p);
+  const prev = FIN.txns.filter(t=>t.kind==='payment' && t.purchaseId===p.id).sort((a, b)=>a.key - b.key), can = perm('payment.create');
+  const ATT = ICO.attach || ICO.doc || '';
+  const ro = v => `<input class="inv-in" readonly tabindex="-1" value="${mkEsc(v)}"/>`;
+  const old = t => `<div class="srec-row srec-old">
+      <input class="inv-in num" readonly tabindex="-1" value="${faDigits(fmtDateShort(t.day, t.month, t.year))}"/><input class="inv-in num" readonly tabindex="-1" value="${moneyIn(t.amount)}"/>${ro((finAcc(t.accountId)||{}).name || '')}${ro(mkLabel(FIN_METHODS, t.method))}
+      <span class="srec-ref">${ro(t.chequeNo || t.refNo || '')}</span>
+      ${t.filePath ? `<a class="srec-file" title="پیوست" href="${mkEsc(t.filePath)}" target="_blank">${ATT}</a>` : `<span class="srec-file off" title="بدون پیوست">${ATT}</span>`}<button type="button" class="icon-only-btn srec-save" title="ویرایش پرداخت" onclick="openFinTxn(${t.id})">${ICO.edit}</button><span class="srec-left"></span></div>`;
+  const row = (r, i)=>`<div class="srec-row">
+      <input id="spay-${i}-date" class="inv-in num" placeholder="۱۴۰۵/۰۷/۲۰" value="${faDigits(r.date||'')}"/>
+      <input id="spay-${i}-amount" class="inv-in num" inputmode="numeric" placeholder="مبلغ" value="${r.amount ? moneyIn(+r.amount) : ''}" oninput="this.value = fmtNum(+toLatinDigits(this.value).replace(/[^\\d]/g,'') || 0) || '';purPayLeftUpd(${i}, ${left0})"/>
+      <select id="spay-${i}-acc" class="inv-in"><option value="">انتخاب حساب</option>${accs.map(a=>`<option value="${a.id}" ${String(a.id)===String(r.accountId)?'selected':''}>${a.name}</option>`).join('')}</select>
+      <select id="spay-${i}-method" class="inv-in" onchange="purPayMethod(${i})"><option value="">انتخاب شیوه</option>${FIN_METHODS.map(([v, l])=>`<option value="${v}" ${r.method===v?'selected':''}>${l}</option>`).join('')}</select>
+      <span class="srec-ref"><input id="spay-${i}-ref" class="inv-in" placeholder="${r.method==='cheque' ? 'شمارهٔ چک' : 'شمارهٔ پیگیری'}" value="${mkEsc(r.method==='cheque' ? r.cheque || r.ref : r.ref)}"/>${r.method==='cheque' ? `<input id="spay-${i}-due" class="inv-in num" placeholder="سررسید" value="${mkEsc(r.due)}"/>` : ''}</span>
+      <label class="srec-file" title="${r.file ? mkEsc(r.file.name) : 'پیوست'}">${r.file ? '✓' : ATT}<input type="file" hidden onchange="purPayFile(${i}, this)"/></label>
+      <button type="button" class="icon-only-btn srec-save" title="ثبت پرداخت" onclick="purPaySave(${i})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+      <span class="srec-left" id="spay-${i}-left" title="مانده فاکتور">مانده ${fmtMoney(Math.max(0, left0 - (+r.amount||0)))}</span></div>`;
+  return `<div class="sa-tabs"><button type="button" class="sa-tab on ${prev.length ? 'has' : ''}">پرداخت${prev.length ? ` (${fmtNum(prev.length)})` : ''}</button></div>
+    <div class="sa-panel open" data-k="pay"><div class="srec"><div class="srec-row srec-h"><span>تاریخ</span><span>مبلغ</span><span>حساب</span><span>شیوه</span><span>پیگیری</span><span>پیوست</span><span></span><span></span></div>
+      ${prev.map(old).join('')}${can ? rows.map(row).join('') : ''}</div></div>`;
+}
+async function purPaySave(i){
+  purPayHarvest();
+  const p = invPurchase(state.invPurForm), r = (state.purPayRows||[])[i]; if(!p || !r) return;
+  if(!(+r.amount > 0)){ alert('مبلغ پرداخت را وارد کنید.'); return; }
+  if(!r.accountId){ alert('حساب را انتخاب کنید.'); return; }
+  if(!r.method){ alert('شیوهٔ پرداخت را انتخاب کنید.'); return; }
+  const d = toLatinDigits(r.date).split('/'); if(d.length!==3 || !(+d[0] > 1300) || !(+d[1] >= 1 && +d[1] <= 12) || !(+d[2] >= 1 && +d[2] <= 31)){ alert('تاریخ را مثل ۱۴۰۵/۰۷/۲۰ وارد کنید.'); return; }
+  if(r.method==='cheque' && (!r.cheque.trim() || !/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(toLatinDigits(r.due).trim()))){ alert('برای چک، شمارهٔ چک و سررسید (مثل ۱۴۰۵/۰۸/۱۵) را وارد کنید.'); return; }
+  const acc = FIN.accounts.find(a=>String(a.id)===String(r.accountId)) || {}, due = r.method==='cheque' ? toLatinDigits(r.due).trim().split('/') : [];
+  try{
+    await api('fin_txn_save', {method:'POST', body:{ kind:'payment', amount:+r.amount, year:faDigits(String(+d[0])), month:MONTHS[+d[1]-1], day:faDigits(String(+d[2])), accountId:String(r.accountId), toAccountId:'', unitId: FIN.allUnits ? (acc.unitId||p.unitId||'') : finMyUnitId(),
+      categoryId:'', personId:String(p.supplierId), saleId:'', purchaseId:String(p.id), method:r.method, refNo: r.method==='cheque' ? '' : toLatinDigits(r.ref||''), chequeNo: r.method==='cheque' ? toLatinDigits(r.cheque) : '',
+      dueYear: due[0] ? faDigits(due[0]) : '', dueMonth: due[1] ? MONTHS[+due[1]-1] : '', dueDay: due[2] ? faDigits(String(+due[2])) : '', status: r.method==='cheque' ? 'pending' : 'done', note:'', filePath: r.file ? r.file.path : '', fileName: r.file ? r.file.name : '', reconciled:false }});
+    await Promise.all([loadFinData(), loadInvData()]);
+    state.purPayRows.splice(i, 1);
+    const used = state.purPayRows.reduce((t, x)=>t + (+x.amount||0), 0);
+    state.purPayRows.push(purPayNewRow(purPayLeft(p, used)));
+    showToast('پرداخت ثبت شد'); render();
+  }catch(e){ alert(e.message || 'خطا در ثبت پرداخت'); }
 }
 async function saveInvPurchase(){
   invHarvest();
   const v = id => (document.getElementById(id)||{}).value || '';
   if(!state.invSupplier){ alert('تأمین‌کننده را انتخاب کنید.'); return; }
   const day = v('cal-date-day-invp'); if(!day){ alert('تاریخ را انتخاب کنید.'); return; }
-  const unitId = invAllUnits() ? v('ip-unit') : invMyUnit();
+  const unitId = invAllUnits() ? (v('ip-unit') || (state.finUnit||'') || invMyUnit()) : invMyUnit();
   if(!unitId){ alert('واحد را انتخاب کنید.'); return; }
   const items = [];
   for(const [i, r] of invSpread(state.invRows).entries()){
     const empty = !r.productId && !r.catId && !r.unitCost && !r.description;
     if(empty) continue;
     if(r.kind==='stock' && !r.productId){ alert(`ردیف ${faDigits(i+1)}: کالا را انتخاب کنید.`); return; }
-    if(r.kind==='expense' && !r.catId){ alert(`ردیف ${faDigits(i+1)}: سرفصل هزینه را انتخاب کنید.`); return; }
+    if(r.kind!=='stock' && !r.catId){ alert(`ردیف ${faDigits(i+1)}: سرفصل هزینه را انتخاب کنید.`); return; }
     if(!(r.qty>0)){ alert(`ردیف ${faDigits(i+1)}: تعداد را وارد کنید.`); return; }
     if(r.kind==='stock' && isSerialProduct(r.productId) && (r.serials||[]).length!==Math.round(r.qty)){ alert(`ردیف ${faDigits(i+1)}: کالای سریال‌دار است؛ برای ${faDigits(Math.round(r.qty))} عدد، همان تعداد سریال لازم است (یا «ساخت خودکار»).`); return; }
-    items.push({ kind:r.kind, productId:r.productId, categoryId:r.catId, description:r.description, qty:r.qty, unitCost:r.unitCost, discount:r.discount, tax:r.tax, serials:r.serials||[], warehouseId: r.kind==='stock' && whMany() && r.whId ? r.whId : '' });
+    items.push({ kind:r.kind==='stock' ? 'stock' : 'expense', subKind:r.kind==='service' ? 'service' : '', productId:r.productId, categoryId:r.catId, description:r.description, qty:r.qty, unitCost:r.unitCost, discount:r.discount, tax:r.tax, serials:r.serials||[], warehouseId: r.kind==='stock' && whMany() && r.whId ? r.whId : '' });
   }
   if(!items.length){ alert('حداقل یک ردیف وارد کنید.'); return; }
   const isEdit = state.invPurForm!=='new';
-  const body = { docNo:(document.getElementById('ip-no') ? readLatinNum('ip-no') : ''), supplierId:state.invSupplier, unitId, warehouseId:v('ip-wh'), year:v('cal-date-year-invp'), month:v('cal-date-month-invp'), day, refNo:(isEdit && invPurchase(state.invPurForm) ? invPurchase(state.invPurForm).refNo : ''), note:v('ip-note'), ownerId:v('ip-owner'),
+  const body = { stockMove: state.invStockMove!==false, docNo:(document.getElementById('ip-no') ? readLatinNum('ip-no') : ''), supplierId:state.invSupplier, unitId, warehouseId:v('ip-wh'), year:v('cal-date-year-invp'), month:v('cal-date-month-invp'), day, refNo:(isEdit && invPurchase(state.invPurForm) ? invPurchase(state.invPurForm).refNo : ''), note:v('ip-note'), ownerId:v('ip-owner'),
     filePath: state.invFile ? state.invFile.path : '', fileName: state.invFile ? state.invFile.name : '', items, docType: state.invDocType || 'invoice', refId: state.invRefId || null };
   if(isEdit) body.id = state.invPurForm;
   try{
@@ -560,7 +625,7 @@ function invMoveLines(){
       doc: a.kind==='out' && a.reason ? `${doc} (${INV_REASONS[a.reason]||''})` : a.kind==='count' ? `${doc} (شمارش ${invQtyFmt(a.counted||0)})` : doc,
       qty: a.kind==='transfer' ? Math.abs(a.qty) : a.qty, signed: a.kind!=='transfer', open:`openInvMove('${invDocKey(a)}')`, no:a.docNo||0 });
   });
-  INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p) return;
+  INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p || p.stockMove===false) return;
     L.push({ kind:'purchase', key:p.key, d:p, item:pname(i.productId), from:'', to:whName(i.whId || p.whId), doc:`خرید ${faDigits(p.docNo)} — ${invSupplierName(p)}`, qty:i.qty, signed:true, open:`openInvPurchase(${p.id})`, no:p.docNo }); });
   SALE_ITEMS.forEach(si=>{ const pr = invProduct(si.productId); if(!pr || pr.isStock===false) return; const sl = saleById(si.saleId); if(!sl) return;
     L.push({ kind:'sale', key:finKey(sl.year, sl.month, sl.day), d:sl, item:pr.name, from:whName(si.whId || sl.warehouseId), to:'', doc:`فروش ${faDigits(saleNo(sl))} — ${sl.customerName||''}`, qty:-(+si.qty||0), signed:true, open:`openSaleModal(null, ${sl.id})`, no:+saleNo(sl)||0 }); });

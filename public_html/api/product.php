@@ -367,7 +367,7 @@ switch ($action) {
                 if ($r['kind'] === 'transfer') { $add($r['product_id'], (int)$r['wh'], -$r['q']); $add($r['product_id'], (int)$r['toWh'], $r['q']); }
                 else $add($r['product_id'], (int)$r['wh'], $r['q']);
             }
-            $st = $pdo->prepare("SELECT i.product_id, COALESCE(p.warehouse_id, ?) AS wh, SUM(i.qty) AS q FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE i.kind='stock' GROUP BY i.product_id, wh");
+            $st = $pdo->prepare("SELECT i.product_id, COALESCE(p.warehouse_id, ?) AS wh, SUM(i.qty) AS q FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE i.kind='stock' AND COALESCE(p.stock_move,1)=1 GROUP BY i.product_id, wh");
             $st->execute([$main]);
             foreach ($st->fetchAll() as $r) $add($r['product_id'], (int)$r['wh'], $r['q']);
             try {   // پیش‌فاکتورها (0011) و فروش‌های بدون حواله (0034) اثری بر موجودی ندارند
@@ -467,7 +467,7 @@ switch ($action) {
         $docType = ($in['docType'] ?? '') === 'return' ? 'return' : 'invoice';
         $refId = !empty($in['refId']) ? (int)$in['refId'] : null;
         $sign = $docType === 'return' ? -1 : 1;
-        $items = []; $itemWh = [];
+        $items = []; $itemWh = []; $itemSub = [];
         foreach ((array)($in['items'] ?? []) as $it) {
             $kind = ($it['kind'] ?? '') === 'expense' ? 'expense' : 'stock';
             $qty = abs(round((float)fa2en($it['qty'] ?? 0), 2));
@@ -478,6 +478,7 @@ switch ($action) {
             if ($kind === 'stock' && !$pid) fail('برای هر ردیف کالا، کالا را انتخاب کنید');
             if ($kind === 'expense' && !$cid) fail('برای هر ردیف هزینه، سرفصل را انتخاب کنید');
             $items[] = [$kind, $pid, $cid, mb_substr((string)($it['description'] ?? ''), 0, 255), $sign * $qty, $cost, $sign * abs((int)($it['discount'] ?? 0)), $sign * abs((int)($it['tax'] ?? 0))];
+            $itemSub[] = $kind === 'expense' && ($it['subKind'] ?? '') === 'service' ? 'service' : null;   // خدمات یا هزینه (هر دو در حسابداری «هزینه»)
             $itemWh[] = $kind === 'stock' && !empty($it['warehouseId']) ? (int)$it['warehouseId'] : null;   // انبار ردیف (0099)؛ خالی = انبار فاکتور
         }
         if (!$items) fail('حداقل یک ردیف با تعداد و مبلغ وارد کنید');
@@ -507,10 +508,15 @@ switch ($action) {
             try { $pdo->prepare("UPDATE fin_purchases SET doc_type=?, ref_id=? WHERE id=?")->execute([$docType, $refId, $id]); } catch (PDOException $e) {}
             $ins = $pdo->prepare("INSERT INTO fin_purchase_items (purchase_id, kind, product_id, category_id, description, qty, unit_cost, discount, tax) VALUES (?,?,?,?,?,?,?,?,?)");
             $whRow = null; try { $whRow = $pdo->prepare("UPDATE fin_purchase_items SET warehouse_id=? WHERE id=?"); } catch (PDOException $e) {}
-            foreach ($items as $n => $it) { $ins->execute(array_merge([$id], $it)); if (!empty($itemWh[$n]) && $whRow) { $iid = (int)$pdo->lastInsertId(); try { $whRow->execute([$itemWh[$n], $iid]); } catch (PDOException $e) {} } }
+            $subRow = null; try { $subRow = $pdo->prepare("UPDATE fin_purchase_items SET sub_kind=? WHERE id=?"); } catch (PDOException $e) {}
+            foreach ($items as $n => $it) { $ins->execute(array_merge([$id], $it)); $iid = (int)$pdo->lastInsertId();
+                if (!empty($itemWh[$n]) && $whRow) { try { $whRow->execute([$itemWh[$n], $iid]); } catch (PDOException $e) {} }
+                if (!empty($itemSub[$n]) && $subRow) { try { $subRow->execute([$itemSub[$n], $iid]); } catch (PDOException $e) {} } }
+            $stockMove = !array_key_exists('stockMove', $in) || !empty($in['stockMove']);   // سند انبار خودکار؛ خاموش = موجودی انبار تغییر نمی‌کند
+            try { $pdo->prepare("UPDATE fin_purchases SET stock_move=? WHERE id=?")->execute([$stockMove ? 1 : 0, $id]); } catch (PDOException $e) {}
             // سریال‌ها (0026): خرید = ورود، برگشت از خرید = خروج
             $stockIn = array_values(array_filter((array)($in['items'] ?? []), fn($it) => ($it['kind'] ?? '') !== 'expense'));
-            serial_sync($pdo, ($docType === 'return' ? 'pr:' : 'p:') . $id, $docType === 'return' ? 'out' : 'in', $dk, $supplier, $wh, serial_rows($pdo, $stockIn, 'productId', 'qty', 'serials', 'خرید'));
+            serial_sync($pdo, ($docType === 'return' ? 'pr:' : 'p:') . $id, $docType === 'return' ? 'out' : 'in', $dk, $supplier, $wh, $stockMove ? serial_rows($pdo, $stockIn, 'productId', 'qty', 'serials', 'خرید') : []);
             $pdo->commit();
         } catch (DentikUserError $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail($e->getMessage()); }
         catch (PDOException $e) { if ($pdo->inTransaction()) $pdo->rollBack(); fail('جدول‌های خرید ساخته نشده‌اند — add_purchases_inventory.sql را اجرا کنید', 500); }

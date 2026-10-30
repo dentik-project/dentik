@@ -3658,3 +3658,16 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sf-center .sf-rgrp .sf-row2{ display:flex; flex-direction:row-reverse; align-items:center; }
 .sf-center .sf-lgrp{ justify-self:end; display:flex; align-items:center; gap:4px; }
 .sf-center .sf-lgrp .sf-close{ margin:0; border:0; border-radius:9px; width:30px; padding:0; }
+/* آیکون‌های سربرگ فرم پررنگ‌تر؛ ثبت‌کننده زیر عنوان و وسط‌چین */
+.sf-head .sf-ico, .sf-head .sf-close{ color:#4A4A47; }
+.sf-head .sf-ico:hover, .sf-head .sf-close:hover{ color:#111; background:#EFEFEC; }
+.sf-head .sf-ico svg, .sf-head .sf-close svg{ stroke-width:2.1; }
+.sf-center .sf-histbar{ justify-content:center; text-align:center; padding:0 20px 8px !important; }
+.sf-center .sf-histbar .tkf-meta{ flex:none; }
+@media (max-width:700px){ .sf-center .sf-title{ font-size:14px; } .sf-center .sf-row1c{ gap:4px; } }
+/* سند انبار ثبت‌شده (فقط‌خواندنی) دقیقاً همان قالب فرم ثبت: همان کادرها، همان اندازه و ترازِ متن */
+.im-table td .inv-in:disabled, .im-table td select.inv-in:disabled{ opacity:1; color:var(--ink); -webkit-text-fill-color:var(--ink); background:var(--field-bg,#F3F3F1); height:38px !important; line-height:normal !important; padding:0 12px !important; display:flex !important; align-items:center; width:100% !important; appearance:none; -webkit-appearance:none; }
+.im-table td{ vertical-align:middle; padding:5px 6px; }
+.im-table td select.inv-in{ line-height:normal !important; }
+.ip-head-eq3 select:disabled, .ip-head-eq3 input:disabled, .ip-head-eq3 .pg-ctl:disabled{ opacity:1; background:var(--field-bg,#F3F3F1); color:var(--ink); }
+.im-table th:nth-child(2){ width:46% !important; }
