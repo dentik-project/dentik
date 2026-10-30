@@ -315,7 +315,8 @@ function restoreModalFormValues(snap){
       else if(el.type==='checkbox' || el.type==='radio') el.checked = s.checked;
       else el.value = s.value;
     }
-    if(s.focused){ el.focus(); if(s.selStart!==null && el.setSelectionRange){ try{ el.setSelectionRange(s.selStart, s.selEnd); }catch(e){} } }
+    /* بازگرداندن فوکوس بعد از رندر نباید onfocus فیلد را اجرا کند (وگرنه فهرست انتخابِ همان فیلد بعد از انتخاب دوباره باز می‌شود) */
+    if(s.focused){ const of = el.getAttribute && el.getAttribute('onfocus'); if(of) el.removeAttribute('onfocus'); el.focus(); if(of) el.setAttribute('onfocus', of); if(s.selStart!==null && el.setSelectionRange){ try{ el.setSelectionRange(s.selStart, s.selEnd); }catch(e){} } }
   });
   if(snap.__scrollTop!==undefined){
     const scrollEl = document.querySelector('.modal-bg .tk-scroll, .modal-bg .sf-body');

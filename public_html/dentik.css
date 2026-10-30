@@ -3621,3 +3621,14 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .dkc-m.mine .dkc-dl{ color:#fff; } .dkc-m.mine .dkc-dl:hover{ background:rgba(255,255,255,.18); }
 .dkc-fab:focus-visible{ outline-color:#555; }
 .st-days{ display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+/* ردیف‌های ثبت‌شدهٔ دریافت: بدون هاور؛ فقط دکمهٔ مشکی ویرایش در انتها. پیوستِ خالی: همان آیکون غیرفعال */
+.srec-row.srec-old, .srec-row.srec-old:hover{ cursor:default; background:transparent; }
+.srec-row.srec-old:hover input{ background:var(--field-bg) !important; }
+.srec-file.off{ opacity:.35; cursor:default; }
+.srec-file a, a.srec-file{ color:inherit; }
+/* ثبت‌کننده و زمان: ریز و مینیمال زیر عنوان فرم (بالای فرم) */
+.sf-histbar{ border-top:0 !important; border-bottom:0; padding:0 20px 8px !important; margin-top:-6px; }
+.sf-histbar .tkf-meta{ font-size:10.5px; color:var(--ink-faint); }
+.ip-head3{ grid-template-columns:repeat(4,minmax(0,1fr)) !important; }
+.ip-head3 > .ih-span2{ grid-column:span 2; }
+@media (max-width:800px){ .ip-head3 > .ih-span2{ grid-column:span 2; } }

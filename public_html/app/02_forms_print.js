@@ -160,13 +160,13 @@ function stdFormHtml(o){
           <button type="button" class="sf-close sf-x" title="بستن" onclick="stdFormDismiss('${key}')">${ICO.close}</button>
         </div>
       </div>
+      ${o.isEdit && o.formKey && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? sfHistBarHtml(o.formKey, o.recordId) : ''}
       ${protoBox}
       <div class="sf-body">${o.body}${extraHtml}</div>
       <div class="sf-foot"><span class="sf-foot-hint"></span>
         ${o.footExtra||''}
         ${o.readOnly || !o.onSave ? '' : `${o.onSaveStay ? `<button type="button" class="btn secondary" onclick="${o.onSaveStay}">ثبت</button>` : ''}<button type="button" class="btn sf-save" onclick="${auto ? close : o.onSave}">${auto ? 'ثبت' : (o.saveLabel||'ثبت')}</button>`}
       </div>
-      ${o.isEdit && o.formKey && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? sfHistBarHtml(o.formKey, o.recordId) : ''}
     </div>
     ${o.after||''}
   </div>`;

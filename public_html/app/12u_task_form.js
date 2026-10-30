@@ -207,6 +207,7 @@ function meetingActionModalHtml(){
           ${ib('', 'بستن (ثبت می‌شود)', 'tkfClose()', TKF_ICO.x)}
         </div>
       </div>${protoBox || protoView ? `<div class="tkf-hdesc">${protoBox || protoView}</div>` : ''}</div>
+      ${a && tkfCreator(a) ? `<div class="sf-histbar" title="تاریخچه" onclick="tkfToggleHist()"><span class="tkf-meta">${tkfEsc(tkfCreator(a))}${a.createdAt ? ` <span class="num">${(()=>{ const f = isoToFaDateTime(a.createdAt); return tkfEsc(f.date + (f.time ? " " + f.time : "")); })()}</span>` : ""}</span></div>${state.tkfHist ? `<div class="tkf-histwrap">${tkfHistHtml(a)}</div>` : ''}` : ''}
       <div class="sf-body tkf-body">
         <div class="tkf-row3">
         <div class="tkf-line tkf-own">
@@ -220,7 +221,6 @@ function meetingActionModalHtml(){
         ${a && ((a.ownerId==='0' && a.queuePositionId) || a.rejectReason) ? taskWorkBarHtml(a) : ''}
         ${fields}${checks}${notes}
       </div>
-      ${a && tkfCreator(a) ? `<div class="sf-histbar" title="تاریخچه" onclick="tkfToggleHist()"><span class="tkf-meta">${tkfEsc(tkfCreator(a))}${a.createdAt ? ` <span class="num">${(()=>{ const f = isoToFaDateTime(a.createdAt); return tkfEsc(f.date + (f.time ? " " + f.time : "")); })()}</span>` : ""}</span></div>${state.tkfHist ? `<div class="tkf-histwrap">${tkfHistHtml(a)}</div>` : ''}` : ''}
     </div></div>`;
 }
 

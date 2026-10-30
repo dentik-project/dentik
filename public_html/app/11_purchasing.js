@@ -291,6 +291,8 @@ function invRecalc(){
   docDiscShow('ip-all-disc', t.disc, t.gross);
 }
 /* دکمهٔ رادیویی تخفیف / مالیات؛ مالیات با نرخ تنظیمات مالی روشن می‌شود */
+/* نوع فاکتور: حقیقی = بدون ارزش افزوده؛ حقوقی = مالیات خودکار روشن و ۱۰٪ */
+function invSetLegal(on){ invHarvest(); const a = state.invAdj || (state.invAdj = {}); a.tax = !!on; if(on) a.taxPct = 10; SF_DIRTY.closeInvPurchase = true; render(); }
 function invAdjToggle(kind){
   invHarvest();
   const a = state.invAdj || (state.invAdj = {});
@@ -369,6 +371,7 @@ function invPurchaseFormHtml(){
     <div class="ip-head">
       <div class="field"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
       ${!isRet && !ro ? `<div class="field"><label>نوع</label><div class="seg2 doc-kind"><button type="button" class="${(state.invKindDef||'stock')==='stock'?'on':''}" onclick="setPurKind('stock')">خرید کالا</button><button type="button" class="${state.invKindDef==='expense'?'on':''}" onclick="setPurKind('expense')">خدمات و هزینه</button></div></div>` : ''}
+      ${!ro ? `<div class="field"><label>نوع فاکتور</label><div class="seg2 doc-kind"><button type="button" class="${!(state.invAdj||{}).tax?'on':''}" title="بدون ارزش افزوده" onclick="invSetLegal(false)">حقیقی</button><button type="button" class="${(state.invAdj||{}).tax?'on':''}" title="مالیات ۱۰٪ خودکار روشن می‌شود" onclick="invSetLegal(true)">حقوقی</button></div></div>` : ''}
       <div class="field" style="max-width:130px"><label>شمارهٔ فاکتور</label>${!ro && perm('purchaseInvoice.number') ? latinNumInputHtml('ip-no', p ? p.docNo : '', 'text', 'خودکار') : `<div class="tf-static num">${p ? faDigits(p.docNo) : 'خودکار'}</div>`}</div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('invp', d.year, d.month, d.day)}</div>
       <div class="field"><label>انبار</label>${whSelectHtml('ip-wh', v('ip-wh') || (p ? whOf(p.whId) : pre ? whOf(pre.whId) : whLast()), dis)}</div>
