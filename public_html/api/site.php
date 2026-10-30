@@ -90,7 +90,7 @@ switch ($action) {
         need($pdo, 'siteChat.lead');
         $in = input(); $id = (int)($in['id'] ?? 0);
         $st = $pdo->prepare("SELECT * FROM site_chats WHERE id=?"); $st->execute([$id]); $chat = $st->fetch();
-        if (!$chat) fail('گفتگو پیدا نشد', 404);
+        if (!$chat) fail('چت پیدا نشد', 404);
         if (!empty($chat['lead_id'])) reply(['ok' => true, 'leadId' => (int)$chat['lead_id'], 'existing' => true]);
         $mobile = site_mobile($in['mobile'] ?? ($chat['mobile'] ?? '')); if ($mobile === '') fail('شمارهٔ موبایل درست نیست');
         $name = site_clean($in['name'] ?? ($chat['name'] ?? ''), 150); $product = site_clean($in['product'] ?? '', 150);
@@ -198,6 +198,10 @@ switch ($action) {
             'products' => array_values(array_filter(array_map(fn($p) => site_clean($p, 80), (array)($in['products'] ?? [])))),
             'ownerUserId' => (int)($in['ownerUserId'] ?? 0),
             'chatLimit' => max(0, min(10000, (int)($in['chatLimit'] ?? 60))), 'formLimit' => max(0, min(10000, (int)($in['formLimit'] ?? 20))),
+            'hours' => (function ($h) {
+                $h = is_array($h) ? $h : []; $t = fn($x, $d) => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string)$x) ? (string)$x : $d;
+                return ['on' => !empty($h['on']), 'days' => array_values(array_unique(array_filter(array_map('intval', (array)($h['days'] ?? [])), fn($d) => $d >= 0 && $d <= 6))), 'from' => $t($h['from'] ?? '', '09:00'), 'to' => $t($h['to'] ?? '', '17:00')];
+            })($in['hours'] ?? []),
         ];
         $pdo->prepare("INSERT INTO app_settings (k, v, updated_by) VALUES ('site', ?, ?) ON DUPLICATE KEY UPDATE v=VALUES(v), updated_by=VALUES(updated_by)")->execute([json_encode($v, JSON_UNESCAPED_UNICODE), $_SESSION['user_id'] ?? null]);
         reply(['ok' => true]);

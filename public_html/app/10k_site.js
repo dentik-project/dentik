@@ -1,6 +1,6 @@
-/* ======================= سایت (0027): گفتگوی آنلاین، فرم‌ها، گزارش سایت و نصب =======================
-   سایت وردپرس با اسکریپت site.js (یا افزونهٔ dentik-connect) به site.php وصل است: پیام‌های گفتگو اینجا جواب داده می‌شوند،
-   فرم مشاوره و فرم اطلاعات تماس گفتگو خودشان لید و فرصت می‌سازند (منشأ «سایت - فرم مشاوره» / «سایت - چت آنلاین»)،
+/* ======================= سایت (0027): چت آنلاین، فرم‌ها، گزارش سایت و نصب =======================
+   سایت وردپرس با اسکریپت site.js (یا افزونهٔ dentik-connect) به site.php وصل است: پیام‌های چت اینجا جواب داده می‌شوند،
+   فرم مشاوره و فرم اطلاعات تماس چت خودشان لید و فرصت می‌سازند (منشأ «سایت - فرم مشاوره» / «سایت - چت آنلاین»)،
    و بازدید صفحه‌ها روزانه جمع می‌شود. */
 let SITE = { typing:{}, chats:[], chatsAt:0, forms:null, msgs:{}, cfg:null, report:null, reportKey:'', unread:0 };
 const siteEsc = x => String(x===null||x===undefined ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -10,7 +10,7 @@ const siteAnswers = f => { try{ const a = JSON.parse(f.data||'[]'); return Array
 const siteChatName = c => c.name || (c.mobile ? faDigits(c.mobile) : `بازدیدکنندهٔ ${faDigits(c.id)}`);
 
 async function siteLoadChats(){ try{ SITE.chats = (await api('site_chats_list')||[]).map(c=>({ ...c, id:+c.id, unread:+c.unread_agent||0, n:+c.n||0, leadId:+c.lead_id||0, customerId:+c.customer_id||0 })); SITE.chatsAt = Date.now(); }catch(e){} }
-/* صدای «دینگ» برای پیام تازهٔ بازدیدکننده (بدون فایل صوتی: WebAudio)؛ کارشناسی که پشت میزش نیست می‌شنود. با آیکون زنگ در بالای صفحهٔ گفتگوها خاموش/روشن می‌شود */
+/* صدای «دینگ» برای پیام تازهٔ بازدیدکننده (بدون فایل صوتی: WebAudio)؛ کارشناسی که پشت میزش نیست می‌شنود. با آیکون زنگ در بالای صفحهٔ چت‌ها خاموش/روشن می‌شود */
 let SITE_DING_AT = 0, SITE_AUDIO = null;
 const siteDingOn = () => { try{ return localStorage.getItem('dentik.siteDing')!=='off'; }catch(e){ return true; } };
 function siteToggleDing(){ try{ localStorage.setItem('dentik.siteDing', siteDingOn() ? 'off' : 'on'); }catch(e){} if(siteDingOn()) siteDing(true); render(); }
@@ -24,7 +24,7 @@ function siteDing(force){
       const t0 = ac.currentTime + t; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.28, t0 + .02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + .9); o.start(t0); o.stop(t0 + 1); });
   }catch(e){}
 }
-/* خروجی همهٔ گفتگوها (Excel): برگهٔ گفتگوها و برگهٔ پیام‌ها برای تحلیل */
+/* خروجی همهٔ چت‌ها (Excel): برگهٔ چت‌ها و برگهٔ پیام‌ها برای تحلیل */
 async function siteExportChats(){
   try{
     const r = await api('site_chats_export'), by = {};
@@ -33,11 +33,11 @@ async function siteExportChats(){
     const chats = (r.chats||[]).map(c=>[+c.id, dt(c.created_at), c.name||'', c.mobile||'', c.device==='mobile' ? 'موبایل' : c.device ? 'رایانه' : '', c.status==='closed' ? 'بسته' : 'باز', (by[c.id]||[]).length, (by[c.id]||[]).filter(m=>m.sender==='visitor').length, c.lead_id ? 'بله' : 'خیر', c.page||'', c.referrer||'']);
     const msgs = []; (r.chats||[]).forEach(c=>(by[c.id]||[]).forEach(m=>msgs.push([+c.id, c.name||'', c.mobile||'', dt(m.created_at), m.sender==='visitor' ? 'بازدیدکننده' : 'کارشناس', m.text||''])));
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['شناسه', 'زمان شروع', 'نام', 'موبایل', 'دستگاه', 'وضعیت', 'تعداد پیام', 'پیام بازدیدکننده', 'فرصت ساخته شد', 'صفحه', 'ارجاع‌دهنده'], ...chats]), 'گفتگوها');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['شناسه گفتگو', 'نام', 'موبایل', 'زمان', 'فرستنده', 'متن'], ...msgs]), 'پیام‌ها');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['شناسه', 'زمان شروع', 'نام', 'موبایل', 'دستگاه', 'وضعیت', 'تعداد پیام', 'پیام بازدیدکننده', 'فرصت ساخته شد', 'صفحه', 'ارجاع‌دهنده'], ...chats]), 'چت‌ها');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['شناسه چت', 'نام', 'موبایل', 'زمان', 'فرستنده', 'متن'], ...msgs]), 'پیام‌ها');
     wb.Workbook = { Views:[{ RTL:true }] };
     XLSX.writeFile(wb, 'dentik-site-chats.xlsx');
-    showToast(`${fmtNum(chats.length)} گفتگو و ${fmtNum(msgs.length)} پیام خروجی گرفته شد`);
+    showToast(`${fmtNum(chats.length)} چت و ${fmtNum(msgs.length)} پیام خروجی گرفته شد`);
   }catch(e){ alert(e.message||'خروجی گرفته نشد'); }
 }
 async function siteLoadMsgs(id){
@@ -53,7 +53,7 @@ function siteBadgeLoop(){
     if(!state.authUser){ clearInterval(SITE_TIMER); SITE_TIMER = null; return; }
     if(document.hidden) return;       /* تب پنهان است: نیازی به پرسش از سرور نیست */
     try{ const r = await api('site_unread'); const n = +r.n||0;
-      if(n > SITE.unread && n){ showToast(`${fmtNum(n)} پیام تازه از گفتگوی سایت`); siteDing(); }
+      if(n > SITE.unread && n){ showToast(`${fmtNum(n)} پیام تازه از چت بات`); siteDing(); }
       const changed = n!==SITE.unread; SITE.unread = n;
       if(pageIs('site')){ if((state.siteTab||'chats')==='chats'){ await siteLoadChats(); if(state.siteChat) await siteLoadMsgs(state.siteChat); if(!sitePatch()) render(); } }   /* روی فرم‌ساز و تب‌های دیگر صفحه دوباره ساخته نمی‌شود */
       else if(changed) render();
@@ -61,11 +61,11 @@ function siteBadgeLoop(){
   };
   SITE_TIMER = setInterval(tick, 8000); setTimeout(tick, 3000);
 }
-/* فهرست گفتگوها و حباب‌ها جدا ساخته می‌شوند تا هر ثانیه فقط همین دو جا به‌روز شود و کادر پاسخ (متن نیمه‌نوشته) دست نخورد */
+/* فهرست چت‌ها و حباب‌ها جدا ساخته می‌شوند تا هر ثانیه فقط همین دو جا به‌روز شود و کادر پاسخ (متن نیمه‌نوشته) دست نخورد */
 function siteListHtml(list, sel){
   return list.map(c=>`<button type="button" class="sc-item ${sel && sel.id===c.id ? 'on' : ''}" onclick="siteOpenChat(${c.id})">
       <div class="sc-top"><b>${siteEsc(siteChatName(c))}</b><span class="num">${siteWhen(c.last_at)}</span></div>
-      <div class="sc-sub"><span>${siteEsc(String(c.last_text||'').slice(0, 60))}</span>${c.unread ? `<i class="num">${fmtNum(c.unread)}</i>` : ''}</div></button>`).join('') || '<div class="tf-note" style="padding:14px">گفتگویی نیست</div>';
+      <div class="sc-sub"><span>${siteEsc(String(c.last_text||'').slice(0, 60))}</span>${c.unread ? `<i class="num">${fmtNum(c.unread)}</i>` : ''}</div></button>`).join('') || '<div class="tf-note" style="padding:14px">چتی نیست</div>';
 }
 function siteBubblesHtml(id){
   const ms = SITE.msgs[id] || [];
@@ -88,7 +88,7 @@ function sitePatch(){
   const near = m.scrollHeight - m.scrollTop - m.clientHeight < 80; m.innerHTML = h; m.__h = h; if(near) m.scrollTop = m.scrollHeight;
   return true;
 }
-/* وقتی صفحهٔ گفتگوها باز است: پیام‌ها و «در حال تایپ» گفتگوی انتخاب‌شده هر ثانیه */
+/* وقتی صفحهٔ چت‌ها باز است: پیام‌ها و «در حال تایپ» چت انتخاب‌شده هر ثانیه */
 let SITE_FAST = null;
 function siteFastLoop(on){
   if(!on){ if(SITE_FAST){ clearInterval(SITE_FAST); SITE_FAST = null; } return; }
@@ -101,16 +101,16 @@ function siteFastLoop(on){
   }, 1000);
 }
 
-/* ---- گفتگوها ---- */
+/* ---- چت‌ها ---- */
 function siteOpenChat(id){ state.siteChat = id; siteLoadMsgs(id).then(render); render(); }
 function pageSiteChats(){
-  if(!SITE.chatsAt){ siteLoadChats().then(render); return pageShell({ title:'گفتگوها', body:'<div class="tf-note">در حال دریافت…</div>' }); }
+  if(!SITE.chatsAt){ siteLoadChats().then(render); return pageShell({ title:'چت بات', body:'<div class="tf-note">در حال دریافت…</div>' }); }
   siteFastLoop(true);
   const filt = viewPref('siteChatFilter') || 'open';
   const list = SITE.chats.filter(c=>filt==='all' || c.status===filt);
   const sel = SITE.chats.find(c=>c.id===state.siteChat) || null;
   const items = siteListHtml(list, sel);
-  let thread = '<div class="sc-empty">یک گفتگو را انتخاب کنید</div>';
+  let thread = '<div class="sc-empty">یک چت را انتخاب کنید</div>';
   if(sel){
     const ms = SITE.msgs[sel.id] || [], can = perm('siteChat.reply');
     const bubbles = siteBubblesHtml(sel.id), typingB = '';
@@ -118,16 +118,16 @@ function pageSiteChats(){
     thread = `<div class="sc-head"><div><b>${siteEsc(siteChatName(sel))}</b><div class="fin-dim" style="font-size:12px">${info}</div></div>
         <div class="sc-acts">${sel.leadId ? `<button class="sc-act" onclick="siteOpenLead(${sel.leadId})">فرصت</button>` : can ? `<button class="sc-act" onclick="siteChatLead(${sel.id}, this)">ثبت فرصت</button>` : ''}
           ${sel.customerId ? `<button class="sc-act" onclick="openCustomerProfile(${sel.customerId})">شخص</button>` : ''}
-          ${can ? `<button class="sc-act" onclick="siteChatStatus(${sel.id}, '${sel.status==='open' ? 'closed' : 'open'}')">${sel.status==='open' ? 'بستن گفتگو' : 'باز کردن'}</button>` : ''}
-          ${perm('siteChat.delete') ? `<button class="sc-act sc-del" title="حذف گفتگو" onclick="siteChatDelete(${sel.id})">حذف</button>` : ''}</div></div>
+          ${can ? `<button class="sc-act" onclick="siteChatStatus(${sel.id}, '${sel.status==='open' ? 'closed' : 'open'}')">${sel.status==='open' ? 'بستن چت' : 'باز کردن'}</button>` : ''}
+          ${perm('siteChat.delete') ? `<button class="sc-act sc-del" title="حذف چت" onclick="siteChatDelete(${sel.id})">حذف</button>` : ''}</div></div>
       <div class="sc-msgs" id="sc-msgs">${bubbles || '<div class="sc-sys">پیامی نیست</div>'}${typingB}</div>
       ${can ? `<div class="sc-comp"><div class="sc-field"><textarea id="site-reply" data-latin rows="1" placeholder="پیام…  (Enter ارسال · Shift+Enter خط جدید)" oninput="siteTypingPing(${sel.id});this.style.height='auto';this.style.height=Math.min(this.scrollHeight,110)+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();siteReply(${sel.id})}"></textarea>
         <button type="button" class="sc-send" title="ارسال (Enter)" aria-label="ارسال" onclick="siteReply(${sel.id})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div>` : ''}`;
     setTimeout(()=>{ const b = document.getElementById('sc-msgs'); if(b) b.scrollTop = b.scrollHeight; }, 0);
   }
   const bell = `<button class="icon-only-btn" title="${siteDingOn() ? 'صدای پیام تازه روشن است — خاموش کردن' : 'صدای پیام تازه خاموش است — روشن کردن'}" onclick="siteToggleDing()" style="${siteDingOn() ? '' : 'opacity:.45'}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></button>`;
-  const exp = perm('siteChat.view') ? `<button class="icon-only-btn" title="خروجی Excel همهٔ گفتگوها (برای تحلیل)" onclick="siteExportChats()">${ICO.download||'⬇'}</button>` : '';
-  return pageShell({ title:'گفتگوها', tools: bell + exp + viewToggleHtml(filt, `setViewPref('siteChatFilter','%V%');render()`, [['open','باز'],['closed','بسته'],['all','همه']]), body:`
+  const exp = perm('siteChat.view') ? `<button class="icon-only-btn" title="خروجی Excel همهٔ چت‌ها (برای تحلیل)" onclick="siteExportChats()">${ICO.download||'⬇'}</button>` : '';
+  return pageShell({ title:'چت بات', tools: bell + exp + viewToggleHtml(filt, `setViewPref('siteChatFilter','%V%');render()`, [['open','باز'],['closed','بسته'],['all','همه']]), body:`
     <div class="sc-wrap"><div class="sc-list">${items}</div><div class="sc-thread">${thread}</div></div>` });
 }
 async function siteReply(id, kind){
@@ -148,7 +148,7 @@ async function siteOpenLead(id){
 let SITE_TYPING_AT = 0;
 function siteTypingPing(id){ const n = Date.now(); if(n - SITE_TYPING_AT < 2500) return; SITE_TYPING_AT = n; api('site_chat_typing', {method:'POST', body:{ id }}).catch(()=>{}); }
 async function siteChatStatus(id, status){ try{ await api('site_chat_status', {method:'POST', body:{ id, status }}); await siteLoadChats(); render(); }catch(e){ alert(e.message||'خطا'); } }
-/* ساخت فرصت از گفتگو: با نام و شمارهٔ ذخیره‌شده روی گفتگو؛ دکمه تا پایان کار «در حال ثبت…» می‌چرخد */
+/* ساخت فرصت از چت: با نام و شمارهٔ ذخیره‌شده روی چت؛ دکمه تا پایان کار «در حال ثبت…» می‌چرخد */
 async function siteChatLead(id, btn){
   const c = SITE.chats.find(x=>x.id===id) || {};
   let mobile = c.mobile||'', name = c.name||'';
@@ -156,7 +156,7 @@ async function siteChatLead(id, btn){
   if(btn){ btn.disabled = true; btn.classList.add('is-busy'); btn.dataset.t = btn.textContent; btn.textContent = 'در حال ثبت…'; }
   try{ const r = await api('site_chat_lead', {method:'POST', body:{ id, mobile, name }});
     await Promise.all([siteLoadChats(), loadCustomers(), MK.loaded ? loadMkData() : null]);
-    showToast(r.existing ? 'برای این گفتگو قبلاً فرصت ثبت شده است' : '✓ فرصت با منشأ «سایت - چت آنلاین» ثبت شد'); render(); }
+    showToast(r.existing ? 'برای این چت قبلاً فرصت ثبت شده است' : '✓ فرصت با منشأ «سایت - چت آنلاین» ثبت شد'); render(); }
   catch(e){ if(btn){ btn.disabled = false; btn.classList.remove('is-busy'); btn.textContent = btn.dataset.t || 'ثبت فرصت'; } alert(e.message||'خطا'); }
 }
 
@@ -211,13 +211,13 @@ function pageSiteReport(){
 }
 const decodeURIComponentSafe = s => { try{ return decodeURIComponent(s); }catch(e){ return s; } };
 
-/* آخرین مشکل‌های اتصال (دامنه‌ای که مجاز نیست، توکن اشتباه) + زمان آخرین فرم و گفتگو؛ برای وقتی «پیام‌ها به دنتیک نمی‌رسد» */
+/* آخرین مشکل‌های اتصال (دامنه‌ای که مجاز نیست، توکن اشتباه) + زمان آخرین فرم و چت؛ برای وقتی «پیام‌ها به دنتیک نمی‌رسد» */
 function siteDiagHtml(){
   if(SITE.diag===undefined){ SITE.diag = null; api('site_diag').then(r=>{ SITE.diag = r || {}; render(); }).catch(()=>{ SITE.diag = {}; render(); }); }
   const D = SITE.diag; if(!D) return '<div class="de-hint">در حال خواندن…</div>';
   const when = t => { if(!t) return '—'; const f = isoToFaDateTime(t); return `${f.date} ${f.time||''}`; };
   const rows = (D.errors||[]).map(e=>`<div class="de-hint" style="color:#b03a2e">✗ ${siteEsc(e.message)}${e.detail ? ` — ${siteEsc(e.detail)}` : ''} <span class="num">(${fmtNum(+e.n)} بار، آخرین: ${when(e.last_at)})</span></div>`).join('');
-  return `<div class="de-hint">آخرین فرم دریافت‌شده: <b class="num">${when(D.lastForm)}</b> — آخرین فعالیت گفتگو: <b class="num">${when(D.lastChat)}</b> <a class="cust-link" onclick="SITE.diag=undefined;render()">تازه‌سازی</a></div>
+  return `<div class="de-hint">آخرین فرم دریافت‌شده: <b class="num">${when(D.lastForm)}</b> — آخرین فعالیت چت: <b class="num">${when(D.lastChat)}</b> <a class="cust-link" onclick="SITE.diag=undefined;render()">تازه‌سازی</a></div>
     ${rows || '<div class="de-hint" style="color:#2e7d46">✓ تا الان درخواست ردشده‌ای ثبت نشده. اگر پیام‌ها نمی‌رسند، در وردپرس: تنظیمات › DENTIK › «تست اتصال به DENTIK» را بزنید.</div>'}`;
 }
 /* ---- نصب و تنظیمات ---- */
@@ -243,15 +243,15 @@ function pageSiteInstall(){
   /* مقداری که باید کپی شود: فقط‌خواندنی با دکمهٔ کپی کنارش */
   const cp = (id, v, o) => { o = o || {}; return `<div class="st-cp ${o.big ? 'big' : ''} ${o.area ? 'area' : ''}">${o.area ? `<textarea readonly id="${id}" rows="${o.rows||3}" onclick="this.select()">${siteEsc(v)}</textarea>` : `<input readonly id="${id}" value="${siteEsc(v)}" onclick="this.select()"/>`}<button type="button" class="st-cpb" title="کپی" aria-label="کپی" onclick="siteCopyId('${id}', this)">${SITE_ICO_COPY}</button></div>`; };
   const card = (title, sub, inner) => `<div class="st-card"><div class="st-ch"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div>${inner}</div>`;
-  const secs = [['conn', 'اتصال و نصب'], ['chat', 'ویجت گفتگو'], ['forms', 'فرم‌ها و فرصت‌ها'], ['sec', 'امنیت'], ['diag', 'عیب‌یابی']];
+  const secs = [['conn', 'اتصال و نصب'], ['chat', 'چت بات'], ['forms', 'فرم‌ها و فرصت‌ها'], ['sec', 'امنیت'], ['diag', 'عیب‌یابی']];
   const cur = secs.some(x=>x[0]===SITE.sec) ? SITE.sec : 'conn';
   const sec = (id, inner) => `<section class="st-sec" data-s="${id}" ${id===cur ? '' : 'hidden'}>${inner}</section>`;
   const body = `<div class="st-wrap">
     <div class="st-tabs">${secs.map(([id, l])=>`<button type="button" class="chip-filter ${id===cur ? 'active' : ''}" data-s="${id}" onclick="siteSetSec('${id}')">${l}</button>`).join('')}</div>
     ${sec('conn', `
       ${card('اتصال', 'سایت به دنتیک وصل شود', `
-        <label class="ts-row"><input type="checkbox" id="st-on" ${c.enabled?'checked':''} ${dis}/> سایت به DENTIK وصل باشد (فرم‌ها، گفتگو و شمارش بازدید)</label>
-        <label class="ts-row"><input type="checkbox" id="st-chat" ${c.chat?'checked':''} ${dis}/> ویجت گفتگوی آنلاین روی سایت نمایش داده شود</label>
+        <label class="ts-row"><input type="checkbox" id="st-on" ${c.enabled?'checked':''} ${dis}/> سایت به DENTIK وصل باشد (فرم‌ها، چت و شمارش بازدید)</label>
+        <label class="ts-row"><input type="checkbox" id="st-chat" ${c.chat?'checked':''} ${dis}/> چت بات روی سایت نمایش داده شود</label>
         <div class="field"><label>دامنه‌های سایت (هر کدام در یک خط)</label><textarea id="st-origins" ${dis} rows="3" style="direction:ltr;text-align:left" placeholder="https://www.example.ir&#10;https://example.ir">${siteEsc((c.origins||[]).join('\n'))}</textarea>
           <div class="de-hint">فقط درخواست‌های همین دامنه‌ها پذیرفته می‌شود؛ www، http/https و زیردامنه‌ها (مثلاً new.denro.ir برای denro.ir) خودکار حساب می‌شوند.</div></div>`)}
       ${c.key ? card('توکن سایت و نصب', 'یکی از دو روش نصب کافی است', `
@@ -259,32 +259,45 @@ function pageSiteInstall(){
           ${ed ? `<div class="st-new"><button type="button" class="btn secondary" onclick="siteSaveSettings(true)">ساخت توکن تازه</button><span>با ساخت توکن تازه، توکن و کد نصب قبلی از کار می‌افتد؛ باید در سایت عوض شود.</span></div>` : ''}</div>
         <div class="st-way"><b>روش ۱ — وردپرس (پیشنهادی)</b>
           <a class="btn secondary" href="${base}downloads/dentik-connect.zip?v=${SITE_PLUGIN_VER}" download>دانلود افزونه DENTIK Connect</a>
-          <div class="de-hint">وردپرس › افزونه‌ها › افزودن › بارگذاری افزونه › فعال‌سازی؛ بعد در تنظیمات › DENTIK فقط «توکن سایت» بالا را بگذارید. گفتگو و همهٔ فرم‌های فرم‌ساز همان‌جا (با کد کوتاه آمادهٔ کپی) کار می‌کنند.</div></div>
+          <div class="de-hint">وردپرس › افزونه‌ها › افزودن › بارگذاری افزونه › فعال‌سازی؛ بعد در تنظیمات › DENTIK فقط «توکن سایت» بالا را بگذارید. چت و همهٔ فرم‌های فرم‌ساز همان‌جا (با کد کوتاه آمادهٔ کپی) کار می‌کنند.</div></div>
         <div class="st-way"><b>روش ۲ — کد نصب (هر سایتی)</b>
           <div class="field" style="margin:6px 0 0">${cp('st-code', code, { area:true, rows:2 })}</div>
           <div class="de-hint">این کد را در فوتر سایت بگذارید (بالای بستن body). اگر افزونه را نصب کرده‌اید، نیازی به این کد نیست؛ هر دو هم‌زمان لازم نیست.</div></div>`)
         : card('توکن سایت و نصب', '', '<div class="de-hint">بعد از اولین ذخیره، توکن و کد نصب ساخته می‌شود.</div>')}`)}
-    ${sec('chat', card('ویجت گفتگو', 'ظاهر و پیام‌ها', `
+    ${sec('chat', card('چت بات', 'ظاهر و پیام‌ها', `
       <div class="co-grid">${f('st-title', 'عنوان', c.title)}${f('st-agent', 'زیرعنوان (نام پشتیبانی)', c.agentName)}
         <div class="field"><label>رنگ</label><input id="st-color" type="color" ${dis} value="${siteEsc(c.color||'#111111')}" style="height:42px;padding:4px"/></div></div>
-      ${f('st-greet', 'پیام خوشامد', c.greeting)}${f('st-off', 'پیام بعد از اولین پیام مشتری (همراه با فرم نام و شماره)', c.offline)}`))}
+      ${f('st-greet', 'پیام خوشامد', c.greeting)}`) + card('ساعت پاسخگویی', 'خارج از این ساعت‌ها پیام زیر برای مخاطب فرستاده می‌شود', siteHoursHtml(c, dis)))}
     ${sec('forms', card('فرم‌ها و فرصت‌ها', 'فرصت‌هایی که از سایت می‌آیند', `
       <div class="field"><label>گزینه‌های «کالای مورد نظر شما» (هر کدام در یک خط)</label><textarea id="st-products" ${dis} rows="4">${siteEsc((c.products||[]).join('\n'))}</textarea></div>
       <div class="field" style="max-width:320px"><label>مسئول پیگیری فرصت‌های سایت</label>${mkSelectHtml('st-owner', APP_USERS.map(u=>[u.id, u.fullName]), c.ownerUserId||'', '— بدون مسئول —', dis)}</div>`))}
     ${sec('sec', card('ضد ربات و هرزنامه', '', `
-      <div class="co-grid">${f('st-chatlim', 'سقف گفتگوی تازه در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.chatLimit ?? 60))}${f('st-formlim', 'سقف فرم در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.formLimit ?? 20))}</div>
-      <div class="de-hint">این سقف برای کل گفتگوهای سایت نیست؛ فقط جلوی ربات‌هایی را می‌گیرد که از یک آی‌پی پشت‌سرهم گفتگو یا فرم می‌سازند. مشتری‌هایی که از اینترنت‌های مختلف می‌آیند هر تعداد باشند پذیرفته می‌شوند.</div>`))}
+      <div class="co-grid">${f('st-chatlim', 'سقف چت تازه در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.chatLimit ?? 60))}${f('st-formlim', 'سقف فرم در ساعت از یک اینترنت (۰ = بی‌سقف)', faDigits(c.formLimit ?? 20))}</div>
+      <div class="de-hint">این سقف برای کل چت‌های سایت نیست؛ فقط جلوی ربات‌هایی را می‌گیرد که از یک آی‌پی پشت‌سرهم چت یا فرم می‌سازند. مشتری‌هایی که از اینترنت‌های مختلف می‌آیند هر تعداد باشند پذیرفته می‌شوند.</div>`))}
     ${sec('diag', card('عیب‌یابی اتصال', 'آخرین فعالیت و درخواست‌های ردشده', siteDiagHtml()))}
     ${ed ? `<div class="st-save"><button class="btn" onclick="siteSaveSettings(false)">ثبت</button></div>` : ''}
   </div>`;
   return pageShell({ title:'سایت', body });
 }
+/* ساعت پاسخگویی چت بات: روزهای هفته + از/تا (چرخ ساعت) + پیامِ خارج از ساعت که بعد از گرفتن اطلاعات تماس برای مخاطب می‌رود */
+const SITE_DAYS = ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
+function siteHoursHtml(c, dis){
+  const h = c.hours || { on:false, days:[0,1,2,3,4], from:'09:00', to:'17:00' };
+  if(SITE.hoursFor!==c){ SITE.hoursFor = c; scState('siteHF').time = h.from; scState('siteHT').time = h.to; SITE.hoursOn = !!h.on; SITE.hoursDays = (h.days||[]).slice(); }
+  const on = SITE.hoursOn;
+  return `<label class="ts-row"><input type="checkbox" id="st-hon" ${on?'checked':''} ${dis} onchange="SITE.hoursOn=this.checked;render()"/> برای چت بات ساعت پاسخگویی تعریف شود</label>
+    ${on ? `<div class="st-days">${SITE_DAYS.map((d, i)=>`<button type="button" class="chip-filter ${SITE.hoursDays.includes(i)?'active':''}" ${dis} onclick="siteToggleDay(${i})">${d}</button>`).join('')}</div>
+    <div class="co-grid"><div class="field"><label>از ساعت</label>${scTimeRowHtml('siteHF')}</div><div class="field"><label>تا ساعت</label>${scTimeRowHtml('siteHT')}</div></div>` : ''}
+    <div class="field"><label>پیام خارج از ساعت پاسخگویی (بعد از دریافت نام و شمارهٔ مخاطب برایش ارسال می‌شود)</label><textarea id="st-off" ${dis} rows="2">${siteEsc(c.offline||'')}</textarea></div>`;
+}
+function siteToggleDay(i){ const a = SITE.hoursDays, k = a.indexOf(i); if(k>=0) a.splice(k, 1); else a.push(i); a.sort((x, y)=>x-y); render(); }
+function siteHoursRead(){ return { on: !!SITE.hoursOn, days: SITE.hoursDays||[], from: scState('siteHF').time || '09:00', to: scState('siteHT').time || '17:00' }; }
 async function siteSaveSettings(newKey, newWebhook){
   if(newWebhook && !await dkConfirm('توکن وبهوک تازه ساخته شود؟ هر سیستمی که توکن قبلی را دارد از کار می‌افتد.')) return;
   if(newKey && !await dkConfirm('توکن تازه ساخته شود؟ تا توکن را در افزونه یا کد نصب سایت عوض نکنید، سایت قطع می‌ماند.')) return;
   const v = id => (document.getElementById(id)||{}).value || '', lines = id => v(id).split('\n').map(s=>s.trim()).filter(Boolean);
   const body = { enabled: !!(document.getElementById('st-on')||{}).checked, chat: !!(document.getElementById('st-chat')||{}).checked, origins: lines('st-origins'), title:v('st-title'), agentName:v('st-agent'),
-    color:v('st-color'), greeting:v('st-greet'), offline:v('st-off'), products: lines('st-products'), ownerUserId: +v('st-owner')||0, chatLimit: +toLatinDigits(v('st-chatlim'))||0, formLimit: +toLatinDigits(v('st-formlim'))||0, newKey: !!newKey, newWebhook: !!newWebhook };
+    color:v('st-color'), greeting:v('st-greet'), offline:v('st-off'), hours:siteHoursRead(), products: lines('st-products'), ownerUserId: +v('st-owner')||0, chatLimit: +toLatinDigits(v('st-chatlim'))||0, formLimit: +toLatinDigits(v('st-formlim'))||0, newKey: !!newKey, newWebhook: !!newWebhook };
   if(body.enabled && !body.origins.length){ alert('دامنهٔ سایت را وارد کنید (مثلاً https://www.example.ir).'); return; }
   try{ await api('site_settings_save', {method:'POST', body}); SITE.cfg = null; showToast('ثبت شد'); render(); }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
@@ -293,7 +306,7 @@ ICO.globe = ICO.globe || '<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 function setSiteTab(t){ state.siteTab = t; render(); }
 /* ======================= ثبت در منو: بعد از منابع انسانی ======================= */
 DOMAINS.site = { title:'سایت', key:'siteTab', setter:'setSiteTab', pre:()=>{ if(!MK.loaded && canMk()) loadMkData().then(render); }, tabs:[
-  ['chats','گفتگو', ()=>perm('siteChat.view'), 'site', ()=>pageSiteChats()],
+  ['chats','چت بات', ()=>perm('siteChat.view'), 'site', ()=>pageSiteChats()],
   ['forms','فرم', ()=>perm('siteForm.view'), 'site', ()=>pageSiteForms()],
 ]};
 HUB_TAB_KEY.site = 'siteTab';

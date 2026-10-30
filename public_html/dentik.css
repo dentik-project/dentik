@@ -3605,3 +3605,19 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sb-sel{ text-align:right !important; text-align-last:right !important; color:var(--ink-faint) !important; font-weight:500; cursor:pointer;
   background:transparent url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='9' height='6' viewBox='0 0 10 6' fill='none' stroke='%23999' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M1 1l4 4 4-4'/></svg>") no-repeat right 1px center !important; padding-right:14px !important; padding-left:2px !important; }
 .sb-sel:hover{ color:var(--ink-soft,#555) !important; }
+/* دن‌چَت: مینیمال و خاکستری تیره (بدون آبی)، خط نازک بین چت‌ها، آیکون‌های تک‌رنگ، ارسال = فلش رو به بالا */
+.dkc-ht b, .dkc-cr b{ color:#2B2B29; font-weight:700; }
+.dkc-ht b{ font-size:14px; }
+.dkc-list{ padding:0 6px 6px; }
+.dkc-list > li + li{ border-top:1px solid rgba(20,18,14,.07); margin:0 10px; }
+.dkc-ci{ border-radius:10px; padding:10px 6px; }
+.dkc-av{ background:#E9E9E6; color:#4A4A47; }
+.dkc-ib{ color:#3A3A38; }
+.dkc-ib svg{ display:block; }
+.dkc-tk.seen{ color:#2B2B29 !important; } .dkc-m.mine .dkc-tk.seen{ color:#fff !important; }
+.dkc-send{ transform:none !important; display:inline-flex; align-items:center; justify-content:center; padding:0; }
+.dkc-dl{ border:0; background:transparent; color:#111; width:30px; height:30px; border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; }
+.dkc-dl:hover{ background:rgba(0,0,0,.07); }
+.dkc-m.mine .dkc-dl{ color:#fff; } .dkc-m.mine .dkc-dl:hover{ background:rgba(255,255,255,.18); }
+.dkc-fab:focus-visible{ outline-color:#555; }
+.st-days{ display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }

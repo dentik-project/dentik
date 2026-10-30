@@ -7,7 +7,18 @@ function site_cfg(PDO $pdo) {
     $c = is_array($c) ? $c : [];
     return $c + ['enabled' => false, 'key' => '', 'webhookToken' => '', 'origins' => [], 'title' => 'گفتگو با دنتیک', 'greeting' => 'سلام، چطور می‌تونم راهنماییتون کنم؟',
         'offline' => 'کارشناسان ما به‌زودی پاسخ می‌دهند؛ برای تماس، شماره‌تان را بگذارید.', 'agentName' => 'پشتیبانی دنتیک', 'color' => '#111111',
-        'products' => ['دوچرخه برقی', 'موتور برقی', 'اسکوتر برقی', 'دوچرخه', 'لوازم جانبی و قطعات', 'سایر'], 'ownerUserId' => 0, 'chat' => true, 'chatLimit' => 60, 'formLimit' => 20];
+        'products' => ['دوچرخه برقی', 'موتور برقی', 'اسکوتر برقی', 'دوچرخه', 'لوازم جانبی و قطعات', 'سایر'], 'ownerUserId' => 0, 'chat' => true, 'chatLimit' => 60, 'formLimit' => 20,
+        'hours' => ['on' => false, 'days' => [0, 1, 2, 3, 4], 'from' => '09:00', 'to' => '17:00']];
+}
+// ساعت پاسخگویی چت بات (به وقت تهران؛ روزهای هفته از شنبه=۰ تا جمعه=۶). خاموش یا نامعتبر = همیشه در ساعت پاسخگویی
+function site_in_hours(array $cfg) {
+    $h = $cfg['hours'] ?? null; if (!is_array($h) || empty($h['on'])) return true;
+    try { $n = new DateTime('now', new DateTimeZone('Asia/Tehran')); } catch (Exception $e) { return true; }
+    $day = ((int)$n->format('w') + 1) % 7;
+    if (!in_array($day, array_map('intval', (array)($h['days'] ?? [])), true)) return false;
+    $t = $n->format('H:i'); $f = (string)($h['from'] ?? '00:00'); $to = (string)($h['to'] ?? '23:59');
+    if (!preg_match('/^\d{2}:\d{2}$/', $f) || !preg_match('/^\d{2}:\d{2}$/', $to)) return true;
+    return $f <= $to ? ($t >= $f && $t < $to) : ($t >= $f || $t < $to);   /* بازهٔ شبانه مثل ۲۲:۰۰ تا ۰۶:۰۰ هم درست کار می‌کند */
 }
 function site_ip_hash() { return substr(sha1(($_SERVER['REMOTE_ADDR'] ?? '') . '|dentik-site'), 0, 16); }
 function site_day_key() { [$y, $m, $d] = getCurrentPersianYMD_server(); return fin_date_key($y, $m, $d); }

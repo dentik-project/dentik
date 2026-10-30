@@ -18,7 +18,7 @@ function chat_uid() { return (int)($_SESSION['user_id'] ?? 0); }
 // عضو فعال گفتگو؛ وگرنه ۴۰۳
 function chat_member($pdo, $convId) {
     $st = $pdo->prepare("SELECT * FROM chat_members WHERE conv_id=? AND user_id=? AND left_at IS NULL"); $st->execute([(int)$convId, chat_uid()]);
-    $m = $st->fetch(); if (!$m) fail('به این گفتگو دسترسی ندارید', 403); return $m;
+    $m = $st->fetch(); if (!$m) fail('به این چت دسترسی ندارید', 403); return $m;
 }
 function chat_active_user($pdo, $uid) { $st = $pdo->prepare("SELECT COUNT(*) FROM users WHERE id=? AND active=1"); $st->execute([(int)$uid]); return (int)$st->fetchColumn() > 0; }
 function chat_system_msg($pdo, $convId, $text) {

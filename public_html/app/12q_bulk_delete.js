@@ -1,11 +1,11 @@
-/* ======================= حذف گروهی (فرصت، لید، اقدام، یادداشت) و حذف گفتگوی سایت =======================
+/* ======================= حذف گروهی (فرصت، لید، اقدام، یادداشت) و حذف چت سایت =======================
    ردیف‌ها را با تیک انتخاب می‌کنند و در نوار بالای جدول «حذف» می‌زنند؛ هم «حذف» و هم «حذف گروهی» همان بخش لازم است. */
 const BULK_DEL = {
   opportunity:{ api:'crm_bulk_delete', what:'فرصت', after:async()=>{ await loadMkData(); } },
   crmAction:  { api:'crm_bulk_delete', what:'اقدام', after:async()=>{ CRMX.intsKey = ''; } },
   note:       { api:'crm_bulk_delete', what:'یادداشت', after:async()=>{ CRMX.notesKey = ''; } },
   lead:       { api:'customers_bulk_delete', what:'لید', after:async()=>{ if(typeof loadCustomers==='function') await loadCustomers(); } },
-  siteChat:   { api:'site_chat_delete', what:'گفتگو', after:async()=>{ await siteLoadChats(); } },
+  siteChat:   { api:'site_chat_delete', what:'چت', after:async()=>{ await siteLoadChats(); } },
 };
 const bulkDelAllowed = kind => perm(`${kind}.delete`) && perm(`${kind}.bulkDelete`);
 /* دکمهٔ «حذف» برای bulkActions جدول؛ اگر دسترسی نباشد چیزی برنمی‌گرداند */
@@ -22,6 +22,6 @@ async function bulkDelRun(kind, rows, tableKey){
   }catch(e){ alert(e.message||'خطا در حذف'); }
 }
 async function siteChatDelete(id){
-  if(!await dkConfirm('این گفتگو با همهٔ پیام‌هایش حذف شود؟ فرصت یا شخصی که از آن ساخته شده می‌ماند.')) return;
+  if(!await dkConfirm('این چت با همهٔ پیام‌هایش حذف شود؟ فرصت یا شخصی که از آن ساخته شده می‌ماند.')) return;
   try{ await api('site_chat_delete', {method:'POST', body:{ id }}); state.siteChat = null; await siteLoadChats(); render(); }catch(e){ alert(e.message||'خطا در حذف'); }
 }

@@ -197,6 +197,10 @@ switch ($action) {
         // فقط نام و شماره روی گفتگو ذخیره می‌شود؛ فرصت را کارشناس در صورت نیاز با دکمهٔ «ثبت فرصت» می‌سازد
         $pdo->prepare("UPDATE site_chats SET name=?, mobile=?, last_at=NOW(), unread_agent=unread_agent+1 WHERE id=?")->execute([$name, $mobile, (int)$chat['id']]);
         $pdo->prepare("INSERT INTO site_chat_messages (chat_id, sender, kind, text) VALUES (?, 'visitor', 'form', ?)")->execute([(int)$chat['id'], "$name — $mobile"]);
+        // خارج از ساعت پاسخگویی: بعد از گرفتن اطلاعات تماس، پیام تنظیم‌شده برای مخاطب فرستاده می‌شود
+        if (!site_in_hours($cfg) && trim((string)($cfg['offline'] ?? '')) !== '') {
+            try { $pdo->prepare("INSERT INTO site_chat_messages (chat_id, sender, kind, text) VALUES (?, 'agent', 'bot', ?)")->execute([(int)$chat['id'], (string)$cfg['offline']]); } catch (PDOException $e) {}
+        }
         reply(['ok' => true, 'visitor' => $chat['visitor']]);
     }
     // «در حال تایپ…» بازدیدکننده

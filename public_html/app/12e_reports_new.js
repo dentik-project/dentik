@@ -2,7 +2,7 @@
    CRM: تبدیل مراحل، پیش‌بینی فروش، دلایل از دست رفتن، سرعت پیگیری، RFM، کوهورت، ارزش مشتری (CLV/CAC)، روند NPS
    کالا و خرید: گردش موجودی (DIO)، نقطهٔ سفارش، حاشیهٔ سود دسته، روند قیمت خرید
    حسابداری: سربه‌سر، نسبت‌های مالی، انحراف بودجه · منابع انسانی: غیبت و تأخیر، مانده مرخصی، هزینهٔ نیرو
-   کارها: تسک به‌موقع · ارتباطات: عملکرد گفتگو. همه با بازهٔ مشترک گزارش‌ها (rptPeriod). */
+   کارها: تسک به‌موقع · ارتباطات: عملکرد چت. همه با بازهٔ مشترک گزارش‌ها (rptPeriod). */
 const rnKeyDay = k => k ? mkDayNum(String(Math.floor(k/10000)), MONTHS[Math.floor(k%10000/100)-1], String(k%100)) : null;
 const rnSaleKey = s => finKey(s.year, s.month, s.day);
 const rnIsoKey = iso => { if(!iso) return 0; const f = isoToFaDateTime(iso); const m = toLatinDigits(String(f.date||'')).match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/); return m ? +m[1]*10000 + +m[2]*100 + +m[3] : 0; };
@@ -461,7 +461,7 @@ let RN_CHAT = { key:'', rows:null, busy:false };
 function rptChatPerfHtml(){
   const P = rptPeriod(), key = `${P.a}-${P.b}`;
   if(RN_CHAT.key!==key && !RN_CHAT.busy){ RN_CHAT.busy = true; api(`site_chat_stats&from=${rnIso(P.a || 14000101)}&to=${rnIso(Math.min(P.b, 14991229))}`).then(r=>{ RN_CHAT.rows = r||[]; RN_CHAT.key = key; }).catch(()=>{ RN_CHAT.rows = []; RN_CHAT.key = key; }).finally(()=>{ RN_CHAT.busy = false; render(); }); }
-  if(!RN_CHAT.rows || RN_CHAT.key!==key) return rnWait('عملکرد گفتگو');
+  if(!RN_CHAT.rows || RN_CHAT.key!==key) return rnWait('عملکرد چت بات');
   const sec = (a, b) => a && b ? (new Date(b.replace(' ', 'T')) - new Date(a.replace(' ', 'T')))/1000 : null;
   const C = RN_CHAT.rows.map(c=>({ ...c, resp: sec(c.first_visitor, c.first_agent), k: rnIsoKey(c.created_at) }));
   const withV = C.filter(c=>c.first_visitor), answered = withV.filter(c=>c.first_agent), times = answered.map(c=>c.resp).filter(x=>x!==null && x>=0).sort((a, b)=>a-b);
@@ -469,12 +469,12 @@ function rptChatPerfHtml(){
   const by = {}; C.forEach(c=>{ const d = c.k || 0; const r = by[d] || (by[d] = { k:d, n:0, ans:0, leads:0, contact:0, t:[] }); r.n++; if(c.first_agent) r.ans++; if(+c.lead_id) r.leads++; if(+c.has_contact) r.contact++; if(c.resp!==null && c.resp>=0) r.t.push(c.resp); });
   const med = a => { const s = a.slice().sort((x, y)=>x-y); return s.length ? s[Math.floor(s.length/2)] : null; };
   const cols = [
-    { id:'d', label:'روز', sort:r=>r.k, text:r=>rptDate(r.k), cell:r=>`<span class="num">${rptDate(r.k)}</span>` }, rnNum('n', 'گفتگو', r=>r.n), rnNum('ans', 'پاسخ‌داده', r=>r.ans), rnPctCol('ap', 'نرخ پاسخ', r=>r.ans, r=>r.n),
+    { id:'d', label:'روز', sort:r=>r.k, text:r=>rptDate(r.k), cell:r=>`<span class="num">${rptDate(r.k)}</span>` }, rnNum('n', 'چت', r=>r.n), rnNum('ans', 'پاسخ‌داده', r=>r.ans), rnPctCol('ap', 'نرخ پاسخ', r=>r.ans, r=>r.n),
     { id:'t', label:'میانهٔ زمان اولین پاسخ', sort:r=>med(r.t)||0, text:r=>med(r.t)||'', cell:r=>fmtT(med(r.t)) }, rnNum('contact', 'شماره داده', r=>r.contact), rnNum('leads', 'فرصت', r=>r.leads), rnPctCol('cv', 'تبدیل به فرصت', r=>r.leads, r=>r.n),
   ];
   const leads = C.filter(c=>+c.lead_id).length;
-  return rptShell('عملکرد گفتگو', `${rptKpis([dbKpi('گفتگو', fmtNum(C.length), `${fmtNum(withV.length)} با پیام`), dbKpi('نرخ پاسخ', rptPct(answered.length, withV.length), ''), dbKpi('میانهٔ زمان اولین پاسخ', fmtT(median), ''), dbKpi('تبدیل به فرصت', rptPct(leads, C.length), `${fmtNum(leads)} فرصت`)])}
-    ${dentikTable('rptChatPerf', { cols, list:Object.values(by).sort((a, b)=>b.k-a.k), totals:true, emptyText:'در این بازه گفتگویی نبوده' })}${rptNote('زمان اولین پاسخ = از اولین پیام بازدیدکننده تا اولین پاسخ کارشناس. میانه (نه میانگین) تا چند گفتگوی شبانه نتیجه را خراب نکنند.')}`);
+  return rptShell('عملکرد چت بات', `${rptKpis([dbKpi('چت', fmtNum(C.length), `${fmtNum(withV.length)} با پیام`), dbKpi('نرخ پاسخ', rptPct(answered.length, withV.length), ''), dbKpi('میانهٔ زمان اولین پاسخ', fmtT(median), ''), dbKpi('تبدیل به فرصت', rptPct(leads, C.length), `${fmtNum(leads)} فرصت`)])}
+    ${dentikTable('rptChatPerf', { cols, list:Object.values(by).sort((a, b)=>b.k-a.k), totals:true, emptyText:'در این بازه چتی نبوده' })}${rptNote('زمان اولین پاسخ = از اولین پیام بازدیدکننده تا اولین پاسخ کارشناس. میانه (نه میانگین) تا چند چت شبانه نتیجه را خراب نکنند.')}`);
 }
 
 /* ---------- بازاریابی: هزینه به تفکیک دستهٔ استاندارد ---------- */
@@ -557,7 +557,7 @@ function rptMkFinanceHtml(){
   add('hr', 'payroll', ['staffCost','هزینهٔ نیرو', hrP, ()=>hrReady(rptStaffCostHtml), true]);
   add('hr', 'staffCost', ['training','آموزش', ()=>perm('trainingReport.view'), trnReportHtml, true]);
   add('perf', 'tasks', ['onTime','تسک به‌موقع', ()=>perm('task.view'), rptTasksOnTimeHtml, true]);
-  /* ارتباطات: «سایت» و «گفتگو» دو گزارش یک تب */
-  RPT_GROUPS.site = { key:'repSiteTab', items:[['site','سایت', ()=>perm('report.site'), ()=>pageSiteReport(), true], ['chat','عملکرد گفتگو', ()=>perm('report.site'), rptChatPerfHtml, true], ['siteLeads','فرصت‌ها و فروش', ()=>perm('report.site') && canMk(), rptSiteLeadsHtml, true]] };
+  /* ارتباطات: «سایت» و «چت» دو گزارش یک تب */
+  RPT_GROUPS.site = { key:'repSiteTab', items:[['site','سایت', ()=>perm('report.site'), ()=>pageSiteReport(), true], ['chat','عملکرد چت بات', ()=>perm('report.site'), rptChatPerfHtml, true], ['siteLeads','فرصت‌ها و فروش', ()=>perm('report.site') && canMk(), rptSiteLeadsHtml, true]] };
   const t = DOMAINS.reports.tabs.find(x=>x[0]==='site'); if(t) t[4] = ()=>pageRptGroup('site');
 })();
