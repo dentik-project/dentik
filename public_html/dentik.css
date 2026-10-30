@@ -3599,3 +3599,9 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sb-sel{ background:transparent !important; padding:2px 2px; text-align:center; text-align-last:center; font-size:12px; font-weight:600; color:var(--ink-soft,#555); -webkit-appearance:none; appearance:none; max-width:120px; }
 .sb-sel:hover{ color:var(--ink); background:transparent !important; }
 .sb-ctx .sb-sel + .sb-sel::before{ content:''; }
+
+/* کسب‌وکار و سال مالی: راست‌چین، کمرنگ‌تر، با فلش کوچک جلویش که نشان بدهد انتخابی/چندگزینه‌ای است */
+.sb-ctx{ justify-content:flex-start; padding:0 14px; gap:14px; }
+.sb-sel{ text-align:right !important; text-align-last:right !important; color:var(--ink-faint) !important; font-weight:500; cursor:pointer;
+  background:transparent url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='9' height='6' viewBox='0 0 10 6' fill='none' stroke='%23999' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M1 1l4 4 4-4'/></svg>") no-repeat right 1px center !important; padding-right:14px !important; padding-left:2px !important; }
+.sb-sel:hover{ color:var(--ink-soft,#555) !important; }
