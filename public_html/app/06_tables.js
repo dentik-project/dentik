@@ -284,23 +284,18 @@ function dtRangeApply(key, col){
 const DT_SEL = {}, DT_SELKEY = {}, DT_BULK = {};
 const dtSelSet = key => DT_SEL[key] || (DT_SEL[key] = new Set());
 function dtSelRows(key){ const sel = dtSelSet(key), f = DT_SELKEY[key]; if(!f || !sel.size) return []; return (DT_FILTERED_LISTS[key]||[]).filter(r=>sel.has(String(f(r)))); }
+/* ردیف «انتخاب‌شده‌ها» پایین جدول، بالای ردیف جمع کل: زیر ستون تیک‌ها «#تعداد» و زیر هر ستون عددی جمع همان ستونِ ردیف‌های انتخاب‌شده */
+const DT_VIS = {};
 function dtBulkInner(key){
-  const rows = dtSelRows(key); if(!rows.length) return '';
-  const cols = (DT_COLS[key]||[]).filter(c=>c.total), o = DT_BULK[key] || {};
-  const sums = cols.map(c=>{ let v = ''; try{ v = c.total(rows); }catch(e){} return v ? `<span class="dt-bulk-sum">${dtLabelText(c)}: ${v}</span>` : ''; }).join('');
-  const acts = (o.actions||[]).map(([label, fn], i)=>`<button type="button" class="dt-bulk-btn" onclick="dtBulkRun('${key}',${i})">${label}</button>`).join('');
-  /* قفل گروهی فقط در «تأیید اسناد › قفل اسناد» (همان‌جا از bulkActions) */
-  const lock = false ? `<button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',true)">قفل</button><button type="button" class="dt-bulk-btn" onclick="dtBulkLock('${key}',false)">باز کردن قفل</button>` : '';
-  /* کارهای گروهی (حذف، اکسل، تأیید، …) در منوی «⋯ عملیات» بالای جدول‌اند؛ این نوار فقط تعداد و جمع انتخاب‌شده‌ها را نشان می‌دهد */
-  void acts; void lock;
-  return `<span class="dt-bulk-n"><b class="num">${fmtNum(rows.length)}</b> انتخاب‌شده</span>${sums}<span class="dt-bulk-acts"><span class="fin-dim" style="font-size:11.5px">کارهای گروهی در منوی ⋯ بالای جدول</span>
-    <button type="button" class="dt-bulk-btn dt-bulk-x" title="لغو انتخاب" onclick="dtSelAll('${key}', false)">${ICO.close}</button></span>`;
+  const rows = dtSelRows(key), V = DT_VIS[key]; if(!rows.length || !V) return '';
+  const cell = c => { if(!c.total) return ''; let v = ''; try{ v = c.total(rows); }catch(e){} return v || ''; };
+  return `<td class="dt-sel num" title="ردیف‌های انتخاب‌شده">#${fmtNum(rows.length)}</td>${V.cols.map(c=>`<td class="${V.align(c)}">${cell(c)}</td>`).join('')}${V.spacer}<td></td>`;
 }
 /* همهٔ ردیف‌های فهرست فعلی انتخاب‌اند؟ (نه با شمارش؛ شناسهٔ تکراری یا ردیف بی‌شناسه شمارش را به‌هم می‌ریخت و «لغو انتخاب» کار نمی‌کرد) */
 function dtAllSelected(key){ const f = DT_SELKEY[key], L = DT_FILTERED_LISTS[key] || [], s = dtSelSet(key); return !!f && L.length>0 && s.size>0 && L.every(r=>s.has(String(f(r)))); }
 function dtSelToggle(key){ dtSelAll(key, !dtAllSelected(key)); }
 function dtBulkRefresh(key){
-  const el = document.getElementById('dt-bulk-'+key); if(el) el.innerHTML = dtBulkInner(key);
+  const el = document.getElementById('dt-bulk-'+key); if(el){ const h = dtBulkInner(key); el.innerHTML = h; el.style.display = h ? '' : 'none'; }
   const all = document.getElementById('dt-selall-'+key), n = dtSelSet(key).size, full = dtAllSelected(key);
   if(all){ all.checked = full; all.indeterminate = n>0 && !full; }
 }
@@ -522,7 +517,10 @@ function dentikTable(key, o){
     }
     return out;
   }).join('');
-  const foot = o.totals!==false && list.length && vis.some(c=>c.total) ? `<tfoot><tr>${selOn ? '<td class="dt-sel"></td>' : ''}${vis.map(c=>`<td class="${align(c)}" data-l="${c.total ? 'جمع '+dtLabelText(c) : ''}">${c.total? c.total(list) : ''}</td>`).join('')}${spacerTd}<td></td></tr></tfoot>` : '';
+  if(selOn) DT_VIS[key] = { cols:vis, align, spacer:spacerTd };
+  const selRow = selOn ? (()=>{ const h = dtBulkInner(key); return `<tr class="dt-selsum" id="dt-bulk-${key}" ${h ? '' : 'style="display:none"'}>${h}</tr>`; })() : '';
+  const foot0 = o.totals!==false && list.length && vis.some(c=>c.total) ? `<tfoot>${selRow}<tr>${selOn ? '<td class="dt-sel"></td>' : ''}${vis.map(c=>`<td class="${align(c)}" data-l="${c.total ? 'جمع '+dtLabelText(c) : ''}">${c.total? c.total(list) : ''}</td>`).join('')}${spacerTd}<td></td></tr></tfoot>` : '';
+  const foot = foot0 || (selRow ? `<tfoot>${selRow}</tfoot>` : '');
   const aw = o.actionsWidth ? `${o.actionsWidth}px` : 'var(--dt-row-actions-width)';
   const spacerCol = o.compact ? `<col class="dt-spacer" style="width:100%">` : '';
   const clipW = tableCfg(key, 'clipWidth', 0);
@@ -538,7 +536,7 @@ function dentikTable(key, o){
       ${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn ${menuOpen?'on':''}" title="تنظیم ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}
     </div></div>`;
   const pager = paging && pageInfo.total > Math.min(pageInfo.pageSize, 10) ? `<div class="dt-foot dt-pagefoot">${dtPagerBarHtml(key, pageInfo)}</div>` : '';
-  return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}<!--DT_CHIPS-->${selOn ? `<div class="dt-bulk" id="dt-bulk-${key}">${dtBulkInner(key)}</div>` : ''}
+  return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}<!--DT_CHIPS-->
     <div class="dt-scroll ${o.nested?'dt-scroll-free':''}"><table class="dt ${o.compact?'dt-compact':''} ${o.cls||''} ${o.nested?'dt-nested':''} ${!o.nested?'dt-zebra':''}">
       <colgroup>${selOn ? '<col style="width:34px">' : ''}${vis.map(c=>`<col ${c.width?`style="width:${c.width}px"`:''}>`).join('')}${spacerCol}<col style="width:${aw}"></colgroup>
       <thead>
