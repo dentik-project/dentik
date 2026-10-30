@@ -814,7 +814,7 @@ function feedbackModalHtml(){
   const mine = MY_FEEDBACK.slice().sort((a,b)=>compareYMD(b.year,b.month,b.day, a.year,a.month,a.day));
   return stdFormHtml({ noRecActs:true, entity:'تیکت', isEdit:false, name:'', width:480, formKey:'feedback', onSave:`submitFeedback(true)`, onSaveStay:`submitFeedback(false)`, saveLabel:'ثبت و بستن', onClose:'closeFeedbackModal', body:`<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار داری، اینجا تیکت پشتیبانی ثبت کن</div>
       <div class="field"><label>عنوان</label><input id="fb-title" placeholder="فقط عنوان تیکت را بنویسید"/></div>
-      <div class="field"><label>اولویت <span class="fin-dim">(چقدر برایتان فوری است؟)</span></label>${fbPrioritySelect('fb-priority', 'medium')}</div>
+      <div class="field"><label>اولویت</label>${fbPrioritySelect('fb-priority', 'medium')}</div>
       <div class="field"><label>شرح</label><textarea id="fb-text" style="min-height:90px" placeholder="مشکل را کامل و با جزئیات شرح دهید: در کدام صفحه، چه کاری کردید و چه اتفاقی افتاد"></textarea></div>
 
       <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border)">
@@ -925,7 +925,7 @@ function pageFeedbackAdmin(){
   ];
   const key = 'feedback-'+activeTab;
   return pageShell({ title:'تیکت', tabs: stdTabsHtml(tabs, activeTab, 'setFeedbackAdminTab'),
-    tools:`${dateFilterDropdownHtml('fbAdmin')}${dtSearchBoxHtml(key, cols)}<button class="btn" onclick="openFeedbackAdminForm()">+ ثبت تیکت پشتیبانی</button>`, body:`
+    tools:`${dateFilterDropdownHtml('fbAdmin')}${dtSearchBoxHtml(key, cols)}<button class="btn" onclick="openFeedbackAdminForm()">+ تیکت</button>`, body:`
   ${dentikTable(key, { cols, list:items, emptyText:'موردی نیست', rowClick:f=>`openFeedbackAdminForm(${f.id})` })}
   ${resolveFeedbackModalHtml()}
   ${feedbackAdminFormHtml()}
@@ -940,8 +940,8 @@ function feedbackAdminFormHtml(){
   if(st.id && !f){ state.feedbackAdminForm = null; return ''; }
   const q = v => String(v||'').replace(/"/g,'&quot;');
   const assignee = f ? (f.assigneeId || defaultAdminUserId()) : defaultAdminUserId();
-  return stdFormHtml({ noRecActs:true, recordId: f? f.id : null, entity:'تیکت', isEdit:!!f, name: f? (f.title || (f.text||'').slice(0,40)) : '', width:520, formKey:'feedback', saveLabel: f ? null : 'ثبت تیکت پشتیبانی',
-    onSave:'saveFeedbackAdminForm()', onClose:'closeFeedbackAdminForm', onDelete: f? `deleteFeedback(${f.id})` : null, body:`
+  return stdFormHtml({ noRecActs:true, recordId: f? f.id : null, entity:'تیکت', isEdit:!!f, name: f? (f.title || (f.text||'').slice(0,40)) : '', width:520, formKey:'feedback', saveLabel: f ? null : 'ثبت و بستن',
+    onSave:'saveFeedbackAdminForm()', onSaveStay: f ? null : 'saveFeedbackAdminForm(true)', onClose:'closeFeedbackAdminForm', onDelete: f? `deleteFeedback(${f.id})` : null, body:`
       ${f? `<div class="tf-note" style="margin-top:0">ثبت‌کننده: ${f.fullName||'—'} — ${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</div>` : ''}
       <div class="field"><label>عنوان</label><input id="fba-title" value="${q(f && f.title)}" placeholder="مثلاً: خطا در ثبت فروش"/></div>
       <div class="field"><label>شرح</label><textarea id="fba-text" style="height:110px">${f? (f.text||'').replace(/</g,'&lt;') : ''}</textarea></div>
@@ -952,7 +952,7 @@ function feedbackAdminFormHtml(){
       </div>
       ${f && f.status==='done'? `<div class="field"><label>نتیجه (یادداشت رفع)</label><textarea id="fba-note" style="height:80px">${(f.resolutionNote||'').replace(/</g,'&lt;')}</textarea></div>` : ''}` });
 }
-async function saveFeedbackAdminForm(){
+async function saveFeedbackAdminForm(stay){
   const st = state.feedbackAdminForm; if(!st) return;
   const f = st.id ? FEEDBACK_LIST.find(x=>x.id===st.id) : null;
   const title = document.getElementById('fba-title').value.trim();
@@ -967,9 +967,9 @@ async function saveFeedbackAdminForm(){
       const extra = stEl.value==='done' ? { resolutionNote: noteEl? noteEl.value.trim() : (f.resolutionNote||''), resolvedYear: f.resolvedYear||today.year, resolvedMonth: f.resolvedMonth||today.month, resolvedDay: f.resolvedDay||today.day } : null;
       await api('feedback_set_status', {method:'POST', body:Object.assign({id:f.id, status:stEl.value}, extra||{})});
     }
-    state.feedbackAdminForm = null;
+    if(stay && !f){ ['fba-title','fba-text'].forEach(i=>{ const e = document.getElementById(i); if(e) e.value = ''; }); SF_DIRTY['closeFeedbackAdminForm'] = false; } else state.feedbackAdminForm = null;
     await loadFeedbackList(); render();
-    showToast(f? 'تیکت ثبت شد' : 'تیکت پشتیبانی ثبت شد');
+    showToast(f? 'تیکت ثبت شد' : 'تیکت ثبت شد');
   }catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 async function deleteFeedback(id){
