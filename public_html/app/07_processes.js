@@ -426,7 +426,7 @@ function pageActivitiesTab(){
   const cols = [
     { id:'title', label:'فعالیت', align:'right', menuLabel:'فعالیت',
       sort:a=>a.title, filter:true, text:a=>a.title,
-      cell:a=>`<span style="font-weight:800;font-size:13px">${a.title}</span>${sortedSteps(a.id).length ? `<span class="act-nsteps num">${fmtNum(sortedSteps(a.id).length)} مرحله</span>` : ''}` },
+      cell:a=>`<span style="font-weight:800;font-size:13px">${a.title}</span>${actIsMultiGroup(a) && sortedSteps(a.id).length ? `<span class="act-nsteps num">${fmtNum(sortedSteps(a.id).length)} مرحله</span>` : ''}` },
     { id:'owner', label:'مسئول', width:130, sort:a=>activityOwnerLabel(a), cell:a=>activityOwnerLabel(a)||'—' },
     { id:'schedule', label:'زمان اجرا', width:150, sort:a=>activityScheduleLabel(a), cell:a=>activityScheduleLabel(a) },
     { id:'protocol', label:'پروتکل', width:64, cell:a=> isMultiStageProcess(a)
@@ -455,7 +455,7 @@ function pageActivitiesTab(){
           <div class="num" style="white-space:nowrap;color:var(--ink-soft)">${ld?fmtDate(ld,lm,ly):l.date}</div>
           <div style="flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${runLogTitle(l)}</div>
           <div>${statusBadge}</div>
-          <div class="num" style="color:var(--ink-faint)">${fmtNum(done)} / ${fmtNum(steps.length)}</div>
+          <div class="num" style="color:var(--ink-faint)">${steps.length>1 ? `${fmtNum(done)} / ${fmtNum(steps.length)}` : ''}</div>
         </div>`;
       }).join('')}`;
   };
@@ -859,6 +859,9 @@ function closeActivityModal(){
   render();
 }
 /* «در زمان مشخص»: فیلد زمان کنار همان دکمه باز می‌شود */
+function acTimingFieldHtml(mode, a){
+  return `<div class="field ac-timefield"><label>زمان انجام</label><div class="seg2"><button type="button" class="${mode==='process'?'on':''}" onclick="setAcTimingMode('process')">درخواست کاربر</button><button type="button" class="${mode==='date'?'on':''}" onclick="setAcTimingMode('date')">زمان مشخص</button></div>${mode==='date' ? `<div class="ac-sched">${scheduleFieldHtml('ac-sched', a)}</div>` : ''}</div>`;
+}
 function setAcTimingMode(mode){ const was = state.acTimingMode; state.acTimingMode = mode; render(); if(mode==='date' && was!=='date' && !scState('ac-sched').type && !scOpen('ac-sched')) scToggle('ac-sched'); }
 /* گروه جدول فرایندها: بیش از یک مرحله = چندمرحله‌ای؛ فرایندی که فقط یک مرحله دارد (مثل نظرسنجی مشتری) تک‌مرحله‌ای است */
 function actIsMultiGroup(a){ const n = sortedSteps(a.id).length; return n>1 || (n===0 && a.runMode==='staged'); }
@@ -880,18 +883,13 @@ function processAddEditModalHtml(a, isEdit){
   /* چیدمان: عنوان ← واحد و مسئول ← نوع و زمان انجام ← (چندمرحله‌ای) رفتن به مرحلهٔ بعد */
   return stdFormHtml({ entity:'فرایند', isEdit:isEdit, name:a? a.title : '', width:a? (pdIsStaged(a) ? 980 : 680) : 520, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
       <div class="field"><label>عنوان</label><input id="ac-title" value="${a?a.title:''}" placeholder="مثلاً: خدمات پس از فروش"/></div>
-      <div class="sf-row">
+      <div class="sf-row ac-row3">
         <div class="field"><label>واحد</label><select id="ac-dept">${DEPARTMENTS.map(d=>`<option ${a&&a.department===d?'selected':''}>${d}</option>`).join('')}</select></div>
         <div class="field"><label>مسئول</label><select id="ac-owner-role"><option value="">صاحب پرونده (کسی که فرایند را شروع می‌کند)</option>${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${sel(u.id, a && a.ownerRoleId)}>${u.fullName}</option>`).join('')}</select></div>
-      </div>
-      <div class="sf-row ac-row3">
         <div class="field"><label>نوع</label><select id="ac-run-mode" onchange="setAcStageMode(this.value)">
           <option value="unified" ${!staged?'selected':''}>تک‌مرحله‌ای</option><option value="staged" ${staged?'selected':''}>چندمرحله‌ای</option></select></div>
-        <div class="field"><label>زمان انجام</label>
-          <div class="ac-timing"><div class="seg2"><button type="button" class="${mode==='process'?'on':''}" onclick="setAcTimingMode('process')">به درخواست کاربر</button><button type="button" class="${mode==='date'?'on':''}" onclick="setAcTimingMode('date')">در زمان مشخص</button></div>
-          ${mode==='date'? `<div class="ac-sched">${scheduleFieldHtml('ac-sched', a)}</div>` : ''}</div>
-        </div>
       </div>
+      ${acTimingFieldHtml(mode, a)}
       ${staged ? `<div class="field"><label>رفتن به مرحلهٔ بعد</label><select id="ac-advance"><option value="manual" ${(!a||a.advanceMode!=='auto')?'selected':''}>دستی</option><option value="auto" ${a&&a.advanceMode==='auto'?'selected':''}>خودکار، با تکمیل مرحله</option></select></div>` : ''}`) });
 }
 function activityModalHtml(){
@@ -905,11 +903,7 @@ function activityModalHtml(){
   return stdFormHtml({ entity:'مرحله', isEdit:isEdit, name:a? a.title : '', width:a? 680 : 480, onSave:`saveActivityModal()`, onClose:'closeActivityModal', onDelete:a? `deleteActivity(${a.id})` : null, body:pdWrap(a, `
       <div class="field"><label>عنوان</label><input id="ac-title" value="${a?a.title:''}" placeholder="مثلاً: انتشار پست هفتگی اینستاگرام"/></div>
       <div class="field"><label>مسئول</label><select id="ac-owner-role">${APP_USERS.filter(u=>u.active).map(u=>`<option value="${u.id}" ${a&&a.ownerRoleId===u.id?'selected':''}>${u.fullName} (${(roleById(u.roleId)||{}).name||''})</option>`).join('')}</select></div>
-      <div class="field">
-        <label>زمان انجام</label>
-        <div class="ac-timing"><div class="seg2"><button type="button" class="${mode==='process'?'on':''}" onclick="setAcTimingMode('process')">به درخواست کاربر</button><button type="button" class="${mode==='date'?'on':''}" onclick="setAcTimingMode('date')">در زمان مشخص</button></div>
-        ${mode==='date'? `<div class="ac-sched">${scheduleFieldHtml('ac-sched', a)}</div>` : ''}</div>
-      </div>`) });
+      ${acTimingFieldHtml(mode, a)}`) });
 }
 async function saveActivityModal(){
   const title = document.getElementById('ac-title').value.trim();

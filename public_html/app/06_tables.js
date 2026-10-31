@@ -777,7 +777,12 @@ document.addEventListener('click', e=>{
   if(t.closest('.row-menu-panel, [id$="-combo"], [onclick*="oggle"], [onfocus*="open"], [onfocus*="show"]')) return;
   setTimeout(closeAllDropdownsGlobal, 0);
 }, true);
+/* برچسبِ فیلد چندخطی وقتی متن دارد پنهان می‌شود (کلاس fi-filled) */
+function fiMark(t){ const f = t.parentElement; if(f && f.classList.contains('field') && f.firstElementChild && f.firstElementChild.tagName==='LABEL') f.classList.toggle('fi-filled', !!t.value); }
+document.addEventListener('input', e=>{ if(e.target && e.target.tagName==='TEXTAREA') fiMark(e.target); }, true);
+function fiMarkAll(){ document.querySelectorAll('.tf-clean .field > label + textarea').forEach(fiMark); }
 function positionRowMenuPanels(){
+  fiMarkAll();
   document.querySelectorAll('body > .row-menu-panel').forEach(p=>p.remove());
   document.querySelectorAll('.row-menu-panel').forEach(panel=>{
     const btnId = panel.getAttribute('data-btn-id');

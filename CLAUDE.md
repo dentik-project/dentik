@@ -39,3 +39,5 @@
 - Table toolbar ⋯ (bulk) appears only when rows are selected. Dashboard punch slider sits at the far left of the tab row. Sidebar business/year selects show a small chevron.
 - **Table notes/guides always go BELOW the table** (never above), on every page/report — this includes the auto-accounting-document explanation. Warnings that must stay on top use `.tf-keep`.
 - «+ فاکتور خرید» opens the purchase form directly (returns have their own tab/page). Product form title follows its type (کالا/خدمات); no main-supplier field.
+- Multi-line fields: the label disappears once text is typed (`.fi-filled`, set by `fiMark`). Person forms keep «نام و نام‌خانوادگی» as a label above two separate inputs.
+- Process form: واحد / مسئول / نوع are three equal fields; «زمان انجام» is ONE row — label + two options (درخواست کاربر / زمان مشخص) + the date control in the same row (never wraps below). Single-step processes show no «N مرحله» badge or step counter.
