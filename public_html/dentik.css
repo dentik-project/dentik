@@ -3678,3 +3678,26 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sf-center .sf-rgrp .sf-row2{ flex-direction:row; gap:6px; }
 .sf-histbar, .sf-histbar:hover{ cursor:default; }
 .sf-histbar:hover .tkf-meta{ text-decoration:none !important; }
+/* صفحه‌ها: عنوان وسط؛ زیرش در یک ردیف: دکمه‌های ثبت راست، تب‌ها وسط، تاریخ چپ */
+@media (min-width:701px){
+  .pg-head3{ display:grid !important; grid-template-columns:1fr auto 1fr; align-items:center; margin:6px 0 10px; }
+  .pg-head3 .pg-title{ grid-column:2; text-align:center; justify-self:center; margin:0; }
+  .pg-head3 > :not(.pg-title){ grid-column:3; justify-self:end; }
+  .pg-tabsbar3{ display:grid !important; grid-template-columns:auto minmax(0,1fr) auto; align-items:end; gap:14px; }
+  .pg-tabsbar3 .pg-addz{ grid-column:1; display:flex; align-items:center; gap:8px; padding-bottom:6px; justify-self:start; }
+  .pg-tabsbar3 .pg-tabs{ grid-column:2; justify-content:center !important; min-width:0; }
+  .pg-tabsbar3 .pg-datez{ grid-column:3; display:flex; align-items:center; gap:8px; padding-bottom:6px; justify-self:end; }
+  .pg-tabsbar3 .pg-addz:empty, .pg-tabsbar3 .pg-datez:empty{ display:block; width:0; padding:0; }
+  .pg-subtabs .pg-tabs{ justify-content:center !important; }
+}
+.modal.tkf.tkf-new .sf-center .sf-rgrp .sf-row2, .modal.tkf.sf-center .sf-rgrp .sf-row2{ position:static; }
+.modal.tkf.sf-center .sf-row1{ align-items:center; }
+.modal.tkf.sf-center .tkf-tw{ justify-content:center; flex-wrap:nowrap; }
+/* فرم تسک (سربرگ استاندارد): عنوان «ثبت تسک» وسط و زیرش کادر عنوان تسک تمام‌عرض */
+.modal.tkf.sf-center .sf-row1c{ grid-template-columns:auto minmax(0,1fr) auto; align-items:start; }
+.modal.tkf.sf-center .tkf-tw{ flex-wrap:wrap; justify-content:center; width:100%; }
+.modal.tkf.sf-center .tkf-cap{ flex-basis:100%; text-align:center; }
+.modal.tkf.tkf-new.sf-center .tkf-tsz{ flex:1 1 100%; width:100%; }
+.modal.tkf.sf-center .tkf-title{ text-align:center; width:100%; }
+.modal.tkf.tkf-edit.sf-center .tkf-tw{ flex-wrap:nowrap; }
+.modal.tkf.tkf-edit.sf-center .tkf-cap{ flex-basis:auto; }

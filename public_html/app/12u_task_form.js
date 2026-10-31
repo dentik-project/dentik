@@ -190,22 +190,24 @@ function meetingActionModalHtml(){
   const ib = (cls, title, onclick, svg) => `<button type="button" class="sf-ico ${cls}" title="${title}" aria-label="${title}" onclick="${onclick}">${svg}</button>`;
   const ownerDefault = a ? String(a.ownerId) : '';
   return `<div class="modal-bg" onclick="if(event.target===this)tkfClose()">
-    <div class="modal tf-clean tkf tkf-new ${a ? 'tkf-edit' : ''}" data-sf="closeMeetingActionModal" onclick="event.stopPropagation()">
+    <div class="modal tf-clean tkf tkf-new sf-center ${a ? 'tkf-edit' : ''}" data-sf="closeMeetingActionModal" onclick="event.stopPropagation()">
       <input type="hidden" id="ma2-origintype" value="${originType}"/><input type="hidden" id="ma2-origintarget" value="${originId||''}"/>
-      <div class="sf-head"><div class="sf-row1">
+      <div class="sf-head"><div class="sf-row1 sf-row1c">
+        <div class="sf-rgrp"><div class="sf-row2">
+          ${!ro ? `<button type="button" class="sf-saveico" title="ثبت" aria-label="ثبت" onclick="tkfClose()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}
+          ${a ? sfMoreHtml('tkf', [canReferTask(a) ? { ico:ICO.refer, label:'ارجاع به نفر دیگر', js:`openTaskRefer(${a.id})`, ord:20 } : null,
+            { ico:HIST_ICO, label:'تاریخچه', js:'tkfToggleHist()', ord:70 },
+            ...(typeof recActs==='function' ? recActs('تسک: ' + (a.title||''), 'task', a.id).slice(1) : []),
+            canDeleteTask(a.id) ? { ico:ICO.trash, label:'حذف تسک', js:`deleteMeetingAction(${a.id})`, danger:true, ord:99 } : null], 1200) : ''}
+        </div></div>
         <div class="sf-titlewrap tkf-tw">
           <span class="tkf-cap">${a ? 'تسک' : 'ثبت تسک'}</span>
           ${a ? taskTickHtml(a) : ''}
           <span class="tkf-tsz" data-v="${tkfEsc((a && a.title) || 'عنوان تسک')}"><input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان تسک" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" oninput="this.parentNode.dataset.v=this.value||'عنوان تسک'" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/></span>${protoBtn}
         </div>
-        <div class="sf-row2">
-          ${a ? sfMoreHtml('tkf', [canReferTask(a) ? { ico:ICO.refer, label:'ارجاع به نفر دیگر', js:`openTaskRefer(${a.id})`, ord:20 } : null,
-            { ico:HIST_ICO, label:'تاریخچه', js:'tkfToggleHist()', ord:70 },
-            ...(typeof recActs==='function' ? recActs('تسک: ' + (a.title||''), 'task', a.id).slice(1) : []),
-            canDeleteTask(a.id) ? { ico:ICO.trash, label:'حذف تسک', js:`deleteMeetingAction(${a.id})`, danger:true, ord:99 } : null], 1200) : ''}
+        <div class="sf-lgrp">
           ${a ? shareBtn : ''}
           ${ib('', 'بستن (بدون ذخیره)', 'closeMeetingActionModal()', TKF_ICO.x)}
-          ${!ro ? `<button type="button" class="sf-saveico" title="ثبت" aria-label="ثبت" onclick="tkfClose()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}
         </div>
       </div>${protoBox || protoView ? `<div class="tkf-hdesc">${protoBox || protoView}</div>` : ''}</div>
       ${a && tkfCreator(a) ? `<div class="sf-histbar"><span class="tkf-meta">${tkfEsc(tkfCreator(a))}${a.createdAt ? ` <span class="num">${(()=>{ const f = isoToFaDateTime(a.createdAt); return tkfEsc(f.date + (f.time ? " " + f.time : "")); })()}</span>` : ""}</span></div>${state.tkfHist ? `<div class="tkf-histwrap">${tkfHistHtml(a)}</div>` : ''}` : ''}

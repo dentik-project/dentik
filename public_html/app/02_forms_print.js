@@ -1351,10 +1351,12 @@ function pageShell(o){
     const parts = h.crumb.concat(h.crumbLast ? [h.crumbLast] : []);
     titleHtml = `${backIco}${title}<span class="pg-crumb"><span class="pg-sep"> / </span>${parts.map(x=>formEsc(x)).join(' / ')}</span>`;
   }
-  const headTools = crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : (mob ? tabTools : '');
-  const barTools = crumbOn || mob ? '' : tabTools;
-  return `<div class="pg-head"><div class="pg-title">${titleHtml}</div>${o.headExtra||''}${headTools}</div>
-  ${tabs || barTools ? `<div class="pg-tabsbar ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div>${barTools}</div>` : ''}
+  /* صفحه (دسکتاپ): عنوان وسط؛ زیرش در یک ردیف: دکمه‌های ثبت (+ …) راست، تب‌ها وسط، انتخاب تاریخ چپ */
+  const headTools = mob ? (crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : tabTools) : '';
+  const bar3 = !mob && (tabs || dates || adds);
+  const barTools = '';
+  return `<div class="pg-head ${mob ? '' : 'pg-head3'}"><div class="pg-title">${titleHtml}</div>${o.headExtra||''}${headTools}</div>
+  ${bar3 ? `<div class="pg-tabsbar pg-tabsbar3 ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-addz">${adds}</div><div class="pg-tabs">${tabs}</div><div class="pg-datez">${dates}</div></div>` : (tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : '')}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
   ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;
