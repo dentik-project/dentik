@@ -531,7 +531,7 @@ function dentikTable(key, o){
   /* چپ: ابزارهای دیگر صفحه، تنظیم ستون‌ها و آخر از همه اشتراک‌گذاری (پرینت، PDF، اکسل، ورد) */
   const bar = `<div class="dt-bar">${dtTitleHtml(o.title!==undefined ? o.title : dtRegTitle(key), paging ? pageInfo.total : list.length)}<div class="dt-bar-r">
       <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP-->
-      ${hasBulk?`<button type="button" id="${bulkId}" class="dt-colbtn ${state.dtMoreMenu===bulkKey?'on':''}" title="بیشتر — اقدام برای ردیف‌های انتخاب‌شده" onclick="event.stopPropagation();state.dtMoreFrom='top';dtToggleMore('${bulkKey}')">${SF_MORE_ICO}</button>`:''}
+      ${hasBulk && selN?`<button type="button" id="${bulkId}" class="dt-colbtn ${state.dtMoreMenu===bulkKey?'on':''}" title="بیشتر — اقدام برای ردیف‌های انتخاب‌شده" onclick="event.stopPropagation();state.dtMoreFrom='top';dtToggleMore('${bulkKey}')">${SF_MORE_ICO}</button>`:''}
       ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="اشتراک‌گذاری: پرینت، PDF، اکسل" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
       ${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn ${menuOpen?'on':''}" title="تنظیم ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}
     </div></div>`;

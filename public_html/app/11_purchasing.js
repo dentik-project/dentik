@@ -410,6 +410,13 @@ function purPayHarvest(){
     r.date = toLatinDigits(g('date').value).trim(); r.method = g('method').value; r.accountId = g('acc').value; r.amount = String(moneyOut(g('amount').value) || '');
     r.ref = g('ref') ? g('ref').value : ''; r.due = g('due') ? g('due').value : ''; r.cheque = r.method==='cheque' ? r.ref : ''; });
 }
+function purPayAdd(){
+  const p = invPurchase(state.purPayFor); if(!p) return;
+  purPayHarvest();
+  const used = (state.purPayRows||[]).reduce((t, x)=>t + (+x.amount||0), 0);
+  (state.purPayRows = state.purPayRows || []).push(purPayNewRow(purPayLeft(p, used)));
+  render();
+}
 function purPayMethod(i){ purPayHarvest(); render(); }
 function purPayLeftUpd(i, left0){ const el = document.getElementById(`spay-${i}-left`), a = document.getElementById(`spay-${i}-amount`); if(el && a) el.textContent = 'مانده ' + fmtMoney(Math.max(0, left0 - (moneyOut(a.value) || 0))); }
 async function purPayFile(i, el){
@@ -421,7 +428,7 @@ async function purPayFile(i, el){
 }
 function purPayTabsHtml(p){
   if(!FIN.loaded){ finEnsure(); return '<div class="fin-dim" style="padding:8px">در حال دریافت…</div>'; }
-  if(!state.purPayRows || state.purPayFor!==p.id){ state.purPayFor = p.id; state.purPayRows = [purPayNewRow(purPayLeft(p))]; }
+  if(!state.purPayRows || state.purPayFor!==p.id){ state.purPayFor = p.id; state.purPayRows = []; }
   const rows = state.purPayRows, accs = finAccountsInScope().filter(a=>a.active), left0 = purPayLeft(p);
   const prev = FIN.txns.filter(t=>t.kind==='payment' && t.purchaseId===p.id).sort((a, b)=>a.key - b.key), can = perm('payment.create');
   const ATT = ICO.attach || ICO.doc || '';
@@ -440,8 +447,8 @@ function purPayTabsHtml(p){
       <button type="button" class="icon-only-btn srec-save" title="ثبت پرداخت" onclick="purPaySave(${i})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
       <span class="srec-left" id="spay-${i}-left" title="مانده فاکتور">مانده ${fmtMoney(Math.max(0, left0 - (+r.amount||0)))}</span></div>`;
   return `<div class="sa-tabs"><button type="button" class="sa-tab on ${prev.length ? 'has' : ''}">پرداخت${prev.length ? ` (${fmtNum(prev.length)})` : ''}</button></div>
-    <div class="sa-panel open" data-k="pay"><div class="srec"><div class="srec-row srec-h"><span>تاریخ</span><span>مبلغ</span><span>حساب</span><span>شیوه</span><span>پیگیری</span><span>پیوست</span><span></span><span></span></div>
-      ${prev.map(old).join('')}${can ? rows.map(row).join('') : ''}</div></div>`;
+    <div class="sa-panel open" data-k="pay"><div class="srec">${prev.length || (can && rows.length) ? '<div class="srec-row srec-h"><span>تاریخ</span><span>مبلغ</span><span>حساب</span><span>شیوه</span><span>پیگیری</span><span>پیوست</span><span></span><span></span></div>' : ''}
+      ${prev.map(old).join('')}${can ? rows.map(row).join('') : ''}${can ? `<div class="srec-add"><button type="button" class="inv-add" onclick="purPayAdd()">+ افزودن پرداخت</button></div>` : ''}</div></div>`;
 }
 async function purPaySave(i){
   purPayHarvest();
@@ -458,8 +465,6 @@ async function purPaySave(i){
       dueYear: due[0] ? faDigits(due[0]) : '', dueMonth: due[1] ? MONTHS[+due[1]-1] : '', dueDay: due[2] ? faDigits(String(+due[2])) : '', status: r.method==='cheque' ? 'pending' : 'done', note:'', filePath: r.file ? r.file.path : '', fileName: r.file ? r.file.name : '', reconciled:false }});
     await Promise.all([loadFinData(), loadInvData()]);
     state.purPayRows.splice(i, 1);
-    const used = state.purPayRows.reduce((t, x)=>t + (+x.amount||0), 0);
-    state.purPayRows.push(purPayNewRow(purPayLeft(p, used)));
     showToast('پرداخت ثبت شد'); render();
   }catch(e){ alert(e.message || 'خطا در ثبت پرداخت'); }
 }

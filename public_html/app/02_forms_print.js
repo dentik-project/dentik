@@ -1356,8 +1356,8 @@ function pageShell(o){
   const headTools = mob ? (crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : tabTools) : '';
   const bar3 = !mob && (tabs || dates || adds);
   const barTools = '';
-  return `<div class="pg-head ${mob ? '' : 'pg-head3'}"><div class="pg-title">${titleHtml}</div>${o.headExtra||''}${headTools}</div>
-  ${bar3 ? `<div class="pg-tabsbar pg-tabsbar3 ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div><div class="pg-addz">${dates}${adds}</div></div>` : (tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : '')}
+  return `<div class="pg-head ${mob ? '' : 'pg-head3'}"><div class="pg-title">${titleHtml}</div>${bar3 ? '' : (o.headExtra||'')}${headTools}</div>
+  ${bar3 ? `<div class="pg-tabsbar pg-tabsbar3 ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div></div>` : (tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : '')}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
   ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;

@@ -33,3 +33,7 @@
 - Sale: receipt tab starts empty with a black «+ دریافت» button; each click adds a row and the button moves below it.
 - ⋯ (بیشتر) menus open fully (no inner scroll) unless taller than the viewport. Accounting-document view of a finance record lives in that menu, not at the bottom of the form.
 - Sidebar business / fiscal-year selectors are right-aligned with the menu items.
+- Field font: inline fields use `--inl-fs` (12.5px) for label and value everywhere (sale/purchase heads and item tables included).
+- Add-row actions (+ افزودن ردیف / + افزودن دریافت / + افزودن پرداخت) are minimal text links (`.inv-add`), never buttons. Receipt/payment lists start empty.
+- Party pickers: no profile icon; the selected name itself is clickable and opens the profile (`.cc-profile` overlay). Finance forms have no status dropdown.
+- Table toolbar ⋯ (bulk) appears only when rows are selected. Dashboard punch slider sits at the far left of the tab row. Sidebar business/year selects show a small chevron.

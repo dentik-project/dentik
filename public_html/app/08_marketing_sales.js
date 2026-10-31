@@ -1046,8 +1046,8 @@ function selectCustomerForCombo(prefix, customerId){
   const searchEl = document.getElementById(`cc-${prefix}-search`);
   const panel = document.getElementById(`cc-${prefix}-combo`);
   if(idEl) idEl.value = customerId;
-  if(searchEl){ searchEl.value = c ? personLabel(c) : ''; searchEl.style.paddingLeft = c ? '40px' : '14px'; }
-  const prof = document.getElementById(`cc-${prefix}-profile`); if(prof) prof.style.display = c ? 'flex' : 'none';
+  if(searchEl){ searchEl.value = c ? personLabel(c) : ''; }
+  const prof = document.getElementById(`cc-${prefix}-profile`); if(prof){ prof.style.display = c ? 'block' : 'none'; prof.textContent = c ? personLabel(c) : ''; }
   if(panel) panel.style.display = 'none';
   if(CC_ON_PICK[prefix]) CC_ON_PICK[prefix](customerId);
 }
@@ -1058,8 +1058,8 @@ function customerComboHtml(prefix, selectedCustomerId){
     <input type="hidden" id="cc-${prefix}-id" value="${selectedCustomerId||''}"/>
     <input type="text" id="cc-${prefix}-search" data-no-value-restore placeholder="جست‌وجو یا انتخاب مشتری…" value="${c? String(personLabel(c)).replace(/"/g,'&quot;') : ''}"
       oninput="filterCustomerCombo('${prefix}', this.value)"
-      autocomplete="off" style="width:100%;${fieldStyle};padding-left:${c?'40px':'14px'}"/>
-    <button type="button" class="cc-profile" id="cc-${prefix}-profile" title="پروفایل مشتری" style="display:${c?'flex':'none'}" onclick="event.stopPropagation();openCustomerProfile(+document.getElementById('cc-${prefix}-id').value)">${ICO.people}</button>
+      autocomplete="off" style="width:100%;${fieldStyle};padding-left:14px"/>
+    <a class="cc-profile" id="cc-${prefix}-profile" title="باز کردن پروفایل" style="display:${c?'block':'none'}" onclick="event.stopPropagation();openCustomerProfile(+document.getElementById('cc-${prefix}-id').value)">${c ? String(personLabel(c)).replace(/</g,'&lt;') : ''}</a>
     <div id="cc-${prefix}-combo" style="display:none;position:absolute;top:100%;right:0;left:0;margin-top:2px;background:#fff;border:1px solid rgba(0,0,0,.16);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.14);z-index:50;max-height:220px;overflow-y:auto">
       <button type="button" onclick="openCustomerModal(${prefix==='sale'?'true':'false'})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:#FBFBFB;border:none;border-bottom:1px solid var(--border);cursor:pointer;font-family:inherit;font-size:12px;font-weight:700">+ افزودن مشتری</button>
       <div id="cc-${prefix}-combo-list">${customerComboListHtml(prefix, '')}</div>
@@ -1755,7 +1755,7 @@ function saleSplitRecHtml(sale){
   const hasRows = prev.length || (can && rows.length);
   return `<div class="srec">${hasRows ? `<div class="srec-row srec-h"><span>تاریخ</span><span>مبلغ</span><span>حساب</span><span>شیوه</span><span>پیگیری</span><span>پیوست</span><span></span><span></span></div>` : ''}
       ${prev.map(old).join('')}${can ? rows.map(row).join('') : ''}
-      ${can ? `<div class="srec-add"><button type="button" class="btn small srec-addbtn" onclick="saleRecAdd()">+ دریافت</button></div>` : ''}</div>`;
+      ${can ? `<div class="srec-add"><button type="button" class="inv-add" onclick="saleRecAdd()">+ افزودن دریافت</button></div>` : ''}</div>`;
 }
 function saleRecAdd(){
   const s = saleById(state.saleModalEditId); if(!s) return;
