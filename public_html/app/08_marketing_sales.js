@@ -951,7 +951,7 @@ function saleSwitchHtml(kind, on){ return invTogHtml(on, `toggleSaleAdj('${kind}
 function saleAct(k){
   const cur = k;   /* تب با کلیک انتخاب می‌شود (دوباره‌زدن بسته‌اش نمی‌کند) */
   if(k==='receipt'){ state.saleAct = cur; const s = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
-    if(cur && s){ syncSaleItemsFromDom(); state.finTxnInline = false; state.finTxnForm = null; state.saleRecRows = [saleRecNewRow(Math.max(0, saleTotal(s.id) - finSalePaid(s.id) - finSaleOpen(s.id)))]; }
+    if(cur && s){ syncSaleItemsFromDom(); state.finTxnInline = false; state.finTxnForm = null; state.saleRecRows = []; }
     render(); return; }
   if(state.saleAct==='receipt'){ state.finTxnInline = false; state.finTxnForm = null; }
   state.saleAct = cur; syncSaleItemsFromDom(); render();
@@ -998,7 +998,7 @@ function saleInvoiceTableHtml(items, head){
   const adj = state.saleAdj || {}, sum = saleSums(saleSpread(items), saleAdjCfg());
   /* سربرگ دو ردیف: شماره فاکتور / تاریخ / نوع فروش، بعد مشتری / کارشناس / حواله انبار؛ همه با یک فونت و یک قد */
   const cells = [[head.no], [head.date], [head.kind], [head.legal], [head.customer], [head.owner], [head.voucher], [head.warehouse]].filter(c=>c[0]);
-  return `<div class="ip-head ip-head3 ${state.saleService ? 'ip-inl' : ''}">
+  return `<div class="ip-head ip-head3 ip-inl">
       ${cells.map(([c, cls])=>`<div class="field ${cls||''}">${c}</div>`).join('')}
     </div>
     <div class="field"><div class="ip-wrap ip-sale-wrap"><table class="ip-table ip-sale ${adj.disc ? 'ip-hasdisc' : ''}">
@@ -1731,7 +1731,7 @@ async function saleRecFile(i, el){
 }
 function saleSplitRecHtml(sale){
   if(!FIN.loaded){ finEnsure(); return '<div class="fin-dim" style="padding:8px">در حال دریافت…</div>'; }
-  const rows = state.saleRecRows || (state.saleRecRows = [saleRecNewRow(saleRecLeft(sale))]);
+  const rows = state.saleRecRows || (state.saleRecRows = []);
   const accs = finAccountsInScope().filter(a=>a.active);
   const prev = FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+sale.id).sort((a, b)=>a.key - b.key);
   const can = perm('receipt.create'), left0 = saleRecLeft(sale);
@@ -1752,8 +1752,17 @@ function saleSplitRecHtml(sale){
       <label class="srec-file" title="${r.file ? mkEsc(r.file.name) : 'پیوست'}">${r.file ? '✓' : (ICO.attach || ICO.doc || '📎')}<input type="file" hidden onchange="saleRecFile(${i}, this)"/></label>
       <button type="button" class="icon-only-btn srec-save" title="ثبت دریافت" onclick="saleRecSave(${i})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
       <span class="srec-left" id="srec-${i}-left" title="مانده فاکتور">مانده ${fmtMoney(Math.max(0, left0 - (+r.amount||0)))}</span></div>`;
-  return `<div class="srec"><div class="srec-row srec-h"><span>تاریخ</span><span>مبلغ</span><span>حساب</span><span>شیوه</span><span>پیگیری</span><span>پیوست</span><span></span><span></span></div>
-      ${prev.map(old).join('')}${can ? rows.map(row).join('') : ''}</div>`;
+  const hasRows = prev.length || (can && rows.length);
+  return `<div class="srec">${hasRows ? `<div class="srec-row srec-h"><span>تاریخ</span><span>مبلغ</span><span>حساب</span><span>شیوه</span><span>پیگیری</span><span>پیوست</span><span></span><span></span></div>` : ''}
+      ${prev.map(old).join('')}${can ? rows.map(row).join('') : ''}
+      ${can ? `<div class="srec-add"><button type="button" class="btn small srec-addbtn" onclick="saleRecAdd()">+ دریافت</button></div>` : ''}</div>`;
+}
+function saleRecAdd(){
+  const s = saleById(state.saleModalEditId); if(!s) return;
+  saleRecHarvest();
+  const used = (state.saleRecRows||[]).reduce((t, x)=>t + (+x.amount||0), 0);
+  (state.saleRecRows = state.saleRecRows || []).push(saleRecNewRow(saleRecLeft(s, used)));
+  render();
 }
 function saleRecLeftUpd(i, left0){ const el = document.getElementById(`srec-${i}-left`), a = document.getElementById(`srec-${i}-amount`); if(el && a) el.textContent = 'مانده ' + fmtMoney(Math.max(0, left0 - (moneyOut(a.value) || 0))); }
 async function saleRecSave(i){
@@ -1771,8 +1780,6 @@ async function saleRecSave(i){
       dueYear: due[0] ? faDigits(due[0]) : '', dueMonth: due[1] ? MONTHS[+due[1]-1] : '', dueDay: due[2] ? faDigits(String(+due[2])) : '', status: r.method==='cheque' ? 'pending' : 'done', note:'', filePath: r.file ? r.file.path : '', fileName: r.file ? r.file.name : '', reconciled:false }});
     await Promise.all([loadFinData(), INV.loaded ? loadInvData() : null]);
     state.saleRecRows.splice(i, 1);
-    const used = state.saleRecRows.reduce((t, x)=>t + (+x.amount||0), 0);
-    state.saleRecRows.push(saleRecNewRow(saleRecLeft(s, used)));
     showToast('دریافت ثبت شد'); render();
   }catch(e){ alert(e.message || 'خطا در ثبت دریافت'); }
 }

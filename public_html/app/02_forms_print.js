@@ -160,9 +160,9 @@ function stdFormHtml(o){
     <div class="modal tf-clean sf ${centerHead ? 'sf-center' : ''}" data-sf="${key}" style="${width}max-width:94vw" onclick="event.stopPropagation()">
       <div class="sf-head">
         <div class="sf-row1 sf-row1c">
-          <div class="sf-rgrp">${headSave}${row2}</div>
+          <div class="sf-rgrp">${shareHtml}${row2}</div>
           <div class="sf-titlewrap"><span class="sf-title">${title}</span>${protoBtn}${status}</div>
-          <div class="sf-lgrp">${shareHtml}<button type="button" class="sf-close sf-x" title="بستن" onclick="stdFormDismiss('${key}')">${ICO.close}</button></div>
+          <div class="sf-lgrp">${headSave}<button type="button" class="sf-close sf-x" title="بستن" onclick="stdFormDismiss('${key}')">${ICO.close}</button></div>
         </div>
       </div>
       ${protoBox}
@@ -1355,8 +1355,8 @@ function pageShell(o){
   const headTools = mob ? (crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : tabTools) : '';
   const bar3 = !mob && (tabs || dates || adds);
   const barTools = '';
-  return `<div class="pg-head ${mob ? '' : 'pg-head3'}"><div class="pg-title">${titleHtml}</div>${o.headExtra||''}${headTools}</div>
-  ${bar3 ? `<div class="pg-tabsbar pg-tabsbar3 ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-addz">${adds}</div><div class="pg-tabs">${tabs}</div><div class="pg-datez">${dates}</div></div>` : (tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : '')}
+  return `<div class="pg-head ${mob ? '' : 'pg-head3'}"><div class="pg-title">${titleHtml}</div>${o.headExtra||''}${headTools}${bar3 && dates ? `<div class="pg-datez">${dates}</div>` : ''}</div>
+  ${bar3 ? `<div class="pg-tabsbar pg-tabsbar3 ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div><div class="pg-addz">${adds}</div></div>` : (tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : '')}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
   ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}
   ${body}`;
