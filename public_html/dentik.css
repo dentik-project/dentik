@@ -3842,3 +3842,31 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .ac-timefield .ac-sched .pg-ctl{ height:32px !important; background:#fff !important; border-radius:9px !important; font-size:var(--inl-fs) !important; }
 /* توضیحات و فیلدهای چندخطی: با نوشتن متن، برچسب حذف می‌شود و فقط متن می‌ماند */
 .tf-clean .field.fi-filled > label{ display:none; }
+/* منوی کناری روی صفحه‌های کوتاه: فاصله‌ها کوچک می‌شود تا کل منو و سه گزینهٔ پایین (تیکت/گزارش/تنظیمات) دیده شوند؛ گروه پایین همیشه چسبیده به پایین می‌ماند */
+.sidebar .nav-bottom{ position:sticky; bottom:0; background:var(--surface); z-index:2; margin-top:auto; padding-bottom:6px; }
+@media (min-width:701px) and (max-height:900px){
+  .sidebar{ padding-top:10px; padding-bottom:6px; }
+  .sidebar .nav-item{ padding:8px 12px; margin-bottom:1px; }
+  .sidebar .sb-logo-a{ margin-bottom:0; } .sidebar .logo-img{ max-height:34px; }
+  .sidebar .sb-top{ margin:4px 0; } .sidebar .sb-ctx{ margin-bottom:4px; }
+}
+@media (min-width:701px) and (max-height:760px){
+  .sidebar .nav-item{ padding:5px 12px; font-size:12.5px; }
+  .sidebar .nav-bottom{ padding-top:4px; }
+}
+@media (min-width:701px) and (max-height:640px){
+  .sidebar .nav-item{ padding:3px 12px; }
+}
+@media (min-width:701px){
+  .sidebar .nav-item{ padding-block:clamp(2px, 1.15vh, 11px); margin-bottom:clamp(0px, .2vh, 2px); }
+  .sidebar .sb-top{ margin-block:clamp(2px, .6vh, 8px); }
+  .sidebar .logo-img{ max-height:clamp(24px, 4.5vh, 48px); }
+}
+@media (min-width:701px){
+  .sidebar .nav-item{ padding-block:clamp(1px, .75vh, 11px); margin-bottom:0; }
+  .sidebar .nav-bottom{ padding-top:clamp(2px, .8vh, 10px); }
+  .sidebar .logo-divider{ margin:clamp(2px,.8vh,14px) 0 clamp(2px,1vh,18px); }
+}
+@media (min-width:701px){
+  html .sidebar .nav-item{ padding:clamp(1px, .75vh, 8px) 12px !important; margin-bottom:0 !important; }
+}

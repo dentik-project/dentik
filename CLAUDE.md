@@ -41,3 +41,4 @@
 - «+ فاکتور خرید» opens the purchase form directly (returns have their own tab/page). Product form title follows its type (کالا/خدمات); no main-supplier field.
 - Multi-line fields: the label disappears once text is typed (`.fi-filled`, set by `fiMark`). Person forms keep «نام و نام‌خانوادگی» as a label above two separate inputs.
 - Process form: واحد / مسئول / نوع are three equal fields; «زمان انجام» is ONE row — label + two options (درخواست کاربر / زمان مشخص) + the date control in the same row (never wraps below). Single-step processes show no «N مرحله» badge or step counter.
+- Sidebar must fit any viewport height without scrolling: nav-item padding scales with viewport height (`clamp(... vh)`), the bottom group (تیکت/گزارش/تنظیمات) is sticky at the bottom. Check new menu items at 768 and 650px height. (dentik-glass.css forces `.nav-item` padding with !important — override with `html .sidebar .nav-item`.)
