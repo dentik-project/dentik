@@ -1054,7 +1054,7 @@ function selectCustomerForCombo(prefix, customerId){
 function customerComboHtml(prefix, selectedCustomerId){
   const c = selectedCustomerId ? custByIdS(selectedCustomerId) : null;
   const fieldStyle = "font-family:inherit;font-size:13.5px;padding:12px 14px;border:none;border-radius:12px;background:#F7F7F7;box-sizing:border-box";
-  return `<div style="position:relative" onclick="event.stopPropagation()">
+  return `<div class="cc-wrap" style="position:relative" onclick="event.stopPropagation()">
     <input type="hidden" id="cc-${prefix}-id" value="${selectedCustomerId||''}"/>
     <input type="text" id="cc-${prefix}-search" data-no-value-restore placeholder="جست‌وجو یا انتخاب مشتری…" value="${c? String(personLabel(c)).replace(/"/g,'&quot;') : ''}"
       oninput="filterCustomerCombo('${prefix}', this.value)"

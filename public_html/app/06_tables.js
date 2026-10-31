@@ -93,7 +93,7 @@ const DT_PLURAL = { 'حواله':'حواله‌ها', 'سند انبار':'سن�
 const dtPluralTitle = t => DT_PLURAL[String(t||'').trim()] || t;
 function dtTitleHtml(title, count){
   /* راست: عنوان، تعداد ردیف، فیلتر، جست‌وجو */
-  return `<div class="dt-bar-l"><span class="dt-title">${title!==undefined && title!==null ? dtPluralTitle(title) : '<!--DT_PAGE_TITLE-->'}</span>${count!==null && count!==undefined ? `<span class="dt-count num" title="تعداد ردیف‌ها">${fmtNum(count)}</span>` : ''}<!--DT_FILTER--><!--DT_SEARCH--><!--DT_ADD--></div>`;
+  return `<div class="dt-bar-l"><span class="dt-tc"><span class="dt-title">${title!==undefined && title!==null ? dtPluralTitle(title) : '<!--DT_PAGE_TITLE-->'}</span>${count!==null && count!==undefined ? `<span class="dt-count num" title="تعداد ردیف‌ها">${fmtNum(count)}</span>` : ''}</span><!--DT_FILTER--><!--DT_SEARCH--><!--DT_ADD--></div>`;
 }
 /* عنوان پیش‌فرض هر جدول: نام خودش (نه نام منو)؛ جدولی که اینجا نیست عنوان صفحه را می‌گیرد */
 const DT_TITLES = { sales:'فاکتورهای فروش', invPurchases:'فاکتورهای خرید', finTxns_receipt:'دریافت‌ها', finTxns_payment:'پرداخت‌ها', finTxns_transfer:'انتقال‌ها',
@@ -809,7 +809,7 @@ function repositionRowMenuPanels(){
     /* منوهای نوار جدول (فیلتر، ستون‌ها، اشتراک‌گذاری) و گزینه‌های داخل پنل فیلتر همیشه رو به پایین باز می‌شوند */
     const tableAlign = panel.getAttribute('data-align-table'), down = !!tableAlign || !!btn.closest('.dt-filterpanel') || !!panel.getAttribute('data-down');   /* data-down: همیشه زیر فیلد باز می‌شود (نه گاهی بالا و گاهی پایین) */
     let top = rect.bottom + 4;
-    if(down){ panel.style.maxHeight = Math.max(160, window.innerHeight - top - 8) + 'px'; panel.style.overflowY = 'auto'; }
+    if(down){ panel.style.maxHeight = Math.max(160, window.innerHeight - 16) + 'px'; panel.style.overflowY = 'auto'; const ph0 = panel.offsetHeight || 100; if(top + ph0 > window.innerHeight - 8) top = Math.max(8, window.innerHeight - ph0 - 8); }   /* تا جای ممکن کامل باز شود؛ اگر زیر دکمه جا نبود بالاتر می‌آید و فقط در صورت بلندتر بودن از صفحه اسکرول می‌خورد */
     if(down && btn.closest('.dt-filterpanel')){ panel.style.minWidth = '0'; panel.style.width = Math.max(rect.width, 150) + 'px'; panel.style.boxSizing = 'border-box'; }
     const panelHeight = panel.offsetHeight || 100;
     if(!down && top + panelHeight > window.innerHeight) top = rect.top - panelHeight - 4;

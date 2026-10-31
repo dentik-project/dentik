@@ -472,16 +472,19 @@ function finTxnFormHtml(){
     <div class="sf-row"><div class="field"><label>شمارهٔ صیاد</label>${latinNumInputHtml('ft-sayad', t ? t.sayadNo : '', 'numeric', '۱۶ رقم')}</div>
       <div class="field"><label>زنجیرهٔ انتقال</label><div class="tf-static">${t && t.spentTo ? `انتقال به ${partyLinkHtml(t.spentTo.personId)} — <a class="cust-link" onclick="openFinTxn(${t.spentTo.id})">پرداخت ${faDigits(t.spentTo.docNo)}</a>` : t && t.spentFrom ? `چک دریافتی از ${partyLinkHtml(t.spentFrom.personId)} — <a class="cust-link" onclick="openFinTxn(${t.spentFrom.id})">دریافت ${faDigits(t.spentFrom.docNo)}</a>` : '—'}</div></div></div>` : ''}
     ${docMetaFieldsHtml('ft', t, dis)}
-    <div class="field"><label>شرح</label><textarea id="ft-note" ${dis} rows="2">${t ? String(t.note).replace(/</g,'&lt;') : (pre.note||'')}</textarea></div>
+    <div class="field"><label>توضیحات</label><textarea id="ft-note" ${dis} rows="2">${t ? String(t.note).replace(/</g,'&lt;') : (pre.note||'')}</textarea></div>
     <div class="sf-row">
       <div class="field"><label>پیوست (رسید / فیش)</label>${state.finTxnFile ? `<div class="tf-static fin-file"><a href="${state.finTxnFile.path}" target="_blank" rel="noopener">${state.finTxnFile.name||'فایل'}</a>${ro? '' : `<button type="button" title="حذف پیوست" onclick="finTxnRemoveFile()">×</button>`}</div>` : (ro ? '<div class="tf-static">—</div>' : `<input type="file" onchange="finTxnUpload(this)"/>`)}</div>
-    </div>
-    ${t && finDone(t) ? `<details class="fin-jr-d" data-print="سند حسابداری"><summary>سند حسابداری</summary><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
-      ${finJournal(t).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtMoney(l.debit) : ''}</td><td class="num">${l.credit? fmtMoney(l.credit) : ''}</td></tr>`).join('')}</tbody></table></details>`
-      : (t ? `<div class="de-hint">سند حسابداری پس از «انجام‌شده» صادر می‌شود.</div>` : '')}`;
-  return stdFormHtml({ entity: isEdit ? `${finKindLabel(t.kind)} ${faDigits(t.docNo)}` : finKindLabel(kind), isEdit, name: isEdit ? (pname || finSubject(t)) : '', width:620, z:1300, readOnly:ro, formKey:'finTxn', recordId: isEdit ? t.id : null, links: isEdit ? docLinksHtml('txn', t) : '', tools: isEdit ? docToolsHtml('txn', t) : '',
+    </div>`;
+  return stdFormHtml({ entity: isEdit ? `${finKindLabel(t.kind)} ${faDigits(t.docNo)}` : finKindLabel(kind), isEdit, name: isEdit ? (pname || finSubject(t)) : '', width:620, z:1300, readOnly:ro, formKey:'finTxn', actions: isEdit && finDone(t) ? [{ ico:ICO.doc, label:'سند حسابداری', js:`finShowJournal(${t.id})`, ord:60 }] : [], recordId: isEdit ? t.id : null, links: isEdit ? docLinksHtml('txn', t) : '', tools: isEdit ? docToolsHtml('txn', t) : '',
     status:{ value:state.finTxnStatus, onchange:`finTxnHarvest();state.finTxnStatus=this.value;SF_DIRTY.closeFinTxn=true;render()` },
     onSave: ro ? null : 'saveFinTxn()', onClose:'closeFinTxn', onDelete: isEdit && !ro ? `deleteFinTxn(${t.id})` : null, body });
+}
+function finShowJournal(id){
+  const t = FIN.txns.find(x=>x.id===+id); if(!t) return;
+  const bg = document.createElement('div'); bg.className = 'dk-confirm-bg'; bg.onclick = e=>{ if(e.target===bg) bg.remove(); };
+  bg.innerHTML = `<div class="dk-confirm" style="min-width:420px;max-width:92vw"><div class="dk-confirm-t" style="font-weight:700;margin-bottom:10px">سند حسابداری ${faDigits(t.docNo||'')}</div><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>${finJournal(t).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtMoney(l.debit) : ''}</td><td class="num">${l.credit? fmtMoney(l.credit) : ''}</td></tr>`).join('')}</tbody></table><div class="dk-confirm-b"><button type="button" class="btn secondary" onclick="this.closest('.dk-confirm-bg').remove()">بستن</button></div></div>`;
+  document.body.appendChild(bg);
 }
 async function saveFinTxn(){
   finTxnHarvest();

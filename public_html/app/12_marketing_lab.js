@@ -503,7 +503,7 @@ function mkLeadFormHtml(){
         <div class="field" id="mko-ref-row" style="${isReferralChannel(keep['mko-channel'])? '' : 'display:none'}"><label>معرف</label>${customerComboHtml('oppref', keep['cc-oppref-id']||'')}</div>
       </div>`;
   const timeline = isEdit ? mkOppTimelineHtml(o, keep, ro) : '';
-  return stdFormHtml({ recordId: o? o.id : null, entity:'فرصت', isEdit, name: o? oppName(o) : '', formKey:'mkLead', width:600, readOnly:ro, stayOpen:true,
+  return stdFormHtml({ recordId: o? o.id : null, entity:'فرصت', isEdit, name: o? oppName(o) : '', formKey:'mkLead', saveIcon:'send', width:600, readOnly:ro, stayOpen:true,
     onSave: ro? null : 'saveMkLead()', onClose:'closeMkLead', onDelete: isEdit && !ro ? `deleteMkLead(${o.id})` : null, body:`
     ${personBlock}
     <div class="field"><label>محصول مورد علاقه</label>${prodChipsHtml(state.mkOppProducts)}</div>
