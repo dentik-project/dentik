@@ -375,6 +375,7 @@ function invPurchaseFormHtml(){
       ${!ro ? `<div class="field" style="order:4"><label>نوع فاکتور</label><div class="seg2 doc-kind"><button type="button" class="${!(state.invAdj||{}).tax?'on':''}" title="بدون ارزش افزوده" onclick="invSetLegal(false)">حقیقی</button><button type="button" class="${(state.invAdj||{}).tax?'on':''}" title="مالیات ۱۰٪ خودکار روشن می‌شود" onclick="invSetLegal(true)">حقوقی</button></div></div>` : ''}
       <div class="field" style="order:1"><label>شمارهٔ فاکتور</label>${!ro && perm('purchaseInvoice.number') ? latinNumInputHtml('ip-no', p ? p.docNo : '', 'text', 'خودکار') : `<div class="tf-static num">${p ? faDigits(p.docNo) : 'خودکار'}</div>`}</div>
       <div class="field" style="order:2"><label>تاریخ</label>${calendarPopupHtml('invp', d.year, d.month, d.day)}</div>
+      <div class="field" style="order:6"><label>کارشناس</label><select id="ip-owner" ${dis}><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(p ? (p.ownerId||'') : (state.authUser ? state.authUser.id : ''))===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select></div>
       <div class="field" style="order:7"><label>سند انبار</label><div class="sale-vch">${ro ? `<span class="fin-dim">${stockOn ? 'فعال' : 'غیرفعال'}</span>` : invTogHtml(stockOn, 'invToggleStock()', 'فعال/غیرفعال کردن صدور سند انبار خودکار')}</div></div>
       <input type="hidden" id="ip-wh" value="${hdrWh}"/><input type="hidden" id="ip-unit" value="${curUnit||''}"/>
     </div>
@@ -391,14 +392,12 @@ function invPurchaseFormHtml(){
           <tr class="ip-grand"><td>مبلغ کل (تومان)</td><td class="num" id="ip-sum-total">${fmtMoney(t.total)}</td></tr></table>
       </div></div>
     ${bars}
-    ${docMetaFieldsHtml('ip', p, dis)}
     <div class="sf-row">
       <div class="field"><label>توضیحات</label><textarea id="ip-note" ${dis} rows="2">${p ? String(p.note).replace(/</g,'&lt;') : ''}</textarea></div>
       <div class="field"><label>پیوست</label>${state.invFile ? `<div class="tf-static fin-file"><a href="${state.invFile.path}" target="_blank" rel="noopener">${state.invFile.name||'فایل'}</a>${ro? '' : `<button type="button" title="حذف پیوست" onclick="invHarvest();state.invFile=null;SF_DIRTY.closeInvPurchase=true;render()">×</button>`}</div>` : (ro ? '<div class="tf-static">—</div>' : `<input type="file" onchange="invUpload(this)"/>`)}</div>
     </div>
     ${p && !isRet ? purPayTabsHtml(p) : ''}
-    ${p && canFin() ? `<details class="fin-jr-d" data-print="سند حسابداری"><summary>سند حسابداری</summary><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
-      ${invJournal(p).map(l=>`<tr><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td class="num">${l.debit? fmtMoney(l.debit) : ''}</td><td class="num">${l.credit? fmtMoney(l.credit) : ''}</td></tr>`).join('')}</tbody></table></details>` : ''}` });
+` });
 }
 /* ===== تب «پرداخت» فاکتور خرید: دقیقاً مثل تب «دریافت» فرم فروش — هر ردیف یک پرداخت (تاریخ / مبلغ / حساب / شیوه / پیگیری / پیوست) ===== */
 const purPayLeft = (p, used) => Math.max(0, invPurchaseTotal(p.id) - invPaid(p.id).paid - invPaid(p.id).open - (used||0));

@@ -3671,3 +3671,10 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .im-table td select.inv-in{ line-height:normal !important; }
 .ip-head-eq3 select:disabled, .ip-head-eq3 input:disabled, .ip-head-eq3 .pg-ctl:disabled{ opacity:1; background:var(--field-bg,#F3F3F1); color:var(--ink); }
 .im-table th:nth-child(2){ width:46% !important; }
+/* سربرگ فرم: راست = ثبت + بیشتر (لبهٔ راست با لبهٔ راست فرم)، وسط = عنوان و ثبت‌کننده، چپ = اشتراک + بستن (لبهٔ چپ با لبهٔ چپ فرم) */
+.sf-center .sf-head{ padding-inline:22px !important; }
+.sf-center .sf-rgrp{ justify-self:start; gap:6px; }
+.sf-center .sf-lgrp{ justify-self:end; gap:6px; }
+.sf-center .sf-rgrp .sf-row2{ flex-direction:row; gap:6px; }
+.sf-histbar, .sf-histbar:hover{ cursor:default; }
+.sf-histbar:hover .tkf-meta{ text-decoration:none !important; }
