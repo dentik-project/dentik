@@ -147,6 +147,7 @@ function stdFormHtml(o){
   if(SF_INLINE) return `<div class="sf sf-inline" data-sf="${key}">
       <div class="sf-ihead"><span class="sf-title">${title}</span>${status}<button type="button" class="sf-close" title="بستن" onclick="stdFormCancel('${key}')">${ICO.close}</button></div>
       <div class="sf-body">${o.body}${extraHtml}</div>
+      ${o.isEdit && o.formKey && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? sfHistBarHtml(o.formKey, o.recordId) : ''}
       ${o.readOnly || !o.onSave ? '' : `<div class="sf-ifoot"><button type="button" class="btn secondary small" onclick="stdFormCancel('${key}')">انصراف</button><button type="button" class="btn small sf-save" onclick="${o.onSave}">${o.saveLabel||'ثبت'}</button></div>`}
     </div>`;
   /* دکمهٔ ثبت: فقط آیکون تیکِ مشکی، گوشهٔ سمت چپ بالای فرم (راهنما: ثبت)؛ فرم تیکت پایین فرم دو دکمه دارد: «ثبت و بستن» (مشکی) و «ثبت و ادامه» (سفید) */
@@ -163,7 +164,6 @@ function stdFormHtml(o){
           <div class="sf-titlewrap"><span class="sf-title">${title}</span>${protoBtn}${status}</div>
           <div class="sf-lgrp">${shareHtml}<button type="button" class="sf-close sf-x" title="بستن" onclick="stdFormDismiss('${key}')">${ICO.close}</button></div>
         </div>
-        ${o.isEdit && o.formKey && o.recordId!==undefined && o.recordId!==null && o.recordId!=='' ? sfHistBarHtml(o.formKey, o.recordId) : ''}
       </div>
       ${protoBox}
       <div class="sf-body">${o.body}${extraHtml}</div>

@@ -3758,3 +3758,13 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 /* کلید روشن/خاموش (مثل «سند انبار») و دکمهٔ انتخابی: فقط خود کلید، بدون پس‌زمینهٔ فیلد */
 .tf-clean .ip-inl > .field:has(.inv-tog), .tf-clean .ip-inl > .field:has(.doc-kind){ background:transparent !important; padding-inline:0 !important; }
 .tf-clean .ip-inl > .field .sale-vch{ background:transparent !important; }
+/* ثبت‌کننده: پایین فرم، وسط‌چین، مینیمال */
+.sf-histbar, .sf-center .sf-histbar{ display:flex; justify-content:center; text-align:center; padding:8px 20px 12px !important; margin:0 !important; border:0 !important; flex:none; }
+.sf-histbar .tkf-meta{ flex:none; font-size:10.5px; color:var(--ink-faint); }
+/* تب‌ها همیشه دقیقاً وسط: دو ستون کناری هم‌عرض‌اند، پس عرض دکمهٔ راست/فیلتر چپ جای تب‌ها را عوض نمی‌کند */
+@media (min-width:701px){
+  .pg-tabsbar3{ grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) !important; }
+  .pg-tabsbar3 .pg-tabs{ max-width:100%; }
+  .pg-tabsbar3 .pg-addz{ justify-self:start !important; }
+  .pg-tabsbar3 .pg-datez{ justify-self:end !important; }
+}
