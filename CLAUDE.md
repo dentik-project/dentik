@@ -23,3 +23,13 @@
 ## Repo / process
 - Migrations are additive only (see `tools/test/run.sh` lint). Never commit `config.php`, secrets, or customer data.
 - After each batch: build (`tools/build_app.sh`), run `tools/test/run.sh`, sweep tabs, commit, push, send the zip.
+
+## UI design log (add every new visual decision here — reuse it in all later designs)
+- Pages (desktop): title right; below it one row: tabs right-aligned, and at the far left of that row the date filter (right) + «+ ثبت» button (left of it). Mobile keeps the old layout.
+- Tables: title centered in the toolbar row with the row count beside it; all other icons stay in place.
+- Form head (RTL): share + بیشتر on the right, title centered, close (leftmost) + ثبت to its right. Registrar name + date/time sits at the bottom of the form, right-aligned, tiny and gray. «ثبت» on the opportunity form uses the send-arrow icon.
+- Task form head: done-tick immediately right of the title, protocol icon immediately left of it.
+- Fields: label inside the gray box (see Inline-label rule above); multi-line fields (توضیحات…) keep the label inside the box above the text; attachments/combos/attendees/product pickers follow the same box. Use «توضیحات» (not «شرح») everywhere.
+- Sale: receipt tab starts empty with a black «+ دریافت» button; each click adds a row and the button moves below it.
+- ⋯ (بیشتر) menus open fully (no inner scroll) unless taller than the viewport. Accounting-document view of a finance record lives in that menu, not at the bottom of the form.
+- Sidebar business / fiscal-year selectors are right-aligned with the menu items.

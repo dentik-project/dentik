@@ -3807,3 +3807,6 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .modal.tkf.tkf-edit.sf-center .tkf-tsz .tkf-title{ width:0 !important; min-width:100%; text-align:center; }
 .tf-clean .field > button.mt-att{ background:transparent !important; border:0 !important; color:var(--inl-value) !important; font-size:13.5px !important; text-align:right; padding:0 !important; }
 .tf-clean .field > .pc-box input{ background:transparent !important; border:0 !important; padding:0 !important; font-size:13.5px !important; color:var(--inl-value) !important; }
+/* کسب‌وکار و سال مالی: راست‌چین، هم‌راستای آیتم‌های منو */
+.sb-ctx{ justify-content:flex-start !important; padding:0 16px !important; gap:12px; }
+.sb-sel{ text-align:right !important; text-align-last:right !important; direction:rtl; padding-inline:0 !important; }
