@@ -3822,3 +3822,4 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .cc-wrap .cc-profile{ position:absolute; right:14px; top:50%; transform:translateY(-50%); left:auto; width:auto; height:auto; max-width:calc(100% - 28px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:transparent !important; font-size:var(--inl-fs); background:transparent !important; border:0; cursor:pointer; line-height:1.4; padding:0; }
 .cc-wrap .cc-profile:hover{ border-bottom:1px solid var(--inl-value); }
 .tf-clean .field .cc-wrap .cc-profile, .ip-inl .cc-wrap .cc-profile{ right:0; }
+.mk-send{ width:34px; height:34px; border-radius:50%; flex:none; }

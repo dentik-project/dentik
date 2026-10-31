@@ -503,7 +503,7 @@ function mkLeadFormHtml(){
         <div class="field" id="mko-ref-row" style="${isReferralChannel(keep['mko-channel'])? '' : 'display:none'}"><label>معرف</label>${customerComboHtml('oppref', keep['cc-oppref-id']||'')}</div>
       </div>`;
   const timeline = isEdit ? mkOppTimelineHtml(o, keep, ro) : '';
-  return stdFormHtml({ recordId: o? o.id : null, entity:'فرصت', isEdit, name: o? oppName(o) : '', formKey:'mkLead', saveIcon:'send', width:600, readOnly:ro, stayOpen:true,
+  return stdFormHtml({ recordId: o? o.id : null, entity:'فرصت', isEdit, name: o? oppName(o) : '', formKey:'mkLead', width:600, readOnly:ro, stayOpen:true,
     onSave: ro? null : 'saveMkLead()', onClose:'closeMkLead', onDelete: isEdit && !ro ? `deleteMkLead(${o.id})` : null, body:`
     ${personBlock}
     <div class="field"><label>محصول مورد علاقه</label>${prodChipsHtml(state.mkOppProducts)}</div>
@@ -543,7 +543,7 @@ function mkOppTimelineHtml(o, keep, ro){
           <div class="tl-due">${calendarPopupHtml('mkodue', getCurrentPersianYMD().year, getCurrentPersianYMD().month, '', true)}</div>`; })() : ''}
       </div>
       <div class="tl-send"><textarea id="mko-text" placeholder="${mode==='note'? 'یادداشت…' : 'شرح اقدام (اختیاری)…'}">${String(keep['mko-text']||'').replace(/</g,'&lt;')}</textarea>
-        <button type="button" class="btn small" onclick="mkTimelineAdd(${o.id})">ثبت</button></div>
+        <button type="button" class="sf-saveico mk-send" title="ثبت" aria-label="ثبت" onclick="mkTimelineAdd(${o.id})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></div>
     </div>`}
     <div class="tl-list">${rows}${h ? created : '<div class="de-hint">در حال گرفتن سوابق…</div>'}</div></div>`;
 }
