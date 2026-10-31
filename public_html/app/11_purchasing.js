@@ -205,7 +205,7 @@ function invPurchasesHtml(){
     { id:'note', label:'شرح', align:'right', defaultHidden:true, ellipsis:true, text:p=>p.note||'', cell:p=>p.note||'—' },
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:p=>docUserName(p.createdBy), cell:p=>docUserName(p.createdBy)||'—' },
   ];
-  return pageShell({ title:'خرید', tableKey:'invPurchases', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('invPurchases', cols)}${invCanCreate()? `<button class="btn" onclick="addMenuOpen(event,'purchase')">+ افزودن</button>` : ''}`,
+  return pageShell({ title:'خرید', tableKey:'invPurchases', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('invPurchases', cols)}${invCanCreate()? `<button class="btn" onclick="openInvPurchase('new')">+ فاکتور خرید</button>` : ''}`,
     body:`${invNotes()}${dentikTable('invPurchases', { bulkDelete:{ action:'inv_purchase_delete', body:p=>({id:p.id}), can:()=>perm('purchaseInvoice.delete'), after:()=>Promise.all([loadInvData(), FIN.loaded ? loadFinData() : null]) }, cols, list, totals:true, lockType:'purchase', emptyText:'در این دوره خریدی ثبت نشده', rowClick:p=>`openInvPurchase(${p.id})` })}` });
 }
 

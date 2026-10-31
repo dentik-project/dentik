@@ -250,10 +250,10 @@ function acctDocViewHtml(){
   return stdFormHtml({ entity:`${e.title}${e.num ? ' ' + e.num : ''}`, isEdit:true, name:rptDate(e.key), width:760, readOnly:true, noRecActs:false, onClose:'closeAcctDocView',
     actions:[ open ? { ico:ICO.doc, label:'باز کردن سند اصلی (برای ویرایش)', js:open, ord:20 } : null, canJr ? { ico:ICO.edit, label:'سند حسابداری دستی', js:`openFinJournal(${e.ref.id})`, ord:22 } : null ],
     body:`${e.desc ? `<div class="field"><label>شرح</label><div class="tf-static">${e.desc}</div></div>` : ''}
-      ${open ? `<div class="tf-note tf-keep">سند خودکار صادر شده و قابل ویرایش نمی‌باشد. ردیف‌هایش از روی «${e.title.replace(/^سند /, '')}» حساب می‌شوند؛ برای تغییر، <a class="cust-link" onclick="${qa(open)}">سند اصلی</a> را باز و ویرایش کنید. روی هر ردیف بزنید تا سند مرتبطش باز شود.</div>` : ''}
       <div class="field" data-print="ردیف‌های سند"><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>تفصیلی</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
       ${e.lines.map(l=>{ const o = rptLineOpen(e, l) || open; return `<tr class="${o ? 'fin-ledger-row' : ''}" ${o ? `onclick="${qa(o)}"` : ''}><td class="num">${faDigits(l.code)}</td><td>${l.name}</td><td>${l.pid ? rptPersonName(l.pid) : '—'}</td><td class="num">${l.debit ? fmtMoney(l.debit) : ''}</td><td class="num">${l.credit ? fmtMoney(l.credit) : ''}</td></tr>`; }).join('')}
-      <tr><td></td><td><b>جمع</b></td><td></td><td class="num"><b>${fmtMoney(d)}</b></td><td class="num"><b>${fmtMoney(c)}</b></td></tr></tbody></table></div>` });
+      <tr><td></td><td><b>جمع</b></td><td></td><td class="num"><b>${fmtMoney(d)}</b></td><td class="num"><b>${fmtMoney(c)}</b></td></tr></tbody></table></div>
+${open ? `<div class="tf-note tf-keep">سند خودکار صادر شده و قابل ویرایش نمی‌باشد. ردیف‌هایش از روی «${e.title.replace(/^سند /, '')}» حساب می‌شوند؛ برای تغییر، <a class="cust-link" onclick="${qa(open)}">سند اصلی</a> را باز و ویرایش کنید. روی هر ردیف بزنید تا سند مرتبطش باز شود.</div>` : ''}` });
 }
 function acctDocItemsHtml(e){
   const open = rptEntryOpen(e);
@@ -263,8 +263,8 @@ function acctDocItemsHtml(e){
     { id:'person', label:'تفصیلی (شخص)', align:'right', keepDigits:true, sort:l=>l.pid ? rptPersonName(l.pid) : '', text:l=>l.pid ? rptPersonName(l.pid) : '', cell:l=>l.pid ? partyLinkHtml(l.pid) : '—' },
     rptMoneyCol('debit', 'بدهکار', l=>l.debit), rptMoneyCol('credit', 'بستانکار', l=>l.credit),
   ];
-  return rptShell(`${e.title}${e.num ? ' ' + e.num : ''} — ${rptDate(e.key)}`, `<span data-nokpi hidden></span>${rptNote(`${e.desc ? e.desc + ' — ' : ''}${open ? 'سند خودکار صادر شده و قابل ویرایش نمی‌باشد. روی هر قلم بزنید تا سند مرتبطِ همان قلم (فاکتور، دریافت/پرداخت یا سند انبار) باز شود.' : 'این سند، سند مرتبط دیگری ندارد.'}`)}
-    ${dentikTable('acctDocItems', { cols, list:e.lines, totals:true, select:false, emptyText:'قلمی ندارد', rowClick:l=>rptLineOpen(e, l) || open })}`,
+  return rptShell(`${e.title}${e.num ? ' ' + e.num : ''} — ${rptDate(e.key)}`, `<span data-nokpi hidden></span>
+    ${dentikTable('acctDocItems', { cols, list:e.lines, totals:true, select:false, emptyText:'قلمی ندارد', rowClick:l=>rptLineOpen(e, l) || open })}${rptNote(`${e.desc ? e.desc + ' — ' : ''}${open ? 'سند خودکار صادر شده و قابل ویرایش نمی‌باشد. روی هر قلم بزنید تا سند مرتبطِ همان قلم (فاکتور، دریافت/پرداخت یا سند انبار) باز شود.' : 'این سند، سند مرتبط دیگری ندارد.'}`)}`,
     rptBack('بازگشت به اسناد') + (open ? `<button class="btn secondary" onclick="${open.replace(/"/g, '&quot;')}">سند مرتبط</button>` : ''));
 }
 function rptTrialHtml(){

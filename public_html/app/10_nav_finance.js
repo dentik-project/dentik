@@ -326,7 +326,6 @@ function finTxnsHtml(kind){
     { id:'account', label:'حساب', keepDigits:true, filter:true, text:accTxt, cell:accTxt },
     { id:'method', label:'روش', filter:true, text:t=>mkLabel(FIN_METHODS, t.method), cell:t=>`${mkLabel(FIN_METHODS, t.method)}${t.method==='cheque' && t.dueYear ? `<span class="fin-sub">سررسید ${fmtDateShort(t.dueDay, t.dueMonth, t.dueYear)}</span>` : ''}` },
     { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtMoney(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
-    { id:'status', label:'وضعیت', filter:'select', options:[['all','همهٔ وضعیت‌ها'], ...Object.entries(ACTION_STATUS_LABEL)], match:(t,v)=>t.status===v, cell:t=>t.method==='cheque' ? chqStatusPill(t) : statusBadge3(t.status) },
     ...(kind==='transfer' ? [] : [docApprovalCol('txn')]),
     { id:'createdBy', label:'ثبت‌کننده', defaultHidden:true, filter:true, text:t=>docUserName(t.createdBy), cell:t=>docUserName(t.createdBy)||'—' },
   ];

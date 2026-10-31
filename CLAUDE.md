@@ -37,3 +37,5 @@
 - Add-row actions (+ افزودن ردیف / + افزودن دریافت / + افزودن پرداخت) are minimal text links (`.inv-add`), never buttons. Receipt/payment lists start empty.
 - Party pickers: no profile icon; the selected name itself is clickable and opens the profile (`.cc-profile` overlay). Finance forms have no status dropdown.
 - Table toolbar ⋯ (bulk) appears only when rows are selected. Dashboard punch slider sits at the far left of the tab row. Sidebar business/year selects show a small chevron.
+- **Table notes/guides always go BELOW the table** (never above), on every page/report — this includes the auto-accounting-document explanation. Warnings that must stay on top use `.tf-keep`.
+- «+ فاکتور خرید» opens the purchase form directly (returns have their own tab/page). Product form title follows its type (کالا/خدمات); no main-supplier field.
