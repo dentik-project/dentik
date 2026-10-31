@@ -540,11 +540,10 @@ function customerModalHtml(){
   return stdFormHtml({ recordId: c? c.id : null, entity: ptLabel(curType), isEdit:isEdit, name:c? c.name : '', formKey:'customer', width:480,
     actions: personActs(c), links: c? `<button type="button" class="sf-ico" title="سوابق (تراکنش‌ها)" onclick="stdFormClose('closeCustomerModal').then(()=>openPersonHistory(${c.id}))">${ICO.clock}</button>` : '', onSave:`saveCustomerModal()`, onClose:'closeCustomerModal', onDelete:c? `deleteCustomer(${c.id})` : null, tools:`${isEdit?'':`<input type="file" id="cu-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleCustomersUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadCustomersTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('cu-upload-input').click()">${ICO.upload}</button>`}`, body:`
 
-      <div class="field"><label>نام و نام‌خانوادگی</label>
-        <div style="display:flex;gap:8px">
-          <input id="cu-first-name" placeholder="نام" style="flex:1" value="${firstName}"/>
-          <input id="cu-last-name" placeholder="نام‌خانوادگی" style="flex:1" value="${lastName}"/>
-        </div>
+      <div class="sf-row">
+        <div class="field"><label>نام</label><input id="cu-first-name" value="${firstName}"/></div>
+        <div class="field"><label>نام‌خانوادگی</label><input id="cu-last-name" value="${lastName}"/></div>
+      </div>
       </div>
       <div class="field"><label>نام شرکت ${curType==='supplier' ? '' : '<span class="fin-dim">(اختیاری)</span>'}</label><input id="cu-company" value="${c && c.company ? String(c.company).replace(/"/g,'&quot;') : ''}"/></div>
       <div class="field"><label>شماره تماس</label>${latinNumInputHtml('cu-phone', c? c.phone : '', 'tel', 'مثلاً: 09121234567')}</div>
