@@ -998,7 +998,7 @@ function saleInvoiceTableHtml(items, head){
   const adj = state.saleAdj || {}, sum = saleSums(saleSpread(items), saleAdjCfg());
   /* سربرگ دو ردیف: شماره فاکتور / تاریخ / نوع فروش، بعد مشتری / کارشناس / حواله انبار؛ همه با یک فونت و یک قد */
   const cells = [[head.no], [head.date], [head.kind], [head.legal], [head.customer], [head.owner], [head.voucher], [head.warehouse]].filter(c=>c[0]);
-  return `<div class="ip-head ip-head3 ${state.saleService && !state.saleWarranty ? 'ip-inl' : ''}">
+  return `<div class="ip-head ip-head3 ${state.saleService ? 'ip-inl' : ''}">
       ${cells.map(([c, cls])=>`<div class="field ${cls||''}">${c}</div>`).join('')}
     </div>
     <div class="field"><div class="ip-wrap ip-sale-wrap"><table class="ip-table ip-sale ${adj.disc ? 'ip-hasdisc' : ''}">

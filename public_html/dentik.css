@@ -3701,15 +3701,60 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .modal.tkf.sf-center .tkf-title{ text-align:center; width:100%; }
 .modal.tkf.tkf-edit.sf-center .tkf-tw{ flex-wrap:nowrap; }
 .modal.tkf.tkf-edit.sf-center .tkf-cap{ flex-basis:auto; }
-/* تست: برچسب داخل فیلد (فاکتور خدمات) — برچسب مشکی، مقدار طوسی */
-.ip-inl > .field{ display:flex !important; align-items:center; gap:8px; background:var(--field-bg,#F7F7F7); border-radius:var(--field-radius,12px); height:44px; padding:0 14px; box-sizing:border-box; min-width:0; }
-.ip-inl > .field > label{ flex:none; margin:0 !important; font-size:13.5px !important; color:#111 !important; font-weight:600; white-space:nowrap; }
-.ip-inl > .field > :not(label){ flex:1 1 0; min-width:0; background:transparent !important; box-shadow:none !important; border:0 !important; color:#8a8a8a; height:100%; padding-inline:0 !important; }
-.ip-inl > .field input, .ip-inl > .field select, .ip-inl > .field .tf-static{ background:transparent !important; color:#8a8a8a !important; box-shadow:none !important; height:100%; min-height:0; padding-inline:0 !important; }
-.ip-inl > .field .seg2{ height:30px; }
 /* صفحات: تب‌ها به اندازهٔ خودشان (کشیده نشوند)، وسط؛ + ثبت راست، تاریخ چپ؛ هر سه هم‌تراز در یک ردیف */
 @media (min-width:701px){
   .pg-tabsbar3{ align-items:center !important; }
   .pg-tabsbar3 .pg-addz, .pg-tabsbar3 .pg-datez{ padding-bottom:0 !important; align-self:center; }
   .pg-tabsbar3 .pg-tabs{ justify-self:center; width:max-content; max-width:100%; flex:none; align-self:center; }
 }
+/* ===== استایل استاندارد فیلد: برچسب داخل فیلد (برچسب خاکستری تیره، مقدار خاکستری روشن‌تر، هر دو هم‌اندازه و هم‌راستا) =====
+   روی هر فیلد تک‌خطی فرم‌های استاندارد (label + input/select/تاریخ/متن ثابت) خودکار اعمال می‌شود؛ textarea، ویرایشگر و جدول جدا می‌مانند.
+   در فاکتور خدمات/گارانتی و خرید، همهٔ خانه‌های سربرگ (.ip-inl) هم همین‌طورند. قاعده در CLAUDE.md هم ثبت است. */
+:root{ --inl-label:#4d4d4d; --inl-value:#8c8c8c; --inl-h:44px; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)),
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)),
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)){
+  display:flex !important; align-items:center; gap:8px; background:var(--field-bg,#F7F7F7); border-radius:var(--field-radius,12px); height:var(--inl-h); padding:0 14px; box-sizing:border-box; min-width:0; margin-bottom:10px; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) > label,
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) > label,
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) > label{ flex:none; margin:0 !important; font-size:13.5px !important; line-height:1; color:var(--inl-label) !important; font-weight:500; white-space:nowrap; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) > :not(label),
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) > :not(label),
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) > :not(label){ flex:1 1 0; min-width:0; height:100%; margin:0; display:flex; align-items:center; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) :is(input,select,.tf-static,.pg-ctl),
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) :is(input,select,.tf-static,.pg-ctl),
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) :is(input,select,.tf-static,.pg-ctl){ background-color:transparent !important; box-shadow:none !important; border:0 !important; border-radius:0 !important; color:var(--inl-value) !important;
+  font-size:13.5px !important; line-height:1.2; height:100%; min-height:0 !important; padding-inline:0 !important; padding-block:0 !important; text-align:right; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) :is(input,select),
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) :is(input,select),
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) :is(input,select){ flex:1; min-width:0; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .tf-static,
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .tf-static,
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) .tf-static{ display:flex; align-items:center; overflow:hidden; white-space:nowrap; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) select,
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) select,
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) select{ background-position:left center !important; padding-inline-start:0 !important; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) input::placeholder,
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) input::placeholder,
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) input::placeholder{ color:var(--inl-value); font-size:13.5px; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .seg2,
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .seg2,
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) .seg2{ height:30px !important; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .dt-datefilter,
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .dt-datefilter,
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) .dt-datefilter{ display:flex !important; width:100%; height:100%; align-items:center; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl,
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl,
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl{ flex:1; width:100%; display:flex !important; align-items:center; justify-content:flex-start !important; gap:0; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl, .dt-datefilter .pg-ctl span,
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl, .dt-datefilter .pg-ctl span,
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl, .dt-datefilter .pg-ctl span{ font-size:13.5px !important; color:var(--inl-value) !important; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl > span:first-child,
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl > span:first-child,
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl > span:first-child{ order:2; margin-inline-start:auto; }
+.tf-clean .field:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl > span:last-child,
+.tf-clean .field > div > div:has(> label + :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=color],[type=range]), select:not([multiple]), .tf-static, .cal-wrap)):not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl > span:last-child,
+.tf-clean .ip-inl > .field:not(:has(textarea,[contenteditable],table)) .dt-datefilter .pg-ctl > span:last-child{ order:1; }
+/* کلید روشن/خاموش (مثل «سند انبار») و دکمهٔ انتخابی: فقط خود کلید، بدون پس‌زمینهٔ فیلد */
+.tf-clean .ip-inl > .field:has(.inv-tog), .tf-clean .ip-inl > .field:has(.doc-kind){ background:transparent !important; padding-inline:0 !important; }
+.tf-clean .ip-inl > .field .sale-vch{ background:transparent !important; }

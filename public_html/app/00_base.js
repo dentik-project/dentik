@@ -661,7 +661,7 @@ function calendarPopupHtml(ctx, selYear, selMonth, selDay, withTime){
   const prefix = 'cf_'+ctx.replace(/[^A-Za-z0-9_]/g,'_');
   state[prefix+'DateFrom'] = sel; state[prefix+'DateTo'] = sel; state[prefix+'RangeMode'] = 'custom';
   const label = sel ? fmtDateShort(sel.day, sel.month, sel.year) : 'انتخاب نشده';
-  return `<div>
+  return `<div class="cal-wrap">
     <input type="hidden" id="cal-date-day-${ctx}" value="${sel? fmtNum(parseFa(sel.day||'0')) : ''}"/>
     <input type="hidden" id="cal-date-month-${ctx}" value="${sel? sel.month : ''}"/>
     <input type="hidden" id="cal-date-year-${ctx}" value="${sel? sel.year : ''}"/>
