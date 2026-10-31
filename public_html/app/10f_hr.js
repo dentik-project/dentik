@@ -480,7 +480,8 @@ function hrEmpForm(e){
   const h = t => `<div class="hr-sec">${t}</div>`;
   return stdFormHtml({ formKey:'hrEmployee', recordId: e ? e.id : null, entity:'کارمند', isEdit:!!e, name: e ? e.name : '', width:680, noPrint:true, onSave:'hrSaveEmp()', onClose:'hrClose', body:`
     ${h('مشخصات فردی')}
-    <div class="sf-row"><div class="field"><label>نام و نام‌خانوادگی</label><input id="hre-name" value="${hrQ(e && e.name)}"/></div>
+    <div class="sf-row"><div class="field"><label>نام</label><input id="hre-fname" value="${hrQ(nameSplit(e && e.name)[0])}"/></div><div class="field"><label>نام‌خانوادگی</label><input id="hre-lname" value="${hrQ(nameSplit(e && e.name)[1])}"/></div></div>
+    <div class="sf-row">
       <div class="field" style="max-width:140px"><label>کد پرسنلی</label><input id="hre-code" class="num" value="${hrQ(e && faDigits(e.empCode))}" placeholder="خودکار" oninput="faDigitsInput(this)"/></div></div>
     <div class="sf-row"><div class="field"><label>کد ملی</label><input id="hre-nid" class="num" value="${hrQ(e && faDigits(e.nationalId))}" oninput="faDigitsInput(this)"/></div>
       <div class="field"><label>تاریخ تولد</label>${calendarPopupHtml('hrfb', e ? e.birthYear : '', e ? e.birthMonth : '', e ? e.birthDay : '')}</div></div>
@@ -513,7 +514,7 @@ function hrEmpForm(e){
 }
 async function hrSaveEmp(){
   const f = state.hrForm, e = f.id!=='new' ? hrEmp(f.id) : null;
-  const name = hrV('hre-name').trim(); if(!name){ alert('نام کارمند را وارد کنید.'); return; }
+  const name = (hrV('hre-fname').trim() + ' ' + hrV('hre-lname').trim()).trim(); if(!name){ alert('نام کارمند را وارد کنید.'); return; }
   const h = hrCal('hrfh'), c = hrCal('hrfe'), b = hrCal('hrfb'), l = document.getElementById('cal-date-day-hrfl') ? hrCal('hrfl') : { day:'' };
   const userSel = hrV('hre-user');
   const body = { id: e ? e.id : 0, fullName:name, userId: userSel==='__new' ? '' : userSel, positionId:hrV('hre-pos'), nationalId:hrV('hre-nid'), phone:hrV('hre-phone'),

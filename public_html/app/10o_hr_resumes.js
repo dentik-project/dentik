@@ -165,7 +165,8 @@ function hrResumeFormHtml(){
   return stdFormHtml({ entity:'رزومه', isEdit:!!R.id, name:R.fullName, width:640, z:1300, noPrint:true, onSave: can ? 'saveResume()' : null, onClose:'closeResume',
     onDelete: R.id && can ? `deleteResume(${R.id})` : null, body:`
     <div class="hrr-grid">
-      <div class="field"><label>نام و نام خانوادگی *</label>${inp('hrr-name', R.fullName)}</div>
+      <div class="field"><label>نام *</label>${inp('hrr-fname', nameSplit(R.fullName)[0])}</div>
+      <div class="field"><label>نام‌خانوادگی</label>${inp('hrr-lname', nameSplit(R.fullName)[1])}</div>
       <div class="field"><label>موبایل</label>${inp('hrr-phone', R.phone, '۰۹…', 'dir="ltr" class="num"')}</div>
       <div class="field"><label>موقعیت شغلی</label>${inp('hrr-pos', R.positionTitle, 'مثلاً فروشنده، تکنسین')}</div>
       <div class="field"><label>ایمیل</label>${inp('hrr-email', R.email, '', 'dir="ltr"')}</div>
@@ -180,10 +181,13 @@ function hrResumeFormHtml(){
     ${run ? `<div class="tf-static" style="margin-top:6px">از اجرای «${hrrEsc((()=>{ try{ return runNormalizeSteps(JSON.parse(run.result||'{}')).title || ''; }catch(e){ return ''; } })() || HR_CAND_TITLE)}» — <a class="cust-link" onclick="stdFormClose('closeResume').then(()=>openActivityRunLog(${run.id}))">مشاهدهٔ ارزیابی</a></div>` : ''}
     ${R.id && hrCandProcess() ? `<div class="bp-outs" style="margin-top:12px"><button type="button" class="btn" onclick="resumeEvaluate(${R.id})">ارزیابی برای موقعیت</button></div>` : ''}` });
 }
+/* نام کامل ← [نام، نام‌خانوادگی] (اولین واژه نام است) */
+function nameSplit(full){ const t = String(full||'').trim(), i = t.indexOf(' '); return i<0 ? [t, ''] : [t.slice(0, i), t.slice(i + 1).trim()]; }
 function resumeRead(){
   const R = state.hrResume; if(!R) return;
   const v = id => (document.getElementById(id)||{}).value;
-  [['hrr-name','fullName'],['hrr-phone','phone'],['hrr-pos','positionTitle'],['hrr-email','email'],['hrr-source','source'],['hrr-status','status'],['hrr-note','note']].forEach(([id, k])=>{ const x = v(id); if(x!==undefined) R[k] = x; });
+  [['hrr-phone','phone'],['hrr-pos','positionTitle'],['hrr-email','email'],['hrr-source','source'],['hrr-status','status'],['hrr-note','note']].forEach(([id, k])=>{ const x = v(id); if(x!==undefined) R[k] = x; });
+  if(v('hrr-fname')!==undefined) R.fullName = (String(v('hrr-fname')||'').trim() + ' ' + String(v('hrr-lname')||'').trim()).trim();
 }
 async function resumeUpload(inp){
   const f = inp.files && inp.files[0]; if(!f) return;
