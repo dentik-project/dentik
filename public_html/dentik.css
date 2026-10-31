@@ -3781,3 +3781,8 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 }
 .srec-add{ display:flex; justify-content:flex-start; margin-top:10px; }
 .srec-addbtn{ background:#111 !important; color:#fff !important; border:0 !important; border-radius:12px; height:36px; padding:0 18px; font-size:13px; font-weight:700; cursor:pointer; }
+/* عنوان جدول وسط ردیف بالای جدول؛ بقیهٔ آیکون‌ها سر جایشان */
+@media (min-width:701px){
+  .dt-bar{ position:relative; }
+  .dt-bar .dt-title{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; text-align:center; }
+}
