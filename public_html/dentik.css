@@ -3854,3 +3854,14 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .pr-flags .pr-flagf > label:first-child{ display:block; margin-bottom:5px; }
 .pr-flags .ts-row{ width:100%; margin:0 !important; }
 .pr-whf .pr-whs{ min-height:44px; }
+/* سند انبار (نمای خودکار): تاریخ، انبار و سند مرجع هم‌اندازه */
+.ip-head.ip-3{ display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.ip-head.ip-3 .field{ min-width:0; margin:0; }
+.ip-head.ip-3 .tf-static{ height:44px; min-height:44px; display:flex; align-items:center; box-sizing:border-box; padding:0 14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+/* صفحهٔ مالی: عنوان راست، تب‌ها وسط صفحه (بدون تغییر ظاهر)، + و تاریخ چپ */
+@media (min-width:701px){
+  .pg-head3.pg-1r{ display:grid !important; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:16px; }
+  .pg-head3.pg-1r .pg-title{ grid-column:1; justify-self:start; }
+  .pg-head3.pg-1r .pg-tabsbar-1r{ grid-column:2; justify-self:center; flex:none; }
+  .pg-head3.pg-1r .pg-addz{ grid-column:3; justify-self:end; margin-inline-start:0; }
+}

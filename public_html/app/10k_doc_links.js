@@ -140,7 +140,7 @@ function invAutoDocHtml(){
     links: docLinksHtml('auto', Object.assign({ id:o.id }, { src:a.src })), body:`
     <div class="ip-head ip-3"><div class="field"><label>تاریخ</label><div class="tf-static num">${docDate(o)}</div></div>
       <div class="field"><label>انبار</label><div class="tf-static">${wh||'—'}</div></div>
-      <div class="field"><label>سند مرجع</label><div class="tf-static"><a class="cust-link" onclick="docLinkGo('closeInvAutoDoc', &quot;${s ? `openSaleModal(null, ${s.id})` : `openInvPurchase(${p.id})`}&quot;)">${ref}</a> — ${party}</div></div></div>
+      <div class="field"><label>سند مرجع</label><div class="tf-static"><a class="cust-link" onclick="docLinkGo('closeInvAutoDoc', &quot;${s ? `openSaleModal(null, ${s.id})` : `openInvPurchase(${p.id})`}&quot;)">${ref}</a></div></div></div>
     <div class="field" data-print="اقلام"><div class="ip-wrap"><table class="ip-table"><thead><tr><th>#</th><th>کالا</th><th>${isOut ? 'خروج' : 'ورود'}</th></tr></thead>
       <tbody>${rows.map((r, i)=>`<tr class="fin-ledger-row" onclick="docLinkGo('closeInvAutoDoc', &quot;openInvCardex(${r.pid})&quot;)"><td class="num">${faDigits(i+1)}</td><td>${r.name||'—'}</td><td class="num">${invQtyFmt(r.qty)}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="tf-note">این سند انبار خودکار از روی فاکتور ساخته شده است؛ برای تغییر، خود فاکتور را ویرایش کنید.</div>` });
