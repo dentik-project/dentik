@@ -3836,3 +3836,21 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .pr-flags .ts-row{ flex:1; height:44px; margin:0; padding:0 14px; display:flex; align-items:center; gap:8px; background:var(--field-bg,#F7F7F7); border-radius:var(--field-radius,12px); font-size:13px; font-weight:600; color:var(--ink); cursor:pointer; box-sizing:border-box; }
 .pr-plan{ margin-top:6px; }
 .pr-whf .pr-whs{ display:flex; flex-wrap:wrap; gap:6px 14px; min-height:44px; align-items:center; background:var(--field-bg,#F7F7F7); border-radius:var(--field-radius,12px); padding:0 14px; box-sizing:border-box; font-size:13px; }
+@media (min-width:701px){
+  .pg-head3.pg-1r{ border-bottom:0; margin-bottom:12px; align-items:center; }
+  .pg-head3.pg-1r .pg-tabsbar-1r{ flex:1 1 auto; min-width:0; margin:0 !important; border:0 !important; display:block !important; }
+  .pg-head3.pg-1r .pg-addz{ padding-bottom:0; }
+}
+.sb-collapse{ top:30px !important; }
+.sidebar.sb-col .sb-collapse{ top:6px !important; }
+/* منوی کناری: فاصلهٔ راحت‌تر بین گزینه‌ها؛ گروه پایین چسبیده نیست و جزو همان منوست (فقط با خط جداکننده و کمی فاصله) */
+@media (min-width:701px){
+  html .sidebar .nav-item{ padding:clamp(5px, 1.25vh, 10px) 12px !important; margin-bottom:2px !important; }
+  html .sidebar .nav-item:has(+ .nav-bottom){ margin-bottom:16px !important; }
+  .sidebar .nav-bottom{ position:static !important; margin-top:0 !important; padding-top:12px; border-top:1px solid var(--border); background:transparent; }
+}
+.pr-flags{ align-items:stretch !important; }
+.pr-flags .pr-flagf{ flex:1; margin:0; }
+.pr-flags .pr-flagf > label:first-child{ display:block; margin-bottom:5px; }
+.pr-flags .ts-row{ width:100%; margin:0 !important; }
+.pr-whf .pr-whs{ min-height:44px; }

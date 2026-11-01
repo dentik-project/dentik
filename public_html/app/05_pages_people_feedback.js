@@ -698,8 +698,8 @@ function productModalHtml(){
       </div>
       <div class="sf-row pr-flags">
       <div class="field pr-whf" id="pr-wh-field" style="${(p ? p.isStock===false : state.productNewKind==='service') ? 'display:none' : ''}"><label>انبار</label><div class="pr-whs">${WAREHOUSES.filter(w=>w.active || (p && p.warehouseIds.includes(w.id))).map(w=>`<label class="fin-check"><input type="checkbox" name="pr-wh" value="${w.id}" ${!p || !p.warehouseIds.length || p.warehouseIds.includes(w.id) ? 'checked' : ''}/> ${w.name}</label>`).join('') || '<div class="tf-static">انبار اصلی</div>'}</div></div>
-      <label class="ts-row" id="pr-serial-field" style="${p && p.isStock===false ? 'display:none' : ''}" title="هر عدد هنگام ورود به انبار یک سریال می‌گیرد و هنگام فروش انتخاب می‌شود"><input type="checkbox" id="pr-serial" ${p && p.isSerial ? 'checked' : ''}/> سریال‌دار</label>
-      <label class="ts-row" title="کالای غیرفعال در فهرست کالاهای فرم‌های دیگر (فروش، خرید، حواله…) نمی‌آید"><input type="checkbox" id="pr-active" ${!p || p.active!==false ? 'checked' : ''}/> فعال</label>
+      <div class="field pr-flagf" id="pr-serial-field" style="${p && p.isStock===false ? 'display:none' : ''}"><label>سریال‌دار</label><label class="ts-row" title="هر عدد هنگام ورود به انبار یک سریال می‌گیرد و هنگام فروش انتخاب می‌شود"><input type="checkbox" id="pr-serial" ${p && p.isSerial ? 'checked' : ''}/> دارد</label></div>
+      <div class="field pr-flagf"><label>وضعیت</label><label class="ts-row" title="کالای غیرفعال در فهرست کالاهای فرم‌های دیگر (فروش، خرید، حواله…) نمی‌آید"><input type="checkbox" id="pr-active" ${!p || p.active!==false ? 'checked' : ''}/> فعال</label></div>
       </div>
       <div id="pr-plan-field" class="pr-plan" style="${p && p.isStock===false ? 'display:none' : ''}">
         <div class="sf-row">

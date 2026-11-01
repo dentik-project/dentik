@@ -598,7 +598,7 @@ async function saveCustomerModal(){
   const lastName = document.getElementById('cu-last-name').value.trim();
   const name = (firstName+' '+lastName).trim();
   const acqDay = document.getElementById('cal-date-day-cuacq').value.trim();
-  if(!name || !acqDay){ alert('نام و روز آشنایی را وارد کنید.'); return; }
+  if(!name || (!acqDay && state.customerModal==='new')){ alert(!name ? 'نام را وارد کنید.' : 'روز آشنایی را وارد کنید.'); return; }   /* ویرایش مشتری قدیمی بدون تاریخ آشنایی هم ثبت می‌شود */
   const birthDay = document.getElementById('cal-date-day-cubirth').value.trim();
   const body = {
     name,
