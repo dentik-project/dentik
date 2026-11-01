@@ -59,7 +59,7 @@ function pettyTxnFormHtml(){
   const funds = pettyUsable(), curAcc = v('pt-acc')!==undefined ? +v('pt-acc') : (t ? t.accountId : (funds[0]||{}).id);
   const types = kind==='payment' ? ['expense','balance'] : ['income','balance'];
   const accSel = finAcc(curAcc); setTimeout(pettyFilterCats, 0);
-  const cats = finCatTree(types, true).filter(x=>pettyCatOk(accSel, x.c) || (t && t.catId===x.c.id)).map(x=>`<option value="${x.c.id}" ${t && t.catId===x.c.id ? 'selected' : ''}>${x.depth ? '— ' : ''}${x.c.name}</option>`).join('');
+  const cats = pettyCatOptions(accSel, kind, t ? t.catId : 0);
   return stdFormHtml({ entity:kind==='payment' ? 'پرداخت تنخواه' : 'دریافت تنخواه', isEdit, name:t ? finSubject(t) : '', width:520, onSave:'savePettyTxn()', onClose:'closePettyTxn', onDelete:isEdit && perm('petty.delete') ? `deletePettyTxn(${t.id})` : null, readOnly:isEdit && !perm('petty.edit'), body:`
     <div class="sf-row">
       <div class="field"><label>مبلغ (تومان)</label><input id="pt-amount" class="num fin-amount-in" inputmode="numeric" placeholder="۰" value="${t ? moneyIn(t.amount) : ''}" oninput="finAmountInput(this)"/><div class="de-hint" id="ft-words">${t ? faNumWords(t.amount)+' تومان' : ''}</div></div>
@@ -72,7 +72,7 @@ function pettyTxnFormHtml(){
     ${t && t.costCenterId ? `<div class="de-hint">مرکز هزینهٔ ثبت‌شدهٔ قبلی برای این سند: ${mkEsc((ccAll().find(c=>+c.id===+t.costCenterId)||{}).name||'')} (در سندهای تازه فقط سرفصل معین انتخاب می‌شود)</div>` : ''}
     <div class="sf-row">
       <div class="field"><label>شمارهٔ رسید / فاکتور</label>${latinNumInputHtml('pt-ref', t ? t.refNo : '', 'text')}</div>
-      <div class="field"><label>شرح</label><input id="pt-note" value="${t ? String(t.note).replace(/"/g,'&quot;') : ''}"/></div>
+      <div class="field"><label>توضیحات</label><input id="pt-note" value="${t ? String(t.note).replace(/"/g,'&quot;') : ''}"/></div>
     </div>
     ${t ? pettyStatusHtml(t) : '<div class="de-hint">سند همین الان صادر می‌شود و تا تأیید مدیر «تأییدنشده» می‌ماند.</div>'}` });
 }
@@ -123,7 +123,14 @@ function pettyPickValue(){
     if(full(n)) out.push(own.value); else sub.forEach(walk); };
   document.querySelectorAll('.pt-pick>.pt-n').forEach(walk); return out;
 }
-const pettyCatOk = (acc, c) => { if(!acc || !acc.catCodes || !acc.catCodes.length) return true; const code = String(finCatCode(c)), par = c.parentId ? String(finCatCode(finCat(c.parentId))) : ''; /* سرفصل مجاز، زیرمجموعه‌هایش و سرفصل‌های بالادستش (کد کوتاه‌تر که پیشوند کد حساب است) */ return acc.catCodes.some(p=>code.startsWith(p) || (code && p.startsWith(code)) || (par && (par.startsWith(p) || p.startsWith(par)))); };
+/* مقایسهٔ کدها فقط با رقم‌های لاتین (کد سرفصل ممکن است فارسی یا با نقطه ذخیره شده باشد) */
+const pettyDig = x => toLatinDigits(String(x==null ? '' : x)).replace(/\D/g, '');
+const pettyCatOk = (acc, c) => { if(!c || !acc || !acc.catCodes || !acc.catCodes.length) return true; const code = pettyDig(finCatCode(c)), par = c.parentId ? pettyDig(finCatCode(finCat(c.parentId))) : ''; return acc.catCodes.map(pettyDig).filter(Boolean).some(p=>code.startsWith(p) || (code && p.startsWith(code)) || (par && (par.startsWith(p) || p.startsWith(par)))); };
+/* فهرست سرفصل‌های مجاز یک تنخواه (گزینه‌ها دوباره ساخته می‌شوند؛ نه غیرفعال) */
+function pettyCatOptions(acc, kind, selId){
+  const types = kind==='receipt' ? ['income','balance'] : ['expense','balance'];
+  return finCatTree(types, true).filter(x=>pettyCatOk(acc, x.c) || +selId===x.c.id).map(x=>`<option value="${x.c.id}" ${+selId===x.c.id ? 'selected' : ''}>${x.depth ? '— ' : ''}${x.c.name}</option>`).join('');
+}
 function pettyFilterCc(){
   const w = document.getElementById('pt-cc-w'); if(!w) return;
   const cur = (document.getElementById('pt-cc')||{}).value, f = (document.getElementById('pt-acc')||{}).value;
@@ -132,8 +139,10 @@ function pettyFilterCc(){
 }
 function pettyFilterCats(){
   pettyFilterCc();
-  const sel = document.getElementById('pt-cat'), acc = finAcc((document.getElementById('pt-acc')||{}).value); if(!sel) return;
-  [...sel.options].forEach(o=>{ if(!o.value) return; const c = finCat(+o.value), ok = pettyCatOk(acc, c); o.hidden = !ok; o.disabled = !ok; if(!ok && o.selected) sel.value = ''; });
+  const sel = document.getElementById('pt-cat'), acc = finAcc(+(document.getElementById('pt-acc')||{}).value); if(!sel) return;
+  const keep = +sel.value || 0;
+  sel.innerHTML = '<option value="">انتخاب سرفصل</option>' + pettyCatOptions(acc, state.pettyKind, pettyCatOk(acc, finCat(keep)) ? keep : 0);
+  if(typeof ssRefresh==='function') try{ ssRefresh(sel); }catch(e){}
 }
 
 /* ---- گزارش تنخواه: به تفکیک سرفصل (گروه › حساب کل › معین) و ریز هر سرفصل؛ مدیر همه تنخواه‌ها را می‌بیند و هر کس تنخواه خودش را ---- */
