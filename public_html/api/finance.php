@@ -405,6 +405,23 @@ switch ($action) {
         $pdo->prepare("DELETE FROM cost_centers WHERE id=?")->execute([$id]);
         reply(['ok' => true]);
     }
+    case 'fin_move_partner_txns': {
+        /* ابزار یک‌بارمصرف (فقط مدیر): همهٔ تراکنش‌های یک حسابِ «شخصی» به معین «واریز و برداشت شرکا» و تفصیلی همان شخص منتقل و حساب غیرفعال می‌شود. confirm=0 فقط پیش‌نمایش */
+        if (!is_admin_session()) fail('فقط مدیر');
+        $in = input(); $aid = (int)($in['accountId'] ?? 0);
+        $st = $pdo->prepare("SELECT id, name FROM fin_accounts WHERE id=?"); $st->execute([$aid]); $acc = $st->fetch();
+        if (!$acc) fail('حساب پیدا نشد');
+        $cat = $pdo->query("SELECT id, name, code FROM fin_categories WHERE name LIKE '%واریز و برداشت شرکا%' ORDER BY (parent_id IS NOT NULL) DESC, id LIMIT 1")->fetch();
+        if (!$cat) fail('معین «واریز و برداشت شرکا» پیدا نشد');
+        $pname = trim((string)($in['personName'] ?? 'میلاد ابراهیمی'));
+        $st = $pdo->prepare("SELECT id, name FROM customers WHERE REPLACE(name, 'ي', 'ی') LIKE ? AND merged_into IS NULL ORDER BY id LIMIT 1"); $st->execute(['%' . $pname . '%']); $per = $st->fetch();
+        if (!$per) fail('شخص «' . $pname . '» پیدا نشد');
+        $st = $pdo->prepare("SELECT COUNT(*) FROM fin_transactions WHERE account_id=?"); $st->execute([$aid]); $n = (int)$st->fetchColumn();
+        if (empty($in['confirm'])) reply(['ok' => true, 'count' => $n, 'account' => $acc['name'], 'category' => $cat['name'], 'person' => $per['name']]);
+        $pdo->prepare("UPDATE fin_transactions SET category_id=?, person_id=? WHERE account_id=? AND kind IN ('receipt','payment')")->execute([$cat['id'], $per['id'], $aid]);
+        $pdo->prepare("UPDATE fin_accounts SET active=0 WHERE id=?")->execute([$aid]);
+        reply(['ok' => true, 'moved' => $n]);
+    }
     case 'fin_account_save': {
         need($pdo, !empty(input()['id']) ? 'finAccount.edit' : 'finAccount.create');
         $in = input();
