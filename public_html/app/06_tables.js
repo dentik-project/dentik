@@ -566,6 +566,8 @@ function dtClip(c, r, html){
     /* data-tip: فقط وقتی متن بریده شده؛ data-hint: همیشه (مثل راهنمای نمودارها) */
     const el = e.target.closest && e.target.closest('[data-tip],[data-hint]');
     if(!el){ hide(); return; }
+    /* روی عنصری که خودش راهنما (title) دارد، مثل تیک تسک، فقط همان یک راهنما نشان داده شود */
+    const own = e.target.closest('[title],[data-ftip]'); if(own && el.contains(own)){ hide(); return; }
     const isHint = el.hasAttribute('data-hint');
     const text = isHint ? el.getAttribute('data-hint') : el.dataset.tip;
     if(!text || (!isHint && el.scrollWidth <= el.clientWidth + 1)) { hide(); return; }
@@ -657,9 +659,11 @@ function dtDigits(c, html){
   if(c.keepDigits || (c.keepDigits!==false && DT_KEEP_DIGIT_COLS.test(c.id))) return html;
   return String(html).replace(/(^|>)([^<]+)/g, (m, a, t)=> a + t.replace(/&#?\w+;|[0-9]/g, x=> x.length>1 ? x : faDigits(x)));
 }
+/* فیلتر پیش‌فرض جدول‌ها (با «پاک کردن فیلترها» برداشته می‌شود) */
+const DT_DEFAULT_FILTERS = { finAccounts:{ status:'active' } };
 function getTableState(key){
   if(!state.tableStates) state.tableStates = {};
-  if(!state.tableStates[key]) state.tableStates[key] = { page:1, pageSize:20, sortCol:null, sortDir:'asc', filters:{} };
+  if(!state.tableStates[key]) state.tableStates[key] = { page:1, pageSize:20, sortCol:null, sortDir:'asc', filters:Object.assign({}, DT_DEFAULT_FILTERS[key]||{}) };
   return state.tableStates[key];
 }
 function tableSetSort(key, col){

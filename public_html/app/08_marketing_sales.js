@@ -623,7 +623,10 @@ async function saveCustomerModal(){
   if(isEdit) body.id = state.customerModal;
   /* تکراری بودن شخص فقط با شمارهٔ تماس سنجیده می‌شود (نام و فامیل مشابه، شخص تکراری نیست) */
   const phone = body.phone.trim(), dupPhone = personDupByPhone(phone, isEdit ? state.customerModal : null);
-  if(dupPhone){ alert(`شمارهٔ تماس «${phone}» قبلاً برای «${dupPhone.name}» ثبت شده است.`); return; }
+  /* ویرایش همان شخص: شمارهٔ بدون تغییر یا ردیف هم‌نامِ همین شخص (نمونهٔ تکراریِ خودش) هشدار نمی‌دهد */
+  const self = isEdit ? CUSTOMERS.find(x=>String(x.id)===String(state.customerModal)) : null;
+  const sameSelf = !!(dupPhone && self && (personPhoneKey(self.phone)===personPhoneKey(phone) || String(dupPhone.name||'').trim()===String(self.name||'').trim()));
+  if(dupPhone && !sameSelf){ alert(`شمارهٔ تماس «${phone}» قبلاً برای «${dupPhone.name}» ثبت شده است.`); return; }
   try{
     const res = await saveCustomerApi(body);
     showToast(isEdit? 'شخص به‌روزرسانی شد' : 'شخص جدید اضافه شد');

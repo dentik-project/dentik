@@ -820,4 +820,4 @@ DOMAINS.hr = { title:'منابع انسانی', key:'hrTab', setter:'setHrTab', 
 ]};
 DOMAINS.reports.tabs.push(['hr','منابع انسانی', ()=>perm('report.hr'), 'hr', ()=>{ hrPre(); return pageRptGroup('hr'); }]);
 HUB_TAB_KEY.hr = 'hrTab';
-NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='acct') + 1, 0, ['hr','منابع انسانی',ICO.users||ICO.user, ()=>hrMenuVisible()]);
+NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='acct') + 1, 0, ['hr','منابع انسانی','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2"/><path d="M5.8 16c.5-1.6 1.8-2.4 3.2-2.4s2.7.8 3.2 2.4M14.5 10h4M14.5 13.5h3"/></svg>', ()=>hrMenuVisible()]);

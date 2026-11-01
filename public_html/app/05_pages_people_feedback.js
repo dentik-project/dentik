@@ -696,12 +696,12 @@ function productModalHtml(){
         <div class="field"><label>قیمت (دلار)</label><input id="pr-price-usd" type="text" inputmode="numeric" value="${p&&p.priceUsd?fmtNum(p.priceUsd):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
         <div class="field"><label>قیمت (تومان)</label><input id="pr-price" type="text" inputmode="numeric" value="${p&&p.price?moneyIn(p.price):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
       </div>
-      <div class="field" id="pr-wh-field" style="${(p ? p.isStock===false : state.productNewKind==='service') ? 'display:none' : ''}"><label>انبار</label><div class="pr-whs">${WAREHOUSES.filter(w=>w.active || (p && p.warehouseIds.includes(w.id))).map(w=>`<label class="fin-check"><input type="checkbox" name="pr-wh" value="${w.id}" ${!p || !p.warehouseIds.length || p.warehouseIds.includes(w.id) ? 'checked' : ''}/> ${w.name}</label>`).join('') || '<div class="tf-static">انبار اصلی</div>'}</div></div>
       <div class="sf-row pr-flags">
+      <div class="field pr-whf" id="pr-wh-field" style="${(p ? p.isStock===false : state.productNewKind==='service') ? 'display:none' : ''}"><label>انبار</label><div class="pr-whs">${WAREHOUSES.filter(w=>w.active || (p && p.warehouseIds.includes(w.id))).map(w=>`<label class="fin-check"><input type="checkbox" name="pr-wh" value="${w.id}" ${!p || !p.warehouseIds.length || p.warehouseIds.includes(w.id) ? 'checked' : ''}/> ${w.name}</label>`).join('') || '<div class="tf-static">انبار اصلی</div>'}</div></div>
       <label class="ts-row" id="pr-serial-field" style="${p && p.isStock===false ? 'display:none' : ''}" title="هر عدد هنگام ورود به انبار یک سریال می‌گیرد و هنگام فروش انتخاب می‌شود"><input type="checkbox" id="pr-serial" ${p && p.isSerial ? 'checked' : ''}/> سریال‌دار</label>
       <label class="ts-row" title="کالای غیرفعال در فهرست کالاهای فرم‌های دیگر (فروش، خرید، حواله…) نمی‌آید"><input type="checkbox" id="pr-active" ${!p || p.active!==false ? 'checked' : ''}/> فعال</label>
       </div>
-      <div id="pr-plan-field" style="${p && p.isStock===false ? 'display:none' : ''}">
+      <div id="pr-plan-field" class="pr-plan" style="${p && p.isStock===false ? 'display:none' : ''}">
         <div class="sf-row">
           <div class="field"><label>حداقل موجودی</label><input id="pr-min" class="num" inputmode="decimal" value="${p && p.minStock!==null ? faDigits(p.minStock) : ''}" placeholder="—" oninput="faDigitsInput(this)"/></div>
           <div class="field"><label>زمان تأمین (روز)</label><input id="pr-lead" class="num" inputmode="numeric" value="${p && p.leadDays!==null ? faDigits(p.leadDays) : ''}" placeholder="از سفارش تا رسیدن" oninput="faDigitsInput(this)"/></div>

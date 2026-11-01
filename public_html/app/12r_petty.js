@@ -123,7 +123,7 @@ function pettyPickValue(){
     if(full(n)) out.push(own.value); else sub.forEach(walk); };
   document.querySelectorAll('.pt-pick>.pt-n').forEach(walk); return out;
 }
-const pettyCatOk = (acc, c) => { if(!acc || !acc.catCodes || !acc.catCodes.length) return true; const code = String(finCatCode(c)), par = c.parentId ? String(finCatCode(finCat(c.parentId))) : ''; return acc.catCodes.some(p=>code.startsWith(p) || (par && par.startsWith(p))); };
+const pettyCatOk = (acc, c) => { if(!acc || !acc.catCodes || !acc.catCodes.length) return true; const code = String(finCatCode(c)), par = c.parentId ? String(finCatCode(finCat(c.parentId))) : ''; /* سرفصل مجاز، زیرمجموعه‌هایش و سرفصل‌های بالادستش (کد کوتاه‌تر که پیشوند کد حساب است) */ return acc.catCodes.some(p=>code.startsWith(p) || (code && p.startsWith(code)) || (par && (par.startsWith(p) || p.startsWith(par)))); };
 function pettyFilterCc(){
   const w = document.getElementById('pt-cc-w'); if(!w) return;
   const cur = (document.getElementById('pt-cc')||{}).value, f = (document.getElementById('pt-acc')||{}).value;

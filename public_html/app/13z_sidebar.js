@@ -12,6 +12,8 @@ const SB_ICO = {
 const sbLookIs = () => document.documentElement.getAttribute('data-look')==='glass' ? 'glass' : 'classic';
 async function sbSaveProfile(){ await saveProfileModal(); if(!state.profileModal) { state.sidebarUserMenuOpen=false; render(); } }
 function sbSetLook(v){ if(sbLookIs()!==v) toggleLook(); render(); }
+function sbCollapsed(){ try{ return localStorage.getItem('dentik.sbcol')==='1'; }catch(e){ return false; } }
+function sbToggleCollapse(){ try{ localStorage.setItem('dentik.sbcol', sbCollapsed() ? '0' : '1'); }catch(e){} render(); }
 function sidebar(){
   const fullName = state.authUser ? state.authUser.fullName : '', dark = document.documentElement.getAttribute('data-theme')==='dark';
   const mainItems = menuVisibleItems(), look = sbLookIs();
@@ -22,7 +24,8 @@ function sidebar(){
       <div class="sb-f"><label>رمز جدید</label><input id="cp-new" type="password" autocomplete="new-password"/></div>
       <div class="sb-f"><label>تکرار رمز جدید</label><input id="cp-confirm" type="password" autocomplete="new-password"/></div>
       <div class="sb-act"><button type="button" class="sb-mi red" onclick="doLogout()">خروج</button><button type="button" class="sb-save" onclick="sbSaveProfile()">ثبت</button></div></div>` : '';
-  return `<div class="sidebar">
+  return `<div class="sidebar ${sbCollapsed() ? 'sb-col' : ''}">
+    <button type="button" class="sb-collapse" title="${sbCollapsed() ? 'باز کردن منو' : 'جمع کردن منو'}" onclick="sbToggleCollapse()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${sbCollapsed() ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'}"/></svg></button>
     <a href="#/${HOME_PAGE}" onclick="event.preventDefault();goHome()" class="sb-logo-a"><img src="dentik.png" alt="dentik" class="logo-img"/></a>
     <div class="sb-top">
       <button type="button" class="sb-ico" title="جست‌وجوی هوشمند (Ctrl+K)" onclick="openGlobalSearch()">${SB_ICO.search}</button>
