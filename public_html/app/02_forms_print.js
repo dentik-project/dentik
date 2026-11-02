@@ -674,10 +674,10 @@ function pageSales(docType){
     ...saleMoneyCols(),
     { id:'total', label:'مبلغ (تومان)', width:110, range:'num', sort:s=>saleTotal(s.id), text:s=>String(saleTotal(s.id)), cell:s=>s.warranty ? `<span class="num fin-dim" title="هزینهٔ گارانتی (بدهی مشتری نیست)">${fmtMoney(saleWarrantyCost(s).total)}</span>` : `<span class="num">${fmtMoney(saleTotal(s.id))}</span>`, total:l=>`<span class="num">${fmtMoney(l.reduce((t,a)=>t+(a.docType==='proforma' ? 0 : saleTotal(a.id)),0))}</span>` },
     /* وضعیت دریافت (فقط برای کسی که مالی را می‌بیند) */
-    ...(canFin() && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش'],['paid','تسویه‌شده'],['part','بخشی'],['due','دریافت‌نشده'],['warranty','گارانتی']],
-      match:(s,v)=> v==='proforma' || v==='return' ? s.docType===v : s.docType==='invoice' && salePayState(s)===v, sort:s=>s.docType==='proforma' ? -1 : finSalePaid(s.id)/Math.max(1, saleTotal(s.id)),
-      text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : ({paid:'تسویه‌شده',part:'بخشی',due:'دریافت‌نشده',warranty:'گارانتی'})[salePayState(s)],
-      cell:s=>{ if(s.docType==='proforma') return stPill('پیش‌فاکتور','b'); if(s.docType==='return') return stPill('برگشت از فروش','r'); if(s.docType!=='invoice') return '<span class="fin-dim">—</span>'; const st = salePayState(s); if(st==='warranty') return stPill('هزینهٔ گارانتی','b'); return st==='paid' ? stPill('تسویه‌شده','g') : st==='part' ? stPill('بخشی','a') : stPill('دریافت‌نشده','r'); } }]
+    ...(canFin() && FIN.loaded ? [{ id:'pay', label:'وضعیت', width:120, filter:'select', options:[['all','همه'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش'],['debtor','بدهکار'],['credit','بستانکار'],['settled','تسویه'],['warranty','گارانتی']],
+      match:(s,v)=> v==='proforma' || v==='return' ? s.docType===v : s.docType==='invoice' && saleFinState(s)===v, sort:s=>s.docType==='proforma' ? -1 : finSalePaid(s.id)/Math.max(1, saleTotal(s.id)),
+      text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : ({settled:'تسویه',credit:'بستانکار',debtor:'بدهکار',warranty:'گارانتی'})[saleFinState(s)],
+      cell:s=>{ if(s.docType==='proforma') return stPill('پیش‌فاکتور','b'); if(s.docType==='return') return stPill('برگشت از فروش','r'); if(s.docType!=='invoice') return '<span class="fin-dim">—</span>'; const st = saleFinState(s); if(st==='warranty') return stPill('هزینهٔ گارانتی','b'); return st==='settled' ? stPill('تسویه','g') : st==='credit' ? stPill('بستانکار','b') : stPill('بدهکار','r'); } }]
       : [{ id:'doc', label:'وضعیت', width:110, filter:'select', options:[['all','همه'],['invoice','فاکتور'],['proforma','پیش‌فاکتور'],['return','برگشت از فروش']], match:(s,v)=>s.docType===v, sort:s=>s.docType, text:s=>s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : 'فاکتور', cell:s=>s.docType==='proforma' ? stPill('پیش‌فاکتور','b') : s.docType==='return' ? stPill('برگشت از فروش','r') : stPill('فاکتور','n') }]),
     docApprovalCol('sale'),
     { id:'note', label:'شرح', align:'right', defaultHidden:true, ellipsis:true, text:s=>s.note||'', cell:s=>s.note||'—' },
@@ -1283,6 +1283,8 @@ function plusify(html){
   return String(html).replace(/<button class="btn(?: small)?" ([^>]*?)>\+\s*([^<]*)<\/button>/g, (m, attrs, label)=>`<button class="btn-add" title="${label.trim()}" ${attrs}>${ICO.plus}</button>`);
 }
 let HUB_CTX = null;
+/* وضعیت مالی فاکتور: بدهکار (مشتری باید بپردازد) / بستانکار (بیش‌پرداخت) / تسویه */
+function saleFinState(s){ const st = salePayState(s); if(st==='warranty') return 'warranty'; if(st==='paid'){ try{ if(finSalePaid(s.id) > saleTotal(s.id) + 1) return 'credit'; }catch(e){} return 'settled'; } return 'debtor'; }
 function pageShell(o){
   const h = HUB_CTX;
   const title = h ? h.title : o.title;

@@ -1,0 +1,34 @@
+# استقرار خودکار روی هاست (FTP/FTPS): با هر push روی شاخهٔ کاری و یا دستی از تب Actions.
+# یک‌بار در GitHub › Settings › Secrets and variables › Actions این Secretها را بسازید:
+#   FTP_SERVER   مثلاً ftp.dentik.ir        FTP_USERNAME   کاربر FTP هاست        FTP_PASSWORD   رمز آن
+#   FTP_DIR      مسیر پوشهٔ سایت روی هاست (با اسلش آخر)، مثلاً /public_html/
+# config.php، uploads و backups هرگز آپلود یا پاک نمی‌شوند. مایگریشن‌ها همچنان از تنظیمات › سیستم › دیتابیس اجرا می‌شوند.
+name: deploy
+on:
+  push:
+    branches: [ claude/new-session-jwj0ym ]
+    paths: [ 'public_html/**' ]
+  workflow_dispatch:
+concurrency: { group: deploy, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload to host
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: public_html/
+          server-dir: ${{ secrets.FTP_DIR }}
+          dangerous-clean-slate: false
+          exclude: |
+            **/.git*
+            **/.git*/**
+            config.php
+            uploads/**
+            backups/**
+            node_modules/**

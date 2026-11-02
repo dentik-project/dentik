@@ -143,8 +143,9 @@ function rptLedger(){
       if(p.salary) L.push(ln(RPT_ACC.salary, null, p.salary, 0, u));
       if(p.commission) L.push(ln(RPT_ACC.commission, null, p.commission, 0, u));
       if(p.bonus) L.push(ln(RPT_ACC.bonus, null, p.bonus, 0, u));
-      if(p.advance) L.push(ln(RPT_ACC.advance, RPT_ACC.advance[1] + who, 0, p.advance, { pid:p.personId }));
-      L.push(ln(RPT_ACC.payroll, RPT_ACC.payroll[1] + who, 0, p.net, { pid:p.personId })); });
+      const pid = p.personId || rptPidByName(p.name);   /* کارمندی که به «شخص» وصل نشده: از روی نام پیدا می‌شود */
+      if(p.advance) L.push(ln(RPT_ACC.advance, RPT_ACC.advance[1] + who, 0, p.advance, { pid }));
+      L.push(ln(RPT_ACC.payroll, RPT_ACC.payroll[1] + who, 0, p.net, { pid })); });
     E.push({ key:+k, doc:`حقوق ${R[0].month} ${faDigits(R[0].year)}`, desc:`${fmtNum(R.length)} نفر`, kind:'payroll', lines:L }); });
   /* اموال (0041): تحصیل، استهلاک ماهانه، کاهش ارزش، تجدید ارزیابی و واگذاری */
   if(typeof assetLedgerEntries==='function') assetLedgerEntries(E, ln);
@@ -336,13 +337,19 @@ function rptPersons(a, b){
     if(k<a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
   return Object.values(by).map(r=>Object.assign(r, { close: r.open + r.debit - r.credit }));
 }
+let RPT_NAME_IDX = null, RPT_NAME_N = -1;
+function rptPidByName(name){
+  if(!name) return 0;
+  if(!RPT_NAME_IDX || RPT_NAME_N!==CUSTOMERS.length){ RPT_NAME_IDX = new Map(); RPT_NAME_N = CUSTOMERS.length; CUSTOMERS.forEach(c=>{ if(c.mergedInto) return; const k = String(c.name||'').replace(/\s+/g,' ').trim(); if(k && !RPT_NAME_IDX.has(k)) RPT_NAME_IDX.set(k, c.id); }); }
+  return RPT_NAME_IDX.get(String(name).replace(/\s+/g,' ').trim()) || 0;
+}
 function rptPType(id){ const c = custById(+id); return c ? personTypeOf(c) : ''; }
 function rptDebtorsHtml(){
   const P = rptPeriod(), d = state.rptDrill;
   if(d && d.rep==='person') return rptPersonLedgerHtml(+d.id, 'همهٔ طرف حساب‌ها');
   /* ۲ ستونی: مانده؛ ۴ ستونی: گردش + مانده؛ ۶ ستونی: اول دوره + گردش + مانده (هر کدام بدهکار و بستانکار) */
   const modes = [['2','۲ ستونی'],['4','۴ ستونی'],['6','۶ ستونی']], m = rptMode('rptArapMode', modes);
-  const list = rptPersons(P.a, P.b).filter(r=>Math.round(r.close) || Math.round(r.debit) || Math.round(r.credit) || Math.round(r.open));
+  const list = rptPersons(P.a, P.b);   /* همهٔ اشخاصی که هر سابقهٔ حسابداری دارند (حتی تسویه‌شده یا بدون گردش در این بازه)؛ با فیلتر «وضعیت» قابل‌تفکیک‌اند */
   const dc = (id, label, f) => [rptMoneyCol(id+'d', `${label} بدهکار`, r=>Math.max(0, f(r))), rptMoneyCol(id+'c', `${label} بستانکار`, r=>Math.max(0, -f(r)))];
   const cols = [
     { id:'name', label:'طرف حساب', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
