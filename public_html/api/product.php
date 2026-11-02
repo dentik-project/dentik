@@ -4,6 +4,10 @@
 
 switch ($action) {
     // ---------- PRODUCTS (لیست محصولات) ----------
+    case 'product_next_code': {
+        need($pdo, 'product.view');
+        reply(['code' => product_next_code($pdo, (string)($_GET['category'] ?? ''), ($_GET['stock'] ?? '1') !== '0')]);
+    }
     case 'products_list': {
         require_login();
         reply($pdo->query("SELECT * FROM products ORDER BY category, name")->fetchAll());

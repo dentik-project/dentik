@@ -3896,3 +3896,18 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
   .pg-head3.pg-1r .pg-tabs{ justify-content:flex-start !important; }
   .pg-head3.pg-1r .pg-addz{ flex:none; margin-inline-start:auto; display:flex; align-items:center; gap:8px; }
 }
+/* سند انبار خودکار (نمایش): ستون کالا پهن */
+.ip-table.iv-auto{ table-layout:fixed; width:100%; }
+.iv-auto th:first-child, .iv-auto td:first-child{ width:48px; }
+.iv-auto th:last-child, .iv-auto td:last-child{ width:120px; text-align:left; }
+.iv-auto td:nth-child(2){ white-space:normal; line-height:1.9; }
+/* فرم تیکت کاربر: سه تب */
+.fbm-tabs{ display:flex; gap:6px; background:var(--field-bg,#F4F4F1); border-radius:12px; padding:4px; margin-bottom:14px; }
+.fbm-tabs button{ flex:1; height:36px; border:0; border-radius:9px; background:transparent; font:inherit; font-size:12.5px; font-weight:600; color:var(--ink-soft); cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; }
+.fbm-tabs button.on{ background:#fff; color:var(--ink); font-weight:800; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+.fbm-dot{ width:7px; height:7px; border-radius:50%; background:#E5484D; display:inline-block; }
+.fbm-body{ min-height:280px; }
+.fbm-list{ display:flex; flex-direction:column; max-height:420px; overflow-y:auto; }
+.fbm-list .fbt-row{ display:flex; align-items:center; gap:10px; padding:10px 6px; border-bottom:1px solid var(--border); font-size:12.5px; cursor:pointer; }
+.fbm-d{ color:var(--ink-faint); white-space:nowrap; flex:none; }
+.fbm-t{ flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

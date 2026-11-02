@@ -407,7 +407,7 @@ switch ($action) {
     }
     case 'fin_move_partner_txns': {
         /* ابزار یک‌بارمصرف (فقط مدیر): همهٔ تراکنش‌های یک حسابِ «شخصی» به معین «واریز و برداشت شرکا» و تفصیلی همان شخص منتقل و حساب غیرفعال می‌شود. confirm=0 فقط پیش‌نمایش */
-        if (!is_admin_session()) fail('فقط مدیر');
+        need($pdo, 'finAccount.edit');
         $in = input(); $aid = (int)($in['accountId'] ?? 0);
         $st = $pdo->prepare("SELECT id, name FROM fin_accounts WHERE id=?"); $st->execute([$aid]); $acc = $st->fetch();
         if (!$acc) fail('حساب پیدا نشد');

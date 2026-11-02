@@ -116,7 +116,7 @@ function rptLedger(){
   (FIN.txns||[]).filter(t=>finDone(t) && !t.legacy).forEach(t=>{
     E.push({ key:t.key, doc:`سند ${faDigits(t.docNo)}`, desc:finSubject(t), kind:t.kind, ref:t,
       lines: finJournal(t).map((l, i)=>Object.assign({}, l, { unitId:t.unitId },
-        [RPT_ACC.ar[0], RPT_ACC.ap[0], RPT_ACC.payroll[0], RPT_ACC.advance[0]].includes(l.code) ? { pid:t.personId } : {},
+        [RPT_ACC.ar[0], RPT_ACC.ap[0], RPT_ACC.payroll[0], RPT_ACC.advance[0]].includes(l.code) || (t.personId && /شرکا/.test((finCat(t.catId)||{}).name||'') && ((t.kind==='receipt' && i===1) || (t.kind==='payment' && i===0))) ? { pid:t.personId } : {},   /* واریز و برداشت شرکا: تفصیلی شخص */
         l.code===RPT_ACC.cash[0] ? { accId: t.kind==='transfer' ? (i===0 ? t.toAccountId : t.accountId) : t.accountId } : {})) });
   });
   /* اسناد انبار (به بهای میانگین همان invCompute)؛ انتقال سند ندارد */

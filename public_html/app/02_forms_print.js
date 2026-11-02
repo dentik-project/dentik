@@ -22,7 +22,7 @@ function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o
 /* فرم درون‌فرمی (مثلاً دریافت داخل فرم فروش): همان فرم و همان فیلدها، بدون پنجرهٔ جدا */
 let SF_INLINE = false;
 function sfStatusToggle(key){ state.sfStatusOpen = state.sfStatusOpen===key ? null : key; render(); }
-function sfToggleShare(key){ state.sfShare = state.sfShare===key ? null : key; render(); }
+function sfToggleShare(key){ state.sfShare = state.sfShare===key ? null : key; state.sfMore = null; render(); }
 /* منوی «⋯ عملیات» سربرگ فرم: [{ico, label, js, ord, danger}] به ترتیب ord؛ حذف (danger) آخر، قرمز و با خط جدا */
 /* ترتیب و آیکون استاندارد منوی «⋯ عملیات»: ۱) ثبتِ چیزِ تازه (برچسب «+ …»)، ۲) ویرایش و کپی و ارجاع، ۳) نمایش و گزارش (اسناد، سوابق، دفتر، تاریخچه)،
    ۴) طراحی فرم، و در آخر و جدا «حذف» قرمز. هر قلم آیکون خودش را دارد. */
@@ -114,7 +114,7 @@ function stdFormHtml(o){
   const shareHtml = [
     /* پرینت و PDF در منوی خروجی */
     canPrint? `<button type="button" id="sf-share-${key}" class="sf-ico ${state.sfShare===key?'on':''}" title="اشتراک: پرینت، PDF" onclick="event.stopPropagation();sfToggleShare('${key}')">${ICO.share}</button>
-      ${state.sfShare===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-start="1" data-btn-id="sf-share-${key}" style="visibility:hidden;z-index:${Math.max(2000, (o.z||0)+10)}" onclick="event.stopPropagation()">
+      ${state.sfShare===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-btn-id="sf-share-${key}" style="visibility:hidden;z-index:${Math.max(2000, (o.z||0)+10)}" onclick="event.stopPropagation()">
         <button type="button" class="pg-select-item" onclick="state.sfShare=null;${(o.onPrint || `openPrintDialog('form','${key}','print')`).replace(/"/g,'&quot;')}">${ICO.print}<span>پرینت</span></button>
         <button type="button" class="pg-select-item" onclick="state.sfShare=null;${(o.onPdf || `openPrintDialog('form','${key}','pdf')`).replace(/"/g,'&quot;')}">${ICO.pdfMin}<span>PDF</span></button></div>` : ''}` : '',
   ].join('').trim();
@@ -1356,7 +1356,7 @@ function pageShell(o){
   const headTools = mob ? (crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : tabTools) : '';
   const bar3 = !mob && (tabs || dates || adds);
   const barTools = '';
-  const one1 = !!bar3 && String(title).replace(/<[^>]*>/g,'').trim()==='مالی';
+  const one1 = !!bar3;   /* همهٔ صفحه‌ها (دسکتاپ): عنوان، تب‌ها، و تاریخ + «+ ثبت» در یک ردیف */
   return `<div class="pg-head ${mob ? '' : 'pg-head3'} ${one1 ? 'pg-1r' : ''}">${one1 ? `<div class="pg-title">${titleHtml}</div><div class="pg-tabsbar pg-tabsbar3 pg-tabsbar-1r"><div class="pg-tabs">${tabs}</div></div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div>` : `<div class="pg-title">${titleHtml}</div>`}${bar3 ? '' : (o.headExtra||'')}${headTools}</div>
   ${one1 ? '' : bar3 ? `<div class="pg-tabsbar pg-tabsbar3 ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div></div>` : (tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : '')}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}

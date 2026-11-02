@@ -252,7 +252,7 @@ const INVOICE_TPL2_DEFAULT = `<table style="width:100%;border-collapse:collapse"
 {{خریدار}}
 {{جدول اقلام}}
 {{جمع‌ها}}
-<div style="width:44%;margin-right:auto;margin-top:8px;margin-bottom:18px;text-align:left;font-size:10.5px;color:#444;line-height:1.8">مبلغ به حروف: <b style="font-weight:600">{{مبلغ به حروف}} تومان</b></div>
+<div style="width:44%;margin-right:auto;margin-top:8px;margin-bottom:18px;text-align:left;font-size:10.5px;color:#888;line-height:1.8">مبلغ به حروف: <b style="font-weight:600">{{مبلغ به حروف}} تومان</b></div>
 <div style="font-size:12px;margin-top:6px;color:#555">{{توضیحات}}</div>
 <table style="width:100%;margin-top:46px;border-collapse:collapse;font-size:12px;color:#555"><tr>
 <td style="text-align:center;vertical-align:bottom">{{مهر و امضا}}مهر و امضای فروشنده</td><td style="text-align:center;vertical-align:bottom">امضای خریدار</td>
@@ -301,7 +301,7 @@ function saleInvoiceHtml(id, m){
   const vals = { 'عنوان': s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : legal ? 'صورتحساب فروش کالا و خدمات' : 'فاکتور فروش',
     'شماره':faDigits(saleNo(s)), 'تاریخ':fmtDateShort(s.day, s.month, s.year), 'فروشنده': sh.seller ? invPartyBox('فروشنده', CO_FIELDS[m.kind], m.seller) : '', 'خریدار': sh.buyer ? invPartyBox('خریدار', BUYER_FIELDS, m.buyer) : '',
     'جدول اقلام':table, 'جمع‌ها':totals, 'مبلغ نهایی':fmtMoney(Math.abs(sum.payable)), 'مبلغ به حروف':faNumWords(Math.round(Math.abs(sum.payable) * curIn())), 'توضیحات': (sh.note && s.note ? coEsc(s.note) : '') + (m.warranty!==false && typeof saleWarrantyField==='function' && saleWarrantyField(items, s) ? `<div style="white-space:pre-line;margin-top:8px;font-size:11.5px;line-height:1.9;border:1px solid #d9d9d9;border-radius:8px;padding:8px 12px"><b>گارانتی:</b> ${coEsc(saleWarrantyField(items, s))}</div>` : ''),
-    'کارشناس': sh.owner ? coEsc(s.ownerName||'') : '', 'پانویس': sh.footer ? coEsc(co.footer||'') : '', 'لوگو': sh.logo ? `<img src="${pc.logo || 'dentik.png'}" alt="" style="max-height:${pc.logo ? 78 : 52}px;max-width:230px;background:#fff"/>` : '',
+    'کارشناس': sh.owner ? coEsc(s.ownerName||'') : '', 'پانویس': sh.footer ? coEsc(co.footer||'') : '', 'لوگو': sh.logo ? `<img src="${pc.logo || 'dentik.png'}" alt="" style="max-height:${pc.logo ? 110 : 72}px;max-width:280px;background:#fff"/>` : '',
     'مهر و امضا': signImgs, 'کارشناس فروش': sh.owner && s.ownerName ? `<br>کارشناس فروش: <b>${coEsc(s.ownerName)}</b>` : '',
     'گارانتی': cards ? `<div style="page-break-before:always"></div>${cards}` : '', 'مشتری':coEsc(m.buyer.name), 'تلفن':faDigits(m.buyer.phone||''), 'آدرس':coEsc(m.buyer.address||'') };
   let tpl = invoiceTemplate2();
@@ -309,7 +309,7 @@ function saleInvoiceHtml(id, m){
   if(!tpl.includes('{{مهر و امضا}}') && signImgs) tpl = tpl.replace('مهر و امضای فروشنده', '{{مهر و امضا}}مهر و امضای فروشنده');
   let out = tpl.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (x, k)=> vals[k]!==undefined ? vals[k] : x);
   /* مبلغ به حروف زیر «مبلغ قابل پرداخت»، چپ‌چین، ریزتر و با فاصله (قالب‌های ذخیره‌شدهٔ قدیمی هم) */
-  out = out.replace(/<div[^>]*>(\s*مبلغ به حروف:)/, '<div style="width:44%;margin-right:auto;margin-top:8px;margin-bottom:18px;text-align:left;font-size:10.5px;color:#444;line-height:1.8">$1');
+  out = out.replace(/<div[^>]*>(\s*مبلغ به حروف:)/, '<div style="width:44%;margin-right:auto;margin-top:8px;margin-bottom:18px;text-align:left;font-size:10.5px;color:#888;line-height:1.8">$1');
   if(!sh.words) out = out.replace(/<div[^>]*>\s*مبلغ به حروف:[\s\S]*?<\/div>/, '');
   if(!Math.abs(sum.payable)) out = out.replace(/<div[^>]*>\s*مبلغ به حروف:[\s\S]*?<\/div>/, '');
   /* خانه‌ای که مقدارش خالی مانده (توضیحات، پانویس، …) در پرینت نمی‌آید؛ فاصله‌گذارها و شکست صفحه دست نمی‌خورند */

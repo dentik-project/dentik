@@ -482,7 +482,7 @@ function hrEmpForm(e){
     ${h('مشخصات فردی')}
     <div class="sf-row"><div class="field"><label>نام</label><input id="hre-fname" value="${hrQ(nameSplit(e && e.name)[0])}"/></div><div class="field"><label>نام‌خانوادگی</label><input id="hre-lname" value="${hrQ(nameSplit(e && e.name)[1])}"/></div></div>
     <div class="sf-row">
-      <div class="field" style="max-width:140px"><label>کد پرسنلی</label><input id="hre-code" class="num" value="${hrQ(e && faDigits(e.empCode))}" placeholder="خودکار" oninput="faDigitsInput(this)"/></div></div>
+      <div class="field" style="max-width:140px"><label>کد پرسنلی</label><input id="hre-code" class="num" value="${hrQ(e && faDigits(e.empCode))}" placeholder="${faDigits(nextEmpCode())}" oninput="faDigitsInput(this)"/></div></div>
     <div class="sf-row"><div class="field"><label>کد ملی</label><input id="hre-nid" class="num" value="${hrQ(e && faDigits(e.nationalId))}" oninput="faDigitsInput(this)"/></div>
       <div class="field"><label>تاریخ تولد</label>${calendarPopupHtml('hrfb', e ? e.birthYear : '', e ? e.birthMonth : '', e ? e.birthDay : '')}</div></div>
     <div class="sf-row"><div class="field"><label>موبایل</label><input id="hre-phone" class="num" value="${hrQ(e && faDigits(e.phone))}" oninput="faDigitsInput(this)"/></div>

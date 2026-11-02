@@ -1096,7 +1096,7 @@ function saleModalHtml(){
 
       ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openSaleDetailModal(${ref.id})">فاکتور ${faDigits(saleNo(ref))}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها به انبار برمی‌گردند و مبلغ از حساب مشتری کم می‌شود.</div>` : ''}
       ${saleInvoiceTableHtml(items, {
-        no: dt==='proforma' ? '' : `<label>شمارهٔ فاکتور</label>${perm('saleInvoice.number') && !(editSaleObj && editSaleObj.lockedAt) ? latinNumInputHtml('sale-no', editSaleObj ? (editSaleObj.invoiceNo||'') : '', 'text', 'خودکار') : `<div class="tf-static num">${editSaleObj ? faDigits(saleNo(editSaleObj)) : 'خودکار'}</div>`}`,
+        no: dt==='proforma' ? '' : `<label>شمارهٔ فاکتور</label>${perm('saleInvoice.number') && !(editSaleObj && editSaleObj.lockedAt) ? latinNumInputHtml('sale-no', editSaleObj ? (editSaleObj.invoiceNo||'') : '', 'text', faDigits(nextSaleNo())) : `<div class="tf-static num">${editSaleObj ? faDigits(saleNo(editSaleObj)) : faDigits(nextSaleNo())}</div>`}`,
         date: `<label>تاریخ</label>${calendarPopupHtml('sale', saleDate.year, saleDate.month, saleDate.day)}`,
         customer: `<label>مشتری</label>${preselected && (state.saleModalViewOnly || (editSaleObj && editSaleObj.lockedAt)) ? `<div class="tf-static" style="font-weight:700"><a class="cust-link" title="پروفایل مشتری" onclick="event.stopPropagation();openCustomerProfile(${preselected.id})">${preselected.name}</a>${preselected.phone?' — '+faDigits(preselected.phone):''}</div>` : customerComboHtml('sale', state.saleModalCustomerOverride || state.saleModalCustomerId || '')}`,
         /* نوع فاکتور: از «فروش» پیش‌فرض فاکتور فروش، از «خدمات» فاکتور خدمات؛ کاربر می‌تواند عوضش کند */

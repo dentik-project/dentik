@@ -680,7 +680,7 @@ function productModalHtml(){
   if(isEdit && !p){ state.productModal = null; return ''; }
   return stdFormHtml({ recordId: p? p.id : null, entity:(p ? p.isStock===false : state.productNewKind==='service') ? 'خدمات' : 'کالا', isEdit:isEdit, name:p? p.name : '', formKey:'product', onSave:`saveProductModal()`, onClose:'closeProductModal', onDelete:p? `deleteProduct(${p.id})` : null, tools:`${isEdit?'':`<input type="file" id="pr-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleProductsUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadProductsTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('pr-upload-input').click()">${ICO.upload}</button>`}`, after:`${categoryManagerModalHtml()}`, body:`
       <div class="sf-row">
-        <div class="field"><label>کد</label><div class="tf-static num">${p && p.code ? faDigits(p.code) : 'خودکار'}</div></div>
+        <div class="field"><label>کد</label><div class="tf-static num" id="pr-code-show">${p && p.code ? faDigits(p.code) : '—'}</div></div>
         <div class="field"><label>نوع</label><select id="pr-type" onchange="prKindChanged(this.value);['pr-wh-field','pr-plan-field','pr-serial-field'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = this.value==='service' ? 'none' : ''; })">
           <option value="stock" ${p ? (p.isStock!==false ? 'selected' : '') : (state.productNewKind!=='service' ? 'selected' : '')}>کالا</option><option value="service" ${p ? (p.isStock===false ? 'selected' : '') : (state.productNewKind==='service' ? 'selected' : '')}>خدمات</option></select></div>
       </div>
@@ -711,13 +711,15 @@ function productModalHtml(){
 }
 /* با عوض شدن نوع (کالا/خدمات) فهرست دسته‌ها فقط دسته‌های همان نوع می‌شود */
 function prKindChanged(k){
+  setTimeout(()=>{ if(state.productModal==='new') prShowNextCode(); }, 0);
   const sel = document.getElementById('pr-category-select'); if(!sel) return;
   const cur = sel.value;
   sel.innerHTML = `<option value="">— انتخاب دسته‌بندی —</option><option value="__manage__">+ مدیریت دسته‌بندی‌ها</option>` + catsOfKind(k==='service' ? 'service' : 'stock').map(c=>`<option value="${c.name}">${c.name}</option>`).join('');
   sel.value = catsOfKind(k==='service' ? 'service' : 'stock').some(c=>c.name===cur) ? cur : '';
 }
 function onProductCategorySelectChange(value){
-  if(value==='__manage__'){ openCategoryManager(); }
+  if(value==='__manage__'){ openCategoryManager(); return; }
+  if(state.productModal==='new') prShowNextCode();
 }
 function openCategoryManager(){ state.categoryManagerOpen = true; render(); }
 function closeCategoryManager(){
@@ -804,41 +806,29 @@ function feedbackStatusBadge(status){
   return `<span class="status ${cls}"><span class="dot" style="width:7px;height:7px;border-radius:50%;display:inline-block"></span>${FEEDBACK_STATUS_LABEL[status]||status}</span>`;
 }
 function openFeedbackModal(){
-  state.fbOpen = { mine:true }; state.feedbackModal = true; state.mobileUserMenuOpen = false;
+  state.fbOpen = { mine:true }; state.fbTab = 'new'; state.feedbackModal = true; state.mobileUserMenuOpen = false;
   Promise.all([loadMyFeedback(), loadFeedbackChangelog()]).then(render);
   render();
 }
 function fbToggleSec(k){ state.fbOpen = Object.assign({}, state.fbOpen||{}, { [k]: !(state.fbOpen||{})[k] }); render(); }
 function closeFeedbackModal(){ state.feedbackModal = false; render(); }
+function fbTab(t){ state.fbTab = t; render(); }
 function feedbackModalHtml(){
   if(!state.feedbackModal) return '';
+  const tab = state.fbTab || 'new';
   const mine = MY_FEEDBACK.slice().sort((a,b)=>compareYMD(b.year,b.month,b.day, a.year,a.month,a.day));
-  return stdFormHtml({ noRecActs:true, entity:'تیکت', isEdit:false, name:'', width:480, formKey:'feedback', onSave:`submitFeedback(true)`, onSaveStay:`submitFeedback(false)`, saveLabel:'ثبت و بستن', onClose:'closeFeedbackModal', body:`<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار داری، اینجا تیکت پشتیبانی ثبت کن</div>
-      <div class="field"><label>عنوان</label><input id="fb-title" placeholder="فقط عنوان تیکت را بنویسید"/></div>
-      <div class="field"><label>اولویت</label>${fbPrioritySelect('fb-priority', 'medium')}</div>
-      <div class="field"><label>شرح</label><textarea id="fb-text" style="min-height:90px" placeholder="مشکل را کامل و با جزئیات شرح دهید: در کدام صفحه، چه کاری کردید و چه اتفاقی افتاد"></textarea></div>
-
-      <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border)">
-        <button type="button" class="fb-sec" onclick="fbToggleSec('log')"><span class="fb-arr ${state.fbSec==='log' || (state.fbOpen||{}).log ? 'open' : ''}">◂</span>گزارش بهبود نرم‌افزار <span class="fin-dim num">${fmtNum(FEEDBACK_CHANGELOG.length)}</span></button>
-        <div style="max-height:180px;overflow-y:auto;${(state.fbOpen||{}).log ? '' : 'display:none'}">
-          ${FEEDBACK_CHANGELOG.map(f=>`<div style="display:flex;align-items:flex-start;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
-            <span style="color:var(--ink-faint);white-space:nowrap;flex:none">${f.resolvedYear? fmtDateShort(f.resolvedDay,f.resolvedMonth,f.resolvedYear) : '—'}</span>
-            <span style="flex:1">${f.resolutionNote}</span>
-          </div>`).join('') || `<div style="color:var(--ink-faint);font-size:12.5px">هنوز بهبودی ثبت نشده</div>`}
-        </div>
-      </div>
-
-      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
-        <button type="button" class="fb-sec" onclick="fbToggleSec('mine')"><span class="fb-arr ${(state.fbOpen||{}).mine ? 'open' : ''}">◂</span>تیکت‌های من <span class="fin-dim num">${fmtNum(mine.length)}</span></button>
-        <div style="max-height:180px;overflow-y:auto;${(state.fbOpen||{}).mine ? '' : 'display:none'}">
-          ${mine.map(f=>`<div class="fbt-row" onclick="openFbThread(${f.id})" title="باز کردن گفتگو و پاسخ" style="display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--border);font-size:12px;cursor:pointer">
-            <span style="color:var(--ink-faint);white-space:nowrap;flex:none">${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</span>
-            <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${(f.title || f.text || '').replace(/</g,'&lt;')}</span>${f.status==='waiting_user' ? '<span class="fbt-need">منتظر پاسخ شما</span>' : ''}${f.nMsgs ? `<span class="fin-dim num" title="تعداد پاسخ‌ها">${fmtNum(f.nMsgs)} پاسخ</span>` : ''}
-            <span style="flex:none">${fbPriorityPill(f.priority)}</span><span style="flex:none">${feedbackStatusBadge(f.status)}</span>
-          </div>`).join('') || `<div style="color:var(--ink-faint);font-size:12.5px">هنوز تیکتی ثبت نکردی</div>`}
-        </div>
-      </div>
-      ` }) + fbThreadModalHtml();
+  const need = mine.filter(f=>f.status==='waiting_user').length;
+  const tabs = `<div class="fbm-tabs"><button type="button" class="${tab==='new'?'on':''}" onclick="fbTab('new')">تیکت جدید</button><button type="button" class="${tab==='mine'?'on':''}" onclick="fbTab('mine')">تیکت‌های من <span class="num">${fmtNum(mine.length)}</span>${need ? `<i class="fbm-dot" title="منتظر پاسخ شما"></i>` : ''}</button><button type="button" class="${tab==='log'?'on':''}" onclick="fbTab('log')">گزارش بهبود نرم‌افزار <span class="num">${fmtNum(FEEDBACK_CHANGELOG.length)}</span></button></div>`;
+  const newHtml = `<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار دارید اینجا بنویسید؛ پشتیبانی همین‌جا پاسخ می‌دهد و وضعیت تیکت را می‌بینید.</div>
+      <div class="sf-row"><div class="field"><label>عنوان</label><input id="fb-title" placeholder="فقط عنوان تیکت را بنویسید"/></div><div class="field"><label>اولویت</label>${fbPrioritySelect('fb-priority', 'medium')}</div></div>
+      <div class="field"><label>توضیحات</label><textarea id="fb-text" style="min-height:150px" placeholder="مشکل را کامل و با جزئیات شرح دهید: در کدام صفحه، چه کاری کردید و چه اتفاقی افتاد"></textarea></div>`;
+  const mineHtml = mine.length ? `<div class="fbm-list">${mine.map(f=>`<div class="fbt-row" onclick="openFbThread(${f.id})" title="باز کردن گفتگو و پاسخ">
+        <span class="fbm-d num">${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</span>
+        <span class="fbm-t">${(f.title || f.text || '').replace(/</g,'&lt;')}</span>
+        ${f.status==='waiting_user' ? '<span class="fbt-need">منتظر پاسخ شما</span>' : ''}${f.nMsgs ? `<span class="fin-dim num">${fmtNum(f.nMsgs)} پاسخ</span>` : ''}
+        <span style="flex:none">${fbPriorityPill(f.priority)}</span><span style="flex:none">${feedbackStatusBadge(f.status)}</span></div>`).join('')}</div>` : `<div class="fin-dim" style="padding:18px 4px">هنوز تیکتی ثبت نکرده‌اید.</div>`;
+  const logHtml = FEEDBACK_CHANGELOG.length ? `<div class="fbm-list">${FEEDBACK_CHANGELOG.map(f=>`<div class="fbt-row" style="cursor:default"><span class="fbm-d num">${f.resolvedYear? fmtDateShort(f.resolvedDay,f.resolvedMonth,f.resolvedYear) : '—'}</span><span class="fbm-t" style="white-space:normal">${f.resolutionNote}</span></div>`).join('')}</div>` : `<div class="fin-dim" style="padding:18px 4px">هنوز بهبودی ثبت نشده.</div>`;
+  return stdFormHtml({ noRecActs:true, entity:'تیکت پشتیبانی', isEdit:false, name:'', width:760, formKey:'feedback', onSave: tab==='new' ? 'submitFeedback(true)' : null, onSaveStay: tab==='new' ? 'submitFeedback(false)' : null, saveLabel:'ثبت و بستن', onClose:'closeFeedbackModal', body:`${tabs}<div class="fbm-body">${tab==='new' ? newHtml : tab==='mine' ? mineHtml : logHtml}</div>` }) + fbThreadModalHtml();
 }
 async function submitFeedback(closeAfter){
   const text = document.getElementById('fb-text').value.trim();
