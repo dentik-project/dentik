@@ -784,9 +784,17 @@ document.addEventListener('click', e=>{
 /* برچسبِ فیلد چندخطی وقتی متن دارد پنهان می‌شود (کلاس fi-filled) */
 function fiMark(t){ const f = t.parentElement; if(f && f.classList.contains('field') && f.firstElementChild && f.firstElementChild.tagName==='LABEL') f.classList.toggle('fi-filled', !!t.value); }
 document.addEventListener('input', e=>{ if(e.target && e.target.tagName==='TEXTAREA') fiMark(e.target); }, true);
+/* زیرتب‌ها هم‌راستای راست تب‌های بالا (کنار عنوان صفحه) */
+function pgAlignSubtabs(){
+  const t = document.querySelector('.pg-head3.pg-1r .pg-tabsbar-1r'), sub = document.querySelector('.pg-subtabs');
+  if(!sub) return;
+  if(!t){ sub.style.paddingRight = ''; return; }
+  const off = Math.max(0, Math.round(sub.getBoundingClientRect().right - t.getBoundingClientRect().right));
+  sub.style.paddingRight = off + 'px';
+}
 function fiMarkAll(){ document.querySelectorAll('.tf-clean .field > label + textarea').forEach(fiMark); }
 function positionRowMenuPanels(){
-  fiMarkAll();
+  fiMarkAll(); pgAlignSubtabs();
   document.querySelectorAll('body > .row-menu-panel').forEach(p=>p.remove());
   document.querySelectorAll('.row-menu-panel').forEach(panel=>{
     const btnId = panel.getAttribute('data-btn-id');

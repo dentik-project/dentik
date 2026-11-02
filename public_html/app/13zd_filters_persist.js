@@ -18,7 +18,12 @@ function fpCollect(){
 }
 function fpRestore(){
   let o = null; try{ o = JSON.parse(localStorage.getItem(fpKey()) || 'null'); }catch(e){}
-  FP.done = true; if(!o) return;
+  FP.done = true;
+  /* فیلترهای ذخیره‌شدهٔ همین کاربر روی سرور (روی هر مرورگر و دستگاه) — اگر بود از همان استفاده می‌شود */
+  api('ui_filters_get').then(r=>{ if(r && r.v && r.v!==FP.last){ try{ localStorage.setItem(fpKey(), r.v); }catch(e){} let x = null; try{ x = JSON.parse(r.v); }catch(e){} if(x){ fpApply(x); render(); } } }).catch(()=>{});
+  if(o) fpApply(o);
+}
+function fpApply(o){
   state.tableStates = state.tableStates || {};
   Object.entries(o.t || {}).forEach(([k, x])=>{ const st = getTableState(k); st.filters = Object.assign({}, x.f || {}); if(x.s){ st.sortCol = x.s; st.sortDir = x.d || 'asc'; } });
   const today = getCurrentPersianYMD();
@@ -32,6 +37,7 @@ function fpSave(){
   FP.timer = 0; if(!state.authUser) return;
   const s = JSON.stringify(fpCollect()); if(s===FP.last) return; FP.last = s;
   try{ localStorage.setItem(fpKey(), s); }catch(e){}
+  api('ui_filters_save', {method:'POST', body:{ v:s }}).catch(()=>{});
 }
 (function(){
   const base = render;

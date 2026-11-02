@@ -560,15 +560,6 @@ function finAccountsHtml(){
   return pageShell({ title:'حساب‌ها', tableKey:'finAccounts', tools:`${finUnitPicker()}${dtToolsHtml('finAccounts', cols)}${perm('finAccount.create')? `<button class="btn" onclick="openFinAccount('new')">+ حساب جدید</button>` : ''}`,
     body:`${finNotes()}${dentikTable('finAccounts', { cols, list, totals:true, emptyText:'هنوز حسابی تعریف نشده', rowClick:a=>`openFinAccount(${a.id})` })}` });
 }
-/* ابزار یک‌بارمصرف مدیر: تراکنش‌های این حساب «شخصی» → معین واریز و برداشت شرکا + تفصیلی شخص؛ حساب غیرفعال می‌شود */
-async function finMovePartnerTxns(id){
-  try{
-    const pre = await api('fin_move_partner_txns', {method:'POST', body:{ accountId:id, confirm:0 }});
-    if(!await dkConfirm(`${fmtNum(pre.count)} تراکنش حساب «${pre.account}» به معین «${pre.category}» با تفصیلی «${pre.person}» منتقل شود و حساب غیرفعال شود؟`, { yes:'انتقال' })) return;
-    const r = await api('fin_move_partner_txns', {method:'POST', body:{ accountId:id, confirm:1 }});
-    await loadFinData(); showToast(`${fmtNum(r.moved)} تراکنش منتقل شد`); closeFinAccount();
-  }catch(e){ alert(e.message || 'خطا'); }
-}
 function openFinAccount(id){ sfForgetInputs('closeFinAccount'); state.finAccForm = id==='new' ? 'new' : +id; render(); }
 function closeFinAccount(){ state.finAccForm = null; render(); }
 function finAccountFormHtml(){
@@ -589,7 +580,7 @@ function finAccountFormHtml(){
       ${rows.map(r=>`<tr class="fin-ledger-row" onclick="openFinTxn(${r.t.id})"><td class="num">${fmtDateShort(r.t.day, r.t.month, r.t.year)}</td><td class="num">${faDigits(r.t.docNo)}</td><td>${finSubject(r.t)}${r.t.personId? ' — '+personLabel(custById(r.t.personId)) : ''}</td><td class="num">${r.inn? fmtMoney(r.inn) : ''}</td><td class="num">${r.out? fmtMoney(r.out) : ''}</td><td class="num">${fmtMoney(r.run)}</td></tr>`).join('')}
       <tr><td></td><td></td><td>مانده اول دوره</td><td></td><td></td><td class="num">${fmtMoney(a.opening)}</td></tr></tbody></table></div>` : '<div class="de-hint" style="padding:0 12px 10px">هنوز گردشی ندارد.</div>'}</details>`;
   }
-  return stdFormHtml({ entity:'حساب', isEdit, name: a ? a.name : '', width:620, readOnly:ro, actions: a && perm('finAccount.edit') && /ابراهیمی/.test(a.name) ? [{ ico:ICO.refresh||ICO.edit, label:'انتقال تراکنش‌ها به «واریز و برداشت شرکا»', js:`finMovePartnerTxns(${a.id})`, ord:60 }] : [], footExtra: a && perm('finAccount.edit') && /ابراهیمی/.test(a.name) ? `<button type="button" class="btn secondary" onclick="finMovePartnerTxns(${a.id})">انتقال تراکنش‌ها به «واریز و برداشت شرکا» (تفصیلی ${mkEsc(a.name.replace(/^.*?(میلاد.*)$/, '$1'))})</button>` : '', onSave: ro ? null : 'saveFinAccount()', onClose:'closeFinAccount', onDelete: isEdit && !ro ? `deleteFinAccount(${a.id})` : null, body:`
+  return stdFormHtml({ entity:'حساب', isEdit, name: a ? a.name : '', width:620, readOnly:ro,  onSave: ro ? null : 'saveFinAccount()', onClose:'closeFinAccount', onDelete: isEdit && !ro ? `deleteFinAccount(${a.id})` : null, body:`
     <div class="sf-row">
       <div class="field"><label>نوع</label><select id="fa-kind" ${dis} onchange="document.getElementById('fa-petty').style.display=this.value==='petty'?'':'none'">${FIN_ACC_KINDS.map(([k,l])=>`<option value="${k}" ${(a ? a.kind : 'bank')===k?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>عنوان</label><input id="fa-name" ${dis} value="${a ? a.name.replace(/"/g,'&quot;') : ''}" placeholder="مثلاً بانک ملت — بازاریابی"/></div>

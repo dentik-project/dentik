@@ -1347,8 +1347,8 @@ function pageShell(o){
   const mob = window.innerWidth <= 700;
   /* گزارش‌ها: مسیر کوچک کنار عنوان («گزارش / فروش / به تفکیک کالا»)، آیکون بازگشت برای ریز گزارش، و تقویم بازه در ردیف عنوان (چپ) */
   const crumbOn = !!(h && h.crumb);
-  let titleHtml = (backInTable ? '' : backIco) + title;
-  if(crumbOn){
+  let titleHtml = (backInTable || !mob ? '' : backIco) + title;   /* دسکتاپ: دکمهٔ بازگشت بعد از تب‌ها (سمت چپ تب‌ها)؛ مسیر صفحه کنار عنوان نمی‌آید */
+  if(crumbOn && mob){
     const parts = h.crumb.concat(h.crumbLast ? [h.crumbLast] : []);
     titleHtml = `${backIco}${title}<span class="pg-crumb"><span class="pg-sep"> / </span>${parts.map(x=>formEsc(x)).join(' / ')}</span>`;
   }
@@ -1357,7 +1357,7 @@ function pageShell(o){
   const bar3 = !mob && (tabs || dates || adds);
   const barTools = '';
   const one1 = !!bar3;   /* همهٔ صفحه‌ها (دسکتاپ): عنوان، تب‌ها، و تاریخ + «+ ثبت» در یک ردیف */
-  return `<div class="pg-head ${mob ? '' : 'pg-head3'} ${one1 ? 'pg-1r' : ''}">${one1 ? `<div class="pg-title">${titleHtml}</div><div class="pg-tabsbar pg-tabsbar3 pg-tabsbar-1r"><div class="pg-tabs">${tabs}</div></div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div>` : `<div class="pg-title">${titleHtml}</div>`}${bar3 ? '' : (o.headExtra||'')}${headTools}</div>
+  return `<div class="pg-head ${mob ? '' : 'pg-head3'} ${one1 ? 'pg-1r' : ''}">${one1 ? `<div class="pg-title">${titleHtml}</div><div class="pg-tabsbar pg-tabsbar3 pg-tabsbar-1r"><div class="pg-tabs">${tabs}</div>${backInTable ? '' : backIco}</div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div>` : `<div class="pg-title">${titleHtml}</div>`}${bar3 ? '' : (o.headExtra||'')}${headTools}</div>
   ${one1 ? '' : bar3 ? `<div class="pg-tabsbar pg-tabsbar3 ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div></div>` : (tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : '')}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
   ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}

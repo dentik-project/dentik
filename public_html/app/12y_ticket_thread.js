@@ -38,5 +38,7 @@ function closeFbThread(){ state.fbThread = null; render(); }
 function fbThreadModalHtml(){
   if(!state.fbThread) return '';
   const f = MY_FEEDBACK.find(x=>x.id===state.fbThread); if(!f){ state.fbThread = null; return ''; }
-  return stdFormHtml({ noRecActs:true, entity:'تیکت', isEdit:true, name:f.title || (f.text||'').slice(0, 40), width:520, z:1400, readOnly:true, noPrint:true, onClose:'closeFbThread', body:fbThreadHtml(f, false) });
+  const info = `<div class="sf-row"><div class="field"><label>عنوان</label><div class="tf-static">${(f.title||'—').replace(/</g,'&lt;')}</div></div><div class="field"><label>اولویت</label><div class="tf-static">${(FEEDBACK_PRIORITY[f.priority]||'متوسط')}</div></div></div>
+    <div class="sf-row"><div class="field"><label>تاریخ ثبت</label><div class="tf-static num">${f.year ? fmtDateShort(f.day, f.month, f.year) : '—'}</div></div><div class="field"><label>وضعیت</label><div class="tf-static">${FEEDBACK_STATUS_LABEL[f.status]||f.status}</div></div></div>`;
+  return stdFormHtml({ noRecActs:true, entity:'تیکت', isEdit:true, name:f.title || (f.text||'').slice(0, 40), width:640, z:1400, readOnly:true, noPrint:true, onClose:'closeFbThread', body:info + fbThreadHtml(f, false) });
 }

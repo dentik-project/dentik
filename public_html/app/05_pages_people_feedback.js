@@ -822,11 +822,10 @@ function feedbackModalHtml(){
   const newHtml = `<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار دارید اینجا بنویسید؛ پشتیبانی همین‌جا پاسخ می‌دهد و وضعیت تیکت را می‌بینید.</div>
       <div class="sf-row"><div class="field"><label>عنوان</label><input id="fb-title" placeholder="فقط عنوان تیکت را بنویسید"/></div><div class="field"><label>اولویت</label>${fbPrioritySelect('fb-priority', 'medium')}</div></div>
       <div class="field"><label>توضیحات</label><textarea id="fb-text" style="min-height:150px" placeholder="مشکل را کامل و با جزئیات شرح دهید: در کدام صفحه، چه کاری کردید و چه اتفاقی افتاد"></textarea></div>`;
-  const mineHtml = mine.length ? `<div class="fbm-list">${mine.map(f=>`<div class="fbt-row" onclick="openFbThread(${f.id})" title="باز کردن گفتگو و پاسخ">
-        <span class="fbm-d num">${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</span>
-        <span class="fbm-t">${(f.title || f.text || '').replace(/</g,'&lt;')}</span>
-        ${f.status==='waiting_user' ? '<span class="fbt-need">منتظر پاسخ شما</span>' : ''}${f.nMsgs ? `<span class="fin-dim num">${fmtNum(f.nMsgs)} پاسخ</span>` : ''}
-        <span style="flex:none">${fbPriorityPill(f.priority)}</span><span style="flex:none">${feedbackStatusBadge(f.status)}</span></div>`).join('')}</div>` : `<div class="fin-dim" style="padding:18px 4px">هنوز تیکتی ثبت نکرده‌اید.</div>`;
+  const mineHtml = mine.length ? `<div class="fbm-tbl"><div class="fbm-r fbm-h"><span>تاریخ</span><span>عنوان</span><span>اولویت</span><span>وضعیت</span><span>پاسخ‌ها</span></div>${mine.map(f=>`<div class="fbm-r fbm-row" onclick="openFbThread(${f.id})" title="باز کردن گفتگو و پاسخ">
+        <span class="num">${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</span>
+        <span class="fbm-t">${(f.title || f.text || '').replace(/</g,'&lt;')}${f.status==='waiting_user' ? ' <span class="fbt-need">منتظر پاسخ شما</span>' : ''}</span>
+        <span>${fbPriorityPill(f.priority)}</span><span>${feedbackStatusBadge(f.status)}</span><span class="num">${f.nMsgs ? fmtNum(f.nMsgs) : '—'}</span></div>`).join('')}</div>` : `<div class="fin-dim" style="padding:18px 4px">هنوز تیکتی ثبت نکرده‌اید.</div>`;
   const logHtml = FEEDBACK_CHANGELOG.length ? `<div class="fbm-list">${FEEDBACK_CHANGELOG.map(f=>`<div class="fbt-row" style="cursor:default"><span class="fbm-d num">${f.resolvedYear? fmtDateShort(f.resolvedDay,f.resolvedMonth,f.resolvedYear) : '—'}</span><span class="fbm-t" style="white-space:normal">${f.resolutionNote}</span></div>`).join('')}</div>` : `<div class="fin-dim" style="padding:18px 4px">هنوز بهبودی ثبت نشده.</div>`;
   return stdFormHtml({ noRecActs:true, entity:'تیکت پشتیبانی', isEdit:false, name:'', width:760, formKey:'feedback', onSave: tab==='new' ? 'submitFeedback(true)' : null, onSaveStay: tab==='new' ? 'submitFeedback(false)' : null, saveLabel:'ثبت و بستن', onClose:'closeFeedbackModal', body:`${tabs}<div class="fbm-body">${tab==='new' ? newHtml : tab==='mine' ? mineHtml : logHtml}</div>` }) + fbThreadModalHtml();
 }

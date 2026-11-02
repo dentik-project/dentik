@@ -122,6 +122,18 @@ switch ($action) {
         } catch (PDOException $e) { fail('اول به‌روزرسانی دیتابیس 0046 را اجرا کنید', 500); }
         reply(['ok' => true]);
     }
+    case 'ui_filters_get': {
+        require_login();
+        try { $st = $pdo->prepare("SELECT ui_filters FROM users WHERE id=?"); $st->execute([$_SESSION['user_id']]); reply(['v' => $st->fetchColumn() ?: null]); }
+        catch (PDOException $e) { reply(['v' => null]); }
+    }
+    case 'ui_filters_save': {
+        require_login();
+        $v = (string)(input()['v'] ?? '');
+        if (strlen($v) > 200000) fail('حجم فیلترها زیاد است');
+        try { $pdo->prepare("UPDATE users SET ui_filters=? WHERE id=?")->execute([$v, $_SESSION['user_id']]); } catch (PDOException $e) {}
+        reply(['ok' => true]);
+    }
     case 'dashboard_layout_save': {
         require_login();
         $in = input();
