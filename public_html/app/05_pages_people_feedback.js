@@ -784,11 +784,11 @@ async function loadFeedbackList(){
   if(!perm('ticket.view')) return;
   try{ FEEDBACK_LIST = (await api('feedback_list')).map(f=>({ id:f.id, title:f.title||'', userId: f.user_id? String(f.user_id) : '', assigneeId: f.assignee_user_id? String(f.assignee_user_id) : '', priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'', resolutionNote:f.resolution_note||'', resolvedYear:f.resolved_year||'', resolvedMonth:f.resolved_month||'', resolvedDay:f.resolved_day||'', fullName:f.full_name||'—' })); }
   catch(e){ showToast('خطا در دریافت تیکت‌ها'); }
-  if(typeof TICKETS!=='undefined'){ TICKETS.n = FEEDBACK_LIST.filter(f=>f.status==='review').length; TICKETS.at = Date.now(); }
+  if(typeof TICKETS!=='undefined'){ TICKETS.n = FEEDBACK_LIST.filter(f=>f.status==='review' || f.status==='user_replied').length; TICKETS.at = Date.now(); }
 }
 let MY_FEEDBACK = [];
 async function loadMyFeedback(){
-  try{ MY_FEEDBACK = (await api('feedback_list_mine')).map(f=>({ id:f.id, priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'' })); }
+  try{ MY_FEEDBACK = (await api('feedback_list_mine')).map(f=>({ id:f.id, title:f.title||'', nMsgs:+f.n_msgs||0, lastStaff:+f.last_staff===1, priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'' })); }
   catch(e){ showToast('خطا در دریافت تیکت‌های من'); }
 }
 let FEEDBACK_CHANGELOG = [];
@@ -798,13 +798,13 @@ async function loadFeedbackChangelog(){
     FEEDBACK_CHANGELOG.sort((a,b)=>compareYMD(b.resolvedYear,b.resolvedMonth,b.resolvedDay, a.resolvedYear,a.resolvedMonth,a.resolvedDay));
   }catch(e){ showToast('خطا در دریافت گزارش بهبود نرم‌افزار'); }
 }
-const FEEDBACK_STATUS_LABEL = { review:'در حال بررسی', in_progress:'در حال انجام', done:'انجام شده', cancelled:'رد شده' };
+const FEEDBACK_STATUS_LABEL = { review:'در حال بررسی', in_progress:'در حال انجام', waiting_user:'منتظر پاسخ کاربر', user_replied:'پاسخ کاربر', done:'انجام شده', cancelled:'رد شده' };
 function feedbackStatusBadge(status){
-  const cls = status==='done' ? 'green' : (status==='in_progress' ? 'amber' : (status==='cancelled' ? '' : 'gray'));
+  const cls = status==='done' ? 'green' : (status==='in_progress' || status==='waiting_user' ? 'amber' : (status==='user_replied' ? 'blue' : (status==='cancelled' ? '' : 'gray')));
   return `<span class="status ${cls}"><span class="dot" style="width:7px;height:7px;border-radius:50%;display:inline-block"></span>${FEEDBACK_STATUS_LABEL[status]||status}</span>`;
 }
 function openFeedbackModal(){
-  state.fbOpen = {}; state.feedbackModal = true; state.mobileUserMenuOpen = false;
+  state.fbOpen = { mine:true }; state.feedbackModal = true; state.mobileUserMenuOpen = false;
   Promise.all([loadMyFeedback(), loadFeedbackChangelog()]).then(render);
   render();
 }
@@ -831,14 +831,14 @@ function feedbackModalHtml(){
       <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
         <button type="button" class="fb-sec" onclick="fbToggleSec('mine')"><span class="fb-arr ${(state.fbOpen||{}).mine ? 'open' : ''}">◂</span>تیکت‌های من <span class="fin-dim num">${fmtNum(mine.length)}</span></button>
         <div style="max-height:180px;overflow-y:auto;${(state.fbOpen||{}).mine ? '' : 'display:none'}">
-          ${mine.map(f=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
+          ${mine.map(f=>`<div class="fbt-row" onclick="openFbThread(${f.id})" title="باز کردن گفتگو و پاسخ" style="display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--border);font-size:12px;cursor:pointer">
             <span style="color:var(--ink-faint);white-space:nowrap;flex:none">${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</span>
-            <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${f.text.replace(/"/g,'&quot;')}">${f.text}</span>
+            <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${(f.title || f.text || '').replace(/</g,'&lt;')}</span>${f.status==='waiting_user' ? '<span class="fbt-need">منتظر پاسخ شما</span>' : ''}${f.nMsgs ? `<span class="fin-dim num" title="تعداد پاسخ‌ها">${fmtNum(f.nMsgs)} پاسخ</span>` : ''}
             <span style="flex:none">${fbPriorityPill(f.priority)}</span><span style="flex:none">${feedbackStatusBadge(f.status)}</span>
           </div>`).join('') || `<div style="color:var(--ink-faint);font-size:12.5px">هنوز تیکتی ثبت نکردی</div>`}
         </div>
       </div>
-      ` });
+      ` }) + fbThreadModalHtml();
 }
 async function submitFeedback(closeAfter){
   const text = document.getElementById('fb-text').value.trim();
@@ -886,7 +886,7 @@ function setFeedbackAdminTab(t){ state.feedbackAdminTab = t; render(); }
 const FEEDBACK_PRIORITY = { high:'زیاد', medium:'متوسط', low:'کم' }, FB_PRI_TONE = { high:'r', medium:'a', low:'n' }, FB_PRI_RANK = { high:3, medium:2, low:1 };
 const fbPriorityPill = p => stPill(FEEDBACK_PRIORITY[p] || FEEDBACK_PRIORITY.medium, FB_PRI_TONE[p] || 'a');
 const fbPrioritySelect = (id, cur) => `<select id="${id}">${Object.entries(FEEDBACK_PRIORITY).map(([k, l])=>`<option value="${k}" ${(cur||'medium')===k?'selected':''}>${l}</option>`).join('')}</select>`;
-const FEEDBACK_STATUS = { review:'در حال بررسی', in_progress:'در حال انجام', done:'انجام شده', cancelled:'رد شده' };
+const FEEDBACK_STATUS = { review:'در حال بررسی', in_progress:'در حال انجام', waiting_user:'منتظر پاسخ کاربر', user_replied:'پاسخ کاربر', done:'انجام شده', cancelled:'رد شده' };
 function defaultAdminUserId(){ const u = APP_USERS.find(x=>x.roleId==='admin' && x.active) || APP_USERS.find(x=>x.roleId==='admin'); return u? String(u.id) : ''; }
 /* تغییر وضعیت از روی ردیف: «انجام شده» فرم گزارش نتیجه را باز می‌کند */
 function changeFeedbackStatus(id, status){
@@ -951,7 +951,8 @@ function feedbackAdminFormHtml(){
         <div class="field"><label>مسئول</label><select id="fba-assignee">${APP_USERS.filter(u=>u.active || String(u.id)===assignee).map(u=>`<option value="${u.id}" ${String(u.id)===assignee?'selected':''}>${u.fullName}</option>`).join('')}</select></div>
         ${f? `<div class="field"><label>وضعیت</label><select id="fba-status">${Object.entries(FEEDBACK_STATUS).map(([k,l])=>`<option value="${k}" ${f.status===k?'selected':''}>${l}</option>`).join('')}</select></div>` : ''}
       </div>
-      ${f && f.status==='done'? `<div class="field"><label>نتیجه (یادداشت رفع)</label><textarea id="fba-note" style="height:80px">${(f.resolutionNote||'').replace(/</g,'&lt;')}</textarea></div>` : ''}` });
+      ${f && f.status==='done'? `<div class="field"><label>نتیجه (یادداشت رفع)</label><textarea id="fba-note" style="height:80px">${(f.resolutionNote||'').replace(/</g,'&lt;')}</textarea></div>` : ''}
+      ${f ? fbThreadHtml(f, true) : ''}` });
 }
 async function saveFeedbackAdminForm(stay){
   const st = state.feedbackAdminForm; if(!st) return;

@@ -48,8 +48,7 @@ if ($PREVIEW_USER && !empty($_SESSION['user_id'])) {
     if (!$pu) fail('کاربر پیش‌نمایش یافت نشد', 404);
     if (!is_admin_session()) {
         if ($pu['role_id'] === 'admin') fail('پیش‌نمایش «مدیر سیستم» فقط برای خود مدیر سیستم است', 403);
-        $mine = user_permissions($pdo, $_SESSION['role_id'] ?? '');
-        foreach (user_permissions($pdo, $pu['role_id']) as $k) if ($k !== '' && $k[0] !== '@' && !in_array($k, $mine, true)) fail('این کاربر دسترسی‌هایی دارد که شما ندارید؛ پیش‌نمایشش فقط برای مدیر سیستم است', 403);
+        /* دارندهٔ «پیش‌نمایش» می‌تواند نمای هر کاربرِ غیرمدیرسیستم را (فقط‌خواندنی) ببیند؛ قبلاً فقط کاربرانی با دسترسی‌های کمتر از خودش مجاز بودند و مدیر اجرایی به صفحهٔ ورود برمی‌گشت */
     }
     if ($_SERVER['REQUEST_METHOD'] !== 'GET' || in_array($action, ['logout', 'login', 'otp_login'], true)) fail('در پیش‌نمایش چیزی ذخیره یا تغییر داده نمی‌شود', 403);
     $_SESSION['user_id'] = (int)$pu['id']; $_SESSION['role_id'] = $pu['role_id'];

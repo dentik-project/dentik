@@ -344,7 +344,7 @@ switch ($action) {
         if (!empty($in['id'])) {
             $st = $pdo->prepare("SELECT * FROM fin_transactions WHERE id=? AND account_id=? AND kind IN ('receipt','payment')"); $st->execute([(int)$in['id'], (int)$fund['id']]); $old = $st->fetch();
             if (!$old) fail('سند پیدا نشد', 404);
-            if (($old['approval'] ?? 'approved') === 'approved' && !has_cap($pdo, 'petty.approve')) fail('سند تأییدشده قابل ویرایش نیست');
+            // سند تأییدشده هم با دسترسی «ویرایش تنخواه» قابل ویرایش است؛ بعد از ویرایش دوباره «تأییدنشده» می‌شود تا مدیر تأیید کند
             if ($lock && (int)$old['date_key'] <= $lock) fail('سند در دورهٔ قفل‌شده است');
             if ($kind === 'payment') fin_budget_guard($pdo, $cat, $unit ?: 0, $year, $dk, $amount, (int)$old['id']);
             $pdo->prepare("UPDATE fin_transactions SET kind=?, year=?, month=?, day=?, date_key=?, amount=?, category_id=?, unit_id=?, ref_no=?, note=?, updated_by=? WHERE id=?")

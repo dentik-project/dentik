@@ -20,7 +20,7 @@ function pettyHtml(){
   const accName = t => (finAcc(acc(t))||{}).name || '—';
   const who = t => { const a = finAcc(acc(t)); return a && a.personId ? personLabel(custById(a.personId)) : ''; };
   const typ = t => t.kind==='transfer' ? 'شارژ' : t.kind==='receipt' ? 'دریافت' : 'پرداخت';
-  const canEdit = t => t.kind!=='transfer' && (perm('petty.edit') || perm('petty.delete')) && ((t.approval||'approved')!=='approved' || perm('petty.approve'));
+  const canEdit = t => t.kind!=='transfer' && (perm('petty.edit') || perm('petty.delete'));
   const apprBy = t => (t.approval||'approved')==='approved' && t.approvedBy ? `${docUserName(t.approvedBy)||''}${t.approvedAt ? ' — '+isoToFaDateTime(t.approvedAt).date : ''}` : '';
   const cols = [
     { id:'no', label:'شماره', width:64, sort:t=>t.docNo, cell:t=>faDigits(t.docNo) },

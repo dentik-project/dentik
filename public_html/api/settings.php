@@ -184,12 +184,48 @@ switch ($action) {
     // تعداد تیکت‌های تازه (در حال بررسی) برای عدد قرمز کنار «تیکت» در منو
     case 'feedback_new_count': {
         need($pdo, 'ticket.view');
-        try { reply(['n' => (int)$pdo->query("SELECT COUNT(*) FROM feedback WHERE status='review'")->fetchColumn()]); } catch (PDOException $e) { reply(['n' => 0]); }
+        try { reply(['n' => (int)$pdo->query("SELECT COUNT(*) FROM feedback WHERE status IN ('review','user_replied')")->fetchColumn()]); } catch (PDOException $e) { reply(['n' => 0]); }
+    }
+    // تیکت دوطرفه (0109): پیام‌های پشتیبانی و درخواست‌دهنده
+    case 'feedback_msgs': {
+        require_login();
+        $id = (int)($_GET['id'] ?? 0);
+        $st = $pdo->prepare("SELECT user_id FROM feedback WHERE id=?"); $st->execute([$id]); $own = $st->fetchColumn();
+        if ($own === false) fail('تیکت پیدا نشد', 404);
+        if ((int)$own !== (int)$_SESSION['user_id'] && !has_cap($pdo, 'ticket.view')) fail('دسترسی ندارید', 403);
+        try {
+            $st = $pdo->prepare("SELECT m.id, m.is_staff, m.body, m.created_at, u.full_name FROM feedback_msgs m LEFT JOIN users u ON u.id=m.user_id WHERE m.feedback_id=? ORDER BY m.id");
+            $st->execute([$id]); reply($st->fetchAll());
+        } catch (PDOException $e) { reply([]); }
+    }
+    case 'feedback_reply': {
+        require_login();
+        $in = input(); $id = (int)($in['id'] ?? 0); $body = trim((string)($in['body'] ?? ''));
+        if ($body === '') fail('متن پاسخ را بنویسید');
+        $st = $pdo->prepare("SELECT user_id, status FROM feedback WHERE id=?"); $st->execute([$id]); $f = $st->fetch();
+        if (!$f) fail('تیکت پیدا نشد', 404);
+        $isOwner = (int)$f['user_id'] === (int)$_SESSION['user_id'];
+        if (!$isOwner) need($pdo, 'ticket.status');
+        $staff = $isOwner ? 0 : 1;
+        $pdo->prepare("INSERT INTO feedback_msgs (feedback_id, user_id, is_staff, body) VALUES (?,?,?,?)")->execute([$id, $_SESSION['user_id'], $staff, mb_substr($body, 0, 5000)]);
+        if ($staff) {
+            $ns = in_array($in['status'] ?? '', ['review', 'in_progress', 'waiting_user', 'done', 'cancelled'], true) ? $in['status'] : 'waiting_user';
+        } else {
+            // پاسخ کاربر: تیکتِ در انتظار پاسخ یا بسته‌شده دوباره باز می‌شود و «پاسخ کاربر» می‌گیرد
+            $ns = in_array($f['status'], ['waiting_user', 'done', 'cancelled'], true) ? 'user_replied' : $f['status'];
+        }
+        if ($ns !== $f['status']) $pdo->prepare("UPDATE feedback SET status=? WHERE id=?")->execute([$ns, $id]);
+        reply(['ok' => true, 'status' => $ns]);
     }
     case 'feedback_list_mine': {
         require_login();
-        $stmt = $pdo->prepare("SELECT * FROM feedback WHERE user_id=? ORDER BY id DESC");
-        $stmt->execute([$_SESSION['user_id']]);
+        try {
+            $stmt = $pdo->prepare("SELECT f.*, (SELECT COUNT(*) FROM feedback_msgs m WHERE m.feedback_id=f.id) AS n_msgs, (SELECT m.is_staff FROM feedback_msgs m WHERE m.feedback_id=f.id ORDER BY m.id DESC LIMIT 1) AS last_staff FROM feedback f WHERE f.user_id=? ORDER BY f.id DESC");
+            $stmt->execute([$_SESSION['user_id']]);
+        } catch (PDOException $e) {
+            $stmt = $pdo->prepare("SELECT * FROM feedback WHERE user_id=? ORDER BY id DESC");
+            $stmt->execute([$_SESSION['user_id']]);
+        }
         reply($stmt->fetchAll());
     }
     case 'feedback_changelog': {
