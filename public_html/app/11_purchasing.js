@@ -846,14 +846,14 @@ function invDocsHtml(){
   /* حواله‌های خودکار: هر خرید / فروش (و برگشتشان) که کالای انباری دارد، خودش ورود یا خروج انبار است */
   const auto = [];
   invPurchasesInScope().filter(p=>p.key>=P.a && p.key<=P.b && inScope(p) && seeAny(stockEntity(p.docType==='return' ? 'out' : 'in'))).forEach(p=>{ const rows = invItemsOf(p.id).filter(i=>i.kind==='stock'); if(!rows.length) return;
-    auto.push({ auto:'p', kind: p.docType==='return' ? 'out' : 'in', k:p.key, year:p.year, month:p.month, day:p.day, whId:p.whId, rows, refText:`${p.docType==='return' ? 'برگشت از خرید' : 'خرید'} ${faDigits(p.docNo)} `, open:`openInvPurchase(${p.id})`, srcId:p.id, no:p.docNo }); });
+    auto.push({ auto:'p', autoNo:p.docNo, kind: p.docType==='return' ? 'out' : 'in', k:p.key, year:p.year, month:p.month, day:p.day, whId:p.whId, rows, refText:`${p.docType==='return' ? 'برگشت از خرید' : 'خرید'} ${faDigits(p.docNo)} `, open:`openInvPurchase(${p.id})`, srcId:p.id, no:p.docNo }); });
   SALES.forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(k<P.a || k>P.b || !inScope(s) || !seeAny(stockEntity(s.docType==='return' ? 'in' : 'out'))) return; const rows = saleItemsFor(s.id).filter(i=>{ const pr = invProduct(i.productId); return pr && pr.isStock!==false; }); if(!rows.length) return;
-    auto.push({ auto:'s', kind: s.docType==='return' ? 'in' : 'out', k, year:s.year, month:s.month, day:s.day, whId:s.warehouseId, rows, refText:`${s.docType==='return' ? 'برگشت از فروش' : 'فروش'} ${faDigits(saleNo(s))} `, open:`openSaleDetailModal(${s.id})`, srcId:s.id, no:+saleNo(s)||0 }); });
+    auto.push({ auto:'s', autoNo:saleNo(s), kind: s.docType==='return' ? 'in' : 'out', k, year:s.year, month:s.month, day:s.day, whId:s.warehouseId, rows, refText:`${s.docType==='return' ? 'برگشت از فروش' : 'فروش'} ${faDigits(saleNo(s))} `, open:`openSaleDetailModal(${s.id})`, srcId:s.id, no:+saleNo(s)||0 }); });
   const list = invDocs().map(d=>Object.assign(d, { k:finKey(d.year, d.month, d.day) })).filter(d=>d.k>=P.a && d.k<=P.b && seeAny(stockEntity(d.kind)) && inScope(d.rows[0])).concat(auto).sort((a,b)=>b.k-a.k || (b.docNo||b.no||0)-(a.docNo||a.no||0));
   const items = d => d.rows.map(r=>(invProduct(r.productId)||{}).name || r.productName || '').filter(Boolean).join('، ');
   const src = d => d.auto==='p' ? 'خرید' : d.auto==='s' ? 'فروش' : 'سند انبار';
   const cols = [
-    { id:'no', label:'شماره', width:64, sort:d=>d.docNo||0, text:d=>d.docNo||'', cell:d=>d.docNo ? `<span class="num">${faDigits(d.docNo)}</span>` : d.auto ? '<span class="fin-dim">خودکار</span>' : '—' },
+    { id:'no', label:'شماره', width:64, sort:d=>d.docNo||+d.autoNo||0, text:d=>d.docNo||d.autoNo||'', cell:d=>d.docNo ? `<span class="num">${faDigits(d.docNo)}</span>` : d.autoNo ? `<span class="num" title="شمارهٔ فاکتور مبدأ">${faDigits(d.autoNo)}</span>` : '—' },
     { id:'src', label:'منشأ', width:90, filter:'select', options:[['all','همه'],['doc','سند انبار'],['p','خرید و برگشت از خرید'],['s','فروش و برگشت از فروش']], match:(d,v)=>(d.auto||'doc')===v, text:src, cell:d=>src(d) },
     { id:'date', label:'تاریخ', width:96, sort:d=>d.k, text:d=>fmtDateShort(d.day, d.month, d.year), cell:d=>`<span class="num">${fmtDateShort(d.day, d.month, d.year)}</span>` },
     { id:'kind', label:'نوع', filter:'select', options:[['all','همه'], ...Object.entries(INV_KINDS).filter(([k])=>k!=='adjust' || INV.adjust.some(a=>a.kind==='adjust'))], match:(d,v)=>d.kind===v, sort:d=>d.kind, text:d=>INV_KINDS[d.kind], cell:d=>stPill(INV_KINDS[d.kind], INV_MOVE_TONE[d.kind]) },

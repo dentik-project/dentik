@@ -336,6 +336,7 @@ function rptPersons(a, b){
     if(k<a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
   return Object.values(by).map(r=>Object.assign(r, { close: r.open + r.debit - r.credit }));
 }
+function rptPType(id){ const c = custById(+id); return c ? personTypeOf(c) : ''; }
 function rptDebtorsHtml(){
   const P = rptPeriod(), d = state.rptDrill;
   if(d && d.rep==='person') return rptPersonLedgerHtml(+d.id, 'همهٔ طرف حساب‌ها');
@@ -345,6 +346,7 @@ function rptDebtorsHtml(){
   const dc = (id, label, f) => [rptMoneyCol(id+'d', `${label} بدهکار`, r=>Math.max(0, f(r))), rptMoneyCol(id+'c', `${label} بستانکار`, r=>Math.max(0, -f(r)))];
   const cols = [
     { id:'name', label:'طرف حساب', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    { id:'ptype', label:'نوع شخص', width:90, filter:'select', options:[['all','همه'],['customer','مشتری'],['supplier','تأمین‌کننده'],['employee','کارمند'],['lead','لید']], match:(r, v)=>rptPType(r.id)===v, sort:r=>rptPType(r.id), text:r=>({customer:'مشتری',supplier:'تأمین‌کننده',employee:'کارمند',lead:'لید'})[rptPType(r.id)]||'', cell:r=>({customer:'مشتری',supplier:'تأمین‌کننده',employee:'کارمند',lead:'لید'})[rptPType(r.id)]||'—' },
     { id:'side', label:'وضعیت', filter:'select', options:[['all','همه'],['d','بدهکار'],['c','بستانکار'],['z','تسویه']], match:(r, v)=>v==='d' ? Math.round(r.close)>0 : v==='c' ? Math.round(r.close)<0 : !Math.round(r.close), sort:r=>r.close>0?0:1, text:r=>Math.round(r.close)>0?'بدهکار':Math.round(r.close)<0?'بستانکار':'تسویه', cell:r=>Math.round(r.close)>0 ? 'بدهکار' : Math.round(r.close)<0 ? 'بستانکار' : '<span class="fin-dim">تسویه</span>' },
     ...(m==='6' ? dc('o', 'اول دوره', r=>r.open) : []),
     ...(m!=='2' ? [rptMoneyCol('td', 'گردش بدهکار', r=>r.debit), rptMoneyCol('tc', 'گردش بستانکار', r=>r.credit)] : []),

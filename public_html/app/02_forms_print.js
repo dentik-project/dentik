@@ -1357,7 +1357,7 @@ function pageShell(o){
   const bar3 = !mob && (tabs || dates || adds);
   const barTools = '';
   const one1 = !!bar3 && String(title).replace(/<[^>]*>/g,'').trim()==='مالی';
-  return `<div class="pg-head ${mob ? '' : 'pg-head3'} ${one1 ? 'pg-1r' : ''}">${one1 ? `<div class="pg-tl"><div class="pg-title">${titleHtml}</div><div class="pg-datez">${dates}</div></div><div class="pg-tabsbar pg-tabsbar3 pg-tabsbar-1r"><div class="pg-tabs">${tabs}</div></div><div class="pg-addz">${adds}${o.headExtra||''}</div>` : `<div class="pg-title">${titleHtml}</div>`}${bar3 ? '' : (o.headExtra||'')}${headTools}</div>
+  return `<div class="pg-head ${mob ? '' : 'pg-head3'} ${one1 ? 'pg-1r' : ''}">${one1 ? `<div class="pg-title">${titleHtml}</div><div class="pg-tabsbar pg-tabsbar3 pg-tabsbar-1r"><div class="pg-tabs">${tabs}</div></div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div>` : `<div class="pg-title">${titleHtml}</div>`}${bar3 ? '' : (o.headExtra||'')}${headTools}</div>
   ${one1 ? '' : bar3 ? `<div class="pg-tabsbar pg-tabsbar3 ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div></div>` : (tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : '')}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
   ${tools && !inTable && !inPivot && !subTools ? `<div class="pg-bar"><div class="pg-tools">${tools}</div></div>` : ''}

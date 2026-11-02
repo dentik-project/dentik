@@ -945,7 +945,7 @@ function feedbackAdminFormHtml(){
     onSave:'saveFeedbackAdminForm()', onSaveStay: f ? null : 'saveFeedbackAdminForm(true)', onClose:'closeFeedbackAdminForm', onDelete: f? `deleteFeedback(${f.id})` : null, body:`
       ${f? `<div class="tf-note" style="margin-top:0">ثبت‌کننده: ${f.fullName||'—'} — ${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</div>` : ''}
       <div class="field"><label>عنوان</label><input id="fba-title" value="${q(f && f.title)}" placeholder="مثلاً: خطا در ثبت فروش"/></div>
-      <div class="field"><label>شرح</label><textarea id="fba-text" style="height:110px">${f? (f.text||'').replace(/</g,'&lt;') : ''}</textarea></div>
+      ${f ? `<input type="hidden" id="fba-text" value="${q(f.text)}"/>` : `<div class="field"><label>توضیحات</label><textarea id="fba-text" style="height:110px"></textarea></div>`}
       <div class="sf-row">
         <div class="field"><label>اولویت</label>${fbPrioritySelect('fba-priority', f && f.priority)}</div>
         <div class="field"><label>مسئول</label><select id="fba-assignee">${APP_USERS.filter(u=>u.active || String(u.id)===assignee).map(u=>`<option value="${u.id}" ${String(u.id)===assignee?'selected':''}>${u.fullName}</option>`).join('')}</select></div>

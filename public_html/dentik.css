@@ -3884,3 +3884,15 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .status.blue{ background:#E8F1FF; color:#1D4ED8; }
 .pg-head3.pg-1r .pg-tl{ grid-column:1; justify-self:start; display:flex; align-items:center; gap:16px; min-width:0; }
 .pg-head3.pg-1r .pg-tl .pg-datez{ display:flex; align-items:center; }
+/* سند انبار: ستون کالا پهن و بدون شکستن نام در چند خط */
+.ip-table.im-table{ min-width:780px; }
+.im-table th:nth-child(2){ min-width:300px; width:46% !important; }
+.im-table td:nth-child(2) :is(select,input,.pc-box,.ss-btn){ white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+/* صفحهٔ مالی (نهایی): عنوان راست، تب‌ها درست جلوی عنوان، تاریخ + «+ ثبت» سمت چپ */
+@media (min-width:701px){
+  .pg-head3.pg-1r{ display:flex !important; align-items:center; gap:22px; }
+  .pg-head3.pg-1r .pg-title{ flex:none; }
+  .pg-head3.pg-1r .pg-tabsbar-1r{ flex:1 1 auto; min-width:0; justify-self:auto; }
+  .pg-head3.pg-1r .pg-tabs{ justify-content:flex-start !important; }
+  .pg-head3.pg-1r .pg-addz{ flex:none; margin-inline-start:auto; display:flex; align-items:center; gap:8px; }
+}

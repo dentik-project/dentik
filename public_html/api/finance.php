@@ -416,9 +416,12 @@ switch ($action) {
         $pname = trim((string)($in['personName'] ?? 'میلاد ابراهیمی'));
         $st = $pdo->prepare("SELECT id, name FROM customers WHERE REPLACE(name, 'ي', 'ی') LIKE ? AND merged_into IS NULL ORDER BY id LIMIT 1"); $st->execute(['%' . $pname . '%']); $per = $st->fetch();
         if (!$per) fail('شخص «' . $pname . '» پیدا نشد');
-        $st = $pdo->prepare("SELECT COUNT(*) FROM fin_transactions WHERE account_id=?"); $st->execute([$aid]); $n = (int)$st->fetchColumn();
+        $st = $pdo->prepare("SELECT COUNT(*) FROM fin_transactions WHERE account_id=? OR to_account_id=?"); $st->execute([$aid, $aid]); $n = (int)$st->fetchColumn();
         if (empty($in['confirm'])) reply(['ok' => true, 'count' => $n, 'account' => $acc['name'], 'category' => $cat['name'], 'person' => $per['name']]);
         $pdo->prepare("UPDATE fin_transactions SET category_id=?, person_id=? WHERE account_id=? AND kind IN ('receipt','payment')")->execute([$cat['id'], $per['id'], $aid]);
+        // انتقال‌های بین حساب‌ها: انتقال «به» این حساب = پرداخت از حساب مبدأ به شخص؛ انتقال «از» این حساب = دریافت در حساب مقصد از شخص؛ بعد از این هیچ تراکنشی به این حساب وصل نمی‌ماند
+        $pdo->prepare("UPDATE fin_transactions SET kind='payment', to_account_id=NULL, category_id=?, person_id=? WHERE kind='transfer' AND to_account_id=?")->execute([$cat['id'], $per['id'], $aid]);
+        $pdo->prepare("UPDATE fin_transactions SET kind='receipt', account_id=to_account_id, to_account_id=NULL, category_id=?, person_id=? WHERE kind='transfer' AND account_id=? AND to_account_id IS NOT NULL")->execute([$cat['id'], $per['id'], $aid]);
         $pdo->prepare("UPDATE fin_accounts SET active=0 WHERE id=?")->execute([$aid]);
         reply(['ok' => true, 'moved' => $n]);
     }

@@ -153,7 +153,7 @@ function salePrintMeta(s){
    برای همهٔ فاکتورها در app_settings «invoicePrint»: چه چیزهایی پرینت شود، لوگو، تصویر امضا و مهر، اندازهٔ کاغذ.
    کارشناس فروش فقط «نوع فاکتور» و «پرینت» را می‌بیند؛ این بخش فقط برای کسی است که دسترسی قالب پرینت را دارد و بسته باز می‌شود. */
 const INV_PRINT_SHOW = [['logo','لوگو'],['seller','مشخصات فروشنده'],['buyer','مشخصات خریدار'],['serial','سریال و گارانتی زیر هر ردیف'],['disc','ستون تخفیف'],['tax','ستون مالیات'],
-  ['words','مبلغ به حروف'],['note','توضیحات فاکتور'],['owner','نام کارشناس فروش'],['sign','امضا و مهر'],['footer','متن پایین فاکتور'],['warranty','کارت گارانتی (صفحهٔ جدا)']];
+  ['words','مبلغ به حروف'],['note','توضیحات فاکتور'],['owner','نام کارشناس فروش'],['sign','امضا و مهر'],['footer','متن پایین فاکتور'],['warranty','متن گارانتی (و کارت گارانتی در فرم گارانتی)']];
 const INV_PRINT_DEF = { show:{ logo:1, seller:1, buyer:1, serial:1, disc:1, tax:1, words:1, note:1, owner:0, sign:1, footer:1, warranty:1 }, logo:'', sign:'', stamp:'', paper:'A4' };
 function invPrintCfg(){ const c = appSettings().invoicePrint || {}; return Object.assign({}, INV_PRINT_DEF, c, { show:Object.assign({}, INV_PRINT_DEF.show, c.show||{}) }); }
 const canPrintCfg = () => canEditInvoiceTpl() || canCompany();
@@ -166,8 +166,8 @@ function invPrintImage(kind, input){
   const f = input.files && input.files[0]; if(!f) return;
   const rd = new FileReader();
   rd.onload = () => { const img = new Image(); img.onload = () => {
-      const max = kind==='logo' ? 360 : 260, sc = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
-      c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const max = kind==='logo' ? 640 : 260, sc = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc); const cx = c.getContext('2d'); if(kind==='logo'){ cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); } cx.drawImage(img, 0, 0, c.width, c.height);
       invPrintDraft()[kind] = c.toDataURL('image/png'); state.invPrintDirty = true; state.salePrintMeta = { id:state.salePrint.id, m:salePrintHarvest() }; render(); };
     img.src = rd.result; };
   rd.readAsDataURL(f);
@@ -208,7 +208,7 @@ function salePrintFormHtml(){
       <button type="button" class="pp-type ${m.kind==='legal'?'on':''}" onclick="salePrintKind('legal')"><b>نوع دوم</b><span>شرکت (حقوقی) · مشمول ارزش افزوده</span></button></div>
     ${m.kind==='legal' && !saleCfgOf(s).taxOn ? '<div class="de-hint" style="color:var(--amber)">این فاکتور مالیات ندارد؛ برای فاکتور نوع دوم مالیات را در فرم فروش روشن کنید.</div>' : ''}
     ${noSeller ? `<div class="de-hint">اطلاعات ${m.kind==='legal'?'حقوقی':'حقیقی'} شرکت هنوز ثبت نشده (تنظیمات › عمومی › اطلاعات شرکت).</div>` : ''}
-    ${hasWar && invPrintCfg().show.warranty ? `<label class="ts-row"><input type="checkbox" id="sp-war" ${m.warranty?'checked':''}/> گارانتی هم پرینت شود (متن گارانتی زیر هر کالا و کارت گارانتی)</label>` : ''}
+    ${hasWar && invPrintCfg().show.warranty ? `<label class="ts-row"><input type="checkbox" id="sp-war" ${m.warranty?'checked':''}/> گارانتی هم پرینت شود (متن گارانتی؛ کارت گارانتی فقط در فرم گارانتی)</label>` : ''}
     <details class="pp-sec" ${state.ppPartyOpen ? 'open' : ''} ontoggle="state.ppPartyOpen=this.open"><summary>${ICO.user||''}<span>مشخصات فروشنده و خریدار</span><span class="pp-sum-h">فقط برای همین فاکتور</span></summary>
       <div class="pp-h">فروشنده</div>${fields('sp-s', CO_FIELDS[m.kind], m.seller)}
       <div class="pp-h">خریدار</div>${fields('sp-b', BUYER_FIELDS, m.buyer)}
@@ -252,7 +252,7 @@ const INVOICE_TPL2_DEFAULT = `<table style="width:100%;border-collapse:collapse"
 {{خریدار}}
 {{جدول اقلام}}
 {{جمع‌ها}}
-<div style="font-size:12px;margin-top:8px">مبلغ به حروف: <b>{{مبلغ به حروف}} تومان</b></div>
+<div style="width:44%;margin-right:auto;margin-top:8px;margin-bottom:18px;text-align:left;font-size:10.5px;color:#444;line-height:1.8">مبلغ به حروف: <b style="font-weight:600">{{مبلغ به حروف}} تومان</b></div>
 <div style="font-size:12px;margin-top:6px;color:#555">{{توضیحات}}</div>
 <table style="width:100%;margin-top:46px;border-collapse:collapse;font-size:12px;color:#555"><tr>
 <td style="text-align:center;vertical-align:bottom">{{مهر و امضا}}مهر و امضای فروشنده</td><td style="text-align:center;vertical-align:bottom">امضای خریدار</td>
@@ -288,7 +288,7 @@ function saleInvoiceHtml(id, m){
   const tr = (l, v, b) => `<tr><td style="padding:4px 8px;color:${b?'#111':'#666'};font-size:12px">${l}</td><td style="padding:4px 8px;text-align:left;font-size:${b?'13.5':'12'}px;${b?'font-weight:800':''}">${fmtMoney(Math.abs(v))}</td></tr>`;
   const totals = `<table style="width:44%;margin-right:auto;border-collapse:collapse;margin-top:4px">${tr('جمع', sum.gross)}${cfg0.discOn ? tr('تخفیف', sum.disc) : ''}${cfg0.taxOn ? tr('مالیات بر ارزش افزوده', sum.tax) : ''}
     <tr><td colspan="2" style="border-top:1.5px solid #222;padding:0"></td></tr>${tr('مبلغ قابل پرداخت (تومان)', sum.payable, true)}</table>`;
-  const wars = m.warranty && sh.warranty ? items.filter(i=>warrantyById(i.warrantyId)) : [];
+  const wars = m.warranty && sh.warranty && typeof saleKindOf==='function' && saleKindOf(s)==='warranty' ? items.filter(i=>warrantyById(i.warrantyId)) : [];   /* کارت گارانتی فقط در فرم گارانتی؛ فاکتور فقط متن گارانتی */
   const cards = wars.map(i=>{ const w = warrantyById(i.warrantyId), end = jAddMonths(s.year, s.month, s.day, w.months);
     return `<div style="border:1px solid #ccc;border-radius:10px;padding:12px 14px;margin-bottom:12px;page-break-inside:avoid">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:14px">کارت گارانتی — ${coEsc(w.title)}</b><span style="font-size:11.5px;color:#666">فاکتور ${faDigits(saleNo(s))}</span></div>
@@ -300,14 +300,16 @@ function saleInvoiceHtml(id, m){
   const signImgs = sh.sign && (pc.sign || pc.stamp) ? `<div style="height:78px;display:flex;justify-content:center;align-items:center;gap:12px">${pc.stamp ? `<img src="${pc.stamp}" alt="" style="max-height:76px;max-width:110px"/>` : ''}${pc.sign ? `<img src="${pc.sign}" alt="" style="max-height:60px;max-width:130px"/>` : ''}</div>` : '';
   const vals = { 'عنوان': s.docType==='proforma' ? 'پیش‌فاکتور' : s.docType==='return' ? 'برگشت از فروش' : legal ? 'صورتحساب فروش کالا و خدمات' : 'فاکتور فروش',
     'شماره':faDigits(saleNo(s)), 'تاریخ':fmtDateShort(s.day, s.month, s.year), 'فروشنده': sh.seller ? invPartyBox('فروشنده', CO_FIELDS[m.kind], m.seller) : '', 'خریدار': sh.buyer ? invPartyBox('خریدار', BUYER_FIELDS, m.buyer) : '',
-    'جدول اقلام':table, 'جمع‌ها':totals, 'مبلغ نهایی':fmtMoney(Math.abs(sum.payable)), 'مبلغ به حروف':faNumWords(Math.round(Math.abs(sum.payable) * curIn())), 'توضیحات': (sh.note && s.note ? coEsc(s.note) : '') + (m.warranty!==false && typeof saleWarrantyField==='function' && saleWarrantyField(items, s) ? `<div style="white-space:pre-line;margin-top:6px;font-size:11.5px;line-height:1.9"><b>گارانتی:</b> ${coEsc(saleWarrantyField(items, s))}</div>` : ''),
-    'کارشناس': sh.owner ? coEsc(s.ownerName||'') : '', 'پانویس': sh.footer ? coEsc(co.footer||'') : '', 'لوگو': sh.logo ? `<img src="${pc.logo || 'dentik.png'}" alt="" style="max-height:${pc.logo ? 56 : 38}px;max-width:180px"/>` : '',
+    'جدول اقلام':table, 'جمع‌ها':totals, 'مبلغ نهایی':fmtMoney(Math.abs(sum.payable)), 'مبلغ به حروف':faNumWords(Math.round(Math.abs(sum.payable) * curIn())), 'توضیحات': (sh.note && s.note ? coEsc(s.note) : '') + (m.warranty!==false && typeof saleWarrantyField==='function' && saleWarrantyField(items, s) ? `<div style="white-space:pre-line;margin-top:8px;font-size:11.5px;line-height:1.9;border:1px solid #d9d9d9;border-radius:8px;padding:8px 12px"><b>گارانتی:</b> ${coEsc(saleWarrantyField(items, s))}</div>` : ''),
+    'کارشناس': sh.owner ? coEsc(s.ownerName||'') : '', 'پانویس': sh.footer ? coEsc(co.footer||'') : '', 'لوگو': sh.logo ? `<img src="${pc.logo || 'dentik.png'}" alt="" style="max-height:${pc.logo ? 78 : 52}px;max-width:230px;background:#fff"/>` : '',
     'مهر و امضا': signImgs, 'کارشناس فروش': sh.owner && s.ownerName ? `<br>کارشناس فروش: <b>${coEsc(s.ownerName)}</b>` : '',
     'گارانتی': cards ? `<div style="page-break-before:always"></div>${cards}` : '', 'مشتری':coEsc(m.buyer.name), 'تلفن':faDigits(m.buyer.phone||''), 'آدرس':coEsc(m.buyer.address||'') };
   let tpl = invoiceTemplate2();
   /* قالب‌های ذخیره‌شدهٔ قبلی جای «مهر و امضا» ندارند: تصویرها بالای «مهر و امضای فروشنده» می‌نشینند */
   if(!tpl.includes('{{مهر و امضا}}') && signImgs) tpl = tpl.replace('مهر و امضای فروشنده', '{{مهر و امضا}}مهر و امضای فروشنده');
   let out = tpl.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (x, k)=> vals[k]!==undefined ? vals[k] : x);
+  /* مبلغ به حروف زیر «مبلغ قابل پرداخت»، چپ‌چین، ریزتر و با فاصله (قالب‌های ذخیره‌شدهٔ قدیمی هم) */
+  out = out.replace(/<div[^>]*>(\s*مبلغ به حروف:)/, '<div style="width:44%;margin-right:auto;margin-top:8px;margin-bottom:18px;text-align:left;font-size:10.5px;color:#444;line-height:1.8">$1');
   if(!sh.words) out = out.replace(/<div[^>]*>\s*مبلغ به حروف:[\s\S]*?<\/div>/, '');
   if(!Math.abs(sum.payable)) out = out.replace(/<div[^>]*>\s*مبلغ به حروف:[\s\S]*?<\/div>/, '');
   /* خانه‌ای که مقدارش خالی مانده (توضیحات، پانویس، …) در پرینت نمی‌آید؛ فاصله‌گذارها و شکست صفحه دست نمی‌خورند */

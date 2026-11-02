@@ -26,6 +26,11 @@ function notifItems(){
     if(typeof FIN!=='undefined' && FIN.loaded && canFin() && typeof finTxnsInScope==='function')
       finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer' && chqStatusOf(t)==='pending').forEach(t=>{ const n = finDueDays(t);
         if(n!==null && n<=3) out.push({ key:'chq:' + t.id + ':' + n, kind:'چک', urgent:n<=0, text:`چک ${t.kind==='receipt' ? 'دریافتی' : 'پرداختی'} ${fmtMoney(t.amount)} ${curWord()}`, sub:n<0 ? `${fmtNum(-n)} روز گذشته` : n===0 ? 'سررسید امروز' : `${fmtNum(n)} روز تا سررسید`, go:`nav('finance');setFinTab('cheques')` }); });
+    /* تیکت‌های من: پاسخ پشتیبانی، رد شدن یا انجام شدن */
+    if(typeof MY_FEEDBACK!=='undefined'){
+      if(!NOTIF.fbAt || Date.now() - NOTIF.fbAt > 120000){ NOTIF.fbAt = Date.now(); if(typeof loadMyFeedback==='function') loadMyFeedback().then(()=>{ NOTIF.memo = null; if(typeof renderSoon==='function') renderSoon(); }); }
+      MY_FEEDBACK.filter(f=>f.status==='waiting_user' || f.status==='done' || f.status==='cancelled').forEach(f=>out.push({ key:'tk:' + f.id + ':' + f.status + ':' + f.nMsgs, kind:'تیکت', urgent:f.status==='waiting_user', text:f.title || (f.text||'').slice(0, 50) || 'تیکت', sub:f.status==='waiting_user' ? 'پشتیبانی پاسخ داد؛ منتظر پاسخ شماست' : f.status==='done' ? 'انجام شد' : 'رد شد', go:`openFeedbackModal();openFbThread(${f.id})` }));
+    }
     if(typeof protoUnreadAll==='function') protoUnreadAll().forEach(({ p, form })=>out.push({ key:'proto:' + p.id + ':' + protoHash(p.body), kind:'پروتکل', text:`پروتکل «${p.title || 'فرم'}» آپدیت شد`, sub:'راهنمای فرم تغییر کرده؛ بخوانید و «مشاهده شد» را بزنید', go:`openFormGuide('${form}')` }));
   }catch(e){}
   out.sort((a, b)=>(b.urgent?1:0) - (a.urgent?1:0));
