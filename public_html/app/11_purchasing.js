@@ -212,7 +212,7 @@ function invPurchasesHtml(){
 /* ---- فرم خرید ----
    ردیف‌ها فقط تعداد و مبلغ واحد دارند؛ تخفیف (مبلغ) و مالیات (درصد، پیش‌فرض از تنظیمات مالی) کلی‌اند و با دکمهٔ رادیویی
    کنار برچسبشان روشن می‌شوند. هنگام ذخیره به نسبت مبلغ ردیف‌ها روی ردیف‌ها پخش می‌شوند (سند حسابداری و گزارش‌ها همان ردیف‌ها را می‌خوانند). */
-const invEmptyRow = () => ({ kind:['expense','service'].includes(state.invKindDef) ? state.invKindDef : 'stock', productId:'', catId:'', description:'', qty:1, unitCost:0, discount:0, tax:0 });
+const invEmptyRow = () => ({ kind:'stock', productId:'', catId:'', description:'', qty:1, unitCost:0, discount:0, tax:0 });
 const invGross = r => Math.round((+r.qty||0)*(+r.unitCost||0));
 /* برگشت از خرید (docType = 'return'): همان فرم با ردیف‌های فاکتور اصلی؛ در دیتابیس تعداد، تخفیف و مالیات منفی‌اند و فرم مقدار مثبت نشان می‌دهد */
 const invRowsOf = (p, asReturn) => { const ref = (p.docType==='return' ? 'pr:' : 'p:') + p.id, used = {};
@@ -333,9 +333,10 @@ function invPurchaseFormHtml(){
   /* انبار هر ردیف (چند انبار): پیش‌فرض همان انبار فاکتور */
   const stockOn = state.invStockMove!==false, rowWh = whMany() && stockOn, hdrWh = v('ip-wh') || (p ? whOf(p.whId) : pre ? whOf(pre.whId) : whLast());
   const money = (i, f, val) => `<input id="ip-${i}-${f}" class="inv-in num" data-no-value-restore inputmode="numeric" ${dis} value="${val? moneyIn(val) : ''}" placeholder="—" oninput="invMoneyInput(this)"/>`;
+  const showKind = rows.some(r=>r.kind!=='stock'), kd = showKind ? '' : ' style="display:none"';   /* «نوع» ردیف فقط برای فاکتورهای قدیمیِ هزینه/خدمات دیده می‌شود */
   const rowHtml = (r, i) => `<tr>
     <td class="num ip-n">${faDigits(i+1)}</td>
-    <td><select id="ip-${i}-kind" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="stock" ${r.kind==='stock'?'selected':''}>کالا</option><option value="service" ${r.kind==='service'?'selected':''}>خدمات</option><option value="expense" ${r.kind==='expense'?'selected':''}>هزینه</option></select></td>
+    <td${kd}><select id="ip-${i}-kind" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="stock" ${r.kind==='stock'?'selected':''}>کالا</option><option value="service" ${r.kind==='service'?'selected':''}>خدمات</option><option value="expense" ${r.kind==='expense'?'selected':''}>هزینه</option></select></td>
     <td>${r.kind==='stock'
       ? `<select id="ip-${i}-product" class="inv-in" data-no-value-restore ${dis} onchange="invPickProduct(${i}, this)"><option value="">انتخاب کالا</option>${products.map(x=>`<option value="${x.id}" ${String(r.productId)===String(x.id)?'selected':''}>${x.name}</option>`).join('')}</select>`
       : `<select id="ip-${i}-cat" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="">انتخاب سرفصل</option>${expCats.map(x=>`<option value="${x.c.id}" ${String(r.catId)===String(x.c.id)?'selected':''}>${x.depth?'— ':''}${x.c.name}</option>`).join('')}</select>`}</td>
@@ -371,7 +372,6 @@ function invPurchaseFormHtml(){
     ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openInvPurchase(${ref.id})">خرید ${faDigits(ref.docNo)}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها از انبار خارج می‌شوند و مبلغ از بدهی به تأمین‌کننده کم می‌شود.</div>` : ''}
     <div class="ip-head ip-head3 ip-head-pur ip-inl">
       <div class="field" style="order:5"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
-      ${!isRet && !ro ? `<div class="field" style="order:3"><label>نوع خرید</label><div class="seg2 doc-kind"><button type="button" class="${(state.invKindDef||'stock')==='stock'?'on':''}" onclick="setPurKind('stock')">کالا</button><button type="button" class="${state.invKindDef==='service'?'on':''}" onclick="setPurKind('service')">خدمات</button><button type="button" class="${state.invKindDef==='expense'?'on':''}" onclick="setPurKind('expense')">هزینه</button></div></div>` : ''}
       ${!ro ? `<div class="field" style="order:4"><label>نوع فاکتور</label><div class="seg2 doc-kind"><button type="button" class="${!(state.invAdj||{}).tax?'on':''}" title="بدون ارزش افزوده" onclick="invSetLegal(false)">حقیقی</button><button type="button" class="${(state.invAdj||{}).tax?'on':''}" title="مالیات ۱۰٪ خودکار روشن می‌شود" onclick="invSetLegal(true)">حقوقی</button></div></div>` : ''}
       <div class="field" style="order:1"><label>شمارهٔ فاکتور</label>${!ro && perm('purchaseInvoice.number') ? latinNumInputHtml('ip-no', p ? p.docNo : '', 'text', faDigits(nextPurchaseNo())) : `<div class="tf-static num">${p ? faDigits(p.docNo) : faDigits(nextPurchaseNo())}</div>`}</div>
       <div class="field" style="order:2"><label>تاریخ</label>${calendarPopupHtml('invp', d.year, d.month, d.day)}</div>
@@ -380,7 +380,7 @@ function invPurchaseFormHtml(){
       <input type="hidden" id="ip-wh" value="${hdrWh}"/><input type="hidden" id="ip-unit" value="${curUnit||''}"/>
     </div>
     <div class="field" data-print="اقلام"><div class="ip-wrap"><table class="ip-table ip-t2 ${adj.disc ? 'ip-hasdisc' : ''}">
-      <thead><tr><th>#</th><th>نوع</th><th>کالا / سرفصل</th><th>شرح / سریال</th>${rowWh ? '<th>انبار</th>' : ''}<th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
+      <thead><tr><th>#</th><th${kd}>نوع</th><th>${showKind ? 'کالا / سرفصل' : 'کالا'}</th><th>شرح / سریال</th>${rowWh ? '<th>انبار</th>' : ''}<th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
       <tbody>${rows.map(rowHtml).join('')}</tbody></table></div>
       <div class="ip-foot">
         ${ro ? '<span></span>' : `<button type="button" class="inv-add" onclick="invRowAdd()">+ افزودن ردیف</button>`}

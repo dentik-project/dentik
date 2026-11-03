@@ -217,7 +217,7 @@ switch ($action) {
         if ($kind !== 'transfer' && !$person && !$cat && empty($in['id'])) fail('طرف حساب (شخص یا سرفصل) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود');
         // وضعیت‌های چک: در جریان (پاس‌نشده)، انجام/پاس شده، خرج شده (انتقالی)، عودت، برگشتی
         $status = in_array($in['status'] ?? '', ['pending', 'in_progress', 'done', 'spent', 'returned', 'bounced'], true) ? $in['status'] : 'done';
-        $method = in_array($in['method'] ?? '', ['cash', 'card', 'transfer', 'cheque'], true) ? $in['method'] : 'transfer';
+        $method = in_array($in['method'] ?? '', ['cash', 'card', 'transfer', 'banktr', 'c2c', 'cheque'], true) ? $in['method'] : 'transfer';
         $year = fa2en($in['year']);
         if ($kind === 'payment') fin_budget_guard($pdo, $cat, $unit, $year, $dk, $amount, $id);
         $vals = [$kind, $year, $in['month'], fa2en($in['day']), $dk, $amount, $acc, $to, $person, $cat, $unit, $sale, $method,

@@ -30,7 +30,7 @@ const NAV_MAIN = [
 let FIN = { loaded:false, loading:false, ready:true, myUnit:0, allUnits:false, accounts:[], cats:[], txns:[], budgets:[], settings:{} };
 let FIN_VAT = null;
 const FIN_KINDS = [['receipt','دریافت'],['payment','پرداخت'],['transfer','انتقال']];
-const FIN_METHODS = [['transfer','واریز به حساب'],['card','کارتخوان'],['cash','نقد'],['cheque','چک']];
+const FIN_METHODS = [['transfer','واریز به حساب'],['banktr','انتقال'],['c2c','کارت به کارت'],['card','کارتخوان'],['cash','نقد'],['cheque','چک']];
 const FIN_ACC_KINDS = [['bank','بانک'],['cash','صندوق'],['petty','تنخواه'],['pos','کارتخوان']];
 const FIN_ACC_KINDS_ALL = FIN_ACC_KINDS;
 const FIN_CAT_TYPES = [['expense','هزینه'],['income','درآمد'],['balance','ترازنامه‌ای (آورده، وام، پیش‌پرداخت)']];
@@ -441,27 +441,28 @@ function finTxnFormHtml(){
     <!-- هر نوع (دریافت / پرداخت / انتقال) فرم جدای خودش را دارد؛ نوع از تبی که فرم از آن باز شده می‌آید -->
     ${locked? `<div class="tf-note">این سند در دورهٔ قفل‌شده است و قابل تغییر نیست.</div>` : ''}
     ${t && t.reconciled ? `<div class="tf-note">این سند تأیید شده و قابل ویرایش نیست؛ برای تغییر، اول در «حسابداری › تأیید اسناد» تأییدش را لغو کنید.</div>` : ''}
-    <!-- ترتیب استاندارد دریافت / پرداخت / انتقال: تاریخ، مبلغ، حساب، طرف حساب، بابت فاکتور، شیوه، شمارهٔ پیگیری، شرح، پیوست -->
+    <!-- ترتیب استاندارد: تاریخ، مبلغ، توضیحات، از حساب، بابت (سرفصل)، طرف حساب، شیوه، شمارهٔ پیگیری، پیوست -->
     <div class="sf-row">
       <div class="field ft-date"><label>تاریخ</label>${calendarPopupHtml('fintx', d.year, d.month, d.day)}</div>
       <div class="field"><label>مبلغ (تومان)</label><input id="ft-amount" class="num fin-amount-in" inputmode="numeric" placeholder="۰" ${dis} value="${curAmount? moneyIn(curAmount) : ''}" oninput="finAmountInput(this)" onchange="finTxnRefresh()"/>
         <div class="de-hint" id="ft-words">${moneyWords(curAmount)}</div></div>
     </div>
+    <div class="field"><label>توضیحات</label><textarea id="ft-note" ${dis} rows="2">${t ? String(t.note).replace(/</g,'&lt;') : (pre.note||'')}</textarea></div>
     <div class="sf-row">
-      <div class="field"><label>${kind==='transfer' ? 'از حساب' : 'حساب'}</label>${mkSelectHtml('ft-account', accOpts(accounts), curAccount, 'انتخاب حساب', `${dis} onchange="finTxnRefresh()"`)}</div>
-      ${kind==='transfer' ? `<div class="field"><label>به حساب</label>${mkSelectHtml('ft-to', accOpts(accounts.filter(a=>a.id!==curAccount)), t ? t.toAccountId : (pre.toAccountId||''), 'انتخاب حساب', dis)}</div>`
-        : `<div class="field"><label>${kind==='receipt' ? 'دریافت از' : 'پرداخت به'} (طرف حساب)</label>${ro ? `<div class="tf-static">${person? customerLinkHtml(person) : '—'}</div>` : customerComboHtml('fin', person||'')}</div>`}
+      <div class="field"><label>${kind==='transfer' ? 'از حساب' : kind==='receipt' ? 'به حساب' : 'از حساب'}</label>${mkSelectHtml('ft-account', accOpts(accounts), curAccount, 'انتخاب حساب', `${dis} onchange="finTxnRefresh()"`)}</div>
+      ${kind==='transfer' ? `<div class="field"><label>به حساب</label>${mkSelectHtml('ft-to', accOpts(accounts.filter(a=>a.id!==curAccount)), t ? t.toAccountId : (pre.toAccountId||''), 'انتخاب حساب', dis)}</div>` : ''}
     </div>
     ${kind!=='transfer' ? `
     <div class="sf-row">
       ${kind==='receipt' && sales.length ? `<div class="field"><label>بابت فاکتور</label><select id="ft-sale" ${dis} onchange="finTxnPickSale(this)"><option value="">بدون فاکتور</option>${sales.map(x=>`<option value="${x.s.id}" ${+x.s.id===state.finTxnSale?'selected':''}>فاکتور ${faDigits(saleNo(x.s))} — ${fmtDateShort(x.s.day, x.s.month, x.s.year)} — مانده ${fmtMoney(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
       ${kind==='payment' && purchases.length ? `<div class="field"><label>بابت فاکتور خرید</label><select id="ft-pur" ${dis} onchange="finTxnPickPurchase(this)"><option value="">بدون فاکتور</option>${purchases.map(x=>`<option value="${x.p.id}" ${x.p.id===state.finTxnPurchase?'selected':''}>خرید ${faDigits(x.p.docNo)} — ${fmtDateShort(x.p.day, x.p.month, x.p.year)} — مانده ${fmtMoney(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
-      ${!(kind==='receipt' && state.finTxnSale) && !(kind==='payment' && state.finTxnPurchase) ? `<div class="field"><label>بابت (حساب معین)</label><select id="ft-cat" ${dis} onchange="finTxnRefresh()"><option value="">${person ? (kind==='receipt' ? `${faDigits(RPT_ACC.ar[0])} ${RPT_ACC.ar[1]} — تسویه / پیش‌دریافت از طرف حساب` : `${faDigits(RPT_ACC.ap[0])} ${RPT_ACC.ap[1]} — تسویه / پیش‌پرداخت به طرف حساب`) : 'انتخاب حساب معین'}</option>${catOpts}</select></div>` : ''}
+      ${!(kind==='receipt' && state.finTxnSale) && !(kind==='payment' && state.finTxnPurchase) ? `<div class="field"><label>${kind==='receipt' ? 'دریافت' : 'پرداخت'} بابت (سرفصل)</label><select id="ft-cat" ${dis} onchange="finTxnRefresh()"><option value="">${person ? (kind==='receipt' ? `${faDigits(RPT_ACC.ar[0])} ${RPT_ACC.ar[1]} — تسویه / پیش‌دریافت از طرف حساب` : `${faDigits(RPT_ACC.ap[0])} ${RPT_ACC.ap[1]} — تسویه / پیش‌پرداخت به طرف حساب`) : 'انتخاب حساب معین'}</option>${catOpts}</select></div>` : ''}
     </div>
     ${kind==='payment' && ccAll().length ? `<div class="sf-row"><div class="field"><label>مرکز هزینه</label>${ccSelectHtml('ft-cc', t ? t.costCenterId : (pre.costCenterId||''), dis)}</div></div>` : ''}
     ${finBudgetBarHtml(budget, curAmount)}` : ''}
+    ${kind!=='transfer' ? `<div class="field"><label>${kind==='receipt' ? 'دریافت از' : 'پرداخت به'} (طرف حساب)</label>${ro ? `<div class="tf-static">${person? customerLinkHtml(person) : '—'}</div>` : customerComboHtml('fin', person||'')}</div>` : ''}
     <div class="sf-row">
-      <div class="field"><label>شیوه</label><select id="ft-method" ${dis} onchange="finTxnRefresh()">${FIN_METHODS.map(([k,l])=>`<option value="${k}" ${method===k?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label>${kind==='receipt' ? 'شیوهٔ دریافت' : kind==='payment' ? 'شیوهٔ پرداخت' : 'شیوهٔ انتقال'}</label><select id="ft-method" ${dis} onchange="finTxnRefresh()">${FIN_METHODS.map(([k,l])=>`<option value="${k}" ${method===k?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>شمارهٔ پیگیری</label>${latinNumInputHtml('ft-ref', t ? t.refNo : '', 'text')}</div>
     </div>
     ${method==='cheque' ? `<div class="sf-row">
@@ -471,9 +472,8 @@ function finTxnFormHtml(){
     <div class="sf-row"><div class="field"><label>شمارهٔ صیاد</label>${latinNumInputHtml('ft-sayad', t ? t.sayadNo : '', 'numeric', '۱۶ رقم')}</div>
       <div class="field"><label>زنجیرهٔ انتقال</label><div class="tf-static">${t && t.spentTo ? `انتقال به ${partyLinkHtml(t.spentTo.personId)} — <a class="cust-link" onclick="openFinTxn(${t.spentTo.id})">پرداخت ${faDigits(t.spentTo.docNo)}</a>` : t && t.spentFrom ? `چک دریافتی از ${partyLinkHtml(t.spentFrom.personId)} — <a class="cust-link" onclick="openFinTxn(${t.spentFrom.id})">دریافت ${faDigits(t.spentFrom.docNo)}</a>` : '—'}</div></div></div>` : ''}
     ${docMetaFieldsHtml('ft', t, dis)}
-    <div class="field"><label>توضیحات</label><textarea id="ft-note" ${dis} rows="2">${t ? String(t.note).replace(/</g,'&lt;') : (pre.note||'')}</textarea></div>
     <div class="sf-row">
-      <div class="field"><label>پیوست (رسید / فیش)</label>${state.finTxnFile ? `<div class="tf-static fin-file"><a href="${state.finTxnFile.path}" target="_blank" rel="noopener">${state.finTxnFile.name||'فایل'}</a>${ro? '' : `<button type="button" title="حذف پیوست" onclick="finTxnRemoveFile()">×</button>`}</div>` : (ro ? '<div class="tf-static">—</div>' : `<input type="file" onchange="finTxnUpload(this)"/>`)}</div>
+      <div class="field"><label>پیوست (${kind==='receipt' ? 'فیش دریافت' : kind==='payment' ? 'رسید پرداخت' : 'رسید انتقال'})</label>${state.finTxnFile ? `<div class="tf-static fin-file"><a href="${state.finTxnFile.path}" target="_blank" rel="noopener">${state.finTxnFile.name||'فایل'}</a>${ro? '' : `<button type="button" title="حذف پیوست" onclick="finTxnRemoveFile()">×</button>`}</div>` : (ro ? '<div class="tf-static">—</div>' : `<input type="file" onchange="finTxnUpload(this)"/>`)}</div>
     </div>`;
   return stdFormHtml({ entity: isEdit ? `${finKindLabel(t.kind)} ${faDigits(t.docNo)}` : finKindLabel(kind), isEdit, name: isEdit ? (pname || finSubject(t)) : '', width:620, z:1300, readOnly:ro, formKey:'finTxn', actions: isEdit && finDone(t) ? [{ ico:ICO.doc, label:'سند حسابداری', js:`finShowJournal(${t.id})`, ord:60 }] : [], recordId: isEdit ? t.id : null, links: isEdit ? docLinksHtml('txn', t) : '', tools: isEdit ? docToolsHtml('txn', t) : '',
     onSave: ro ? null : 'saveFinTxn()', onClose:'closeFinTxn', onDelete: isEdit && !ro ? `deleteFinTxn(${t.id})` : null, body });
