@@ -384,19 +384,31 @@ function stdFormMarkDirty(e){
   if(SF_STRUCT[key] || sfSer(sf)!==SF_SNAP[key]) SF_DIRTY[key] = true;
 }
 ['pointerdown','keydown','focusin','input','change','click'].forEach(t=>document.addEventListener(t, stdFormMarkDirty, true));
-/* دکمهٔ ثبت سربرگ فقط وقتی فعال است که فرم واقعاً نسبت به حالت اولش تغییر کرده باشد */
+/* دکمهٔ ثبت سربرگ: با اولین تغییر کاربر در فرم (تایپ، انتخاب، تاریخ، کلید روشن/خاموش، افزودن/حذف ردیف، …) فعال می‌شود و تا بستن فرم فعال می‌ماند */
+const SF_TOUCH = {};
 function sfSyncSave(){
-  document.querySelectorAll('.modal.tkf[data-sf] .sf-saveico').forEach(x=>{ const m = x.closest('.modal'); x.disabled = !(m && m.dataset.touched); });   /* فرم تسک: با اولین تغییر */
-  document.querySelectorAll('.sf[data-sf]').forEach(el=>{
-    const k = el.dataset.sf, b = el.querySelectorAll('.sf-head .sf-saveico'); if(!b.length) return;
-    const on = !!SF_DIRTY[k] && !(SF_BASE[k]!==undefined && sfBaseSig(el)===SF_BASE[k]);
-    b.forEach(x=>{ if(x.disabled === on) x.disabled = !on; });
+  const open = new Set();
+  document.querySelectorAll('.sf[data-sf], .modal.tkf[data-sf]').forEach(el=>{
+    const k = el.dataset.sf; open.add(k);
+    const on = !!SF_TOUCH[k] || !!SF_DIRTY[k];
+    el.querySelectorAll('.sf-head .sf-saveico').forEach(x=>{ if(x.disabled === on) x.disabled = !on; });
   });
+  Object.keys(SF_TOUCH).forEach(k=>{ if(!open.has(k)) delete SF_TOUCH[k]; });
 }
-['input','change','click','keyup'].forEach(t=>document.addEventListener(t, e=>{
-  const m = e.target && e.target.closest && e.target.closest('.modal.tkf');
-  if(m && !m.dataset.touched && (e.type==='input' || e.type==='change' || (e.type==='click' && e.target.closest('.row-menu-panel')))) m.dataset.touched = '1';
-  setTimeout(sfSyncSave, 0);
+['input','change','click'].forEach(t=>document.addEventListener(t, e=>{
+  const tg = e.target; if(!tg || !tg.closest) return;
+  if(tg.closest('.sf-head, .sf-histbar, .sf-protobox, .sf-foot, .tkf-hdesc')) return;
+  let form = tg.closest('.sf[data-sf], .modal.tkf[data-sf]');
+  if(!form){
+    const pn = tg.closest('.row-menu-panel'); if(!pn) return;
+    const bid = pn.getAttribute('data-btn-id') || '';
+    if(/^(sf-more|sf-share|tkf-share|tkf-more)/.test(bid)) return;
+    const all = document.querySelectorAll('.sf[data-sf], .modal.tkf[data-sf]'); form = all[all.length-1];
+  }
+  if(!form) return;
+  if(e.type==='click' && !tg.closest('button, [onclick], label, select, input, textarea, .pg-select-item, td[onclick]')) return;
+  if(e.type==='click' && tg.closest('.sf-close, .tkf-pic, .tkf-send')) return;
+  SF_TOUCH[form.dataset.sf] = 1; setTimeout(sfSyncSave, 0);
 }, true));
 function stdFormAfterRender(){
   setTimeout(sfSyncSave, 0);

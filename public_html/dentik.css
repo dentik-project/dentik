@@ -3944,3 +3944,24 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sf-head .sf-saveico:disabled{ background:transparent !important; color:var(--ink-faint) !important; opacity:.4; cursor:default; pointer-events:none; box-shadow:none !important; }
 .modal.tkf.sf-center .sf-row1c{ align-items:start !important; }
 .modal.tkf.sf-center .tkf-cap{ text-align:right !important; }
+
+/* فرم «ثبت تسک»: عنوان بالا؛ زیر خط سربرگ، فیلدها با برچسبِ بالای فیلد مثل بقیهٔ فرم‌ها */
+.modal.tkf .sf-body.tkf-std{ padding-top:16px; }
+.tkf-std .field{ margin-bottom:16px; }
+.tkf-std .field > label, .tkf-std .tkf-lbl{ display:block; font-size:13px; font-weight:600; margin:0 0 6px; color:var(--ink); }
+.tkf-std .tkf-title{ width:100%; height:40px; border:0; border-radius:10px; background:var(--field-bg,#F7F7F7); padding:0 12px; font:inherit; font-size:13px; text-align:right; box-sizing:border-box; }
+.tkf-std .tkf-desc-t{ width:100%; min-height:84px; border:0; border-radius:10px; background:var(--field-bg,#F7F7F7); padding:10px 12px; font:inherit; font-size:13px; box-sizing:border-box; resize:vertical; }
+.tkf-std .tkf-row3{ display:block !important; }
+.tkf-std .tkf-line{ display:block !important; width:100% !important; margin-bottom:16px; position:relative; }
+.tkf-std .tkf-bar{ width:100%; height:40px; border:0; border-radius:10px; background:var(--field-bg,#F7F7F7); display:flex; align-items:center; gap:8px; padding:0 12px; font:inherit; font-size:13px; text-align:right; }
+.tkf-std .tkf-title::placeholder, .tkf-std .tkf-desc-t::placeholder{ text-align:right; }
+.tkf-std input.tkf-title{ text-align:right !important; }
+
+/* سربرگ فرم تسک (ویرایش): تیک، عنوان و آیکون پروتکل فشرده و کنار هم سمت راست؛ آیکون‌های چپ با فاصلهٔ یکسان */
+.modal.tkf.sf-center .tkf-tw, .modal.tkf.tkf-edit.sf-center .tkf-tw{ display:flex; flex-wrap:nowrap; align-items:center; justify-content:flex-start !important; gap:8px !important; width:auto !important; min-width:0; }
+.modal.tkf .tkf-tw .tkf-tsz{ flex:0 1 auto !important; width:auto !important; min-width:0; max-width:100%; }
+.modal.tkf .tkf-tw .tkf-title{ text-align:right !important; }
+.modal.tkf .tkf-tw .tk-tick, .modal.tkf .tkf-tw .tkf-pic{ flex:none; margin:0 !important; }
+.sf-center .sf-lgrp{ gap:4px !important; }
+.sf-head .sf-lgrp > *{ margin:0 !important; }
+.modal.tkf .tkf-tw .tkf-tsz .tkf-title{ width:0 !important; min-width:100% !important; }

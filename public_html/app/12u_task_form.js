@@ -167,7 +167,7 @@ function meetingActionModalHtml(){
   const ownerName = owner ? owner.fullName : (a && a.ownerId==='0' && a.queuePositionId ? `صف ${taskQueueName(a)}` : '');
   const desc = a ? (a.description||'') : '';
   const lockedWork = a && (a.status==='done' || !taskCap('report'));
-  const schedOpts = { readOnly:ro, compact:true };
+  const schedOpts = { readOnly:ro, compact:false };
   const dateHtml = scheduleWhenHtml('ma2-sched', a, schedOpts), repeatHtml = scheduleRepeatHtml('ma2-sched', a, schedOpts);
   if(!state.tkfSchedSnap) state.tkfSchedSnap = JSON.stringify(readScheduleField('ma2-sched'));
   /* پروتکل: هنگام ثبت یک فیلد ساده است؛ هنگام اجرا (تسک ثبت‌شده) فقط آیکونِ کنار نام تسک است — بدون پروتکل غیرفعال، با پروتکل با کلیک نمایش می‌دهد */
@@ -194,9 +194,10 @@ function meetingActionModalHtml(){
       <input type="hidden" id="ma2-origintype" value="${originType}"/><input type="hidden" id="ma2-origintarget" value="${originId||''}"/>
       <div class="sf-head"><div class="sf-row1 sf-row1c">
         <div class="sf-titlewrap tkf-tw">
-          <span class="tkf-cap">${a ? 'تسک' : 'ثبت تسک'}</span>
+          ${a ? `          <span class="tkf-cap">${a ? 'تسک' : 'ثبت تسک'}</span>
           ${a ? taskTickHtml(a) : ''}
           <span class="tkf-tsz" data-v="${tkfEsc((a && a.title) || 'عنوان تسک')}"><input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان تسک" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" oninput="this.parentNode.dataset.v=this.value||'عنوان تسک'" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/></span>${protoBtn}
+` : '<span class="sf-title">ثبت تسک</span>'}
         </div>
         <div class="sf-lgrp">
           ${a ? sfMoreHtml('tkf', [canReferTask(a) ? { ico:ICO.refer, label:'ارجاع به نفر دیگر', js:`openTaskRefer(${a.id})`, ord:20 } : null,
@@ -207,16 +208,19 @@ function meetingActionModalHtml(){
           ${!ro ? `<button type="button" class="sf-saveico" disabled title="ثبت" aria-label="ثبت" onclick="tkfClose()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}
           ${ib('', 'بستن (بدون ذخیره)', 'closeMeetingActionModal()', TKF_ICO.x)}
         </div>
-      </div>${protoBox || protoView ? `<div class="tkf-hdesc">${protoBox || protoView}</div>` : ''}</div>
-      <div class="sf-body tkf-body">
+      </div>${a && protoView ? `<div class="tkf-hdesc">${protoView}</div>` : ''}</div>
+      <div class="sf-body tkf-body tkf-std">
+        ${a ? '' : `<div class="field"><label>عنوان</label><input id="ma2-title" class="tkf-title" placeholder="عنوان تسک" autocomplete="off" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/></div>
+        <div class="field"><label>پروتکل / شرح</label>${protoBox}</div>`}
         <div class="tkf-row3">
         <div class="tkf-line tkf-own">
-          <button type="button" id="tkf-owner-btn" class="tkf-bar tkf-bar-f" ${canOwner && !ro ? `onclick="event.stopPropagation();tkfPop('owner')"` : 'disabled'}>${TKF_ICO.user}${ownerName ? `<span class="tkf-val">${tkfEsc(ownerName)}</span>` : '<span class="tkf-hint">مسئول</span>'}</button>
+          <label class="tkf-lbl">مسئول</label>
+          <button type="button" id="tkf-owner-btn" class="tkf-bar tkf-bar-f" ${canOwner && !ro ? `onclick="event.stopPropagation();tkfPop('owner')"` : 'disabled'}>${TKF_ICO.user}${ownerName ? `<span class="tkf-val">${tkfEsc(ownerName)}</span>` : '<span class="tkf-hint">انتخاب مسئول</span>'}</button>
           ${canOwner && !ro && ownerId && String(ownerId)!==ownerDefault ? `<button type="button" class="tkf-clr" title="برگرداندن به مسئول قبلی" onclick="tkfOwnerClear()">${TKF_ICO.x}</button>` : ''}
           ${state.tkfPop==='owner' ? `<div class="row-menu-panel tkf-pop" data-down="1" data-btn-id="tkf-owner-btn" style="visibility:hidden" onclick="event.stopPropagation()"><input id="tkf-oq" class="tkf-oq" placeholder="جست‌وجوی کاربر…" autocomplete="off" value="${tkfEsc(state.tkfOwnerQ)}" oninput="tkfOwnerSearch(this.value)"/><div id="tkf-olist" class="tkf-ol">${tkfOwnerListHtml()}</div></div>` : ''}
         </div>
-        <div class="tkf-line tkf-date">${dateHtml}</div>
-        <div class="tkf-line tkf-date tkf-rep">${repeatHtml}</div>
+        <div class="tkf-line tkf-date"><label class="tkf-lbl">زمان</label>${dateHtml}</div>
+        <div class="tkf-line tkf-date tkf-rep"><label class="tkf-lbl">تکرار</label>${repeatHtml}</div>
         </div>
         ${a && ((a.ownerId==='0' && a.queuePositionId) || a.rejectReason) ? taskWorkBarHtml(a) : ''}
         ${fields}${checks}${notes}
