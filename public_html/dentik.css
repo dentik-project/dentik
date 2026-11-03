@@ -3965,3 +3965,8 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .sf-center .sf-lgrp{ gap:4px !important; }
 .sf-head .sf-lgrp > *{ margin:0 !important; }
 .modal.tkf .tkf-tw .tkf-tsz .tkf-title{ width:0 !important; min-width:100% !important; }
+
+/* فرم تسک: مسئول، زمان و تکرار در یک ردیف (هرکدام با برچسب بالای فیلد) */
+.tkf-std .tkf-row3{ display:flex !important; gap:12px; align-items:flex-start; }
+.tkf-std .tkf-row3 > .tkf-line{ flex:1 1 0; min-width:0; width:auto !important; margin-bottom:16px; }
+.tkf-std .tkf-row3 > .tkf-date:not(.tkf-rep){ flex:1.7 1 0; }
