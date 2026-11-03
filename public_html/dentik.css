@@ -3929,3 +3929,7 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
   .dt-bar .dt-title{ max-width:none; }
   .dt-bar-r .pg-search, .dt-bar-r .dt-search{ order:0; }
 }
+
+/* راهنما (tooltip): کمرنگ، کوچک و با تأخیر (انیمیشن ظاهر شدن بعد از ~۰٫۸ ثانیه) */
+.dt-tip, .dt-tip-fast{ background:rgba(40,40,38,.82) !important; color:rgba(255,255,255,.92); font-size:11.5px !important; line-height:1.7 !important; padding:5px 10px !important; border-radius:8px !important; box-shadow:0 4px 14px rgba(0,0,0,.10) !important; opacity:0; animation:dkTipIn .15s ease .0s forwards; }
+@keyframes dkTipIn{ to{ opacity:1; } }

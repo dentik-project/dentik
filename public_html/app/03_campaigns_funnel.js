@@ -403,7 +403,7 @@ function pageServicesTab(){
 }
 /* منابع انسانی › قطع همکاری: اجراهای فرایند «پایان همکاری» */
 function pageTerminationTab(){
-  return processRunListPageHtml({ leadCols:[], title:'قطع همکاری', tableKey:'termination', proc:PROCESS_RUN_PAGES.termination.getProc(), canManage:seeAny('employee'), itemLabel:'پایان همکاری',
+  return processRunListPageHtml({ leadCols:[], title:'قطع همکاری', tableKey:'termination', proc:PROCESS_RUN_PAGES.termination.getProc(), canManage:perm('termination.create'), itemLabel:'پایان همکاری',
     emptyProcMsg:PROCESS_RUN_PAGES.termination.notFoundMsg, emptyListMsg:'هنوز همکاری‌ای قطع نشده' });
 }
 function setSettingsHubTab(t){ if(state.settingsHubTab!==t) state.settingsSubTab = null; state.settingsHubTab = t; render(); }

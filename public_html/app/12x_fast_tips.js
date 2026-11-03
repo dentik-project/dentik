@@ -22,7 +22,7 @@
     if(t && !el.hasAttribute('data-ftip-now') && !el.hasAttribute('data-ftip') && String(el.textContent||'').trim().length>0){ return; }
     if(t){ el.setAttribute('data-ftip', t); if(!el.getAttribute('aria-label')) el.setAttribute('aria-label', t); el.removeAttribute('title'); }
     if(!el.getAttribute('data-ftip')) return;
-    cur = el; timer = setTimeout(()=>show(el), 60);
+    cur = el; timer = setTimeout(()=>show(el), 800);
   });
   ['mousedown', 'scroll', 'keydown', 'wheel'].forEach(ev=>document.addEventListener(ev, hide, true));
   document.addEventListener('mouseleave', hide);

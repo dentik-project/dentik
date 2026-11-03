@@ -282,4 +282,4 @@ function trnSaveLesson(){ const F = state.trnForm;
 })();
 
 /* «قطع همکاری» همیشه آخرین گزینهٔ منوی منابع انسانی است */
-(function(){ const T = DOMAINS.hr && DOMAINS.hr.tabs; if(T) T.push(['termination','قطع همکاری', ()=>seeAny('employee'), 'hr', ()=>pageTerminationTab()]); })();
+(function(){ const T = DOMAINS.hr && DOMAINS.hr.tabs; if(T) T.push(['termination','قطع همکاری', ()=>perm('termination.view'), 'hr', ()=>pageTerminationTab()]); })();

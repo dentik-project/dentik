@@ -1339,7 +1339,7 @@ function pageShell(o){
   /* «+» و عنوان صفحه به ردیف اول اولین جدول می‌روند (کنار عنوان جدول)؛ صفحه‌ای که جدول ندارد همان + بالای صفحه را نگه می‌دارد */
   /* ریز گزارش/سند: آیکون بازگشت جلوی عنوان */
   const backIco = h && h.crumbBack ? `<button type="button" class="pg-backico" title="بازگشت" onclick="state.rptDrill=null;render()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>` : '';
-  const backInTable = !!backIco && !(h && h.crumb) && (inTable || inPivot) && body.indexOf('<!--DT_PAGE_TITLE-->')>=0;
+  const backInTable = !!backIco && (inTable || inPivot) && body.indexOf('<!--DT_PAGE_TITLE-->')>=0;
   if(inTable || inPivot) body = body.replace('<!--DT_PAGE_TITLE-->', ()=>(backInTable ? backIco : '') + dtPluralTitle(h ? (o.tableTitle || o.title || '') : (o.tableTitle || '')));
   body = body.replace(/<!--DT_PAGE_TITLE-->|<!--DT_ADD-->/g, '');
   /* صفحهٔ بی‌جدول با زیرتب (مثل داشبوردها): ابزارها (تاریخ، …) در سمت چپ همان ردیف زیرتب‌ها */
@@ -1349,7 +1349,7 @@ function pageShell(o){
   const mob = window.innerWidth <= 700;
   /* گزارش‌ها: مسیر کوچک کنار عنوان («گزارش / فروش / به تفکیک کالا»)، آیکون بازگشت برای ریز گزارش، و تقویم بازه در ردیف عنوان (چپ) */
   const crumbOn = !!(h && h.crumb);
-  let titleHtml = (backInTable || !mob ? '' : backIco) + title;   /* دسکتاپ: دکمهٔ بازگشت بعد از تب‌ها (سمت چپ تب‌ها)؛ مسیر صفحه کنار عنوان نمی‌آید */
+  let titleHtml = (backInTable ? '' : backIco) + title;   /* دسکتاپ: دکمهٔ بازگشت بعد از تب‌ها (سمت چپ تب‌ها)؛ مسیر صفحه کنار عنوان نمی‌آید */
   if(crumbOn && mob){
     const parts = h.crumb.concat(h.crumbLast ? [h.crumbLast] : []);
     titleHtml = `${backIco}${title}<span class="pg-crumb"><span class="pg-sep"> / </span>${parts.map(x=>formEsc(x)).join(' / ')}</span>`;
@@ -1358,7 +1358,7 @@ function pageShell(o){
   const headTools = mob ? (crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : tabTools) : '';
   const bar3 = !mob && (tabs || dates || adds);
   const barTools = '';
-  const one1 = !!bar3 && !/^گزارش/.test(String(title).replace(/<[^>]*>/g,'').trim());   /* گزارش‌ها: عنوان، تب‌های اصلی در ردیف دوم راست، زیرتب‌ها زیر آن */   /* همهٔ صفحه‌ها (دسکتاپ): عنوان، تب‌ها، و تاریخ + «+ ثبت» در یک ردیف */
+  const one1 = false;   /* همهٔ صفحه‌ها: عنوان راست؛ زیرش تب‌ها راست و «+»، تاریخ و فیلترها چپِ همان ردیف */   /* گزارش‌ها: عنوان، تب‌های اصلی در ردیف دوم راست، زیرتب‌ها زیر آن */   /* همهٔ صفحه‌ها (دسکتاپ): عنوان، تب‌ها، و تاریخ + «+ ثبت» در یک ردیف */
   return `<div class="pg-head ${mob ? '' : 'pg-head3'} ${one1 ? 'pg-1r' : ''}">${one1 ? `<div class="pg-title">${titleHtml}</div><div class="pg-tabsbar pg-tabsbar3 pg-tabsbar-1r"><div class="pg-tabs">${tabs}</div>${backInTable ? '' : backIco}</div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div>` : `<div class="pg-title">${titleHtml}</div>`}${bar3 ? '' : (o.headExtra||'')}${headTools}</div>
   ${one1 ? '' : bar3 ? `<div class="pg-tabsbar pg-tabsbar3 ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div></div>` : (tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : '')}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
@@ -1415,7 +1415,7 @@ function dtPlaceTools(body, tools, key){
   const fOpen = state.dtFilterMenu===fkey, fid = `dt-filt-${fkey}`;
   const fIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
   const fBtn = filters.length ? `<button type="button" id="${fid}" class="dt-colbtn dt-filtbtn ${fOpen||active.length?'on':''}" title="${fTitle}" onclick="event.stopPropagation();dtToggleFilter('${fkey}')">${fIcon}${active.length ? `<b class="dt-badge">${fmtNum(active.length)}</b>` : ''}</button>
-    ${fOpen ? `<div class="row-menu-panel dt-filterpanel" data-btn-id="${fid}" data-align-table="right" style="visibility:hidden" onclick="event.stopPropagation()"><div class="dt-colmenu-title"><span>فیلترها</span>${key && DT_COLS[key] && Object.keys(getTableState(key).filters||{}).some(k=>getTableState(key).filters[k] && getTableState(key).filters[k]!=='all') ? `<button type="button" class="dt-fp-clear" onclick="dtClearFilters('${key}')">پاک کردن فیلترها</button>` : ''}</div>${filters.map(f=>`<div class="dt-fp-row">${f}</div>`).join('')}</div>` : ''}` : '';
+    ${fOpen ? `<div class="row-menu-panel dt-filterpanel" data-btn-id="${fid}" data-align-table="left" style="visibility:hidden" onclick="event.stopPropagation()"><div class="dt-colmenu-title"><span>فیلترها</span>${key && DT_COLS[key] && Object.keys(getTableState(key).filters||{}).some(k=>getTableState(key).filters[k] && getTableState(key).filters[k]!=='all') ? `<button type="button" class="dt-fp-clear" onclick="dtClearFilters('${key}')">پاک کردن فیلترها</button>` : ''}</div>${filters.map(f=>`<div class="dt-fp-row">${f}</div>`).join('')}</div>` : ''}` : '';
   if(pageExcel){ const gen = key ? `onclick="dtExportExcel('${key}')"` : null;
     if(gen && body.includes(gen)) body = body.replace(gen, ()=>`onclick="state.dtMoreMenu=null;${pageExcel.replace(/"/g,'&quot;')}"`);
     else more.push(`<button type="button" class="pg-select-item" onclick="state.dtMoreMenu=null;${pageExcel.replace(/"/g,'&quot;')}">${ICO.excelMin}<span>اکسل</span></button>`); }

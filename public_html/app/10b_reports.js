@@ -768,7 +768,7 @@ function rptPersonItemsDetailHtml(pid){
   (SALES||[]).filter(s=>+s.customerId===pid && s.docType!=='proforma').forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(!inP(k)) return; const sg = s.docType==='return' ? -1 : 1;
     saleItemsFor(s.id).forEach(i=>rows.push({ k, kind:s.docType==='return' ? 'برگشت از فروش' : 'فروش', no:saleNo(s), what:i.productName||'—', qty:sg*Math.abs(i.qty||0), amt:sg*Math.abs(saleLineCalc ? (saleLineCalc(i, saleCfgOf(s)).base||0) : (i.qty*i.price)), open:`openSaleDetailModal(${s.id})` })); });
   ((INV&&INV.purchases)||[]).filter(p=>+p.supplierId===pid).forEach(p=>{ if(!inP(p.key)) return; const sg = p.docType==='return' ? -1 : 1;
-    invItemsOf(p.id).forEach(i=>rows.push({ k:p.key, kind:p.docType==='return' ? 'برگشت از خرید' : 'خرید', no:p.docNo, what: i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه'), qty:sg*Math.abs(i.qty||0), amt:sg*invGross(i), open:`openInvPurchase(${p.id})` })); });
+    invItemsOf(p.id).forEach(i=>rows.push({ k:p.key, kind:p.docType==='return' ? 'برگشت از خرید' : 'خرید', no:p.docNo, what: i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : catShort((finCat(i.catId)||{}).name||'هزینه'), qty:sg*Math.abs(i.qty||0), amt:sg*invGross(i), open:`openInvPurchase(${p.id})` })); });
   (FIN.txns||[]).filter(t=>+t.personId===pid && t.kind!=='transfer' && inP(t.key)).forEach(t=>rows.push({ k:t.key, kind:t.kind==='receipt' ? 'دریافت' : 'پرداخت', no:t.docNo, what:finSubject(t), qty:'', amt:t.kind==='payment' ? -t.amount : t.amount, open:`openFinTxn(${t.id})` }));
   rows.sort((a, b)=>b.k - a.k);
   const cols = [
