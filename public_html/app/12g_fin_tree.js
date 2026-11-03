@@ -182,7 +182,7 @@ function rptAccountsReviewHtml(){
       { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>rptMoney(r.bal) },
     ];
     return rptShell(`دفتر کل — ${acc.name}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(acc.open)} — مانده پایان بازه: ${rptMoney(acc.close||0)}`)}
-      ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, select:false, emptyText:'در این بازه گردشی نیست', rowClick:r=>rptEntryOpen(r.l.entry) })}`, rptBack('همهٔ حساب‌ها'));
+      ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>rptEntryOpen(r.l.entry) })}`, rptBack('همهٔ حساب‌ها'));
   }
   const list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit), byP = rptAccPersons(P.a, P.b);
   const gv = r => r ? [r.open, r.debit, r.credit, r.close] : [0, 0, 0, 0];

@@ -126,10 +126,13 @@ function rptStockValueHtml(){ return rptStockAtHtml('value'); }
 function rptStockWhHtml(){ return rptStockAtHtml('wh'); }
 function rptStockAtHtml(mode){
   mode = mode || 'qty';
-  const P = rptPeriod(), endK = rptEndKey(P), { st } = invCompute(), whs = WAREHOUSES.length ? WAREHOUSES : [{ id:whMain(), name:'انبار اصلی' }];
+  const P = rptPeriod(), endK = rptEndKey(P), { st } = invCompute(), allWhs = WAREHOUSES.length ? WAREHOUSES : [{ id:whMain(), name:'انبار اصلی' }];
+  /* فیلتر انبار (پویا از فهرست انبارها) فقط در گزارش به تفکیک انبار */
+  const selWh = mode==='wh' ? String(state.rptStkWh || '') : '', whs = selWh ? allWhs.filter(w=>String(w.id)===selWh) : allWhs;
+  const whPickHtml = mode==='wh' ? `<div style="margin:0 0 10px">${pgSelectHtml('rptStkWh', [['','همهٔ انبارها'], ...allWhs.map(w=>[String(w.id), w.name])], selWh, "state.rptStkWh='%V%';render()")}</div>` : '';
   const list = invStockProducts().map(p=>{ const s = st[p.id]; if(!s) return null; const rows = s.rows.filter(e=>e.key<=endK); if(!rows.length) return null;
     const last = rows[rows.length-1], w = {}; rows.forEach(e=>{ w[e.wh] = (w[e.wh]||0) + e.qty; });
-    return Object.assign({ p, w, qty:last.balance, avg:last.avg, last:last.last, value:Math.max(0, last.balance)*last.unit }, (()=>{ const f = invStockFlow(p.id, 0, P.a, P.b); return { open:f.open, inQ:f.inQ, outQ:f.outQ, openV:f.openV, inV:f.inV, outV:f.outV, unit:f.unit }; })()); }).filter(r=>r && (Math.round(r.qty*100) || Object.values(r.w).some(v=>Math.round(v*100)) || r.inQ || r.outQ));
+    return Object.assign({ p, w, qty:last.balance, avg:last.avg, last:last.last, value:Math.max(0, last.balance)*last.unit }, (()=>{ const f = invStockFlow(p.id, 0, P.a, P.b); return { open:f.open, inQ:f.inQ, outQ:f.outQ, openV:f.openV, inV:f.inV, outV:f.outV, unit:f.unit }; })()); }).filter(r=>r && (Math.round(r.qty*100) || Object.values(r.w).some(v=>Math.round(v*100)) || r.inQ || r.outQ)).filter(r=>!selWh || Math.round((r.w[selWh]||0)*100));
   const crit = (INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون';
   const cost = perm('product.cost') && mode==='value', byWh = mode==='wh' && whMany();
   const cols = [
@@ -139,11 +142,11 @@ function rptStockAtHtml(mode){
     /* مبلغ موجودی هر انبار = تعداد همان انبار × بهای واحد کالا (همان معیار ارزش‌گذاری) */
     ...(byWh && perm('product.cost') ? whs.map(w=>rptMoneyCol('wv'+w.id, `مبلغ ${w.name}`, r=>Math.max(0, r.w[w.id]||0)*(r.unit||0))) : []),
     ...(byWh || mode==='value' ? [] : [rptQtyCol('open', 'اول دوره', r=>r.open), rptQtyCol('inQ', 'ورود', r=>r.inQ), rptQtyCol('outQ', 'خروج', r=>r.outQ)]),
-    rptQtyCol('qty', byWh ? 'جمع موجودی' : 'موجودی (تعداد)', r=>r.qty),
+    rptQtyCol('qty', byWh ? (selWh ? 'موجودی انبار' : 'جمع موجودی') : 'موجودی (تعداد)', r=>selWh ? (r.w[selWh]||0) : r.qty),
     ...(byWh && perm('product.cost') ? [rptMoneyCol('value', `جمع مبلغ موجودی (${crit})`, r=>r.value)] : []),
     ...(cost ? [rptMoneyCol('unit', `بهای واحد (${crit})`, r=>r.unit||0, { total:null }), rptMoneyCol('avg', 'بهای میانگین', r=>r.avg, { total:null }), rptMoneyCol('last', 'آخرین قیمت خرید', r=>r.last||0, { total:null }), rptMoneyCol('value', `ارزش موجودی (${crit})`, r=>r.value)] : []),
   ];
-  return rptShell(mode==='value' ? 'موجودی مبلغی' : mode==='wh' ? 'موجودی به تفکیک انبار' : 'موجودی تعدادی', `${cost ? rptKpis([dbKpi('ارزش موجودی', fmtToman(rptSum(list, r=>r.value)), `معیار: ${crit} · در ${rptDate(endK)}`), dbKpi('کالای دارای موجودی', fmtNum(list.filter(r=>r.qty>0).length), '')]) : ''}
+  return rptShell(mode==='value' ? 'موجودی مبلغی' : mode==='wh' ? 'موجودی به تفکیک انبار' : 'موجودی تعدادی', `${whPickHtml}${cost ? rptKpis([dbKpi('ارزش موجودی', fmtToman(rptSum(list, r=>r.value)), `معیار: ${crit} · در ${rptDate(endK)}`), dbKpi('کالای دارای موجودی', fmtNum(list.filter(r=>r.qty>0).length), '')]) : ''}
     ${dentikTable('rptStockAt_' + mode, { cols, list, totals:true, emptyText:'کالای انباری موجودی ندارد', rowClick:r=>`openInvCardex(${r.p.id})` })}
     ${rptNote(`موجودی هر کالا در پایان بازه (${rptDate(endK)}) ؛ ارزش موجودی به ${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'بهای میانگین موزون'} همان تاریخ (روش در حسابداری › تنظیمات). برای تاریخ دیگر، پایان بازه را عوض کنید.`)}`);
 }
@@ -288,7 +291,7 @@ function rptTasksDrillHtml(){
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'], ['done','انجام‌شده'], ['in_progress','در حال انجام'], ['pending','انجام‌نشده']], match:(a, v)=>status3(a.status)===v, text:a=>ACTION_STATUS_LABEL[a.status]||'', cell:a=>processRunBadge({ status:a.status }) },
     { id:'late', label:'تأخیر', sort:a=>late(a) ? 1 : 0, text:a=>late(a) ? 'تأخیر' : '', cell:a=>late(a) ? stPill('تأخیر','r') : '—' },
   ];
-  return rptShell(d.title || 'تسک‌های مسئول', `${dentikTable('rptTasksDrill', { cols, list, select:false, emptyText:'تسکی نیست', rowClick:a=>`openActionDetail(${a.id})` })}
+  return rptShell(d.title || 'تسک‌های مسئول', `${dentikTable('rptTasksDrill', { cols, list, emptyText:'تسکی نیست', rowClick:a=>`openActionDetail(${a.id})` })}
     ${rptNote('تسک‌های یک‌بارهٔ این مسئول که تاریخشان در بازهٔ گزارش است؛ روی هر ردیف بزنید تا خود تسک باز شود.')}`);
 }
 function rptTasksByOwnerHtml(){
@@ -422,7 +425,7 @@ const RPT_LABELS = {
   mkOverall:'خلاصه', mkCampaigns:'کمپین', mkAds:'تبلیغات', mkChannels:'کانال',
   purInvoice:'فاکتور', purProduct:'کالا', purSupplier:'تأمین‌کننده',
   overall:'خلاصه', byInvoice:'فاکتور', byProduct:'کالا', profit:'سود کالا', byCustomer:'مشتری', byExpert:'کارشناس', seller:'فروشنده', byExpert:'فروشنده', discounts:'تخفیف',
-  cash:'گردش وجه', debtors:'بدهکار و بستانکار', forecast:'پیش‌بینی نقدینگی', wcTurn:'گردش سرمایه',
+  cash:'گردش وجه', debtors:'بدهکار و بستانکار', personItems:'مرور اشخاص', forecast:'پیش‌بینی نقدینگی', wcTurn:'گردش سرمایه',
   pl:'سود و زیان', balance:'ترازنامه', cashStmt:'جریان وجوه نقد', trial:'تراز آزمایشی', journal:'دفتر روزنامه', accounts:'دفتر کل',
   expenses:'هزینه', units:'واحد', budget:'بودجه', incomeTax:'مالیات عملکرد', vat:'ارزش افزوده' };
 /* تب اصلی: [id, عنوان, گزارش‌ها, شرط تب, صفحهٔ دادهٔ آن] — بقیهٔ گزارش‌های قبلی فعلاً برداشته شده‌اند */
@@ -436,7 +439,7 @@ const RPT_TABS = [
   ['sales','فروش', ['byInvoice','byProduct','byCustomer','seller','discounts']],
   /* خدمات: همان گزارش‌های فروش فقط برای فاکتورهای خدمات (فروش = فقط کالا؛ گزارش‌های مالی = هر دو) */
   ['services','خدمات', ['byInvoice','byProduct','byCustomer','seller']],
-  ['treasury','مالی', ['cash','debtors','forecast','wcTurn'], finRpt, 'finance'],
+  ['treasury','مالی', ['cash','debtors','personItems','forecast','wcTurn'], finRpt, 'finance'],
   ['statements','حسابداری', ['pl','profit','balance','cashStmt','trial','journal','accounts','expenses','units','budget','vat'], finRpt, 'finance'],
 ];
 (function(){

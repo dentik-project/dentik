@@ -214,12 +214,12 @@ const DOC_TYPE_LABEL = { sale:'فاکتور فروش', purchase:'فاکتور خ
 function finLockRows(){
   const P = finPeriod(), R = [], inP = k => k>=P.a && k<=P.b;
   SALES.filter(s=>!s.legacy && (s.docType==='invoice' || s.docType==='return')).forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(!inP(k)) return;
-    R.push({ id:'sale:'+s.id, type:'sale', ids:[s.id], k, no:saleNo(s), label: s.docType==='return' ? 'برگشت از فروش' : (saleIsService(s) ? 'فاکتور خدمات' : 'فاکتور فروش'), party:s.customerName||'', amount:saleTotal(s.id), lockedAt:s.lockedAt, open:`openSaleModal(null, ${s.id})` }); });
-  if(INV.loaded) (INV.purchases||[]).filter(p=>!p.legacy && inP(p.key)).forEach(p=>R.push({ id:'purchase:'+p.id, type:'purchase', ids:[p.id], k:p.key, no:p.docNo, label: p.docType==='return' ? 'برگشت از خرید' : 'فاکتور خرید', party:invSupplierName(p), amount:invPurchaseTotal(p.id), lockedAt:p.lockedAt, open:`openInvPurchase(${p.id})` }));
-  (FIN.txns||[]).filter(t=>!t.legacy && inP(t.key)).forEach(t=>R.push({ id:'txn:'+t.id, type:'txn', ids:[t.id], k:t.key, no:t.docNo, label:finKindLabel(t.kind), party: t.personId ? docPartyName(t.personId) : finSubject(t), amount:t.amount, lockedAt:t.lockedAt, rec: finDone(t) ? (t.reconciled ? 'yes' : 'no') : '', open:`openFinTxn(${t.id})` }));
-  (FIN.journals||[]).filter(j=>!j.legacy && inP(j.key)).forEach(j=>R.push({ id:'journal:'+j.id, type:'journal', ids:[j.id], k:j.key, no:j.docNo, label:'سند حسابداری', party:j.description||'', amount:j.lines.reduce((t, l)=>t + (+l.debit||0), 0), lockedAt:j.lockedAt, open:`openFinJournal(${j.id})` }));
+    R.push({ id:'sale:'+s.id, type:'sale', ids:[s.id], k, no:saleNo(s), label: s.docType==='return' ? 'برگشت از فروش' : (saleIsService(s) ? 'فاکتور خدمات' : 'فاکتور فروش'), party:s.customerName||'', amount:saleTotal(s.id), lockedAt:s.lockedAt, acct:s.acctOk?'yes':'no', open:`openSaleModal(null, ${s.id})` }); });
+  if(INV.loaded) (INV.purchases||[]).filter(p=>!p.legacy && inP(p.key)).forEach(p=>R.push({ id:'purchase:'+p.id, type:'purchase', ids:[p.id], k:p.key, no:p.docNo, label: p.docType==='return' ? 'برگشت از خرید' : 'فاکتور خرید', party:invSupplierName(p), amount:invPurchaseTotal(p.id), lockedAt:p.lockedAt, acct:p.acctOk?'yes':'no', open:`openInvPurchase(${p.id})` }));
+  (FIN.txns||[]).filter(t=>!t.legacy && inP(t.key)).forEach(t=>R.push({ id:'txn:'+t.id, type:'txn', ids:[t.id], k:t.key, no:t.docNo, label:finKindLabel(t.kind), party: t.personId ? docPartyName(t.personId) : finSubject(t), amount:t.amount, lockedAt:t.lockedAt, acct: t.reconciled ? 'yes' : 'no', open:`openFinTxn(${t.id})` }));
+  (FIN.journals||[]).filter(j=>!j.legacy && inP(j.key)).forEach(j=>R.push({ id:'journal:'+j.id, type:'journal', ids:[j.id], k:j.key, no:j.docNo, label:'سند حسابداری', party:j.description||'', amount:j.lines.reduce((t, l)=>t + (+l.debit||0), 0), lockedAt:j.lockedAt, acct:j.acctOk?'yes':'no', open:`openFinJournal(${j.id})` }));
   if(INV.loaded) invDocs().filter(d=>d.docNo).forEach(d=>{ const k = finKey(d.year, d.month, d.day); if(!inP(k) || d.rows.every(r=>r.legacy)) return;
-    R.push({ id:'stock:'+d.key, type:'stock', ids:d.rows.map(r=>r.id), k, no:d.docNo, label:`سند انبار ${INV_KINDS[d.kind]||''}`, party:d.rows.map(r=>(invProduct(r.productId)||{}).name||'').filter(Boolean).slice(0, 3).join('، '), amount:null, lockedAt: d.rows.some(r=>r.lockedAt) ? d.rows.find(r=>r.lockedAt).lockedAt : '', open:`openInvMove('${d.key}')` }); });
+    R.push({ id:'stock:'+d.key, type:'stock', ids:d.rows.map(r=>r.id), k, no:d.docNo, label:`سند انبار ${INV_KINDS[d.kind]||''}`, party:d.rows.map(r=>(invProduct(r.productId)||{}).name||'').filter(Boolean).slice(0, 3).join('، '), amount:null, lockedAt: d.rows.some(r=>r.lockedAt) ? d.rows.find(r=>r.lockedAt).lockedAt : '', acct: d.rows.every(r=>r.acctOk)?'yes':'no', open:`openInvMove('${d.key}')` }); });
   return R.sort((a, b)=>b.k - a.k);
 }
 function finLockDocsHtml(tabs){
@@ -229,34 +229,43 @@ function finLockDocsHtml(tabs){
   if(!FIN_LOCK_MEMO || FIN_LOCK_MEMO.sig!==sigL) FIN_LOCK_MEMO = { sig:sigL, rows:finLockRows() };
   const cacheSig = dtSig('finLockDocs', sigL + '|' + (state.finLockShow || 'open'));
   const all = FIN_LOCK_MEMO.rows, list = all.filter(r=>show==='all' || (show==='open' ? !r.lockedAt : !!r.lockedAt));
+  const can = docCanLock(), canRec = perm('approval.reconcile');
   const cols = [
     { id:'date', label:'تاریخ', width:96, range:'date', sort:r=>r.k, text:r=>rptDate(r.k), cell:r=>`<span class="num">${rptDate(r.k)}</span>` },
     { id:'type', label:'نوع سند', filter:'select', options:[['all','همه'], ...Object.entries(DOC_TYPE_LABEL)], match:(r, v)=>r.type===v, sort:r=>r.label, text:r=>r.label, cell:r=>r.label },
     { id:'no', label:'شماره', sort:r=>+r.no||0, text:r=>r.no, cell:r=>`<span class="num">${faDigits(r.no)}</span>` },
     { id:'party', label:'طرف حساب / شرح', align:'right', keepDigits:true, filter:true, text:r=>r.party, cell:r=>r.party||'—' },
     { id:'amount', label:'مبلغ (تومان)', range:'num', sort:r=>r.amount||0, text:r=>r.amount||'', cell:r=>r.amount===null ? '—' : `<span class="num">${fmtMoney(r.amount)}</span>`, total:L=>`<span class="num">${fmtMoney(L.reduce((t, r)=>t + (r.amount||0), 0))}</span>` },
-    { id:'rec', label:'تأیید', filter:'select', options:[['all','همه'],['yes','تأییدشده'],['no','تأییدنشده']], match:(r, v)=>r.rec===v, sort:r=>r.rec, text:r=>r.rec==='yes' ? 'تأییدشده' : r.rec==='no' ? 'تأییدنشده' : '', cell:r=>r.rec==='yes' ? stPill('تأییدشده', 'g') : r.rec==='no' ? stPill('تأییدنشده', 'a') : '<span class="fin-dim">—</span>' },
-    { id:'lock', label:'قفل', sort:r=>r.lockedAt ? 1 : 0, text:r=>r.lockedAt ? 'قفل' : 'باز', cell:r=>r.lockedAt ? `${stPill('قفل', 'g')}` : stPill('باز', '') },
+    { id:'acct', label:'تأیید حسابداری', filter:'select', options:[['all','همه'],['yes','تأییدشده'],['no','تأییدنشده']], match:(r, v)=>r.acct===v, sort:r=>r.acct, text:r=>r.acct==='yes' ? 'تأییدشده' : 'تأییدنشده', cell:r=>canRec ? `<button type="button" class="apv-pill" style="all:unset;cursor:pointer" title="${r.acct==='yes' ? 'کلیک: لغو تأیید' : 'کلیک: تأیید حسابداری'}" onclick="event.stopPropagation();finRecBulk([FIN_LOCK_ROWS['${r.id}']], ${r.acct!=='yes'})">${r.acct==='yes' ? stPill('تأییدشده', 'g') : stPill('تأییدنشده', 'a')}</button>` : (r.acct==='yes' ? stPill('تأییدشده', 'g') : stPill('تأییدنشده', 'a')) },
+    { id:'lock', label:'قفل', sort:r=>r.lockedAt ? 1 : 0, text:r=>r.lockedAt ? 'قفل' : 'باز', cell:r=>can ? `<button type="button" style="all:unset;cursor:pointer" title="${r.lockedAt ? 'کلیک: باز کردن قفل' : 'کلیک: قفل'}" onclick="event.stopPropagation();finLockBulk([FIN_LOCK_ROWS['${r.id}']], ${!r.lockedAt})">${r.lockedAt ? stPill('قفل', 'g') : stPill('باز', '')}</button>` : (r.lockedAt ? stPill('قفل', 'g') : stPill('باز', '')) },
   ];
-  const can = docCanLock(), canRec = perm('approval.reconcile');
   FIN_LOCK_ROWS = {}; all.forEach(r=>{ FIN_LOCK_ROWS[r.id] = r; });
   return pageShell({ title:'تأیید اسناد', tableKey:'finLockDocs', tabs, tools:`${dateFilterDropdownHtml('fin')}
       <div class="inv-mode fin-budmode"><button type="button" class="${show==='open'?'on':''}" onclick="state.finLockShow='open';render()">قفل‌نشده</button><button type="button" class="${show==='locked'?'on':''}" onclick="state.finLockShow='locked';render()">قفل‌شده</button><button type="button" class="${show==='all'?'on':''}" onclick="state.finLockShow='all';render()">همه</button></div>
       ${dtToolsHtml('finLockDocs', cols)}`,
     body:`${dentikTable('finLockDocs', { bulkDelete:{ action:r=>({ sale:'sales_delete', purchase:'inv_purchase_delete', txn:'fin_txn_delete', journal:'fin_journal_delete' })[r.type] || '', body:r=>({id:r.ids[0]}), after:()=>Promise.all([loadSales(), loadInvData(), loadFinData()]) }, cols, list, cacheSig, totals:true, paging:true, emptyText:'سندی نیست', rowClick:r=>r.open,
-      bulkActions: [...(canRec ? [['تأیید', rows=>finRecBulk(rows, true)], ['لغو تأیید', rows=>finRecBulk(rows, false)]] : []), ...(can ? [['قفل', rows=>finLockBulk(rows, true)], ['باز کردن قفل', rows=>finLockBulk(rows, false)]] : [])],
-      rowActions: (can || canRec) ? r=>`<td class="dt-actions" onclick="event.stopPropagation()"><span class="apv-acts">${canRec ? `<span class="apv-slot">${r.rec ? `<button type="button" class="btn secondary small" onclick="finRecBulk([FIN_LOCK_ROWS['${r.id}']], ${r.rec!=='yes'})">${r.rec==='yes' ? 'لغو تأیید' : 'تأیید'}</button>` : ''}</span>` : ''}${can ? `<span class="apv-slot"><button type="button" class="btn secondary small" onclick="finLockBulk([FIN_LOCK_ROWS['${r.id}']], ${!r.lockedAt})">${r.lockedAt ? 'باز کردن قفل' : 'قفل'}</button></span>` : ''}</span></td>` : null, actionsWidth:(can && canRec) ? 190 : 104 })}
-    <div class="tf-note">سند قفل‌شده (تأییدشدهٔ مدیر مالی) قابل ویرایش یا حذف نیست؛ قفل و باز کردن قفل فقط همین‌جا و با دسترسی «تأیید و قفل اسناد». چند سند را تیک بزنید و از نوار بالای جدول «قفل» یا «باز کردن قفل» را بزنید.</div>`,
+      bulkActions: [...(canRec ? [['تأیید حسابداری', rows=>finRecBulk(rows, true)], ['لغو تأیید حسابداری', rows=>finRecBulk(rows, false)]] : []), ...(can ? [['قفل', rows=>finLockBulk(rows, true)], ['باز کردن قفل', rows=>finLockBulk(rows, false)]] : [])] })}
+    <div class="tf-note">سند قفل‌شده (تأییدشدهٔ مدیر مالی) قابل ویرایش یا حذف نیست؛ قفل و باز کردن قفل فقط همین‌جا و با دسترسی «تأیید و قفل اسناد». چند سند را تیک بزنید و از نوار بالای جدول «قفل» یا «باز کردن قفل» را بزنید. «تأیید حسابداری» برای همهٔ اسناد جداست و به تأیید فاکتور یا دریافت‌وپرداخت ربطی ندارد؛ برای تأیید یا قفل هر سند روی وضعیتش در جدول کلیک کنید.</div>`,
   });
 }
 let FIN_LOCK_ROWS = {}, FIN_LOCK_MEMO = null;
 /* تأیید (تطبیق بانکی) دریافت، پرداخت و انتقال‌های انجام‌شده؛ کنار «قفل» در همان صفحه */
 async function finRecBulk(rows, approved){
-  const ids = rows.filter(Boolean).filter(r=>r.type==='txn' && r.rec && (approved ? r.rec==='no' : r.rec==='yes')).map(r=>r.ids[0]);
-  if(!ids.length){ showToast(approved ? 'دریافت یا پرداخت تأییدنشده‌ای انتخاب نشده' : 'سند تأییدشده‌ای انتخاب نشده'); return; }
-  if(!await dkConfirm(approved ? `آیا از تأیید ${ids.length>1 ? fmtNum(ids.length)+' سند' : 'این سند'} اطمینان دارید؟ سند تأییدشده تا لغو تأیید قابل ویرایش نیست.` : `تأیید ${ids.length>1 ? fmtNum(ids.length)+' سند' : 'این سند'} لغو شود؟`)) return;
-  try{ await api('fin_txn_approve', {method:'POST', body:{ ids, approved }}); const idset = new Set(ids); (FIN.txns||[]).forEach(t=>{ if(idset.has(t.id)) t.reconciled = approved; }); dtSelSet('finLockDocs').clear(); showToast(approved ? 'تأیید شد' : 'تأیید لغو شد'); render(); }
-  catch(e){ alert(e.message||'خطا'); }
+  rows = rows.filter(Boolean).filter(r=>approved ? r.acct==='no' : r.acct==='yes');
+  if(!rows.length){ showToast(approved ? 'سند تأییدنشده‌ای انتخاب نشده' : 'سند تأییدشده‌ای انتخاب نشده'); return; }
+  const n = rows.length;
+  if(n>1 || !approved){ if(!await dkConfirm(approved ? `آیا از تأیید حسابداریِ ${fmtNum(n)} سند اطمینان دارید؟` : `تأیید حسابداری ${n>1 ? fmtNum(n)+' سند' : 'این سند'} لغو شود؟`)) return; }
+  const by = {}; rows.forEach(r=>{ (by[r.type] = by[r.type] || []).push(...r.ids); });
+  try{
+    for(const [type, ids] of Object.entries(by)) await api('doc_acct_approve', {method:'POST', body:{ type, ids, approved }});
+    const at = approved ? 'ok' : '', set = (arr, ids) => { const S = new Set(ids); (arr||[]).forEach(o=>{ if(S.has(o.id)) o.acctOk = at; }); };
+    if(by.sale){ set(SALES, by.sale); set(PROFORMAS, by.sale); }
+    if(by.purchase) set(INV.purchases, by.purchase);
+    if(by.stock) set(INV.adjust, by.stock);
+    if(by.journal) set(FIN.journals, by.journal);
+    if(by.txn){ const S = new Set(by.txn); (FIN.txns||[]).forEach(t=>{ if(S.has(t.id)) t.reconciled = approved; }); }
+    FIN_LOCK_MEMO = null; dtSelSet('finLockDocs').clear(); showToast(approved ? 'تأیید شد' : 'تأیید لغو شد'); render();
+  }catch(e){ alert(e.message||'خطا'); }
 }
 async function finLockBulk(rows, lock){
   rows = rows.filter(Boolean).filter(r=>lock ? !r.lockedAt : !!r.lockedAt);

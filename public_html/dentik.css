@@ -3923,3 +3923,9 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .modal.tf-clean.sf:not(.sf-inline){ min-height:min(440px,86vh); }
 .pg-subtabs .pg-tabs{ justify-content:flex-start !important; }
 .dk-alert-t{ white-space:pre-line; }
+/* جدول: عنوان + تعداد سمت راست؛ از انتهای چپ: تنظیم ستون‌ها، اشتراک، فیلتر، جست‌وجو */
+@media (min-width:701px){
+  .dt-bar .dt-tc{ position:static !important; transform:none !important; max-width:none !important; pointer-events:auto !important; }
+  .dt-bar .dt-title{ max-width:none; }
+  .dt-bar-r .pg-search, .dt-bar-r .dt-search{ order:0; }
+}

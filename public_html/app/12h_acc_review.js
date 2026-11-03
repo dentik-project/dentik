@@ -45,7 +45,7 @@ function rptAccLevelsHtml(){
   /* چهار دکمهٔ سطح: نوار شیشه‌ای تمام‌عرض بالای جدول (همان استایل فیلترهای حالت در گزارش‌ها) */
   const bar = `<div class="rpt-seg"><div class="inv-mode">${RV_LEVELS.map(([k, l])=>`<button type="button" class="${k===level ? 'on' : ''}" onclick="rvGo('${k}')">${l}${(s[k]||[]).length ? ` <i class="rv-n">${fmtNum(s[k].length)}</i>` : ''}</button>`).join('')}</div></div>`;
   return rptShell('مرور حساب', `<span data-nokpi hidden></span>${bar}${chips ? `<div class="rv-bar">${chips}<button type="button" class="rv-clr" onclick="rvClearAll()">همه را بردار</button></div>` : ''}
-    ${dentikTable('rptRv_'+level, { cols, list, totals:true, select:false, emptyText:'در این بازه و با این انتخاب‌ها حسابی گردش ندارد', rowClick:r=>`rvTog('${level}','${q(r.id)}')` })}
+    ${dentikTable('rptRv_'+level, { cols, list, totals:true, emptyText:'در این بازه و با این انتخاب‌ها حسابی گردش ندارد', rowClick:r=>`rvTog('${level}','${q(r.id)}')` })}
     ${rptNote('ردیف‌ها را تیک بزنید (از هر سطح چندتا هم می‌شود)؛ سطح‌های دیگر خودکار فقط ردیف‌های مرتبط با انتخاب‌ها را نشان می‌دهند. هر تب فقط ردیف‌های همان سطح را دارد. مانده‌ها از ابتدا تا پایان بازه و گردش‌ها مربوط به همین بازه‌اند.')}`);
 }
 /* گزارش تنخواه در گزارش‌های مالی */

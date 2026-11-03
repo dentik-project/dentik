@@ -67,7 +67,7 @@ async function loadFinData(){
     FIN.settings = d.settings || {};
     /* ردیف‌های سند یک‌بار بر اساس شمارهٔ سند گروه می‌شوند (قبلاً برای هر سند کل ردیف‌ها پیمایش می‌شد: ده‌ها میلیون مقایسه) */
     const jlBy = new Map(); (d.journalLines || []).forEach(l=>{ const k = +l.journal_id; let a = jlBy.get(k); if(!a) jlBy.set(k, a = []); a.push(l); });
-    FIN.journals = digitsIn(d.journals||[]).map(j=>({ _v: j._v===undefined ? 1 : +j._v, id:+j.id, lockedAt:j.locked_at||'', docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.legacy_desc||j.description||'', createdBy: j.created_by ? String(j.created_by) : '', createdAt:j.created_at||'', ownerId: j.owner_user_id ? String(j.owner_user_id) : '', legacy: +j.legacy===1, legacyRef: j.legacy_ref||'',
+    FIN.journals = digitsIn(d.journals||[]).map(j=>({ _v: j._v===undefined ? 1 : +j._v, id:+j.id, lockedAt:j.locked_at||'', acctOk:j.acct_ok_at||'', docNo:+j.doc_no||0, year:j.year, month:j.month, day:j.day, key:+j.date_key||0, description:j.legacy_desc||j.description||'', createdBy: j.created_by ? String(j.created_by) : '', createdAt:j.created_at||'', ownerId: j.owner_user_id ? String(j.owner_user_id) : '', legacy: +j.legacy===1, legacyRef: j.legacy_ref||'',
       lines: (jlBy.get(+j.id) || []).map(l=>({ code:String(l.code), name:l.name||'', personId: l.person_id ? +l.person_id : 0, unitId: l.unit_id ? +l.unit_id : 0, debit:+l.debit||0, credit:+l.credit||0, note:l.note||'',
         debitRial: l.debit_rial===null||l.debit_rial===undefined ? null : +l.debit_rial, creditRial: l.credit_rial===null||l.credit_rial===undefined ? null : +l.credit_rial })) }));
     FIN.payroll = digitsIn(d.payroll||[]).map(p=>({ year:p.year, month:p.month, key:+p.date_key||0, employeeId:+p.employee_id, personId:+p.person_id||0, name:p.full_name||'', unitId:+p.unit_id||0,
@@ -183,7 +183,7 @@ const finIsEmployee = pid => { const c = pid && custById(+pid); return !!(c && c
 function finJournal(t){
   const acc = id => { const a = finAcc(id)||{}; if(a.kind==='petty'){ const k = (FIN.coa||[]).find(c=>c.code===a.coaCode); return { code:a.coaCode||'1110', name:`${k ? k.name : 'تنخواه'} — ${a.name||'؟'}`, personId:a.personId||0 }; } return { code:'1110', name:`موجودی نقد و بانک — ${a.name||'؟'}` }; };
   const pname = personLabel(custById(t.personId));
-  const cat = () => { const c = finCat(t.catId); return { code:finCatCode(c), name: c ? c.name : '؟' }; };
+  const cat = () => { const c = finCat(t.catId); return { code:finCatCode(c), name: c ? catShort(c.name) : '؟' }; };
   const L = [], dr = x => L.push({ ...x, debit:t.amount, credit:0 }), cr = x => L.push({ ...x, debit:0, credit:t.amount });
   if(t.kind==='transfer'){ dr(acc(t.toAccountId)); cr(acc(t.accountId)); }
   else if(t.kind==='receipt'){ dr(acc(t.accountId)); cr(t.catId ? cat() : { code:'1130', name:`حساب‌های دریافتنی — ${pname}` }); }
@@ -198,10 +198,12 @@ function finCatTree(types, onlyActive){
   list.filter(c=>!c.parentId || !list.some(p=>p.id===c.parentId)).forEach(c=>{ out.push({ c, depth:0 }); list.filter(k=>k.parentId===c.id).forEach(k=>out.push({ c:k, depth:1 })); });
   return out;
 }
+/* عنوان سرفصل بدون توضیحِ داخل پرانتز */
+const catShort = n => String(n||'').replace(/\s*[\(（][^)）]*[\)）]\s*$/, '').trim() || String(n||'');
 function finSubject(t){
   if(t.kind==='transfer') return 'انتقال بین حساب‌ها';
   const c = finCat(t.catId);
-  if(c) return c.name;
+  if(c) return catShort(c.name);
   if(t.saleId){ const s = saleById(t.saleId); return s ? `تسویهٔ فاکتور ${faDigits(saleNo(s))}` : 'تسویهٔ فاکتور'; }
   if(t.purchaseId){ const p = invPurchase(t.purchaseId); return p ? `تسویهٔ خرید ${faDigits(p.docNo)}` : 'تسویهٔ خرید'; }
   return t.kind==='receipt' ? 'دریافت از طرف حساب' : 'پرداخت به طرف حساب';
@@ -428,7 +430,7 @@ function finTxnFormHtml(){
   const accounts = FIN.accounts.filter(a=>(a.active || (t && [t.accountId, t.toAccountId].includes(a.id))) && (kind==='transfer' || a.kind!=='petty' || (t && t.accountId===a.id)));
   const accOpts = list => list.map(a=>[a.id, finAccLabel(a)]);
   const catTypes = kind==='payment' ? ['expense','balance'] : ['income','balance'];
-  const catOpts = finCatTree(catTypes, true).filter(x=>x.c.sys!=='sales' && (finCatAllowed(x.c) || x.c.id===curCat)).map(x=>`<option value="${x.c.id}" ${curCat===x.c.id?'selected':''}>${x.depth? '— ' : ''}${x.c.code ? faDigits(x.c.code) + ' ' : ''}${x.c.name}</option>`).join('');
+  const catOpts = finCatTree(catTypes, true).filter(x=>x.c.sys!=='sales' && (finCatAllowed(x.c) || x.c.id===curCat)).map(x=>`<option value="${x.c.id}" ${curCat===x.c.id?'selected':''}>${x.depth? '— ' : ''}${x.c.code ? faDigits(x.c.code) + ' ' : ''}${catShort(x.c.name)}</option>`).join('');
   const person = state.finTxnPerson;
   const sales = person ? SALES.filter(s=>+s.customerId===+person).map(s=>({ s, left: saleTotal(s.id) - finSalePaid(s.id, t? t.id : 0) - finSaleOpen(s.id, t? t.id : 0) })).filter(x=>x.left>0 || +x.s.id===state.finTxnSale) : [];
   const purchases = kind==='payment' && person ? INV.purchases.filter(p=>p.supplierId===+person).map(p=>{ const pd = invPaid(p.id); const own = t && t.purchaseId===p.id ? t.amount : 0;
@@ -447,7 +449,7 @@ function finTxnFormHtml(){
       <div class="field"><label>مبلغ (تومان)</label><input id="ft-amount" class="num fin-amount-in" inputmode="numeric" placeholder="۰" ${dis} value="${curAmount? moneyIn(curAmount) : ''}" oninput="finAmountInput(this)" onchange="finTxnRefresh()"/>
         <div class="de-hint" id="ft-words">${moneyWords(curAmount)}</div></div>
     </div>
-    <div class="field"><label>توضیحات</label><textarea id="ft-note" ${dis} rows="2">${t ? String(t.note).replace(/</g,'&lt;') : (pre.note||'')}</textarea></div>
+    <div class="field"><label>شرح</label><input id="ft-note" ${dis} value="${t ? String(t.note).replace(/"/g,'&quot;') : String(pre.note||'').replace(/"/g,'&quot;')}"/></div>
     <div class="sf-row">
       <div class="field"><label>${kind==='transfer' ? 'از حساب' : kind==='receipt' ? 'به حساب' : 'از حساب'}</label>${mkSelectHtml('ft-account', accOpts(accounts), curAccount, 'انتخاب حساب', `${dis} onchange="finTxnRefresh()"`)}</div>
       ${kind==='transfer' ? `<div class="field"><label>به حساب</label>${mkSelectHtml('ft-to', accOpts(accounts.filter(a=>a.id!==curAccount)), t ? t.toAccountId : (pre.toAccountId||''), 'انتخاب حساب', dis)}</div>` : ''}

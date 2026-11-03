@@ -828,6 +828,7 @@ function mkAdFormHtml(){
       <div class="field"><label>هزینه (تومان)</label>${num('mka-cost', ad && ad.cost ? Math.round(ad.cost * curIn()) : 0)}</div></div>
     <div class="sf-row"><div class="field"><label>نمایش (Impressions)</label>${num('mka-imp', n.impressions)}</div>
       <div class="field"><label>کلیک / بازدید</label>${num('mka-clicks', n.clicks)}</div></div>
+    ${isEdit?'':adPayAccField('mka-payacc')}
     <div class="field"><label>توضیحات</label><textarea id="mka-note" ${ro?'disabled':''}>${ad? String(ad.note||'').replace(/</g,'&lt;') : ''}</textarea></div>` });
 }
 async function saveMkAd(){
@@ -841,7 +842,7 @@ async function saveMkAd(){
   const imp = parseFa(v('mka-imp')), clicks = parseFa(v('mka-clicks'));
   /* فیلدهای قدیمی ورودی/خروجی دست نمی‌خورند؛ برای تبلیغ جدید با نمایش/کلیک پر می‌شوند تا نسخهٔ فعلی هم نشانشان دهد */
   const body = { year:from.year, month:from.month, day:parseFa(from.day), yearTo: single? '' : to.year, monthTo: single? '' : to.month, dayTo: single? '' : parseFa(to.day),
-    title:v('mka-title'), channelId:v('mka-channel'), campaignId: ad ? (ad.campaignId||'') : '', type:v('mka-type'), cost:moneyOut(v('mka-cost')), note:v('mka-note'),
+    title:v('mka-title'), channelId:v('mka-channel'), campaignId: ad ? (ad.campaignId||'') : '', type:v('mka-type'), cost:moneyOut(v('mka-cost')), note:v('mka-note'), payAccountId:v('mka-payacc'),
     input: ad ? (ad.input===null||ad.input===undefined ? '' : ad.input) : (imp||''), inputType: ad ? ad.inputType : (imp? 'نمایش' : ''),
     output: ad ? ad.output : clicks, outputType: ad ? ad.outputType : (clicks? 'کلیک' : '') };
   if(isEdit) body.id = ad.id;

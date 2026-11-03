@@ -266,7 +266,7 @@ function acctDocItemsHtml(e){
     rptMoneyCol('debit', 'بدهکار', l=>l.debit), rptMoneyCol('credit', 'بستانکار', l=>l.credit),
   ];
   return rptShell(`${e.title}${e.num ? ' ' + e.num : ''} — ${rptDate(e.key)}`, `<span data-nokpi hidden></span>
-    ${dentikTable('acctDocItems', { cols, list:e.lines, totals:true, select:false, emptyText:'قلمی ندارد', rowClick:l=>rptLineOpen(e, l) || open })}${rptNote(`${e.desc ? e.desc + ' — ' : ''}${open ? 'سند خودکار صادر شده و قابل ویرایش نمی‌باشد. روی هر قلم بزنید تا سند مرتبطِ همان قلم (فاکتور، دریافت/پرداخت یا سند انبار) باز شود.' : 'این سند، سند مرتبط دیگری ندارد.'}`)}`,
+    ${dentikTable('acctDocItems', { cols, list:e.lines, totals:true, emptyText:'قلمی ندارد', rowClick:l=>rptLineOpen(e, l) || open })}${rptNote(`${e.desc ? e.desc + ' — ' : ''}${open ? 'سند خودکار صادر شده و قابل ویرایش نمی‌باشد. روی هر قلم بزنید تا سند مرتبطِ همان قلم (فاکتور، دریافت/پرداخت یا سند انبار) باز شود.' : 'این سند، سند مرتبط دیگری ندارد.'}`)}`,
     rptBack('بازگشت به اسناد') + (open ? `<button class="btn secondary" onclick="${open.replace(/"/g, '&quot;')}">سند مرتبط</button>` : ''));
 }
 function rptTrialHtml(){
@@ -391,7 +391,7 @@ function rptPersonLedgerHtml(pid, back){
     { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>`${rptMoney(Math.abs(r.bal))} <span class="fin-dim">${r.bal>0 ? 'بد' : r.bal<0 ? 'بس' : ''}</span>` },
   ];
   return rptShell(`گردش حساب — ${rptPersonName(pid)}`, `${rptNote(`مانده اول دوره (با سند افتتاحیه): ${rptMoney(Math.abs(D.open))} ${D.open>0?'بدهکار':D.open<0?'بستانکار':''} — مانده پایان بازه: ${rptMoney(Math.abs(D.close))} ${D.close>0?'بدهکار':D.close<0?'بستانکار':''}. هر ردیف یک سند است (فاکتور، برگشت، دریافت، پرداخت)؛ روی هر ردیف بزنید تا خود سند باز شود.`)}
-    ${dentikTable('rptPersonLedger', { cols, list, totals:true, paging:true, select:false, emptyText:'در این بازه گردشی نیست', rowClick:r=>r.isOpen ? '' : rptEntryOpen(r.e) })}`, rptBack(back||'بازگشت'));
+    ${dentikTable('rptPersonLedger', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>r.isOpen ? '' : rptEntryOpen(r.e) })}`, rptBack(back||'بازگشت'));
 }
 function rptCashFlowHtml(){
   const P = rptPeriod(), d = state.rptDrill;
@@ -655,6 +655,7 @@ const RPT_GROUPS = {
     ['accounts','مرور حساب‌ها', ()=>true, rptAccountsReviewHtml],
     ['cash','گردش حساب‌ها', ()=>true, rptCashFlowHtml],
     ['debtors','طرف حساب‌ها', ()=>true, rptDebtorsHtml],
+    ['personItems','مرور اشخاص', ()=>true, rptPersonItemsHtml],
     ['units','گردش مرکز هزینه', ()=>true, rptCostCenterHtml],
   ]},
 };
@@ -744,4 +745,39 @@ async function saveInvOpeningCost(){
   if(!rows.length){ closeInvOpeningCost(); return true; }
   try{ await api('inv_opening_cost_save', {method:'POST', body:{ rows }}); state.invOpenCost = false; await loadInvData(); INV_MEMO = null; RPT_MEMO = null; showToast(`بهای اول دورهٔ ${fmtNum(rows.length)} کالا ثبت شد`); render(); return true; }
   catch(e){ alert(e.message||'خطا در ثبت'); return false; }
+}
+
+
+/* ===== مرور اشخاص: هر شخص (مشتری، تأمین‌کننده، کارمند…) با ریز خرید و فروش به تفکیک کالا + دریافت‌ها و پرداخت‌ها ===== */
+function rptPersonItemsHtml(){
+  const d = state.rptDrill;
+  if(d && d.rep==='personItems') return rptPersonItemsDetailHtml(+d.id);
+  const P = rptPeriod();
+  const list = rptPersons(P.a, P.b);
+  const cols = [
+    { id:'name', label:'شخص', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
+    { id:'ptype', label:'نوع شخص', width:90, filter:'select', options:[['all','همه'],['customer','مشتری'],['supplier','تأمین‌کننده'],['employee','کارمند'],['lead','لید']], match:(r, v)=>rptPType(r.id)===v, sort:r=>rptPType(r.id), text:r=>({customer:'مشتری',supplier:'تأمین‌کننده',employee:'کارمند',lead:'لید'})[rptPType(r.id)]||'', cell:r=>({customer:'مشتری',supplier:'تأمین‌کننده',employee:'کارمند',lead:'لید'})[rptPType(r.id)]||'—' },
+    rptMoneyCol('d', 'گردش بدهکار', r=>r.debit), rptMoneyCol('c', 'گردش بستانکار', r=>r.credit), rptMoneyCol('b', 'مانده', r=>r.close),
+  ];
+  return rptShell('مرور اشخاص', `${rptNote('روی هر شخص بزنید تا ریز خرید و فروش او به تفکیک کالا، و دریافت‌ها و پرداخت‌هایش را ببینید.')}
+    ${dentikTable('rptPersonBrowse', { cols, list, totals:true, paging:true, select:true, emptyText:'شخصی سابقه ندارد', rowClick:r=>`rptDrill('personItems',${r.id})` })}`);
+}
+function rptPersonItemsDetailHtml(pid){
+  const c = custById(pid), P = rptPeriod(), rows = [];
+  const inP = k => k>=P.a && k<=P.b;
+  (SALES||[]).filter(s=>+s.customerId===pid && s.docType!=='proforma').forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(!inP(k)) return; const sg = s.docType==='return' ? -1 : 1;
+    saleItemsFor(s.id).forEach(i=>rows.push({ k, kind:s.docType==='return' ? 'برگشت از فروش' : 'فروش', no:saleNo(s), what:i.productName||'—', qty:sg*Math.abs(i.qty||0), amt:sg*Math.abs(saleLineCalc ? (saleLineCalc(i, saleCfgOf(s)).base||0) : (i.qty*i.price)), open:`openSaleDetailModal(${s.id})` })); });
+  ((INV&&INV.purchases)||[]).filter(p=>+p.supplierId===pid).forEach(p=>{ if(!inP(p.key)) return; const sg = p.docType==='return' ? -1 : 1;
+    invItemsOf(p.id).forEach(i=>rows.push({ k:p.key, kind:p.docType==='return' ? 'برگشت از خرید' : 'خرید', no:p.docNo, what: i.kind==='stock' ? ((invProduct(i.productId)||{}).name||'کالا') : ((finCat(i.catId)||{}).name||'هزینه'), qty:sg*Math.abs(i.qty||0), amt:sg*invGross(i), open:`openInvPurchase(${p.id})` })); });
+  (FIN.txns||[]).filter(t=>+t.personId===pid && t.kind!=='transfer' && inP(t.key)).forEach(t=>rows.push({ k:t.key, kind:t.kind==='receipt' ? 'دریافت' : 'پرداخت', no:t.docNo, what:finSubject(t), qty:'', amt:t.kind==='payment' ? -t.amount : t.amount, open:`openFinTxn(${t.id})` }));
+  rows.sort((a, b)=>b.k - a.k);
+  const cols = [
+    { id:'date', label:'تاریخ', width:96, range:'date', sort:r=>r.k, text:r=>rptDate(r.k), cell:r=>`<span class="num">${rptDate(r.k)}</span>` },
+    { id:'kind', label:'نوع', width:110, filter:true, sort:r=>r.kind, text:r=>r.kind, cell:r=>r.kind },
+    { id:'no', label:'شماره', width:70, sort:r=>+r.no||0, text:r=>String(r.no||''), cell:r=>`<span class="num">${faDigits(r.no||'')}</span>` },
+    { id:'what', label:'کالا / بابت', align:'right', keepDigits:true, filter:true, sort:r=>r.what, text:r=>r.what, cell:r=>r.what },
+    { id:'qty', label:'تعداد', width:80, sort:r=>+r.qty||0, text:r=>String(r.qty), cell:r=>r.qty==='' ? '' : `<span class="num">${fmtNum(r.qty)}</span>` },
+    rptMoneyCol('amt', 'مبلغ', r=>r.amt),
+  ];
+  return rptShell('مرور شخص — ' + (c ? personLabel(c) : ''), `${dentikTable('rptPersonItems', { cols, list:rows, totals:true, paging:true, select:true, emptyText:'در این بازه سابقه‌ای نیست', rowClick:r=>r.open })}`, rptBack('بازگشت به مرور اشخاص'));
 }

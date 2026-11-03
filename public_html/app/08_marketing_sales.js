@@ -173,6 +173,7 @@ function adModalHtml(){
       <div class="field"><label>هزینه تبلیغات</label><input id="ad-cost" type="text" inputmode="numeric" value="${a&&a.cost? moneyIn(a.cost):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
       <div class="field"><label>روش تبلیغ</label><select id="ad-type">${AD_TYPES.map(t=>`<option ${a&&a.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
       <div class="field"><label>تعداد خروجی</label><input id="ad-output" type="text" inputmode="numeric" value="${a&&a.output? fmtNum(a.output):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
+      ${isEdit?'':adPayAccField('ad-payacc')}
       <div class="field"><label>گزارش کار</label><textarea id="ad-note">${a?a.note:''}</textarea></div>` });
 }
 async function saveAdModal(){
@@ -187,6 +188,7 @@ async function saveAdModal(){
     type: document.getElementById('ad-type').value,
     output: parseFa(document.getElementById('ad-output').value),
     note: document.getElementById('ad-note').value,
+    payAccountId: (document.getElementById('ad-payacc')||{}).value || '',
   };
   const isEdit = state.adModal!=='new';
   if(isEdit) body.id = state.adModal;

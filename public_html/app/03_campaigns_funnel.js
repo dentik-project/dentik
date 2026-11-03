@@ -277,6 +277,7 @@ function runBoardHtml(proc, items, nameOf){
   </div>`).join('')}</div>`;
 }
 const PROCESS_RUN_PAGES = {
+  termination: { getProc: ()=>processBySystemKey('termination') || processByTitleMatch('پایان همکاری'), notFoundMsg:'فرایند «پایان همکاری» تعریف نشده — از صفحهٔ فرایندها آن را بسازید.', itemLabel:'پایان همکاری' },
   services: { getProc: ()=>processBySystemKey('services') || processByTitleMatch('خدمات پس از فروش','خدمات'), notFoundMsg:'فرایند «خدمات» پیدا نشد.', itemLabel:'فرم خدمات' },
   campaigns: { getProc: ()=>processBySystemKey('campaigns') || processByTitleMatch('برگزاری کمپین بازاریابی','کمپین'), notFoundMsg:'فرایند «برگزاری کمپین بازاریابی» پیدا نشد — از صفحهٔ فرایندها بسازیدش.', itemLabel:'کمپین' },
 };
@@ -399,6 +400,11 @@ function pageServicesTab(){
     title:'خدمات', tableKey:'services', proc:servicesProcess(), canManage:perm('serviceForm.create'), itemLabel:PROCESS_RUN_PAGES.services.itemLabel,
     emptyProcMsg:'فرایند «خدمات» تعریف نشده — از صفحهٔ فرایندها آن را بسازید.', emptyListMsg:'هنوز خدماتی ثبت نشده',
   });
+}
+/* منابع انسانی › قطع همکاری: اجراهای فرایند «پایان همکاری» */
+function pageTerminationTab(){
+  return processRunListPageHtml({ leadCols:[], title:'قطع همکاری', tableKey:'termination', proc:PROCESS_RUN_PAGES.termination.getProc(), canManage:seeAny('employee'), itemLabel:'پایان همکاری',
+    emptyProcMsg:PROCESS_RUN_PAGES.termination.notFoundMsg, emptyListMsg:'هنوز همکاری‌ای قطع نشده' });
 }
 function setSettingsHubTab(t){ if(state.settingsHubTab!==t) state.settingsSubTab = null; state.settingsHubTab = t; render(); }
 /* تنظیمات دوسطحی مثل گزارش‌ها: تب اصلی به ترتیب منو، زیرتب‌ها تنظیمات همان بخش (تنظیمات هر منو اینجا هم هست) */

@@ -9,14 +9,33 @@ async function prShowNextCode(){
   if(!cat || cat==='__manage__'){ el.textContent = '—'; return; }
   try{ const r = await api('product_next_code&category=' + encodeURIComponent(cat) + '&stock=' + (kind==='service' ? 0 : 1)); el.textContent = faDigits(r.code || '—'); }catch(e){ el.textContent = '—'; }
 }
-/* تبلیغ‌های دارای مبلغ که هنوز سند پرداخت ندارند: روزی یک‌بار (فقط مدیر) برایشان سند پرداخت «تبلیغات» ساخته می‌شود */
+/* حساب پرداختِ تبلیغ: فقط هنگام ثبت تبلیغ جدید دارای هزینه نشان داده می‌شود؛ بدون انتخاب، سند پرداخت ساخته نمی‌شود */
+function adPayAccField(id){
+  const accs = (typeof FIN!=='undefined' && FIN.accounts || []).filter(a=>a.active && a.kind!=='petty');
+  return `<div class="field"><label>حساب پرداخت هزینه</label><select id="${id}"><option value="">— بدون ثبت سند پرداخت —</option>${accs.map(a=>`<option value="${a.id}">${formEsc(a.name)}</option>`).join('')}</select></div>`;
+}
+/* تبلیغ‌های قدیمیِ دارای مبلغ و بدون سند پرداخت: فقط یک‌بار (مدیر) و با حسابی که خودش انتخاب می‌کند */
 async function adsSyncCheck(){
   try{
     if(!state.authUser || state.authUser.roleId!=='admin' || PREVIEW_UID) return;
-    const k = 'dentik.adsync.' + bizUid(), today = new Date().toISOString().slice(0, 10);
-    if(localStorage.getItem(k)===today) return;
-    const r = await api('ads_sync_payments', { method:'POST', body:{} });
-    localStorage.setItem(k, today);
-    if(r && r.created){ showToast(fmtNum(r.created) + ' سند پرداخت تبلیغات ثبت شد'); if(typeof loadFinData==='function') loadFinData(); }
+    const k = 'dentik.adsync2.' + bizUid();
+    if(localStorage.getItem(k)) return;
+    const c = await api('ads_sync_payments&count=1', { method:'POST', body:{} });
+    if(!c || !c.created){ localStorage.setItem(k, '1'); return; }
+    const accs = (FIN.accounts||[]).filter(a=>a.active && a.kind!=='petty');
+    if(!accs.length) return;
+    const w = document.createElement('div'); w.id = 'ads-sync-ov'; w.className = "modal-bg";
+    w.innerHTML = `<div class="modal tf-clean sf" style="width:480px;min-height:0"><div class="sf-head"><div class="sf-title">سند پرداخت تبلیغات قبلی</div></div><div class="sf-body"><p style="font-size:13px;line-height:1.9">${fmtNum(c.created)} تبلیغِ دارای هزینه هنوز سند پرداخت ندارد. این عملیات فقط یک‌بار انجام می‌شود؛ حسابی را که هزینه‌ها از آن پرداخت شده انتخاب کنید.</p><div class="field"><label>حساب پرداخت</label><select id="ads-sync-acc"><option value="">انتخاب کنید…</option>${accs.map(a=>`<option value="${a.id}">${formEsc(a.name)}</option>`).join('')}</select></div></div><div class="sf-foot"><button class="btn secondary" onclick="localStorage.setItem('${k}','1');document.getElementById('ads-sync-ov').remove()">بعداً / نیازی نیست</button><button class="btn" onclick="adsSyncRun('${k}')">ثبت اسناد</button></div></div>`;
+    document.body.appendChild(w);
   }catch(e){}
+}
+async function adsSyncRun(k){
+  const accountId = +(document.getElementById('ads-sync-acc')||{}).value;
+  if(!accountId){ alert('حساب پرداخت را انتخاب کنید.'); return; }
+  try{
+    const r = await api('ads_sync_payments', { method:'POST', body:{ accountId } });
+    localStorage.setItem(k, '1');
+    const o = document.getElementById('ads-sync-ov'); if(o) o.remove();
+    showToast(fmtNum(r.created||0) + ' سند پرداخت تبلیغات ثبت شد'); if(typeof loadFinData==='function') loadFinData();
+  }catch(e){ alert(e.message||'خطا'); }
 }

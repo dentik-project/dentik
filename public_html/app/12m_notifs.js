@@ -46,18 +46,24 @@ function notifBellHtml(cls){
 }
 function toggleNotifs(){
   state.notifOpen = !state.notifOpen;
-  if(state.notifOpen){ state.notifSeenBefore = [...notifSeen()]; const seen = notifSeen(); notifItems().forEach(x=>seen.add(x.key)); notifSaveSeen(seen); }
+  state.notifSel = [];
   render();
 }
-function notifGo(i){ const it = (NOTIF.memo||[])[i]; state.notifOpen = false; render(); if(it) try{ (new Function(it.go))(); }catch(e){} }
+function notifMark(read){
+  const sel = new Set(state.notifSel||[]), seen = notifSeen();
+  sel.forEach(k=> read ? seen.add(k) : seen.delete(k)); notifSaveSeen(seen); state.notifSel = []; render();
+}
+function notifToggle(i){ const it = (NOTIF.memo||[])[i]; if(!it) return; const s = new Set(state.notifSel||[]); s.has(it.key) ? s.delete(it.key) : s.add(it.key); state.notifSel = [...s]; render(); }
+function notifToggleAll(){ const all = notifItems().slice(0,60).map(x=>x.key); state.notifSel = (state.notifSel||[]).length===all.length ? [] : all; render(); }
+function notifGo(i){ const it = (NOTIF.memo||[])[i]; if(it){ const seen = notifSeen(); seen.add(it.key); notifSaveSeen(seen); } state.notifOpen = false; render(); if(it) try{ (new Function(it.go))(); }catch(e){} }
 function notifPanelHtml(){
   if(!state.notifOpen) return '';
-  const items = notifItems(), before = new Set(state.notifSeenBefore || []);
+  const items = notifItems(), seenSet = notifSeen(), sel = new Set(state.notifSel || []);
   const canAsk = 'Notification' in window && Notification.permission==='default';
   return `<div class="notif-bg" onclick="state.notifOpen=false;render()"></div><div class="notif-panel" onclick="event.stopPropagation()">
-    <div class="notif-head"><b>اعلان‌ها</b>${canAsk ? `<button type="button" class="db-link" onclick="notifAskPermission()">اعلان روی دسکتاپ/گوشی</button>` : ''}</div>
-    <div class="notif-list">${items.length ? items.slice(0, 60).map((x, i)=>`<button type="button" class="notif-row${before.has(x.key) ? '' : ' new'}${x.urgent ? ' urgent' : ''}" onclick="notifGo(${i})">
-        <span class="notif-kind">${x.kind}</span><span class="notif-txt"><span>${notifEsc(x.text)}</span>${x.sub ? `<small>${notifEsc(x.sub)}</small>` : ''}</span></button>`).join('')
+    <div class="notif-head"><b>اعلان‌ها</b>${sel.size ? `<span style="display:inline-flex;gap:10px;font-size:12px"><button type="button" class="db-link" onclick="notifMark(true)">خوانده‌شده</button><button type="button" class="db-link" onclick="notifMark(false)">خوانده‌نشده</button></span>` : (items.length ? `<button type="button" class="db-link" onclick="notifToggleAll()">انتخاب همه</button>` : '')}${canAsk ? `<button type="button" class="db-link" onclick="notifAskPermission()">اعلان روی دسکتاپ/گوشی</button>` : ''}</div>
+    <div class="notif-list">${items.length ? items.slice(0, 60).map((x, i)=>`<div class="notif-rw" style="display:flex;align-items:stretch"><input type="checkbox" ${sel.has(x.key)?'checked':''} onclick="event.stopPropagation();notifToggle(${i})" style="margin:0 10px;flex:none"/><button type="button" class="notif-row${seenSet.has(x.key) ? '' : ' new'}${x.urgent ? ' urgent' : ''}" style="flex:1" onclick="notifGo(${i})">
+        <span class="notif-kind">${x.kind}</span><span class="notif-txt"><span>${notifEsc(x.text)}</span>${x.sub ? `<small>${notifEsc(x.sub)}</small>` : ''}</span></button></div>`).join('')
       : `<div class="dt-empty-box" style="padding:26px 0">${ICO.inbox||''}<span>اعلان تازه‌ای نیست</span></div>`}</div>
   </div>`;
 }

@@ -280,3 +280,6 @@ function trnSaveLesson(){ const F = state.trnForm;
   const T = DOMAINS.hr && DOMAINS.hr.tabs; if(!T) return;
   const ri = T.findIndex(t=>t[0]==='recruit'); T.splice(ri>=0 ? ri+1 : T.length, 0, ['training','آموزش', ()=>perm('training.view') || perm('trainingCourse.view'), 'hr', ()=>pageTrainingTab()]);
 })();
+
+/* «قطع همکاری» همیشه آخرین گزینهٔ منوی منابع انسانی است */
+(function(){ const T = DOMAINS.hr && DOMAINS.hr.tabs; if(T) T.push(['termination','قطع همکاری', ()=>seeAny('employee'), 'hr', ()=>pageTerminationTab()]); })();

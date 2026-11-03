@@ -93,7 +93,7 @@ const DT_PLURAL = { 'حواله':'حواله‌ها', 'سند انبار':'سن�
 const dtPluralTitle = t => DT_PLURAL[String(t||'').trim()] || t;
 function dtTitleHtml(title, count){
   /* راست: عنوان، تعداد ردیف، فیلتر، جست‌وجو */
-  return `<div class="dt-bar-l"><span class="dt-tc"><span class="dt-title">${title!==undefined && title!==null ? dtPluralTitle(title) : '<!--DT_PAGE_TITLE-->'}</span>${count!==null && count!==undefined ? `<span class="dt-count num" title="تعداد ردیف‌ها">${fmtNum(count)}</span>` : ''}</span><!--DT_FILTER--><!--DT_SEARCH--><!--DT_ADD--></div>`;
+  return `<div class="dt-bar-l"><span class="dt-tc"><span class="dt-title">${title!==undefined && title!==null ? dtPluralTitle(title) : '<!--DT_PAGE_TITLE-->'}</span>${count!==null && count!==undefined ? `<span class="dt-count num" title="تعداد ردیف‌ها">${fmtNum(count)}</span>` : ''}</span><!--DT_ADD--></div>`;
 }
 /* عنوان پیش‌فرض هر جدول: نام خودش (نه نام منو)؛ جدولی که اینجا نیست عنوان صفحه را می‌گیرد */
 const DT_TITLES = { sales:'فاکتورهای فروش', invPurchases:'فاکتورهای خرید', finTxns_receipt:'دریافت‌ها', finTxns_payment:'پرداخت‌ها', finTxns_transfer:'انتقال‌ها',
@@ -286,6 +286,7 @@ const dtSelSet = key => DT_SEL[key] || (DT_SEL[key] = new Set());
 function dtSelRows(key){ const sel = dtSelSet(key), f = DT_SELKEY[key]; if(!f || !sel.size) return []; return (DT_FILTERED_LISTS[key]||[]).filter(r=>sel.has(String(f(r)))); }
 /* ردیف «انتخاب‌شده‌ها» پایین جدول، بالای ردیف جمع کل: زیر ستون تیک‌ها «#تعداد» و زیر هر ستون عددی جمع همان ستونِ ردیف‌های انتخاب‌شده */
 const DT_VIS = {};
+let DT_RK_N = 0;   /* شناسهٔ موقتِ ردیف‌هایی که id/key ندارند (ریز گزارش‌ها) تا انتخاب ردیف کار کند */
 function dtBulkInner(key){
   const rows = dtSelRows(key), V = DT_VIS[key]; if(!rows.length || !V) return '';
   const cell = c => { if(!c.total) return ''; let v = ''; try{ v = c.total(rows); }catch(e){} return v || ''; };
@@ -391,7 +392,7 @@ function dtBoardBar(key, cols, src, unit){
   DT_COLS[key] = cols; DT_LISTS[key] = src;
   const list = dtFilterList(key, cols, src);
   const bar = `<div class="dt-wrap dt-boardbar" id="dt-src-${key}"><div class="dt-card"><div class="dt-bar">${dtTitleHtml(undefined, list.length)}<div class="dt-bar-r">
-      <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP--></div></div></div></div>`;
+      <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP--><!--DT_SEARCH--><!--DT_FILTER--></div></div></div></div>`;
   return { bar, list };
 }
 const DT_RESULT = {}, DT_HAY = {};
@@ -487,7 +488,7 @@ function dentikTable(key, o){
   /* انتخاب ردیف فقط جایی که به کار می‌آید: جدولی که کار گروهی (bulkActions) یا ستون جمع دارد (جمع ردیف‌های انتخاب‌شده)، یا o.select:true؛
      فهرست‌های ساده (فرایندها، کاربران، تنظیمات، …) تیک ندارند. ردیف‌ها باید شناسه داشته باشند (id یا key، یا o.rowKey) */
   const selUseful = o.select===true || (o.bulkActions && o.bulkActions.length) || (o.cols||[]).some(c=>c.total);
-  const selF = o.select===false || o.nested || !selUseful ? null : (o.rowKey || (r=>r && (r.id!==undefined && r.id!==null ? r.id : r.key)));
+  const selF = o.select===false || o.nested || !selUseful ? null : (o.rowKey || (r=>r && (r.id!==undefined && r.id!==null ? r.id : r.key!==undefined && r.key!==null ? r.key : (r._rk!==undefined ? r._rk : (r._rk = 'rk' + (++DT_RK_N))))));
   const selOn = !!selF && list.length>0 && list.slice(0, 50).every(r=>{ const v = selF(r); return v!==undefined && v!==null && v!==''; });
   DT_SELKEY[key] = selOn ? selF : null; DT_BULK[key] = { actions:o.bulkActions, lockType:o.lockType, lockId:o.lockId, del:o.bulkDelete };
   const sel = dtSelSet(key);
@@ -530,7 +531,7 @@ function dentikTable(key, o){
      چپ = ابزارهای صفحه (بازهٔ زمانی، حالت نمایش، …) | جست‌وجو، فیلتر، ستون‌ها، ⋯ — همه در یک ردیف. صفحه‌بندی پایین جدول. */
   /* چپ: ابزارهای دیگر صفحه، تنظیم ستون‌ها و آخر از همه اشتراک‌گذاری (پرینت، PDF، اکسل، ورد) */
   const bar = `<div class="dt-bar">${dtTitleHtml(o.title!==undefined ? o.title : dtRegTitle(key), paging ? pageInfo.total : list.length)}<div class="dt-bar-r">
-      <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP-->
+      <!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP--><!--DT_SEARCH--><!--DT_FILTER-->
       ${hasBulk && selN?`<button type="button" id="${bulkId}" class="dt-colbtn ${state.dtMoreMenu===bulkKey?'on':''}" title="بیشتر — اقدام برای ردیف‌های انتخاب‌شده" onclick="event.stopPropagation();state.dtMoreFrom='top';dtToggleMore('${bulkKey}')">${SF_MORE_ICO}</button>`:''}
       ${showMore?`<button type="button" id="${moreId}" class="dt-colbtn ${state.dtMoreMenu===key?'on':''}" title="اشتراک‌گذاری: پرینت، PDF، اکسل" onclick="event.stopPropagation();dtToggleMore('${key}')">${moreIcon}</button>`:''}
       ${showMenu?`<button type="button" id="${btnId}" class="dt-colbtn ${menuOpen?'on':''}" title="تنظیم ستون‌ها" onclick="event.stopPropagation();dtToggleMenu('${key}')">${colsIcon}</button>`:''}

@@ -88,6 +88,22 @@ if ($action === 'doc_lock') {
     reply(['ok' => true, 'count' => count($ids)]);
 }
 
+// تأیید حسابداری: مستقل از تأیید فاکتور/دریافت‌وپرداخت؛ برای همهٔ اسناد (دریافت/پرداخت با ستون reconciled)
+if ($action === 'doc_acct_approve') {
+    need($pdo, 'approval.reconcile');
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+    $in = input(); $T = ['sale' => 'sales', 'purchase' => 'fin_purchases', 'txn' => 'fin_transactions', 'journal' => 'fin_journals', 'stock' => 'fin_stock_adjust'];
+    $t = $T[$in['type'] ?? ''] ?? fail('نوع سند نامعتبر است');
+    $ids = array_values(array_filter(array_map('intval', (array)($in['ids'] ?? []))));
+    if (!$ids) fail('سندی انتخاب نشده');
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $col = $t === 'fin_transactions' ? 'reconciled' : 'acct_ok_at';
+    $val = $t === 'fin_transactions' ? (!empty($in['approved']) ? '1' : '0') : (!empty($in['approved']) ? 'NOW()' : 'NULL');
+    try { $pdo->prepare("UPDATE $t SET $col=$val WHERE id IN ($ph)")->execute($ids); }
+    catch (PDOException $e) { fail('اول مایگریشن 0113 را اجرا کنید', 500); }
+    reply(['ok' => true, 'count' => count($ids)]);
+}
+
 foreach (['users', 'performance', 'product', 'marketing', 'sales', 'finance', 'assets', 'settings', 'hr', 'training', 'business', 'chat', 'legacy', 'didar', 'sarabi', 'bpm', 'sms', 'site'] as $domain) {
     require __DIR__ . "/api/$domain.php";
 }

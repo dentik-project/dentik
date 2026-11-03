@@ -604,7 +604,7 @@ async function loadSales(){
   try{
     const [salesRows, itemRows] = await Promise.all([api('sales_list'), api('sale_items_list')]);
     const all = salesRows.map(s=>({ _v: s._v===undefined ? 1 : +s._v, docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, approval:s.approval||'approved', warranty:+s.warranty===1, id:+s.id, customerId:+s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
-      legacy: +s.legacy===1, isService: s.is_service===null||s.is_service===undefined ? null : +s.is_service===1, lockedAt: s.locked_at||'', lockedBy: s.locked_by ? String(s.locked_by) : '', createdBy: s.created_by ? String(s.created_by) : '', createdAt: s.created_at || '', legacyRef: s.legacy_ref||'', legacyPaid: s.legacy_paid===null||s.legacy_paid===undefined ? null : +s.legacy_paid, printMeta: s.print_meta||'', stockMove: s.stock_move===undefined||s.stock_move===null ? true : +s.stock_move===1 }));
+      legacy: +s.legacy===1, isService: s.is_service===null||s.is_service===undefined ? null : +s.is_service===1, lockedAt: s.locked_at||'', acctOk: s.acct_ok_at||'', lockedBy: s.locked_by ? String(s.locked_by) : '', createdBy: s.created_by ? String(s.created_by) : '', createdAt: s.created_at || '', legacyRef: s.legacy_ref||'', legacyPaid: s.legacy_paid===null||s.legacy_paid===undefined ? null : +s.legacy_paid, printMeta: s.print_meta||'', stockMove: s.stock_move===undefined||s.stock_move===null ? true : +s.stock_move===1 }));
     /* پیش‌فاکتورها جدا نگه داشته می‌شوند تا هیچ محاسبه‌ای (انبار، حساب‌ها، گزارش‌ها) آن‌ها را نبیند؛ برگشت‌ها تعداد منفی دارند و در SALES می‌مانند */
     SALES = all.filter(s=>s.docType!=='proforma'); PROFORMAS = all.filter(s=>s.docType==='proforma');
     const pf = new Set(PROFORMAS.map(s=>s.id));
@@ -1358,7 +1358,7 @@ function pageShell(o){
   const headTools = mob ? (crumbOn ? `<div class="pg-headtools">${dates}${adds}</div>` : tabTools) : '';
   const bar3 = !mob && (tabs || dates || adds);
   const barTools = '';
-  const one1 = !!bar3;   /* همهٔ صفحه‌ها (دسکتاپ): عنوان، تب‌ها، و تاریخ + «+ ثبت» در یک ردیف */
+  const one1 = !!bar3 && !/^گزارش/.test(String(title).replace(/<[^>]*>/g,'').trim());   /* گزارش‌ها: عنوان، تب‌های اصلی در ردیف دوم راست، زیرتب‌ها زیر آن */   /* همهٔ صفحه‌ها (دسکتاپ): عنوان، تب‌ها، و تاریخ + «+ ثبت» در یک ردیف */
   return `<div class="pg-head ${mob ? '' : 'pg-head3'} ${one1 ? 'pg-1r' : ''}">${one1 ? `<div class="pg-title">${titleHtml}</div><div class="pg-tabsbar pg-tabsbar3 pg-tabsbar-1r"><div class="pg-tabs">${tabs}</div>${backInTable ? '' : backIco}</div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div>` : `<div class="pg-title">${titleHtml}</div>`}${bar3 ? '' : (o.headExtra||'')}${headTools}</div>
   ${one1 ? '' : bar3 ? `<div class="pg-tabsbar pg-tabsbar3 ${tabs ? '' : 'pg-tabsbar-notabs'}"><div class="pg-tabs">${tabs}</div><div class="pg-addz">${dates}${adds}${o.headExtra||''}</div></div>` : (tabs ? `<div class="pg-tabsbar"><div class="pg-tabs">${tabs}</div></div>` : '')}
   ${subTabs ? `<div class="pg-subtabs"><div class="pg-tabs">${subTabs}</div>${subTools ? `<div class="pg-subtools">${subTools}</div>` : ''}</div>` : ''}
@@ -1443,7 +1443,7 @@ function pvPlaceBar(body){
   const x = t.content.querySelector('.xlsx-wrap'); if(!x || x.closest('.dt-card, .pv-card, .modal')) return body;
   const open = state.dtMoreMenu==='pivot';
   const card = document.createElement('div'); card.className = 'pv-card';
-  card.innerHTML = `<div class="dt-bar">${dtTitleHtml(undefined, null)}<div class="dt-bar-r"><!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP-->
+  card.innerHTML = `<div class="dt-bar">${dtTitleHtml(undefined, null)}<div class="dt-bar-r"><!--DT_PAGE_TOOLS--><!--DT_TOOLS_SEP--><!--DT_SEARCH--><!--DT_FILTER-->
       <button type="button" id="dt-more-pivot" class="dt-colbtn" title="اشتراک‌گذاری: پرینت، اکسل" onclick="event.stopPropagation();state.dtMoreMenu=state.dtMoreMenu==='pivot'?null:'pivot';render()">${ICO.share}</button>
       ${open ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-table="left" data-btn-id="dt-more-pivot" style="visibility:hidden" onclick="event.stopPropagation()">
         <button type="button" class="pg-select-item" title="پرینت جدول" onclick="state.dtMoreMenu=null;pvPrint()">${ICO.print}<span>پرینت</span></button>
