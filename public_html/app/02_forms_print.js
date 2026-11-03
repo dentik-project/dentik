@@ -44,7 +44,7 @@ function sfMoreHtml(key, acts, z){
   acts.sort((x, y)=>(x._g - y._g) || ((x.ord||30) - (y.ord||30))); if(!acts.length) return '';
   const qa = t => String(t||'').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   return `<button type="button" id="sf-more-${key}" class="sf-ico ${state.sfMore===key?'on':''}" title="بیشتر" onclick="event.stopPropagation();sfToggleMore('${key}')">${SF_MORE_ICO}</button>
-      ${state.sfMore===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu sf-acts" data-btn-id="sf-more-${key}" style="visibility:hidden;z-index:${Math.max(2000, (z||0)+10)}" onclick="event.stopPropagation()">
+      ${state.sfMore===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu sf-acts" data-align-form="left" data-down="1" data-btn-id="sf-more-${key}" style="visibility:hidden;z-index:${Math.max(2000, (z||0)+10)}" onclick="event.stopPropagation()">
         <div class="dt-more-h">اقدام</div>${acts.map((x, i)=>`${i && x._g!==acts[i-1]._g ? '<div class="sf-act-sep"></div>' : ''}<button type="button" class="pg-select-item ${x.danger ? 'sf-act-del' : ''}" ${x.js ? `onclick="state.sfMore=null;${qa(x.js)};setTimeout(sfMoreGone)"` : 'disabled'}>${x._ico||''}<span>${x.label}</span></button>`).join('')}</div>` : ''}`;
 }
 function sfMoreGone(){ if(!state.sfMore) document.querySelectorAll('.sf-acts').forEach(e=>e.remove()); }
@@ -114,7 +114,7 @@ function stdFormHtml(o){
   const shareHtml = [
     /* پرینت و PDF در منوی خروجی */
     canPrint? `<button type="button" id="sf-share-${key}" class="sf-ico ${state.sfShare===key?'on':''}" title="اشتراک: پرینت، PDF" onclick="event.stopPropagation();sfToggleShare('${key}')">${ICO.share}</button>
-      ${state.sfShare===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-btn-id="sf-share-${key}" style="visibility:hidden;z-index:${Math.max(2000, (o.z||0)+10)}" onclick="event.stopPropagation()">
+      ${state.sfShare===key ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-form="left" data-down="1" data-btn-id="sf-share-${key}" style="visibility:hidden;z-index:${Math.max(2000, (o.z||0)+10)}" onclick="event.stopPropagation()">
         <button type="button" class="pg-select-item" onclick="state.sfShare=null;${(o.onPrint || `openPrintDialog('form','${key}','print')`).replace(/"/g,'&quot;')}">${ICO.print}<span>پرینت</span></button>
         <button type="button" class="pg-select-item" onclick="state.sfShare=null;${(o.onPdf || `openPrintDialog('form','${key}','pdf')`).replace(/"/g,'&quot;')}">${ICO.pdfMin}<span>PDF</span></button></div>` : ''}` : '',
   ].join('').trim();
@@ -154,15 +154,14 @@ function stdFormHtml(o){
   /* سربرگ استاندارد همهٔ فرم‌ها: عنوان وسط، اشتراک و بیشتر راست، بستن (چپ‌ترین) و ثبت چپ */
   const centerHead = true;
   const canSave = !(o.readOnly || !o.onSave), twoBtn = canSave && !!o.onSaveStay;
-  const headSave = canSave ? `<button type="button" class="sf-saveico" title="${formEsc(twoBtn ? (o.saveLabel || 'ثبت و بستن') : (o.saveLabel || 'ثبت'))}" aria-label="ثبت" onclick="${auto ? close : o.onSave}">${o.saveIcon==="send" ? '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'}</button>${twoBtn ? `<button type="button" class="sf-saveico sf-saveico-w" title="ثبت و ادامه" aria-label="ثبت و ادامه" onclick="${o.onSaveStay}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}` : '';
+  const headSave = canSave ? `<button type="button" class="sf-saveico" disabled title="${formEsc(twoBtn ? (o.saveLabel || 'ثبت و بستن') : (o.saveLabel || 'ثبت'))}" aria-label="ثبت" onclick="${auto ? close : o.onSave}">${o.saveIcon==="send" ? '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'}</button>${twoBtn ? `<button type="button" class="sf-saveico sf-saveico-w" disabled title="ثبت و ادامه" aria-label="ثبت و ادامه" onclick="${o.onSaveStay}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}` : '';
   const footHtml = o.footExtra ? `<div class="sf-foot"><span class="sf-foot-hint"></span>${o.footExtra}</div>` : '';
   return `<div class="modal-bg" ${o.z?`style="z-index:${o.z}"`:''} onclick="if(event.target===this)stdFormDismiss('${key}')">
     <div class="modal tf-clean sf ${centerHead ? 'sf-center' : ''}" data-sf="${key}" style="${width}max-width:94vw" onclick="event.stopPropagation()">
       <div class="sf-head">
         <div class="sf-row1 sf-row1c">
-          <div class="sf-rgrp">${shareHtml}${row2}</div>
           <div class="sf-titlewrap"><span class="sf-title">${title}</span>${protoBtn}${status}</div>
-          <div class="sf-lgrp">${headSave}<button type="button" class="sf-close sf-x" title="بستن" onclick="stdFormDismiss('${key}')">${ICO.close}</button></div>
+          <div class="sf-lgrp">${row2}${shareHtml}${headSave}<button type="button" class="sf-close sf-x" title="بستن" onclick="stdFormDismiss('${key}')">${ICO.close}</button></div>
         </div>
       </div>
       ${protoBox}
@@ -385,7 +384,22 @@ function stdFormMarkDirty(e){
   if(SF_STRUCT[key] || sfSer(sf)!==SF_SNAP[key]) SF_DIRTY[key] = true;
 }
 ['pointerdown','keydown','focusin','input','change','click'].forEach(t=>document.addEventListener(t, stdFormMarkDirty, true));
+/* دکمهٔ ثبت سربرگ فقط وقتی فعال است که فرم واقعاً نسبت به حالت اولش تغییر کرده باشد */
+function sfSyncSave(){
+  document.querySelectorAll('.modal.tkf[data-sf] .sf-saveico').forEach(x=>{ const m = x.closest('.modal'); x.disabled = !(m && m.dataset.touched); });   /* فرم تسک: با اولین تغییر */
+  document.querySelectorAll('.sf[data-sf]').forEach(el=>{
+    const k = el.dataset.sf, b = el.querySelectorAll('.sf-head .sf-saveico'); if(!b.length) return;
+    const on = !!SF_DIRTY[k] && !(SF_BASE[k]!==undefined && sfBaseSig(el)===SF_BASE[k]);
+    b.forEach(x=>{ if(x.disabled === on) x.disabled = !on; });
+  });
+}
+['input','change','click','keyup'].forEach(t=>document.addEventListener(t, e=>{
+  const m = e.target && e.target.closest && e.target.closest('.modal.tkf');
+  if(m && !m.dataset.touched && (e.type==='input' || e.type==='change' || (e.type==='click' && e.target.closest('.row-menu-panel')))) m.dataset.touched = '1';
+  setTimeout(sfSyncSave, 0);
+}, true));
 function stdFormAfterRender(){
+  setTimeout(sfSyncSave, 0);
   const open = [...document.querySelectorAll('.sf[data-sf]')].map(el=>el.dataset.sf);
   const liveRefs = open.map(k=>SF_REG[k] && SF_REG[k].xfRef);
   XF_BUF.forEach((b,i)=>{ if(b && !liveRefs.includes(i)) commitXf(i); });

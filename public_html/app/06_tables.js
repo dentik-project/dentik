@@ -835,7 +835,8 @@ function repositionRowMenuPanels(){
     const panelWidth = panel.offsetWidth || 110;
     /* راست‌به‌چپ: لبهٔ راست منو با لبهٔ راست دکمه (data-align-start = لبهٔ چپ)؛ data-align-table: لبهٔ راست/چپ خود جدول */
     const card = tableAlign ? (btn.closest('.dt-card, .pv-card') || btn.closest('.dt-wrap')) : null, cr = card ? card.getBoundingClientRect() : rect;
-    let left = tableAlign==='right' ? cr.right - panelWidth : tableAlign==='left' ? cr.left : panel.getAttribute('data-align-start') ? rect.left : rect.right - panelWidth;
+    const alignForm = panel.getAttribute('data-align-form') ? btn.closest('.modal') : null;   /* منوی سربرگ فرم: لبهٔ چپ منو = لبهٔ چپ خود فرم */
+    let left = alignForm ? alignForm.getBoundingClientRect().left + 10 : tableAlign==='right' ? cr.right - panelWidth : tableAlign==='left' ? cr.left : panel.getAttribute('data-align-start') ? rect.left : rect.right - panelWidth;
     if(left + panelWidth > window.innerWidth) left = window.innerWidth - panelWidth - 4;
     if(left < 4) left = 4;
     panel.style.top = top + 'px';

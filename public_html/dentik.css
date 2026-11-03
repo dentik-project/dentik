@@ -3933,3 +3933,14 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 /* راهنما (tooltip): کمرنگ، کوچک و با تأخیر (انیمیشن ظاهر شدن بعد از ~۰٫۸ ثانیه) */
 .dt-tip, .dt-tip-fast{ background:rgba(40,40,38,.82) !important; color:rgba(255,255,255,.92); font-size:11.5px !important; line-height:1.7 !important; padding:5px 10px !important; border-radius:8px !important; box-shadow:0 4px 14px rgba(0,0,0,.10) !important; opacity:0; animation:dkTipIn .15s ease .0s forwards; }
 @keyframes dkTipIn{ to{ opacity:1; } }
+
+/* سربرگ فرم‌ها: عنوان + آیکون پروتکل سمت راست؛ سمت چپ (از چپ): بستن، ثبت، خروجی، بیشتر — همه هم‌اندازه */
+.sf-center .sf-row1c, .modal.tkf.sf-center .sf-row1c{ grid-template-columns:minmax(0,1fr) auto !important; align-items:center; }
+.sf-center .sf-titlewrap{ justify-content:flex-start !important; text-align:right !important; }
+.modal.tkf.sf-center .tkf-tw, .modal.tkf.tkf-edit.sf-center .tkf-tw{ justify-content:flex-start !important; }
+.sf-center .sf-lgrp{ justify-self:end; display:flex; align-items:center; gap:6px; }
+.sf-head .sf-ico, .sf-head .sf-close, .sf-head .sf-saveico, .sf-head .icon-only-btn{ width:30px !important; height:30px !important; min-width:30px; border-radius:8px; padding:0 !important; margin:0 !important; display:inline-flex; align-items:center; justify-content:center; }
+.sf-head .sf-ico svg, .sf-head .sf-close svg, .sf-head .sf-saveico svg, .sf-head .icon-only-btn svg{ width:16px !important; height:16px !important; }
+.sf-head .sf-saveico:disabled{ background:transparent !important; color:var(--ink-faint) !important; opacity:.4; cursor:default; pointer-events:none; box-shadow:none !important; }
+.modal.tkf.sf-center .sf-row1c{ align-items:start !important; }
+.modal.tkf.sf-center .tkf-cap{ text-align:right !important; }

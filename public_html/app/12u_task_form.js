@@ -186,26 +186,25 @@ function meetingActionModalHtml(){
       <div class="tkf-nl" id="tkf-nl" ${noteRows ? '' : 'style="display:none"'}>${noteRows}</div>
     </div>`;
 
-  const shareBtn = a ? `<button type="button" id="tkf-share" class="sf-ico ${state.sfShare==='tkf' ? 'on' : ''}" title="اشتراک‌گذاری: پرینت، PDF" onclick="event.stopPropagation();tkfToggleShare()">${TKF_ICO.share}</button>${state.sfShare==='tkf' ? `<div class="row-menu-panel pg-select-menu dt-moremenu" data-align-start="1" data-btn-id="tkf-share" style="visibility:hidden" onclick="event.stopPropagation()"><button type="button" class="pg-select-item" onclick="tkfPrint(${a.id},'print')">${ICO.print}<span>پرینت</span></button><button type="button" class="pg-select-item" onclick="tkfPrint(${a.id},'pdf')">${ICO.pdfMin}<span>PDF</span></button></div>` : ''}` : '';
+  const shareBtn = a ? `<button type="button" id="tkf-share" class="sf-ico ${state.sfShare==='tkf' ? 'on' : ''}" title="اشتراک‌گذاری: پرینت، PDF" onclick="event.stopPropagation();tkfToggleShare()">${TKF_ICO.share}</button>${state.sfShare==='tkf' ? `<div data-align-form="left" data-down="1" class="row-menu-panel pg-select-menu dt-moremenu" data-align-start="1" data-btn-id="tkf-share" style="visibility:hidden" onclick="event.stopPropagation()"><button type="button" class="pg-select-item" onclick="tkfPrint(${a.id},'print')">${ICO.print}<span>پرینت</span></button><button type="button" class="pg-select-item" onclick="tkfPrint(${a.id},'pdf')">${ICO.pdfMin}<span>PDF</span></button></div>` : ''}` : '';
   const ib = (cls, title, onclick, svg) => `<button type="button" class="sf-ico ${cls}" title="${title}" aria-label="${title}" onclick="${onclick}">${svg}</button>`;
   const ownerDefault = a ? String(a.ownerId) : '';
   return `<div class="modal-bg" onclick="if(event.target===this)tkfClose()">
     <div class="modal tf-clean tkf tkf-new sf-center ${a ? 'tkf-edit' : ''}" data-sf="closeMeetingActionModal" onclick="event.stopPropagation()">
       <input type="hidden" id="ma2-origintype" value="${originType}"/><input type="hidden" id="ma2-origintarget" value="${originId||''}"/>
       <div class="sf-head"><div class="sf-row1 sf-row1c">
-        <div class="sf-rgrp">${a ? shareBtn : ''}<div class="sf-row2">
-                    ${a ? sfMoreHtml('tkf', [canReferTask(a) ? { ico:ICO.refer, label:'ارجاع به نفر دیگر', js:`openTaskRefer(${a.id})`, ord:20 } : null,
-            { ico:HIST_ICO, label:'تاریخچه', js:'tkfToggleHist()', ord:70 },
-            ...(typeof recActs==='function' ? recActs('تسک: ' + (a.title||''), 'task', a.id).slice(1) : []),
-            canDeleteTask(a.id) ? { ico:ICO.trash, label:'حذف تسک', js:`deleteMeetingAction(${a.id})`, danger:true, ord:99 } : null], 1200) : ''}
-        </div></div>
         <div class="sf-titlewrap tkf-tw">
           <span class="tkf-cap">${a ? 'تسک' : 'ثبت تسک'}</span>
           ${a ? taskTickHtml(a) : ''}
           <span class="tkf-tsz" data-v="${tkfEsc((a && a.title) || 'عنوان تسک')}"><input id="ma2-title" class="tkf-title" ${ro ? 'readonly' : ''} placeholder="عنوان تسک" autocomplete="off" value="${tkfEsc(a ? (a.title||'') : '')}" oninput="this.parentNode.dataset.v=this.value||'عنوان تسک'" onkeydown="${isEdit ? '' : 'tkfTitleKey(event)'}"/></span>${protoBtn}
         </div>
         <div class="sf-lgrp">
-          ${!ro ? `<button type="button" class="sf-saveico" title="ثبت" aria-label="ثبت" onclick="tkfClose()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}
+          ${a ? sfMoreHtml('tkf', [canReferTask(a) ? { ico:ICO.refer, label:'ارجاع به نفر دیگر', js:`openTaskRefer(${a.id})`, ord:20 } : null,
+            { ico:HIST_ICO, label:'تاریخچه', js:'tkfToggleHist()', ord:70 },
+            ...(typeof recActs==='function' ? recActs('تسک: ' + (a.title||''), 'task', a.id).slice(1) : []),
+            canDeleteTask(a.id) ? { ico:ICO.trash, label:'حذف تسک', js:`deleteMeetingAction(${a.id})`, danger:true, ord:99 } : null], 1200) : ''}
+          ${a ? shareBtn : ''}
+          ${!ro ? `<button type="button" class="sf-saveico" disabled title="ثبت" aria-label="ثبت" onclick="tkfClose()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}
           ${ib('', 'بستن (بدون ذخیره)', 'closeMeetingActionModal()', TKF_ICO.x)}
         </div>
       </div>${protoBox || protoView ? `<div class="tkf-hdesc">${protoBox || protoView}</div>` : ''}</div>
