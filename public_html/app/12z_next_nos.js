@@ -9,3 +9,14 @@ async function prShowNextCode(){
   if(!cat || cat==='__manage__'){ el.textContent = '—'; return; }
   try{ const r = await api('product_next_code&category=' + encodeURIComponent(cat) + '&stock=' + (kind==='service' ? 0 : 1)); el.textContent = faDigits(r.code || '—'); }catch(e){ el.textContent = '—'; }
 }
+/* تبلیغ‌های دارای مبلغ که هنوز سند پرداخت ندارند: روزی یک‌بار (فقط مدیر) برایشان سند پرداخت «تبلیغات» ساخته می‌شود */
+async function adsSyncCheck(){
+  try{
+    if(!state.authUser || state.authUser.roleId!=='admin' || PREVIEW_UID) return;
+    const k = 'dentik.adsync.' + bizUid(), today = new Date().toISOString().slice(0, 10);
+    if(localStorage.getItem(k)===today) return;
+    const r = await api('ads_sync_payments', { method:'POST', body:{} });
+    localStorage.setItem(k, today);
+    if(r && r.created){ showToast(fmtNum(r.created) + ' سند پرداخت تبلیغات ثبت شد'); if(typeof loadFinData==='function') loadFinData(); }
+  }catch(e){}
+}

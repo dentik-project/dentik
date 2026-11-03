@@ -3922,3 +3922,4 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .modal.tf-clean .sf-body{ min-height:240px; }
 .modal.tf-clean.sf:not(.sf-inline){ min-height:min(440px,86vh); }
 .pg-subtabs .pg-tabs{ justify-content:flex-start !important; }
+.dk-alert-t{ white-space:pre-line; }

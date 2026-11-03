@@ -445,8 +445,8 @@ switch ($action) {
     case 'fin_account_delete': {
         need($pdo, 'finAccount.delete');
         $in = input();
-        $st = $pdo->prepare("SELECT COUNT(*) FROM fin_transactions WHERE account_id=? OR to_account_id=?"); $st->execute([(int)$in['id'], (int)$in['id']]);
-        if ((int)$st->fetchColumn()) fail('این حساب گردش دارد و حذف نمی‌شود — به‌جای حذف، غیرفعالش کنید');
+        $aid = (int)$in['id'];
+        block_if_related($pdo, 'این حساب', [['دریافت/پرداخت/انتقال', "SELECT COUNT(*) FROM fin_transactions WHERE account_id=? OR to_account_id=?", [$aid, $aid], "SELECT CONCAT(CASE kind WHEN 'receipt' THEN 'دریافت ' WHEN 'payment' THEN 'پرداخت ' ELSE 'انتقال ' END, doc_no) FROM fin_transactions WHERE account_id=? OR to_account_id=? ORDER BY id DESC LIMIT 8"]]);
         $pdo->prepare("DELETE FROM fin_accounts WHERE id=?")->execute([(int)$in['id']]);
         reply(['ok' => true]);
     }

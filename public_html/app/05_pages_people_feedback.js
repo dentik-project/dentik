@@ -938,7 +938,7 @@ function feedbackAdminFormHtml(){
       <div class="sf-row">
         <div class="field"><label>اولویت</label>${fbPrioritySelect('fba-priority', f && f.priority)}</div>
         <div class="field"><label>مسئول</label><select id="fba-assignee">${APP_USERS.filter(u=>u.active || String(u.id)===assignee).map(u=>`<option value="${u.id}" ${String(u.id)===assignee?'selected':''}>${u.fullName}</option>`).join('')}</select></div>
-        ${f? `<div class="field"><label>وضعیت</label><select id="fba-status">${Object.entries(FEEDBACK_STATUS).map(([k,l])=>`<option value="${k}" ${f.status===k?'selected':''}>${l}</option>`).join('')}</select></div>` : ''}
+        ${f? `<div class="field"><label>وضعیت</label><select id="fba-status" data-no-value-restore>${Object.entries(FEEDBACK_STATUS).map(([k,l])=>`<option value="${k}" ${f.status===k?'selected':''}>${l}</option>`).join('')}</select></div>` : ''}
       </div>
       ${f && f.status==='done'? `<div class="field"><label>نتیجه (یادداشت رفع)</label><textarea id="fba-note" style="height:80px">${(f.resolutionNote||'').replace(/</g,'&lt;')}</textarea></div>` : ''}
       ${f ? fbThreadHtml(f, true) : ''}` });

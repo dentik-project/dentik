@@ -19,18 +19,19 @@ function fbThreadHtml(f, staff){
   return `<div class="fbt"><div class="fbt-top">${feedbackStatusBadge(f.status)}${hint ? `<span class="fbt-hint">${hint}</span>` : ''}</div>
     <div class="fbt-list">${first}${list}</div>
     ${closed && !staff ? '<div class="fin-dim" style="padding:6px 2px">این تیکت رد شده است؛ با ارسال پاسخ دوباره باز می‌شود.</div>' : ''}
-    <div class="fbt-new"><textarea id="fbt-body-${f.id}" rows="2" placeholder="${staff ? 'پاسخ به کاربر…' : 'پاسخ شما…'}"></textarea>${stSel}<button type="button" class="sf-saveico mk-send" title="ارسال پاسخ" aria-label="ارسال" onclick="fbSend(${f.id}, ${staff ? 'true' : 'false'})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></div></div>`;
+    <div class="fbt-new"><textarea id="fbt-body-${f.id}" rows="2" data-no-value-restore onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); fbSend(${f.id}, ${staff ? 'true' : 'false'}); }" placeholder="${staff ? 'پاسخ به کاربر…' : 'پاسخ شما…'}"></textarea>${stSel}<button type="button" class="sf-saveico mk-send" title="ارسال پاسخ" aria-label="ارسال" onclick="fbSend(${f.id}, ${staff ? 'true' : 'false'})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></div></div>`;
 }
 async function fbSend(id, staff){
   const el = document.getElementById('fbt-body-' + id), body = el ? el.value.trim() : '';
   if(!body){ alert('متن پاسخ را بنویسید.'); return; }
   const st = undefined;
   try{
+    el.value = ''; el.disabled = true;
     await api('feedback_reply', { method:'POST', body:{ id, body, status:st } });
     await fbLoadMsgs(id);
     await Promise.all([staff ? loadFeedbackList() : loadMyFeedback(), staff ? null : null]);
     showToast('پاسخ ارسال شد'); render();
-  }catch(e){ alert(e.message || 'خطا در ارسال'); }
+  }catch(e){ if(el){ el.disabled = false; el.value = body; } alert(e.message || 'خطا در ارسال'); }
 }
 /* نمای درخواست‌دهنده: فرم گفتگوی یک تیکت من */
 function openFbThread(id){ state.fbThread = id; delete FBT.msgs[id]; render(); }

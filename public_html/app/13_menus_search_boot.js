@@ -460,7 +460,7 @@ function loaderFresh(n){ const memo = LOADER_MEMO[n]; if(!memo) return; Object.v
   if(state.authUser){ const r = parseRouteHash(location.hash); if(r && routeAllowed(r.page)){ const k = HUB_TAB_KEY[r.page]; if(k && r.tab) state[k] = r.tab; if(r.page!==state.page) nav(r.page); } }
   render();
   if(boot) boot.then(()=>{ applyRolePreviewFromUrl(); render(); }).catch(()=>render());
-  if(state.authUser && !PREVIEW_UID){ setTimeout(dbDailyBackupCheck, 4000); setTimeout(birthdayAutoRun, 6000); setTimeout(siteBadgeLoop, 5000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
+  if(state.authUser && !PREVIEW_UID){ setTimeout(dbDailyBackupCheck, 4000); setTimeout(adsSyncCheck, 9000); setTimeout(birthdayAutoRun, 6000); setTimeout(siteBadgeLoop, 5000); if(state.page==='myMeetingActions') maybeLoadDashboardData().then(render); loadTableSettings().then(render); }
 })();
 /* دسترسی آنلاین: هر دقیقه و با برگشتن به پنجره، نقش و دسترسی‌ها دوباره از سرور خوانده می‌شود؛ اگر عوض شده باشد منو و صفحه بی‌خروج تازه می‌شوند */
 let PERMS_LIVE_AT = 0;

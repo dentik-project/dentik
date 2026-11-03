@@ -989,3 +989,19 @@ function runs_advance($pdo) {
         if ($changed) act_result_write($pdo, (int)$log['id'], json_encode($data, JSON_UNESCAPED_UNICODE));
     }
 }
+
+/* حذفِ هر مورد (حساب، کالا، شخص، فاکتور، …) که سند یا گردش مرتبط دارد ممنوع است: هشدار با فهرست اسناد مرتبط.
+   checks = [[برچسب، "SELECT COUNT(*) ...", [params], "SELECT متن-نمونه ... LIMIT 8" ]] */
+function block_if_related($pdo, $title, array $checks) {
+    $lines = [];
+    foreach ($checks as $c) {
+        try {
+            $st = $pdo->prepare($c[1]); $st->execute($c[2]); $n = (int)$st->fetchColumn();
+            if ($n <= 0) continue;
+            $ex = '';
+            if (!empty($c[3])) { $s2 = $pdo->prepare($c[3]); $s2->execute($c[2]); $ex = implode('، ', array_map('strval', $s2->fetchAll(PDO::FETCH_COLUMN))); }
+            $lines[] = '• ' . $c[0] . ': ' . $n . ' مورد' . ($ex !== '' ? ' (' . $ex . ($n > 8 ? ' …' : '') . ')' : '');
+        } catch (PDOException $e) {}
+    }
+    if ($lines) fail("«{$title}» اسناد یا گردش مرتبط دارد و حذف نمی‌شود؛ اول اسناد مرتبط را اصلاح کنید یا به‌جای حذف، غیرفعالش کنید:\n" . implode("\n", $lines), 409);
+}

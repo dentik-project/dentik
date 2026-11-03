@@ -121,6 +121,11 @@ switch ($action) {
         require_login();
         $in = input();
         need($pdo, 'product.delete');
+        $pid0 = (int)($in['id'] ?? 0);
+        block_if_related($pdo, 'این کالا', [
+            ['فاکتور فروش', "SELECT COUNT(*) FROM sale_items WHERE product_id=?", [$pid0], "SELECT CONCAT('فروش ', COALESCE(s.invoice_no, s.id)) FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE i.product_id=? ORDER BY s.id DESC LIMIT 8"],
+            ['فاکتور خرید', "SELECT COUNT(*) FROM fin_purchase_items WHERE product_id=?", [$pid0], "SELECT CONCAT('خرید ', p.doc_no) FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE i.product_id=? ORDER BY p.id DESC LIMIT 8"],
+            ['سند انبار', "SELECT COUNT(*) FROM fin_stock_adjust WHERE product_id=?", [$pid0], "SELECT CONCAT('سند ', COALESCE(doc_no, id)) FROM fin_stock_adjust WHERE product_id=? ORDER BY id DESC LIMIT 8"]]);
         $stmt = $pdo->prepare("DELETE FROM products WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok' => true]);
@@ -532,6 +537,7 @@ switch ($action) {
         $pid = (int)($in['id'] ?? 0);
         $st = $pdo->prepare("SELECT doc_type, created_by FROM fin_purchases WHERE id=?"); $st->execute([$pid]); $op = $st->fetch();
         if (!$op) fail('فاکتور یافت نشد', 404);
+        block_if_related($pdo, 'این فاکتور خرید', [['پرداخت', "SELECT COUNT(*) FROM fin_transactions WHERE purchase_id=?", [$pid], "SELECT CONCAT('پرداخت ', doc_no) FROM fin_transactions WHERE purchase_id=? ORDER BY id DESC LIMIT 8"]]);
         need($pdo, purchase_entity($op['doc_type']) . '.delete'); need_scope($pdo, purchase_entity($op['doc_type']), $op['created_by']);
         $st = $pdo->prepare("SELECT date_key FROM fin_purchases WHERE id=?"); $st->execute([$pid]);
         $dk = $st->fetchColumn();

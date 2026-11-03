@@ -18,6 +18,8 @@
     if(el===cur) return;
     hide();
     const t = el.getAttribute('title');
+    /* فقط آیکون‌های بدون متن (یا data-ftip-now) راهنمای فوری و پررنگ دارند؛ بقیه راهنمای معمولیِ مرورگر (کمرنگ‌تر و با تأخیر) */
+    if(t && !el.hasAttribute('data-ftip-now') && !el.hasAttribute('data-ftip') && String(el.textContent||'').trim().length>0){ return; }
     if(t){ el.setAttribute('data-ftip', t); if(!el.getAttribute('aria-label')) el.setAttribute('aria-label', t); el.removeAttribute('title'); }
     if(!el.getAttribute('data-ftip')) return;
     cur = el; timer = setTimeout(()=>show(el), 60);

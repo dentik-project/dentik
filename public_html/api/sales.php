@@ -124,6 +124,13 @@ switch ($action) {
         if (!$old) fail('شخص یافت نشد', 404);
         $pe = person_entity($old['person_type']);
         need($pdo, "$pe.delete"); need_scope($pdo, $pe, $old['owner_user_id']);
+        $cid0 = (int)($in['id'] ?? 0);
+        block_if_related($pdo, 'این شخص', [
+            ['فاکتور فروش', "SELECT COUNT(*) FROM sales WHERE customer_id=?", [$cid0], "SELECT CONCAT('فروش ', COALESCE(invoice_no, id)) FROM sales WHERE customer_id=? ORDER BY id DESC LIMIT 8"],
+            ['فاکتور خرید', "SELECT COUNT(*) FROM fin_purchases WHERE supplier_id=?", [$cid0], "SELECT CONCAT('خرید ', doc_no) FROM fin_purchases WHERE supplier_id=? ORDER BY id DESC LIMIT 8"],
+            ['دریافت/پرداخت', "SELECT COUNT(*) FROM fin_transactions WHERE person_id=?", [$cid0], "SELECT CONCAT(CASE kind WHEN 'receipt' THEN 'دریافت ' ELSE 'پرداخت ' END, doc_no) FROM fin_transactions WHERE person_id=? ORDER BY id DESC LIMIT 8"],
+            ['سند حسابداری دستی', "SELECT COUNT(*) FROM fin_journal_lines WHERE person_id=?", [$cid0], "SELECT CONCAT('سند ', journal_id) FROM fin_journal_lines WHERE person_id=? ORDER BY id DESC LIMIT 8"],
+            ['کارمند (منابع انسانی)', "SELECT COUNT(*) FROM hr_employees WHERE person_id=?", [$cid0], "SELECT name FROM hr_employees WHERE person_id=? LIMIT 8"]]);
         $stmt = $pdo->prepare("DELETE FROM customers WHERE id=?");
         $stmt->execute([$in['id']]);
         reply(['ok' => true]);
@@ -347,6 +354,7 @@ switch ($action) {
         if (!$os) fail('فاکتور یافت نشد', 404);
         $oe = sale_entity($os['doc_type'], $os['is_service']);
         need($pdo, "$oe.delete"); need_scope($pdo, $oe, $os['owner_user_id'], $os['created_by']);
+        block_if_related($pdo, 'این فاکتور', [['دریافت', "SELECT COUNT(*) FROM fin_transactions WHERE sale_id=?", [(int)$in['id']], "SELECT CONCAT('دریافت ', doc_no) FROM fin_transactions WHERE sale_id=? ORDER BY id DESC LIMIT 8"]]);
         // دریافت‌های این فاکتور حذف نمی‌شوند؛ پیش‌دریافتِ مشتری می‌مانند
         try { $pdo->prepare("UPDATE fin_transactions SET sale_id=NULL WHERE sale_id=?")->execute([$in['id']]); } catch (PDOException $e) {}
         $pdo->prepare("DELETE FROM customer_purchases WHERE sale_id=?")->execute([$in['id']]);

@@ -881,7 +881,8 @@ async function finSetStatus(id, status){
 }
 function finChequesHtml(){
   const all = finTxnsInScope().filter(t=>t.method==='cheque' && t.kind!=='transfer' && (t._vc || state.authUser.roleId==='admin'));
-  const list = all.slice().sort((a,b)=>(finDueDays(a)??1e9)-(finDueDays(b)??1e9) || b.id-a.id);
+  const P = finPeriod(), ck = t => t.dueYear ? finKey(t.dueYear, t.dueMonth, t.dueDay) : t.key;   /* فیلتر تاریخ بر پایهٔ سررسید چک (اگر نداشت تاریخ سند) */
+  const list = all.filter(t=>ck(t)>=P.a && ck(t)<=P.b).sort((a,b)=>(finDueDays(a)??1e9)-(finDueDays(b)??1e9) || b.id-a.id);
   const party = t => t.personId ? personLabel(custById(t.personId)) : '';
   const pname = id => id ? personLabel(custById(id)) : '';
   /* زنجیرهٔ انتقال: صادرکننده → دارندهٔ بعدی (چک دریافتیِ خرج‌شده) */
@@ -902,7 +903,7 @@ function finChequesHtml(){
     { id:'amount', label:'مبلغ (تومان)', range:'num', sort:t=>t.amount, cell:finAmountHtml, total:L=>`<span class="num fin-amt">${fmtMoney(L.reduce((s,t)=>s+t.amount, 0))}</span>` },
     { id:'status', label:'وضعیت', filter:'select', allOpts:true, options:[['all','همهٔ وضعیت‌ها'], ...CHQ_STATUS], match:(t,v)=>chqStatusOf(t)===v, sort:t=>chqStatusOf(t), text:t=>chqStatusLabel(t), cell:t=>canAct(t) ? stSel(t) : chqStatusPill(t) },
   ];
-  return pageShell({ title:'چک‌ها', tableKey:'finCheques', tools:`${finUnitPicker()}
+  return pageShell({ title:'چک‌ها', tableKey:'finCheques', tools:`${finUnitPicker()}${dateFilterDropdownHtml('fin')}
       ${dtToolsHtml('finCheques', cols)}${permAny(['receipt.create','payment.create'])? `<button class="btn" onclick="finNewCheque()">+ ثبت چک</button>` : ''}`,
     body:`${finNotes()}<div class="tf-note" style="margin-bottom:10px">چک همان دریافت یا پرداختی است که روشش «چک» است. تا پاس نشده روی موجودی حساب اثر ندارد. «انتقالی» یعنی چک دریافتی به شخص دیگری داده شد: گیرنده و تاریخ را می‌پرسد و یک پرداخت چکی به او ثبت می‌شود (زنجیرهٔ انتقال). روی نام طرف حساب بزنید تا گردش حسابش باز شود.</div>
     ${dentikTable('finCheques', { bulkDelete:{ action:'fin_txn_delete', body:t=>({id:t.id}), can:()=>perm('receipt.delete') || perm('payment.delete'), after:()=>Promise.all([loadFinData(), INV.loaded ? loadInvData() : null]) }, cols, list, select:true, lockType:'txn', emptyText:'چکی ثبت نشده', rowClick:t=>`openFinTxn(${t.id})` })}` }) + chqSpendFormHtml();

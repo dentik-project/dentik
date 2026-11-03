@@ -9,6 +9,30 @@ function cx_ensure($pdo) {
         $pdo->exec("INSERT IGNORE INTO cx_canvas (phase) VALUES ('before'), ('during'), ('after')");
     } catch (PDOException $e) {}
 }
+
+/* تبلیغِ دارای مبلغ → یک سند «پرداخت» با سرفصل تبلیغات (در فهرست پرداخت‌ها دیده می‌شود). ref = 'a:ID' (ads) یا 'm:ID' (mkt_ads).
+   حساب پرداخت: اولین حساب بانکی فعال (وگرنه اولین حساب فعال)؛ سند ساخته‌شده مثل هر پرداخت دیگر قابل ویرایش است. حذف تبلیغ سند را حذف نمی‌کند. */
+function ad_sync_payment($pdo, $ref, $year, $month, $day, $cost, $title) {
+    $cost = (int)$cost; if ($cost <= 0) return false;
+    try {
+        if (!$pdo->query("SHOW COLUMNS FROM fin_transactions LIKE 'ad_ref'")->fetch()) return false;
+        $st = $pdo->prepare("SELECT id, locked_at, reconciled FROM fin_transactions WHERE ad_ref=? LIMIT 1"); $st->execute([$ref]); $ex = $st->fetch();
+        $year = fa2en((string)$year); $day = fa2en((string)$day);
+        $dk = fin_date_key($year, $month, $day);
+        $note = mb_substr('تبلیغات: ' . trim((string)$title), 0, 480);
+        if ($ex) {
+            if (empty($ex['locked_at']) && empty($ex['reconciled'])) $pdo->prepare("UPDATE fin_transactions SET amount=?, year=?, month=?, day=?, date_key=?, note=? WHERE id=?")->execute([$cost, $year, $month, $day, $dk, $note, $ex['id']]);
+            return true;
+        }
+        $cat = $pdo->query("SELECT id FROM fin_categories WHERE type IN ('expense','balance') AND name LIKE '%تبلیغ%' ORDER BY (parent_id IS NULL), id LIMIT 1")->fetchColumn();
+        $acc = $pdo->query("SELECT id, unit_id FROM fin_accounts WHERE active=1 AND kind IN ('bank','cash','pos') ORDER BY (kind='bank') DESC, sort_order, id LIMIT 1")->fetch();
+        if (!$cat || !$acc) return false;
+        $st = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_transactions WHERE year=?"); $st->execute([$year]);
+        $pdo->prepare("INSERT INTO fin_transactions (kind, year, month, day, date_key, amount, account_id, category_id, unit_id, method, status, note, doc_no, created_by, ad_ref) VALUES ('payment',?,?,?,?,?,?,?,?,'transfer','done',?,?,?,?)")
+            ->execute([$year, $month, $day, $dk, $cost, (int)$acc['id'], (int)$cat, $acc['unit_id'] ?: null, $note, (int)$st->fetchColumn(), $_SESSION['user_id'] ?? null, $ref]);
+        return true;
+    } catch (PDOException $e) { return false; }
+}
 switch ($action) {
     // ---------- CHANNEL DATA (funnel entry + reports) ----------
     case 'channel_data_get': {
@@ -58,9 +82,11 @@ switch ($action) {
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE ads SET year=?, month=?, day=?, channel=?, cost=?, type=?, output=?, note=? WHERE id=?");
             $stmt->execute([$in['year'], $in['month'], $in['day'], $in['channel'], (int)$in['cost'], $in['type'] ?? '', (int)($in['output'] ?? 0), $in['note'] ?? '', $in['id']]);
+            ad_sync_payment($pdo, 'a:' . (int)$in['id'], $in['year'], $in['month'], $in['day'], $in['cost'], $in['channel'] . ' ' . ($in['type'] ?? ''));
         } else {
             $stmt = $pdo->prepare("INSERT INTO ads (year, month, day, channel, cost, type, output, note) VALUES (?,?,?,?,?,?,?,?)");
             $stmt->execute([$in['year'], $in['month'], $in['day'], $in['channel'], (int)$in['cost'], $in['type'] ?? '', (int)($in['output'] ?? 0), $in['note'] ?? '']);
+            ad_sync_payment($pdo, 'a:' . (int)$pdo->lastInsertId(), $in['year'], $in['month'], $in['day'], $in['cost'], $in['channel'] . ' ' . ($in['type'] ?? ''));
         }
         reply(['ok' => true]);
     }
@@ -160,11 +186,30 @@ switch ($action) {
         } else {
             $stmt = $pdo->prepare("INSERT INTO mkt_ads (year, month, day, year_to, month_to, day_to, title, channel_id, campaign_id, type, input, input_type, cost, output, output_type, note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
             $stmt->execute([$in['year'], $in['month'], $in['day'], $in['yearTo'] ?: null, $in['monthTo'] ?: null, $in['dayTo'] ?: null, $in['title'] ?? '', (int)$in['channelId'], $campaignId, $in['type'] ?? '', $inputVal, $in['inputType'] ?? '', (int)$in['cost'], (int)($in['output'] ?? 0), $in['outputType'] ?? '', $in['note'] ?? '']);
-            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+            $newAd = (int)$pdo->lastInsertId();
+            ad_sync_payment($pdo, 'm:' . $newAd, $in['year'], $in['month'], $in['day'], $in['cost'] ?? 0, $in['title'] ?? '');
+            reply(['ok' => true, 'id' => $newAd]);
         }
+        ad_sync_payment($pdo, 'm:' . (int)$in['id'], $in['year'], $in['month'], $in['day'], $in['cost'] ?? 0, $in['title'] ?? '');
         reply(['ok' => true, 'id' => (int)$in['id']]);
     }
 
+    // تبلیغ‌هایی که مبلغ دارند ولی سند پرداخت ندارند (قبل از این قابلیت ثبت شده‌اند): یک‌بار برایشان سند پرداخت ساخته می‌شود
+    case 'ads_sync_payments': {
+        need($pdo, 'payment.create');
+        $n = 0;
+        try {
+            foreach ($pdo->query("SELECT id, year, month, day, channel, type, cost FROM ads WHERE cost>0")->fetchAll() as $a) {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM fin_transactions WHERE ad_ref=?"); $st->execute(['a:' . $a['id']]);
+                if (!(int)$st->fetchColumn() && ad_sync_payment($pdo, 'a:' . $a['id'], $a['year'], $a['month'], $a['day'], $a['cost'], $a['channel'] . ' ' . $a['type'])) $n++;
+            }
+            foreach ($pdo->query("SELECT id, year, month, day, title, cost FROM mkt_ads WHERE cost>0")->fetchAll() as $a) {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM fin_transactions WHERE ad_ref=?"); $st->execute(['m:' . $a['id']]);
+                if (!(int)$st->fetchColumn() && ad_sync_payment($pdo, 'm:' . $a['id'], $a['year'], $a['month'], $a['day'], $a['cost'], $a['title'])) $n++;
+            }
+        } catch (PDOException $e) { fail('اول مایگریشن 0112 را اجرا کنید', 500); }
+        reply(['ok' => true, 'created' => $n]);
+    }
     // ---------- AD TYPES (انواع تبلیغات) ----------
     case 'ad_types_list': {
         require_login();

@@ -132,6 +132,21 @@ async function coaExcelUpload(input){
 }
 
 /* ======================= سند حسابداری دستی ======================= */
+/* حساب‌های «اسناد دریافتنی / پرداختنی» تفصیل‌پذیر نیستند (شخص روی ردیفشان گذاشته نمی‌شود) */
+function fjNoDetail(code){
+  const c = String(code||''); if(!c) return false;
+  return (FIN.coa||[]).some(a=>a.code && c.startsWith(String(a.code)) && /اسناد\s*(دریافتنی|پرداختنی)/.test(a.name||''));
+}
+/* سندهای دستیِ قبلی که روی این حساب‌ها تفصیل دارند: برای اصلاح فهرست می‌شوند */
+function fjDetailViolations(){
+  const out = [];
+  (FIN.journals||[]).forEach(j=>{ if((j.lines||[]).some(l=>l.personId && fjNoDetail(l.code))) out.push(j); });
+  return out;
+}
+function fjDetailNote(){
+  const v = fjDetailViolations(); if(!v.length) return '';
+  return `<div class="tf-note tf-keep" style="margin-bottom:10px;color:#B45309">${fmtNum(v.length)} سند دستی روی حساب‌های «اسناد دریافتنی / پرداختنی» تفصیل (شخص) دارد؛ این حساب‌ها تفصیل‌پذیر نیستند و باید اصلاح شوند: ${v.slice(0, 30).map(j=>`<a class="cust-link" onclick="openFinJournal(${j.id})">سند ${faDigits(j.docNo||j.id)}</a>`).join('، ')}${v.length>30 ? ' …' : ''}</div>`;
+}
 const fjEmptyLine = () => ({ code:'', personId:'', debit:0, credit:0, note:'' });
 function openFinJournal(id){
   const j = id==='new' ? null : (FIN.journals||[]).find(x=>x.id===+id); if(id!=='new' && !j) return;
@@ -169,7 +184,7 @@ function finJournalFormHtml(){
   const row = (l, i) => `<tr>
     <td class="num ip-n">${faDigits(i+1)}</td>
     <td><input id="fj-${i}-code" class="inv-in" data-no-value-restore data-lp="fjacc" autocomplete="off" onfocus="lpOpen(this)" oninput="lpOpen(this)" onclick="lpOpen(this)" placeholder="کد یا نام حساب معین" value="${(()=>{ const a = accs.find(x=>x.code===String(l.code)); return a ? fjAccLabel(a).replace(/"/g,'&quot;') : ''; })()}"/></td>
-    <td><input id="fj-${i}-person" class="inv-in" data-no-value-restore data-lp="fjperson" autocomplete="off" onfocus="lpOpen(this)" oninput="lpOpen(this)" onclick="lpOpen(this)" placeholder="—" value="${(()=>{ const c = custByIdS(l.personId); return c ? c.name.replace(/"/g,'&quot;') : ''; })()}"/></td>
+    <td><input id="fj-${i}-person" class="inv-in" data-no-value-restore data-lp="fjperson" autocomplete="off" ${fjNoDetail(l.code) ? 'disabled title="این حساب تفصیل‌پذیر نیست"' : ''} onfocus="lpOpen(this)" oninput="lpOpen(this)" onclick="lpOpen(this)" placeholder="—" value="${(()=>{ const c = custByIdS(l.personId); return c ? c.name.replace(/"/g,'&quot;') : ''; })()}"/></td>
     <td><input id="fj-${i}-note" class="inv-in" data-no-value-restore value="${String(l.note||'').replace(/"/g,'&quot;')}" placeholder="—"/></td>
     <td>${money(i, 'debit', l.debit)}</td><td>${money(i, 'credit', l.credit)}</td>
     <td><button type="button" class="ip-del" title="حذف ردیف" onclick="fjDel(${i})">×</button></td></tr>`;
@@ -193,6 +208,7 @@ async function saveFinJournal(){
   const leaves = coaLeaves();
   const bad = state.fjLines.findIndex(l=>!l.code && (l.debit || l.credit));
   if(bad>=0){ alert(`ردیف ${faDigits(bad+1)}: حساب معین را از فهرست انتخاب کنید.`); return; }
+  { const bd = state.fjLines.findIndex(l=>l.personId && fjNoDetail(l.code)); if(bd>=0){ alert(`ردیف ${faDigits(bd+1)}: حساب «اسناد دریافتنی / پرداختنی» تفصیل‌پذیر نیست؛ شخص را از این ردیف بردارید.`); return; } }
   const lines = state.fjLines.filter(l=>l.code && (l.debit || l.credit)).map(l=>({ code:l.code, name:(leaves.find(a=>a.code===l.code)||{}).name || l.code, personId:l.personId||null, debit:+l.debit||0, credit:+l.credit||0, note:l.note }));
   if(lines.some(l=>l.debit && l.credit)){ alert('هر ردیف فقط بدهکار یا بستانکار است.'); return; }
   if(lines.length<2){ alert('سند حداقل دو ردیف با مبلغ دارد.'); return; }

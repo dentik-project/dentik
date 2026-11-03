@@ -231,6 +231,7 @@ function acctDocsHtml(){
     rptMoneyCol('amount', 'مبلغ سند', sum),
   ];
   return rptShell('سند حسابداری', `<span data-nokpi hidden></span>${dentikTable('acctDocs', { cols, list, totals:true, paging:true, emptyText:'در این بازه سندی نیست', rowClick:e=>`acctDocOpen(${e.no})` })}
+    ${fjDetailNote()}
     ${rptNote('هر ردیف یک سند حسابداری است (خودکارِ فاکتور، دریافت و پرداخت، انبار، حقوق یا دستی). روی سند بزنید تا روکش سند باز شود (سند دستی همان‌جا ویرایش می‌شود)؛ روی هر قلم بزنید تا سند مرتبطش (فاکتور، دریافت، …) باز شود.')}`,
     perm('journal.create') ? `<button class="btn" onclick="openFinJournal('new')">+ سند</button>` : '');
 }
