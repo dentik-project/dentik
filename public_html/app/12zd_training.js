@@ -276,5 +276,5 @@ function trnSaveLesson(){ const F = state.trnForm;
   const links = trnV('trn-f-links').split('\n').map(l=>{ const i = l.indexOf('|'); return i<0 ? { title:'', url:l.trim() } : { title:l.slice(0, i).trim(), url:l.slice(i+1).trim() }; }).filter(x=>x.url);
   trnSave('trn_lesson_save', { id:F.id||undefined, chapterId:F.parent, title:trnV('trn-f-title'), body:trnH('trn-f-body'), links, practice:trnParseQ(trnV('trn-f-prac')), taskText:trnH('trn-f-task') }); }
 /* آموزش از منابع انسانی جدا شد: منوی مستقل «آموزش» در app/12ze_learn.js */
-/* «قطع همکاری» همیشه آخرین گزینهٔ منوی منابع انسانی است */
-(function(){ const T = DOMAINS.hr && DOMAINS.hr.tabs; if(T) T.push(['termination','قطع همکاری', ()=>perm('termination.view'), 'hr', ()=>pageTerminationTab()]); })();
+/* «پایان همکاری» همیشه آخرین گزینهٔ منوی منابع انسانی است */
+(function(){ const T = DOMAINS.hr && DOMAINS.hr.tabs; if(T) T.push(['termination','پایان همکاری', ()=>perm('termination.view'), 'hr', ()=>pageTerminationTab()]); })();

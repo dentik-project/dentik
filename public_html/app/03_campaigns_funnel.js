@@ -401,9 +401,9 @@ function pageServicesTab(){
     emptyProcMsg:'فرایند «خدمات» تعریف نشده — از صفحهٔ فرایندها آن را بسازید.', emptyListMsg:'هنوز خدماتی ثبت نشده',
   });
 }
-/* منابع انسانی › قطع همکاری: اجراهای فرایند «پایان همکاری» */
+/* منابع انسانی › پایان همکاری: اجراهای فرایند «پایان همکاری» */
 function pageTerminationTab(){
-  return processRunListPageHtml({ leadCols:[], title:'قطع همکاری', tableKey:'termination', proc:PROCESS_RUN_PAGES.termination.getProc(), canManage:perm('termination.create'), itemLabel:'پایان همکاری',
+  return processRunListPageHtml({ leadCols:[], title:'پایان همکاری', tableKey:'termination', proc:PROCESS_RUN_PAGES.termination.getProc(), canManage:perm('termination.create'), itemLabel:'پایان همکاری',
     emptyProcMsg:PROCESS_RUN_PAGES.termination.notFoundMsg, emptyListMsg:'هنوز همکاری‌ای قطع نشده' });
 }
 function setSettingsHubTab(t){ if(state.settingsHubTab!==t) state.settingsSubTab = null; state.settingsHubTab = t; render(); }
@@ -416,7 +416,7 @@ function settingsGroups(){
       ['units','واحدها', perm('businessUnit.view'), ()=>settingsBusinessHtml(true, false, false)],
       ['calendar','تقویم‌ها', perm('calendarSettings.view'), settingsCalendarHtml],
       /* واحد پول: فعلاً برای همه فقط ریال (تب انتخاب واحد برداشته شد) */
-      ['businesses','کسب‌وکارها', !!(state.authUser && state.authUser.canManageBusinesses), ()=>settingsBusinessesHtml()]]],
+      ['businesses','کسب‌وکارها', !!(state.authUser && state.authUser.canManageBusinesses && perm('business.manage')), ()=>settingsBusinessesHtml()]]],
     ['access','کاربران و دسترسی', [
       ['users','کاربرها', perm('user.view'), ()=>settingsUsersRolesHtml(true, false)],
       ['roles','نقش‌ها', perm('role.view'), ()=>settingsUsersRolesHtml(false, true)],

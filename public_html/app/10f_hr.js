@@ -147,7 +147,7 @@ const hrSubTabs = (tabs, cur, setter) => { if(HUB_CTX && tabs.length > 1) HUB_CT
 /* ---- پروندهٔ من ---- */
 function hrMeHtml(){
   const me = hrMe(), inbox = hrInbox();
-  const tabs = [...(me ? [['requests','درخواست‌ها'],['attendance','حضور'],['payslips','فیش حقوقی'],['bonus','پاداش']] : []), ...(inbox.length || hrMySubordinates().length || HR.approveAll ? [['inbox','کارتابل تأیید']] : [])];
+  const tabs = [...(me ? [['requests','درخواست‌ها'],['attendance','حضور'],['bonus','پاداش']] : []), ...(inbox.length || hrMySubordinates().length || HR.approveAll ? [['inbox','کارتابل تأیید']] : [])];
   if(!tabs.length) return pageShell({ body:'<div class="tf-note tf-keep">پروندهٔ کارمندی شما هنوز ثبت نشده است؛ مدیر منابع انسانی باید در «کارمندان» کاربر شما را به پرونده‌تان وصل کند.</div>' });
   let tab = state.hrMeTab; if(!tabs.some(t=>t[0]===tab)) tab = tabs[0][0];
   hrSubTabs(tabs, tab, 'setHrMeTab');
@@ -240,8 +240,6 @@ function hrEmployeesHtml(){
     { id:'leave', label:'مانده مرخصی تا پایان سال', defaultHidden:true, sort:e=>hrLeaveBalance(e).left, text:e=>hrDurDays(hrLeaveBalance(e).left), cell:e=>hrDurDays(hrLeaveBalance(e).left) },
     { id:'sickLeft', label:'مانده استعلاجی', defaultHidden:true, sort:e=>hrLeaveBalance(e).sickLeft, text:e=>hrDurDays(hrLeaveBalance(e).sickLeft), cell:e=>hrDurDays(hrLeaveBalance(e).sickLeft) },
     { id:'lateDed', label:'کسر کار بابت تأخیرات', defaultHidden:true, sort:e=>hrLeaveBalance(e).lateDays, text:e=>hrLeaveBalance(e).lateDays ? hrDurDays(hrLeaveBalance(e).lateDays) : '', cell:e=>hrLeaveBalance(e).lateDays ? hrDurDays(hrLeaveBalance(e).lateDays) : '—' },
-    ...(pay ? [{ id:'salary', label:'حقوق ماهانه', sort:e=>e.salary, text:e=>e.salary, cell:e=>e.salary ? fmtMoney(e.salary) : '—', total:L=>fmtMoney(L.reduce((s,e)=>s+e.salary, 0)) },
-      { id:'pct', label:'پورسانت ٪', defaultHidden:true, sort:e=>e.commissionPct, text:e=>e.commissionPct, cell:e=>e.commissionPct ? faDigits(e.commissionPct) : '—' }] : []),
   ];
   const st = getTableState('hrEmployees'); if(st.filters.status===undefined) st.filters.status = 'current';
   const list = HR.employees.filter(e=>!e.limited);
@@ -499,10 +497,6 @@ function hrEmpForm(e){
       <div class="field"><label>پایان قرارداد</label>${calendarPopupHtml('hrfe', e ? e.endYear : '', e ? e.endMonth : '', e ? e.endDay : '')}</div></div>
     ${st==='terminated' ? `<div class="sf-row"><div class="field"><label>تاریخ پایان همکاری</label>${calendarPopupHtml('hrfl', e ? e.leftYear : '', e ? e.leftMonth : '', e ? e.leftDay : '')}</div>
       <div class="field"><label>دلیل پایان همکاری</label><input id="hre-leftr" value="${hrQ(e && e.leftReason)}"/></div></div>` : ''}
-    ${HR.pay || HR.manage ? `${h('حقوق و بیمه')}<div class="sf-row"><div class="field"><label>حقوق ماهانه (خالص، تومان)</label><input id="hre-salary" class="num" inputmode="numeric" value="${e && e.salary ? moneyIn(e.salary) : ''}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''"/></div>
-      <div class="field"><label>پورسانت فروش (٪)</label><input id="hre-pct" class="num" value="${e && e.commissionPct ? faDigits(e.commissionPct) : ''}" oninput="faDigitsInput(this)"/></div></div>
-    <div class="sf-row"><div class="field"><label>شماره حساب / شبا</label><input id="hre-bank" class="num" value="${hrQ(e && faDigits(e.bankAccount))}" oninput="faDigitsInput(this)"/></div>
-      <div class="field"><label>شماره بیمه</label><input id="hre-ins" class="num" value="${hrQ(e && faDigits(e.insuranceNo))}" oninput="faDigitsInput(this)"/></div></div>` : ''}
     ${h('دسترسی به نرم‌افزار')}
     <div class="sf-row"><div class="field"><label>کاربر نرم‌افزار</label>${hrSel('hre-user', users, nu, `onchange="state.hrEmpUser=this.value;render()"`)}</div>
       <div class="field"><label>نقش (از سمت)</label><div class="tf-static">${p && p.roleId ? hrRoleName(p.roleId)||p.roleId : '—'}</div></div></div>

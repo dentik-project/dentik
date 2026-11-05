@@ -117,6 +117,7 @@ RPT_ITEM.stageChart = ['stageChart', 'فرم‌ها به تفکیک مراحل',
     const o = oldTabs[g];
     const vis = ()=>perm('report.' + g) && RPT_GROUPS[g].items.some(it=>it[2]());
     const page = o ? o[4] : ()=>{ invEnsure(); if(canFin()) finEnsure(); if(!MK.loaded) loadMkData().then(render); return pageRptGroup(g); };
-    return [g, label, finTab(g) && o ? ()=>o[2]() || (g==='treasury' && perm('petty.view')) : vis, o ? o[3] : (g==='person' ? 'marketingLab' : 'purchasing'), page];
+    /* تب مالیِ گزارش‌ها فقط وقتی دیده می‌شود که دست‌کم یک گزارش داخلش برای کاربر باز باشد (قبلاً فقط شرط کلی مالی بود و تب خالی می‌ماند) */
+    return [g, label, finTab(g) && o ? ()=>(o[2]() || (g==='treasury' && perm('petty.view'))) && RPT_GROUPS[g].items.some(it=>it[2]()) : vis, o ? o[3] : (g==='person' ? 'marketingLab' : 'purchasing'), page];
   });
 })();

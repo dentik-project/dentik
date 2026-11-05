@@ -35,6 +35,7 @@ switch ($action) {
     }
     case 'biz_switch': {
         require_login();
+        need($pdo, 'business.view');
         $id = (int)(input()['id'] ?? 0); $accts = dk_biz_accounts(); $r = dk_biz_row($id);
         if (!$r || !(int)$r['active'] || !isset($accts[$id])) fail('به این کسب‌وکار دسترسی ندارید', 403);
         $uid = (int)$accts[$id]['uid'];

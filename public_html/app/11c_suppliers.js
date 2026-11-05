@@ -21,7 +21,7 @@ function supplierStats(){
 const suppStars = n => n ? '★'.repeat(n) + '<span style="color:var(--border-strong)">' + '★'.repeat(5-n) + '</span>' : '<span class="fin-dim">—</span>';
 function pageSuppliersTab(){
   suppliersEnsure();
-  const st = supplierStats(), list = CUSTOMERS.filter(c=>c.personType==='supplier');
+  const st = supplierStats(), list = CUSTOMERS.filter(c=>personHasRole(c, 'supplier'));
   const D = c => SUPP.map[c.id] || {}, cats = c => (D(c).categories||[]).join('، ');
   const cols = [
     { id:'name', label:'تأمین‌کننده', align:'right', strong:true, keepDigits:true, filter:true, sort:personLabel, text:personLabel, cell:c=>customerLinkHtml(c.id, personLabel(c)) },

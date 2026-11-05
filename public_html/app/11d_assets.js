@@ -184,7 +184,7 @@ function assetFormHtml(){
   const isEdit = !!F.id, can = isEdit ? perm('asset.edit') : perm('asset.create'), money = (id, v, ph) => `<input id="${id}" class="num" inputmode="numeric" value="${v ? moneyIn(v) : ''}" placeholder="${ph||'۰'}" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):''" ${can ? '' : 'disabled'}/>`;
   const txt = (id, v, ph) => `<input id="${id}" value="${assetEsc(v)}" placeholder="${ph||''}" ${can ? '' : 'disabled'}/>`;
   const accOpts = sel => `<option value="">— انتخاب حساب —</option>` + (FIN.accounts||[]).filter(a=>a.active!==false || a.id===sel).map(a=>`<option value="${a.id}" ${a.id===sel ? 'selected' : ''}>${assetEsc(a.name)}</option>`).join('');
-  const sups = CUSTOMERS.filter(c=>!c.mergedInto && (c.personType==='supplier' || c.id===F.supplierId));
+  const sups = CUSTOMERS.filter(c=>!c.mergedInto && (personHasRole(c, 'supplier') || c.id===F.supplierId));
   const supName = F.supplierText!==undefined ? F.supplierText : ((custById(F.supplierId)||{}).name || '');
   const cats = [...new Set(ASSETS.list.map(a=>a.category).filter(Boolean).concat(['رایانه و تجهیزات اداری','اثاثه و منصوبات','ماشین‌آلات و ابزار کارگاه','وسایط نقلیه','ساختمان و تأسیسات']))];
   const tabs = [['info','مشخصات'], ['value','ارزش و استهلاک']].concat(isEdit ? [['schedule','جدول استهلاک'], ['events','کاهش ارزش / تجدید ارزیابی'], ['disposal','واگذاری']] : []);

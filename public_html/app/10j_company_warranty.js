@@ -188,6 +188,7 @@ function invPrintSettingsHtml(){
     ${img('logo', 'لوگو')}${img('sign', 'امضا')}${img('stamp', 'مهر')}
     <div class="pp-h">کاغذ</div>
     <div class="inv-mode tl-mode">${[['A4','A4'],['A5','A5']].map(([v, l])=>`<button type="button" class="${d.paper===v?'on':''}" onclick="invPrintPaper('${v}')">${l}</button>`).join('')}</div>
+    <label class="fin-check" style="display:flex;gap:8px;margin-top:8px"><input type="checkbox" ${printHeaderOn('form:sale') ? 'checked' : ''} onchange="togglePrintHeader('form:sale')"/> سربرگ پرینت (نام نرم‌افزار، تاریخ و ساعت)</label>
     <div class="pp-actions">${canEditInvoiceTpl() ? `<a href="#" onclick="event.preventDefault();closeSalePrint();openInvoiceTpl()">ویرایش قالب پرینت</a>` : ''}
       <span class="fin-dim">مشخصات فروشنده از «تنظیمات › عمومی › اطلاعات شرکت»</span>
       <button type="button" class="btn small" ${state.invPrintDirty ? '' : 'disabled'} onclick="invPrintCfgSave()">ثبت تنظیمات پرینت</button></div>
@@ -236,7 +237,7 @@ async function doSalePrint(){
   api('sale_print_meta_save', {method:'POST', body:{ id:s.id, meta:m }}).catch(()=>{});
   const html = saleInvoiceHtml(s.id, m);
   state.salePrint = null; state.salePrintMeta = null; state.invPrintDraft = null; state.invPrintDirty = false; render();
-  if(P.mode==='pdf') renderPdfFromHtml(html, `dentik-فاکتور-${s.customerName||s.id}.pdf`, 'portrait'); else printHtmlInPage(html);
+  if(P.mode==='pdf') renderPdfFromHtml(html, `dentik-فاکتور-${s.customerName||s.id}.pdf`, 'portrait'); else printHtmlInPage(html, { header:printHeaderOn('form:sale') });
   return true;
 }
 

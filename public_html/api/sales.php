@@ -2,13 +2,15 @@
 // Dentik API — فروش: اشخاص و فروش‌ها
 // Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
 
+// ستون person_roles (0120): تا مایگریشن اجرا نشده فهرست اشخاص مثل قبل کار می‌کند
+function cust_has_roles($pdo) { static $has = null; if ($has === null) { try { $has = (bool)$pdo->query("SHOW COLUMNS FROM customers LIKE 'person_roles'")->fetch(); } catch (PDOException $e) { $has = false; } } return $has; }
 switch ($action) {
     // ---------- CUSTOMERS (مشتریان) ----------
     case 'customers_list': {
         require_login();
         // شخصِ ادغام‌شده در شخص دیگر (0021) در فهرست‌ها نمی‌آید؛ همین‌جا کنار گذاشته می‌شود تا حجم کمتر شود
         // فقط ستون‌هایی که برنامه می‌خواند (۲۸ هزار شخص: حجم و زمان کمتر)
-        $cols = 'id, name, phone, city, address, birth_year, birth_month, birth_day, channel_id, acq_year, acq_month, acq_day, owner_user_id, occupation, national_id, note, person_type, referrer_id, company';
+        $cols = 'id, name, phone, city, address, birth_year, birth_month, birth_day, channel_id, acq_year, acq_month, acq_day, owner_user_id, occupation, national_id, note, person_type, referrer_id, company' . (cust_has_roles($pdo) ? ', person_roles' : '');
         // همهٔ اشخاص برای انتخاب در فرم‌ها و نام در اسناد می‌آیند؛ «_v» یعنی در دامنهٔ مشاهدهٔ لید/مشتری/تأمین‌کننده (فهرست شخص فقط همین‌ها)
         $flag = fn($rows) => scope_flag($rows, fn($r) => person_entity($r['person_type'] ?? null), fn($r) => [$r['owner_user_id'] ?? null]);
         // همگام‌سازی تدریجی (0049): برنامه نسخه‌ای محلی نگه می‌دارد و فقط ردیف‌های تغییرکرده از «since» را می‌گیرد.
@@ -36,7 +38,7 @@ switch ($action) {
     // یک شخص (بعد از ثبت/ویرایش، به‌جای خواندن دوبارهٔ همهٔ اشخاص)
     case 'customers_get': {
         require_login();
-        $cols = 'id, name, phone, city, address, birth_year, birth_month, birth_day, channel_id, acq_year, acq_month, acq_day, owner_user_id, occupation, national_id, note, person_type, referrer_id, company, merged_into';
+        $cols = 'id, name, phone, city, address, birth_year, birth_month, birth_day, channel_id, acq_year, acq_month, acq_day, owner_user_id, occupation, national_id, note, person_type, referrer_id, company, merged_into' . (cust_has_roles($pdo) ? ', person_roles' : '');
         $st = $pdo->prepare("SELECT $cols FROM customers WHERE id=?"); $st->execute([(int)($_GET['id'] ?? 0)]);
         $rows = $st->fetchAll();
         reply(scope_flag($rows, fn($r) => person_entity($r['person_type'] ?? null), fn($r) => [$r['owner_user_id'] ?? null]));

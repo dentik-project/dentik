@@ -241,24 +241,32 @@ function openPrintDialog(kind, key, mode, opt){
   render();
 }
 function closePrintDialog(){ state.printDlg = null; render(); }
+/* سربرگ پرینت (نام نرم‌افزار + تاریخ و ساعت): پیش‌فرض روشن؛ فقط برای فاکتور فروش و پیش‌فاکتور پیش‌فرض خاموش. پایین برگه همیشه خالی و تمیز است (حاشیهٔ مرورگر صفر) */
+function printHeaderOn(pkey){ const c = TABLE_SETTINGS[printCfgKey(pkey)]; if(c && typeof c.hdr==='boolean') return c.hdr; return !/^form:(sale|proforma)/.test(String(pkey||'')); }
+async function togglePrintHeader(pkey){
+  const k = printCfgKey(pkey), c = TABLE_SETTINGS[k] || {}, hidden = Array.isArray(c.hidden) ? c.hidden : [], hdr = !printHeaderOn(pkey);
+  TABLE_SETTINGS[k] = { hidden, hdr }; render();
+  try{ await api('print_settings_save', {method:'POST', body:{key:k, config:{hidden, hdr}}}); }catch(e){ showToast('خطا در ثبت تنظیمات پرینت'); }
+}
 async function togglePrintField(fkey){
   const d = state.printDlg; if(!d) return;
   const k = printCfgKey(d.pkey);
   const hidden = printHidden(d.pkey).slice();
   const i = hidden.indexOf(fkey); if(i>=0) hidden.splice(i,1); else hidden.push(fkey);
-  TABLE_SETTINGS[k] = { hidden };
+  const hc = (TABLE_SETTINGS[k] || {}).hdr; TABLE_SETTINGS[k] = typeof hc==='boolean' ? { hidden, hdr:hc } : { hidden };
   render();
-  try{ await api('print_settings_save', {method:'POST', body:{key:k, config:{hidden}}}); }catch(e){ showToast('خطا در ثبت تنظیمات پرینت'); }
+  try{ await api('print_settings_save', {method:'POST', body:{key:k, config:TABLE_SETTINGS[k]}}); }catch(e){ showToast('خطا در ثبت تنظیمات پرینت'); }
 }
 function printDialogHtml(){
   const d = state.printDlg; if(!d) return '';
   const hidden = printHidden(d.pkey);
   const rows = d.fields.map(f=>`<div class="pr-row" onclick="togglePrintField('${String(f.key).replace(/'/g,"\\'")}')"><span>${f.shown}</span><button type="button" class="dt-switch ${hidden.includes(f.key)?'':'on'}"></button></div>`).join('')
     || '<div style="color:var(--ink-faint);font-size:13px">فیلدی برای پرینت پیدا نشد</div>';
+  const hdrRow = `<div class="pr-row" onclick="togglePrintHeader('${String(d.pkey).replace(/'/g,"\\'")}')"><span>سربرگ: نام نرم‌افزار، تاریخ و ساعت</span><button type="button" class="dt-switch ${printHeaderOn(d.pkey) ? 'on' : ''}"></button></div>`;
   return stdFormHtml({ entity: d.mode==='pdf' ? 'دانلود PDF' : 'پرینت', isEdit:true, name:d.title, width:420, z:1500, noPrint:true,
     onSave:'runPrint()', saveLabel: d.mode==='pdf' ? 'دانلود' : 'پرینت', onClose:'closePrintDialog',
     tools: d.mode==='pdf' ? `<button type="button" class="sf-ico" title="پرینت" onclick="state.printDlg.mode='print';runPrint()">${ICO.print}</button>` : `<button type="button" class="sf-ico" title="دانلود PDF" onclick="state.printDlg.mode='pdf';runPrint()">${ICO.pdf}</button>`,
-    body:`<div class="tf-note" style="margin-top:0">فیلدهایی که روشن باشند پرینت می‌شوند — انتخاب‌ها برای همین ${d.kind==='form'?'فرم':'جدول'} ذخیره می‌شود.</div><div class="pr-list">${rows}</div>` });
+    body:`<div class="tf-note" style="margin-top:0">فیلدهایی که روشن باشند پرینت می‌شوند — انتخاب‌ها برای همین ${d.kind==='form'?'فرم':'جدول'} ذخیره می‌شود.</div><div class="pr-list">${hdrRow}${rows}</div>` });
 }
 function printDocHtml(d){
   const hidden = printHidden(d.pkey);
@@ -298,7 +306,7 @@ function runPrint(){
   const wide = d.kind==='table' && tablePrintCols(d.key).filter(c=>!printHidden(d.pkey).includes(c.key)).length > 7;
   closePrintDialog();
   if(d.mode==='pdf') renderPdfFromHtml(html, `dentik-${d.title}.pdf`, wide? 'landscape' : 'portrait');
-  else printHtmlInPage(html);
+  else printHtmlInPage(html, { header:printHeaderOn(d.pkey) });
 }
 /* بافر مقدارهای فیلدهای اضافه: scope «xf» در fieldHtml/fieldCtx */
 const XF_BUF = [];
@@ -564,7 +572,7 @@ function mapCustomerRow(c){ return {
   acqYear:c.acq_year||'', acqMonth:c.acq_month||'', acqDay:c.acq_day||'',
   ownerId: c.owner_user_id? String(c.owner_user_id) : '',
   occupation:c.occupation||'', nationalId:c.national_id||'', note:c.note||'',
-  personType: c.person_type||'', referrerId: c.referrer_id? +c.referrer_id : null, company:c.company||'',
+  personType: c.person_type||'', personRoles: c.person_roles||'', referrerId: c.referrer_id? +c.referrer_id : null, company:c.company||'',
 }; }
 /* بعد از ثبت یا ویرایش یک شخص فقط همان شخص از سرور خوانده و در فهرست جایگزین می‌شود (فهرست کامل اشخاص ~۱ مگابایت است) */
 async function refreshCustomer(id){
@@ -853,10 +861,11 @@ function pdfWrapWords(root){
   });
 }
 /* پرینت استاندارد: همان برگه داخل خود صفحه پرینت می‌شود (فونت و حاشیه‌ها همان نرم‌افزار؛ بقیهٔ صفحه در پرینت پنهان است) */
-function printHtmlInPage(html){
+function printHtmlInPage(html, opt){
   let root = document.getElementById('print-root');
   if(!root){ root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
-  root.innerHTML = `<div class="pdf-export pdf-sheet" dir="rtl">${curText(html)}</div>`;
+  const hdr = !(opt && opt.header===false) ? (()=>{ const n = new Date(), f = isoToFaDateTime(new Date(n.getTime() - n.getTimezoneOffset()*60000).toISOString().slice(0, 19).replace('T', ' ')); return `<div class="pr-hdr"><b>DENTIK</b><span>${faDigits(f.date)} ${faDigits(f.time||'')}</span></div>`; })() : '';
+  root.innerHTML = `<div class="pdf-export pdf-sheet" dir="rtl">${hdr}${curText(html)}</div>`;
   document.body.classList.add('printing');
   const done = ()=>{ document.body.classList.remove('printing'); root.innerHTML = ''; window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);

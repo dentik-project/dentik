@@ -5,7 +5,7 @@ const BIZ = { list:null, busy:false, form:null, users:null, roles:null };
 const bizOf = () => (state.authUser && state.authUser.business) || { id:1, name:'' };
 const bizList = () => (state.authUser && state.authUser.businesses) || [];
 function bizSelectHtml(){
-  const L = bizList(), cur = bizOf(); if(!state.authUser || !L.length) return '';
+  const L = bizList(), cur = bizOf(); if(!state.authUser || !L.length || !perm('business.view')) return '';
   return `<select class="sb-sel sb-biz" title="کسب‌وکار" onchange="switchBusiness(this.value)">${L.map(b=>`<option value="${b.id}" ${+b.id===+cur.id ? 'selected' : ''}>${formEsc(b.name)}</option>`).join('')}</select>`;
 }
 async function switchBusiness(id){

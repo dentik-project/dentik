@@ -186,7 +186,7 @@ async function loadPermRegistry(){
    مشاهده (موارد خودش) · تیم (خودش و زیرمجموعه) · همه · ثبت · ویرایش · حذف · چاپ · PDF · اکسل · آپلود گروهی · سایر.
    ستون‌های هر گروه فقط آن‌هایی‌اند که در آن گروه به کار رفته‌اند؛ گروهِ تک‌بخشی (داشبورد، گزارش، …) هر امکانش یک ستون است.
    هر جای نرم‌افزار که آن بخش دیده یا ثبت شود همین تیک‌ها تعیین می‌کند؛ تب و منو از روی «مشاهده» ساخته می‌شوند. */
-const PERM_STD = [['view','مشاهده'],['team','تیم'],['all','همه'],['create','ثبت'],['edit','ویرایش'],['delete','حذف'],['print','چاپ'],['pdf','PDF'],['excel','اکسل'],['import','آپلود گروهی']];
+const PERM_STD = [['view','مشاهده'],['team','تیم'],['all','همه'],['create','ثبت'],['edit','ویرایش'],['delete','حذف'],['print','پرینت'],['pdf','PDF'],['excel','اکسل'],['import','آپلود گروهی']];
 const PERM_STD_KEYS = PERM_STD.map(x=>x[0]);
 function permCatalog(){
   const R = (PERM_REGISTRY||[]).filter(r=>+r.scheme===2);
@@ -218,7 +218,8 @@ const PERM_LAYOUT = [
   ['فروش', ['proforma', 'saleInvoice', 'saleReturn', 'invoiceTemplate']],
   ['خدمات', ['serviceForm', 'serviceInvoice', 'warranty']],
   ['مالی', ['receipt', 'payment', 'transfer', 'cheque', 'petty', 'finAccount', 'finCategory', 'budget', 'finScope']],
-  ['حسابداری', ['journal', 'payroll', 'coa', 'approval', 'finSettings']],
+  ['حسابداری', ['journal', 'coa', 'approval', 'finSettings']],
+  ['حقوق', ['payroll']],
   ['منابع انسانی', ['attendance', 'shift', 'leave', 'advance', 'bonus', 'employee', 'position', 'resume', 'termination', 'hrSettings']],
   ['آموزش', ['training', 'trainingCourse', 'trainingReview', 'trainingReport']],
   ['شخص', ['lead', 'customer', 'supplier', 'personEmployee']],
@@ -226,9 +227,9 @@ const PERM_LAYOUT = [
   ['محصول', ['product', 'productCategory', 'priceBuy', 'priceSell', 'priceService', 'serial']],
   ['تیکت', ['ticket']],
   ['گزارش', ['report', 'repPerf', 'repPerson', 'repCrm', 'repMkt', 'repSite', 'repSales', 'repServices', 'repPurchase', 'repStock', 'repProduct', 'repTreasury', 'repStatements', 'repHr']],
-  ['تنظیمات', ['company', 'businessUnit', 'calendarSettings', 'user', 'role', 'audit', 'system']],
+  ['تنظیمات', ['company', 'business', 'businessUnit', 'calendarSettings', 'user', 'role', 'audit', 'system']],
 ];
-const PERM_RELABEL = { protocol:'پروتکل', repPerf:'گزارش‌های عملیات', personEmployee:'کارمند (تب «شخص»)', employee:'پروندهٔ کارمند (منابع انسانی)', termination:'قطع همکاری', training:'آموزش من (یادگیرنده)', trainingCourse:'مدیریت مسیر و ماژول‌های آموزشی', trainingReview:'مربی: تأیید تمرین، سنجش و بازخورد (همهٔ افراد)', trainingReport:'گزارش آموزش', report:'خروجی گزارش‌ها (اکسل و PDF)' };
+const PERM_RELABEL = { protocol:'پروتکل', repPerf:'گزارش‌های عملیات', personEmployee:'کارمند (تب «شخص»)', employee:'پروندهٔ کارمند (منابع انسانی)', termination:'پایان همکاری', business:'کسب‌وکارها', training:'آموزش من (یادگیرنده)', trainingCourse:'مدیریت مسیر و ماژول‌های آموزشی', trainingReview:'مربی: تأیید تمرین، سنجش و بازخورد (همهٔ افراد)', trainingReport:'گزارش آموزش', report:'خروجی گزارش‌ها (اکسل و PDF)' };
 function permLayout(groups){
   const all = groups.flatMap(g=>g.items.map(r=>Object.assign(r, PERM_RELABEL[r.key] ? { label:PERM_RELABEL[r.key] } : {})));
   const by = new Map(all.map(r=>[r.key, r])), used = new Set(), out = [];
@@ -906,12 +907,12 @@ function pageFeedbackAdmin(){
   const cols = [
     { id:'title', label:'عنوان', align:'right', strong:true, sort:titleOf, filter:true, text:titleOf, clip:false,
       cell:f=>`<span style="display:inline-flex;align-items:center;gap:10px;max-width:320px"><span class="desk-check ${f.status==='done'?'done':''}" title="${f.status==='done'?'بازگشایی':'انجام شد'}" onclick="event.stopPropagation();toggleFeedbackDone(${f.id})">${f.status==='done'?ICO.checkmark:''}</span><span class="dt-clip" data-tip="${titleOf(f).replace(/"/g,'&quot;')}">${titleOf(f)}</span></span>` },
+    { id:'status', label:'وضعیت', width:140, sort:f=>f.status, cell:f=>`<select class="fb-status st-${f.status}" onclick="event.stopPropagation()" onchange="changeFeedbackStatus(${f.id}, this.value)">${Object.entries(FEEDBACK_STATUS).map(([k,l])=>`<option value="${k}" ${f.status===k?'selected':''}>${l}</option>`).join('')}</select>` },
     { id:'text', label:'شرح', align:'right', filter:true, text:f=>f.text||'', cell:f=>(f.text||'—').replace(/</g,'&lt;') },
     { id:'pri', label:'اولویت', width:90, filter:'select', options:[['all','همه'], ...Object.entries(FEEDBACK_PRIORITY)], match:(f, v)=>(f.priority||'medium')===v, sort:f=>FB_PRI_RANK[f.priority||'medium'], text:f=>FEEDBACK_PRIORITY[f.priority||'medium'], cell:f=>fbPriorityPill(f.priority) },
     { id:'date', label:'تاریخ', width:100, sort:f=>`${f.year}-${String(MONTHS.indexOf(f.month)+1).padStart(2,'0')}-${String(parseFa(f.day)).padStart(2,'0')}`, cell:dateOf },
     { id:'user', label:'ثبت‌کننده', width:130, sort:f=>f.fullName||'', filter:true, text:f=>f.fullName||'', cell:f=>f.fullName||'—' },
     { id:'assignee', label:'مسئول', width:130, sort:f=>nameOf(f.assigneeId||defaultAdminUserId()), cell:f=>nameOf(f.assigneeId||defaultAdminUserId()) },
-    { id:'status', label:'وضعیت', width:140, sort:f=>f.status, cell:f=>`<select class="fb-status st-${f.status}" onclick="event.stopPropagation()" onchange="changeFeedbackStatus(${f.id}, this.value)">${Object.entries(FEEDBACK_STATUS).map(([k,l])=>`<option value="${k}" ${f.status===k?'selected':''}>${l}</option>`).join('')}</select>` },
     ...(activeTab==='done' ? [ { id:'note', label:'نتیجه', align:'right', text:f=>f.resolutionNote||'', cell:f=>(f.resolutionNote||'—').replace(/</g,'&lt;') } ] : []),
   ];
   const key = 'feedback-'+activeTab;

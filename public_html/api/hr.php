@@ -291,6 +291,12 @@ switch ($action) {
     }
 
     // ---------- حقوق ماهانه ----------
+    // اطلاعات پرداخت کارمند (ماژول مستقل «حقوق»): حقوق پایه، درصد پورسانت، شماره حساب/شبا، شمارهٔ بیمه
+    case 'hr_pay_info_save': {
+        need($pdo, 'payroll.edit'); $in = input(); $id = (int)($in['id'] ?? 0); if (!$id) fail('کارمند را انتخاب کنید');
+        $pdo->prepare("UPDATE hr_employees SET salary=?, commission_pct=?, bank_account=?, insurance_no=? WHERE id=?")->execute([max(0, (int)preg_replace('/\D/', '', fa2en((string)($in['salary'] ?? 0)))), max(0, min(100, (float)fa2en((string)($in['commissionPct'] ?? 0)))), mb_substr(trim((string)($in['bankAccount'] ?? '')), 0, 60), mb_substr(trim((string)($in['insuranceNo'] ?? '')), 0, 40), $id]);
+        reply(['ok' => true]);
+    }
     case 'hr_payroll_save': {   // ردیف‌های یک ماه (همه یکجا)
         need($pdo, 'payroll.edit');
         $in = input(); $y = fa2en((string)($in['year'] ?? '')); $m = (string)($in['month'] ?? '');

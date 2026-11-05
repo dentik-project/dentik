@@ -128,21 +128,25 @@ function rptStockAtHtml(mode){
   mode = mode || 'qty';
   const P = rptPeriod(), endK = rptEndKey(P), { st } = invCompute(), allWhs = WAREHOUSES.length ? WAREHOUSES : [{ id:whMain(), name:'انبار اصلی' }];
   /* فیلتر انبار (پویا از فهرست انبارها) فقط در گزارش به تفکیک انبار */
-  const selWh = mode==='wh' ? String(state.rptStkWh || '') : '', whs = selWh ? allWhs.filter(w=>String(w.id)===selWh) : allWhs;
-  const whPickHtml = mode==='wh' ? `<div style="margin:0 0 10px">${pgSelectHtml('rptStkWh', [['','همهٔ انبارها'], ...allWhs.map(w=>[String(w.id), w.name])], selWh, "state.rptStkWh='%V%';render()")}</div>` : '';
+  const selWh = whMany() ? String(state.rptStkWh || '') : '', whs = selWh && mode==='wh' ? allWhs.filter(w=>String(w.id)===selWh) : allWhs;
+  const whPickHtml = whMany() ? `<div style="margin:0 0 10px">${pgSelectHtml('rptStkWh', [['','همهٔ انبارها'], ...allWhs.map(w=>[String(w.id), w.name])], selWh, "state.rptStkWh='%V%';render()")}</div>` : '';
   const list = invStockProducts().map(p=>{ const s = st[p.id]; if(!s) return null; const rows = s.rows.filter(e=>e.key<=endK); if(!rows.length) return null;
     const last = rows[rows.length-1], w = {}; rows.forEach(e=>{ w[e.wh] = (w[e.wh]||0) + e.qty; });
     return Object.assign({ p, w, qty:last.balance, avg:last.avg, last:last.last, value:Math.max(0, last.balance)*last.unit }, (()=>{ const f = invStockFlow(p.id, 0, P.a, P.b); return { open:f.open, inQ:f.inQ, outQ:f.outQ, openV:f.openV, inV:f.inV, outV:f.outV, unit:f.unit }; })()); }).filter(r=>r && (Math.round(r.qty*100) || Object.values(r.w).some(v=>Math.round(v*100)) || r.inQ || r.outQ)).filter(r=>!selWh || Math.round((r.w[selWh]||0)*100));
+  /* انبار انتخاب‌شده: تعداد و مبلغ فقط همان انبار */
+  if(selWh) list.forEach(r=>{ r.qty = r.w[selWh] || 0; r.value = Math.max(0, r.qty) * (r.unit || 0); });
+  const whNames = r => allWhs.filter(w=>Math.round((r.w[w.id]||0)*100)!==0).map(w=>w.name).join('، ');
   const crit = (INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'میانگین موزون';
   const cost = perm('product.cost') && mode==='value', byWh = mode==='wh' && whMany();
   const cols = [
     { id:'cat', label:'دسته', filter:true, sort:r=>r.p.category||'', text:r=>r.p.category||'', cell:r=>r.p.category||'—' },
     { id:'name', label:'کالا', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.p.name, text:r=>r.p.name, cell:r=>r.p.name },
+    ...(!byWh && whMany() ? [{ id:'wh', label:'انبار', align:'right', filter:'select', options:[['all','همه'], ...allWhs.map(w=>[String(w.id), w.name])], match:(r, v)=>Math.round((r.w[v]||0)*100)!==0, sort:whNames, text:whNames, cell:r=>whNames(r) || '—' }] : []),
     ...(byWh ? whs.map(w=>rptQtyCol('w'+w.id, w.name, r=>r.w[w.id]||0)) : []),
     /* مبلغ موجودی هر انبار = تعداد همان انبار × بهای واحد کالا (همان معیار ارزش‌گذاری) */
     ...(byWh && perm('product.cost') ? whs.map(w=>rptMoneyCol('wv'+w.id, `مبلغ ${w.name}`, r=>Math.max(0, r.w[w.id]||0)*(r.unit||0))) : []),
     ...(byWh || mode==='value' ? [] : [rptQtyCol('open', 'اول دوره', r=>r.open), rptQtyCol('inQ', 'ورود', r=>r.inQ), rptQtyCol('outQ', 'خروج', r=>r.outQ)]),
-    rptQtyCol('qty', byWh ? (selWh ? 'موجودی انبار' : 'جمع موجودی') : 'موجودی (تعداد)', r=>selWh ? (r.w[selWh]||0) : r.qty),
+    rptQtyCol('qty', byWh ? (selWh ? 'موجودی انبار' : 'جمع موجودی') : 'موجودی (تعداد)', r=>r.qty),
     ...(byWh && perm('product.cost') ? [rptMoneyCol('value', `جمع مبلغ موجودی (${crit})`, r=>r.value)] : []),
     ...(cost ? [rptMoneyCol('unit', `بهای واحد (${crit})`, r=>r.unit||0, { total:null }), rptMoneyCol('avg', 'بهای میانگین', r=>r.avg, { total:null }), rptMoneyCol('last', 'آخرین قیمت خرید', r=>r.last||0, { total:null }), rptMoneyCol('value', `ارزش موجودی (${crit})`, r=>r.value)] : []),
   ];

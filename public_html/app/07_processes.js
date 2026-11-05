@@ -588,6 +588,7 @@ const ENTITY_REGISTRY = [
   { key:'customers', label:'مشتریان', list:()=>CUSTOMERS, nameField:'name' },
   { key:'products', label:'محصولات', list:()=>PRODUCTS, nameField:'name' },
   { key:'users', label:'کاربران', list:()=>APP_USERS, nameField:'fullName' },
+  { key:'techPersons', label:'کارمندان و تأمین‌کنندگان', list:()=>CUSTOMERS.filter(c=>{ return typeof personHasRole==='function' ? (personHasRole(c, 'employee') || personHasRole(c, 'supplier')) : (c.personType==='employee' || c.personType==='supplier'); }), nameField:'name' },
   { key:'mktChannels', label:'کانال‌های بازاریابی', list:()=>MKT_CHANNELS, nameField:'name' },
   { key:'businessUnits', label:'واحدهای کسب‌وکار', list:()=>BUSINESS_UNITS, nameField:'name' },
   { key:'adTypes', label:'روش‌های تبلیغات', list:()=>AD_TYPES_LIST, nameField:'name' },

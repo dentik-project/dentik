@@ -476,6 +476,10 @@ function in_scope($ids, ...$owners) {
 function save_person_extras($pdo, $id, $in) {
     if (array_key_exists('personType', $in))
         $pdo->prepare("UPDATE customers SET person_type=? WHERE id=?")->execute([in_array($in['personType'] ?? '', ['lead', 'customer', 'supplier', 'employee'], true) ? $in['personType'] : null, $id]);
+    if (array_key_exists('personRoles', $in)) {   // 0120
+        $roles = implode(',', array_values(array_unique(array_filter(array_map('trim', explode(',', (string)$in['personRoles'])), fn($r) => in_array($r, ['lead', 'customer', 'supplier', 'employee'], true)))));
+        try { $pdo->prepare("UPDATE customers SET person_roles=? WHERE id=?")->execute([$roles ?: null, $id]); } catch (PDOException $e) {}
+    }
     if (array_key_exists('company', $in)) {   // 0023
         try { $pdo->prepare("UPDATE customers SET company=? WHERE id=?")->execute([mb_substr(trim((string)$in['company']), 0, 150) ?: null, $id]); } catch (PDOException $e) {}
     }

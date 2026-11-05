@@ -4,33 +4,35 @@
 function settingsSmsHtml(){
   const S = appSettings(); if(!S.loaded) return '<div class="card card-pad" style="color:var(--ink-faint)">در حال خواندن…</div>';
   const c = S.sms || {}, ro = !perm('smsSettings.edit');
-  /* دو بخش: اتصال (کلید و خط) · بررسی (اعتبار و پیام آزمایشی) */
-  return `<div class="card card-pad" style="max-width:680px">
-    <div class="st-sec"><div class="st-h">اتصال به پنل sms.ir</div>
-      <div class="st-d">کلید API را در پنل sms.ir از «برنامه‌نویسان › کلید API» بسازید. کلید پس از ذخیره نمایش داده نمی‌شود.</div>
-      <div class="st-grid"><div class="field"><label>کلید API</label><input id="sms-key" type="password" autocomplete="new-password" ${ro?'disabled':''} placeholder="${c.hasKey ? '•••••••• ثبت شده' : 'کلید API'}"/></div>
+  /* دو بخش: تنظیمات اتصال (سرویس‌دهنده، کلید، خط) در یک ردیف · بررسی اتصال (اعتبار / پیام آزمایشی، هرکدام با نتیجه‌اش در همان ردیف) */
+  const prov = c.provider || 'smsir', out = (id) => `<span id="${id}" class="sms-out"></span>`;
+  return `<div class="card card-pad" style="max-width:820px">
+    <div class="st-sec"><div class="st-h">تنظیمات اتصال</div>
+      <div class="st-d">کلید API را از پنل سرویس‌دهنده (برای sms.ir: «برنامه‌نویسان › کلید API») بسازید. کلید پس از ذخیره نمایش داده نمی‌شود.</div>
+      <div style="display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:12px"><div class="field"><label>سرویس‌دهنده</label><select id="sms-prov" ${ro?'disabled':''}><option value="smsir" ${prov==='smsir' ? 'selected' : ''}>sms.ir</option></select></div>
+        <div class="field"><label>کلید API</label><input id="sms-key" type="password" autocomplete="new-password" ${ro?'disabled':''} placeholder="${c.hasKey ? '•••••••• ثبت شده' : 'کلید API'}"/></div>
         <div class="field"><label>شمارهٔ خط ارسال</label><input id="sms-line" class="num" ${ro?'disabled':''} value="${coEsc(c.lineNumber||'')}" placeholder="مثلاً 30007732000000" style="direction:ltr;text-align:left"/></div></div>
       ${ro ? '' : `<div class="st-actions"><button class="btn" onclick="saveSmsSettings()">ثبت</button>${c.hasKey ? '<span class="fin-dim">برای تغییر کلید، کلید تازه را بنویسید.</span>' : ''}</div>`}</div>
     ${ro ? '' : `<div class="st-sec"><div class="st-h">بررسی اتصال</div>
-      <div class="st-d">اعتبار باقی‌مانده را ببینید یا یک پیام آزمایشی بفرستید.</div>
-      <div class="st-grid"><div class="field"><label>اعتبار پنل</label><button class="btn secondary" style="width:100%" onclick="smsCredit()">نمایش اعتبار باقی‌مانده</button></div>
-        <div class="field"><label>پیام آزمایشی</label><div class="st-inline"><input id="sms-test-mobile" class="num" placeholder="شمارهٔ موبایل" style="direction:ltr;text-align:left"/><button class="btn secondary" onclick="smsTest()">ارسال</button></div></div></div></div>`}
+      <div class="sms-row"><button class="btn secondary" onclick="smsCredit()">نمایش اعتبار باقی‌مانده</button>${out('sms-credit-out')}</div>
+      <div class="sms-row"><input id="sms-test-mobile" class="num" placeholder="شمارهٔ موبایل برای پیام آزمایشی" style="direction:ltr;text-align:left;max-width:260px"/><button class="btn secondary" onclick="smsTest()">ارسال پیام آزمایشی</button>${out('sms-test-out')}</div></div>`}
     ${typeof ceoWeeklySettingsHtml==='function' && (perm('smsSettings.edit') || perm('smsSettings.view')) ? ceoWeeklySettingsHtml(ro) : ''}
     <div id="sms-result" class="de-hint"${smsMsgAttr()}</div></div>`;
 }
 async function saveSmsSettings(){
   const v = id => (document.getElementById(id)||{}).value || '';
-  try{ await api('app_settings_save', {method:'POST', body:{ key:'sms', value:{ provider:'smsir', apiKey:v('sms-key').trim(), lineNumber:toLatinDigits(v('sms-line')).trim() } }});
+  try{ await api('app_settings_save', {method:'POST', body:{ key:'sms', value:{ provider:v('sms-prov') || 'smsir', apiKey:v('sms-key').trim(), lineNumber:toLatinDigits(v('sms-line')).trim() } }});
     APP_SET.loaded = false; appSettings(); showToast('تنظیمات پیامک ثبت شد'); }
   catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 /* نتیجهٔ آخرین کار پیامک (ارسال، آزمایش، اعتبار) در state می‌ماند تا با رندر دوباره پاک نشود؛ خطا اگر جایش نبود با پیغام دیده می‌شود */
 const smsOut = (t, ok) => { state.smsMsg = { t, ok }; const el = document.getElementById('sms-result'); if(el){ el.textContent = t; el.style.color = ok ? 'var(--green)' : 'var(--red)'; } else if(!ok) alert(t); };
 const smsMsgAttr = () => state.smsMsg ? ` style="margin-top:8px;color:${state.smsMsg.ok ? 'var(--green)' : 'var(--red)'}">${coEsc(state.smsMsg.t)}` : ` style="margin-top:8px">`;
-async function smsCredit(){ try{ const r = await api('sms_credit'); smsOut(`اعتبار: ${fmtNum(Math.round(+r.credit||0))}`, true); }catch(e){ smsOut(e.message, false); } }
+const smsInline = (id, t, ok) => { const el = document.getElementById(id); if(el){ el.textContent = t; el.style.color = ok ? 'var(--green)' : 'var(--red)'; } else if(!ok) alert(t); };
+async function smsCredit(){ smsInline('sms-credit-out', 'در حال بررسی…', true); try{ const r = await api('sms_credit'); smsInline('sms-credit-out', `اعتبار باقی‌مانده: ${fmtNum(Math.round(+r.credit||0))}`, true); }catch(e){ smsInline('sms-credit-out', e.message, false); } }
 async function smsTest(text){
   const m = toLatinDigits((document.getElementById('sms-test-mobile')||{}).value||'').trim(); if(!m){ alert('شمارهٔ موبایل را بنویسید.'); return; }
-  try{ await api('sms_test', {method:'POST', body:{ mobile:m, text: text || '' }}); smsOut('پیام آزمایشی ارسال شد', true); BDAY.log = null; }catch(e){ smsOut(e.message, false); }
+  try{ await api('sms_test', {method:'POST', body:{ mobile:m, text: text || '' }}); smsInline('sms-test-out', 'پیام آزمایشی ارسال شد', true); BDAY.log = null; }catch(e){ smsInline('sms-test-out', e.message, false); }
 }
 
 /* ---- بازاریابی › تبریک تولد ---- */

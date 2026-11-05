@@ -4005,3 +4005,24 @@ table.dt.tk-tbl td.dt-actions{ padding:0 4px; text-align:center; }
 .ln-ib{ border:0; background:transparent; cursor:pointer; font:inherit; color:var(--ink-faint); width:24px; height:24px; border-radius:6px; } .ln-ib:hover{ background:#E4E4DF; color:#111; }
 .ln-empty{ text-align:center; padding:50px 20px; } .ln-people{ display:flex; flex-wrap:wrap; gap:10px; } .ln-person{ background:var(--field-bg,#F7F7F7); border-radius:10px; padding:6px 12px; font-size:13px; }
 .ln-ta{ min-height:220px !important; line-height:1.9; } .ln-ta.s{ min-height:96px !important; }
+
+/* جست‌وجوی منو: مینیمال، درست زیر ردیف آیکون‌ها */
+.sb-search{ margin:2px 0 6px !important; }
+.sb-search-in{ height:30px !important; border:0 !important; background:var(--field-bg,#F4F4F1) !important; border-radius:8px !important; padding:0 9px !important; }
+.sb-search-in input{ font-size:12px !important; }
+.sb-search-in .sb-x{ border:0; background:transparent; color:var(--ink-faint); cursor:pointer; font-size:15px; line-height:1; padding:0 2px; }
+
+/* تب‌های همهٔ صفحه‌ها: ریزتر و سبک‌تر (مینیمال) */
+html .pg-tabs .chip-filter, html .pg-tabsbar .pg-tabs .chip-filter, html .pg-subtabs .pg-tabs .chip-filter{ font-size:12px !important; font-weight:500 !important; }
+html .pg-tabs .chip-filter.active, html[data-look] .pg-tabsbar .pg-tabs .chip-filter.active, html .pg-subtabs .pg-tabs .chip-filter.active{ font-weight:600 !important; }
+html .seg2 button, html .dt-views button, html .inv-mode button{ font-size:12px !important; font-weight:500 !important; }
+html .seg2 button.on, html .dt-views button.on, html .inv-mode button.on{ font-weight:600 !important; }
+.pr-hdr{ display:flex; justify-content:space-between; font-size:10px; color:#888; border-bottom:1px solid #ddd; padding-bottom:4px; margin-bottom:10px; }
+.sms-row{ display:flex; align-items:center; gap:12px; margin:8px 0; flex-wrap:nowrap; } .sms-out{ font-size:12.5px; }
+input[id^="hps-"]{ height:32px; border:0 !important; border-radius:8px; background:var(--field-bg,#F4F4F1); padding:0 10px; font:inherit; font-size:12.5px; text-align:right; box-sizing:border-box; }
+
+/* شمارهٔ تماس ریز کنار اسم شخص (انتخابگرها) */
+.cc-wrap .cc-ph{ position:absolute; left:14px; top:50%; transform:translateY(-50%); font-size:11px; color:var(--ink-faint); pointer-events:none; }
+.cc-ph-r{ font-size:10.5px; color:var(--ink-faint); margin-inline-start:6px; }
+.fp-chip{ position:absolute; left:10px; top:50%; transform:translateY(-50%); z-index:2; font-size:11px; color:var(--ink-faint); cursor:pointer; padding:2px 6px; border-radius:6px; } .fp-chip:hover{ background:#EAEAE6; color:var(--ink); }
+.cu-roles{ display:flex; gap:18px; flex-wrap:wrap; background:var(--field-bg,#F7F7F7); border-radius:10px; padding:10px 14px; }

@@ -86,7 +86,6 @@ const DOMAINS = {
   /* حسابداری: درخت حساب‌ها (کدینگ سه‌سطحی)، اسناد حسابداری، بودجه و تنظیمات مالی */
   acct: { title:'حسابداری', key:'acctTab', setter:'setAcctTab', pre:()=>{ finEnsure(); invEnsure(); if(perm('payroll.view')) hrEnsure(); }, tabs:[
     ['journal','سند حسابداری', ()=>seeAny('journal') && FIN.allUnits, 'finance', ()=>finReady(()=>{ RPT_MEMO = null; return rptJournalHtml(true); })],
-    ['payroll','حقوق', ()=>perm('payroll.view'), 'hr', ()=>{ hrPre(); return hrReady(hrPayrollHtml); }],
     ['coa','درخت حساب', ()=>perm('coa.view'), 'finance', ()=>finReady(finCoaHtml)],
     ['approve','تأیید اسناد', ()=>perm('approval.view') && (perm('approval.reconcile') || perm('approval.lock')), 'finance', ()=>finReady(finApproveHtml)],
   ]},
@@ -116,7 +115,7 @@ const LEGACY_TABS = {
   acct:{ budget:['finance','budget'], settings:['settingsHub','finance'] },
   reports:{ costs:['reports','statements'], sale:['reports','sales'], finance:['reports','statements'], customers:['reports','sales'], books:['reports','statements'], arap:['reports','statements'] },
   finance:{ reports:['reports','finance'], settings:['settingsHub','finance'], txns:['finance','receipts'], categories:['acct','coa'] },
-  hr:{ payroll:['acct','payroll'] },
+  hr:{ payroll:['payroll','month'] },
   sale:{ purchases:['product','purchases'], leads:['crm','leads'], products:['prod','products'], persons:['person','customer'], surveys:['crm','surveys'], services:['svc','form'], warranties:['svc','warranties'] },
   settingsHub:{ warehouses:['goods','warehouses'] },
 };
@@ -155,7 +154,7 @@ function pageDomain(id){
   const cur = tabs.find(t=>t[0]===tab);
   state.leaf = cur ? cur[3] : null;
   /* حوزهٔ تک‌تب (مثل «خرید») نوار تب ندارد */
-  const tabsHtml = tabs.length > 1 ? stdTabsHtml(tabs.map(t=>[t[0], t[1]]), tab, d.setter) : '';
+  const tabsHtml = tabs.length >= 1 ? stdTabsHtml(tabs.map(t=>[t[0], t[1]]), tab, d.setter) : '';
   const title = d.title + (d.titleSuffix ? d.titleSuffix() : '');
   return hubRender(title, tabsHtml, ()=> cur ? cur[4]() : pageShell({ body:'<div class="tf-note">دسترسی به هیچ بخشی از این قسمت ندارید.</div>' }), cur ? cur[5] : null);
 }

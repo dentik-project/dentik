@@ -247,6 +247,16 @@ async function deleteMktChannel(id){
 const PERSON_TYPES = [['lead','لید'],['customer','مشتری'],['supplier','تأمین‌کننده'],['employee','کارمند']];
 /* نوع شخص دستی است (فیلد «نوع» در فرم شخص)؛ برای کسی که هنوز نوعش ثبت نشده: با فاکتور فروش «مشتری»، وگرنه «لید» */
 function personTypeOf(c){ return ['lead','customer','supplier','employee'].includes(c.personType) ? c.personType : (personHasSale(c.id) ? 'customer' : 'lead'); }
+/* یک شخص می‌تواند هم‌زمان چند نوع باشد (مشتری + تأمین‌کننده + کارمند …): personType نوع اصلی و personRoles همهٔ نوع‌هاست */
+const personHasRole = (c, t) => personTypeOf(c)===t || (!!c.personRoles && c.personRoles.indexOf(t) >= 0);
+const personRolesList = c => { const r = [personTypeOf(c)]; String(c.personRoles||'').split(',').forEach(x=>{ if(x && PERSON_TYPES.some(p=>p[0]===x) && !r.includes(x)) r.push(x); }); return r; };
+const cuPrimary = (roles, cur) => roles.includes(cur) ? cur : (['customer','supplier','employee','lead'].find(r=>roles.includes(r)) || 'customer');
+function cuRoleToggle(k){
+  let roles = (state.customerModalRoles || []).slice(); const on = roles.includes(k);
+  if(on){ if(roles.length<2) return; roles = roles.filter(x=>x!==k); }
+  else { roles.push(k); if(k==='lead') roles = roles.filter(x=>x!=='customer'); if(k==='customer') roles = roles.filter(x=>x!=='lead'); }
+  state.customerModalRoles = roles; state.customerModalType = cuPrimary(roles, state.customerModalType); render();
+}
 function setPersonsType(t){ state.personsType = t; render(); }
 /* اشخاص: هر نوع ستون‌های خودش — لید: پیگیری و فرصت (مانده حساب ندارد)؛ مشتری: خریدها و مانده؛ تأمین‌کننده: خرید از او و مانده */
 /* تاریخ ثبت مشتری (برای آمار «مشتری جدید») = اولین فاکتور فروشی که دست‌کم یک کالا (نه فقط خدمات) دارد.
@@ -285,7 +295,7 @@ function pagePersons(type){
   const cacheSig = dtSig(key, [objSig(CUSTOMERS), objSig(SALES), objSig(SALE_ITEMS), objSig(PRODUCTS), objSig(INV.purchases), objSig(INV.items), objSig(FIN.txns), objSig(FIN.journals), objSig(FIN.payroll),
     objSig(MK.leads), objSig(MK.nextByOpp), objSig(MKT_CHANNELS), objSig(APP_USERS), MK.loaded, canFin() && FIN.loaded, state.authUser && state.authUser.id, ptype, leadShow,
     JSON.stringify(state.personsDateFrom || null), JSON.stringify(state.personsDateTo || null)].join('|'));
-  const list0 = CUSTOMERS.filter(c=>personTypeOf(c)===ptype && inScope(c)).filter(c=>{
+  const list0 = CUSTOMERS.filter(c=>personHasRole(c, ptype) && inScope(c)).filter(c=>{
     if(ptype!=='lead') return true;   /* بازهٔ تاریخ آشنایی فقط برای لیدها */
     if(state.personsDateFrom && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateFrom.year,state.personsDateFrom.month,state.personsDateFrom.day) < 0) return false;
     if(state.personsDateTo && compareYMD(c.acqYear,c.acqMonth,c.acqDay, state.personsDateTo.year,state.personsDateTo.month,state.personsDateTo.day) > 0) return false;
@@ -522,9 +532,9 @@ function customerNamesLinkHtml(text){
   return String(text).split('، ').map(n=>customerLinkHtml(null, n)).join('، ');
 }
 function openCustomerProfile(id){ state.personHistoryId = null; editCustomer(id); }
-function openCustomerModal(fromSale, ptype){ state.customerModalType = ptype||''; state.customerModal = 'new'; state.customerModalFromSale = !!fromSale; render(); }
-function editCustomer(id){ state.customerModal = id; state.customerModalFromSale = false; render(); }
-function closeCustomerModal(){ state.customerModal = null; state.customerModalFromSale = false; state.customerModalForField = null; render(); }
+function openCustomerModal(fromSale, ptype){ state.customerModalRoles = null; state.customerModalType = ptype||''; state.customerModal = 'new'; state.customerModalFromSale = !!fromSale; render(); }
+function editCustomer(id){ state.customerModalRoles = null; state.customerModalType = ''; state.customerModal = id; state.customerModalFromSale = false; render(); }
+function closeCustomerModal(){ state.customerModalRoles = null; state.customerModal = null; state.customerModalFromSale = false; state.customerModalForField = null; render(); }
 function customerModalHtml(){
   if(!state.customerModal) return '';
   const isEdit = state.customerModal!=='new';
@@ -538,14 +548,15 @@ function customerModalHtml(){
   const defaultOwnerId = c ? c.ownerId : (state.authUser? String(state.authUser.id) : '');
   if(isEdit && !c){ state.customerModal = null; return ''; }
   const ptLabel = t => t==='supplier' ? 'تأمین‌کننده' : t==='lead' ? 'لید' : 'مشتری';
-  const curType = c ? personTypeOf(c) : (['lead','customer','supplier','employee'].includes(state.customerModalType) ? state.customerModalType : (state.customerModalFromSale ? 'customer' : 'lead'));
+  const baseType = c ? personTypeOf(c) : (['lead','customer','supplier','employee'].includes(state.customerModalType) ? state.customerModalType : (state.customerModalFromSale ? 'customer' : 'lead'));
+  const roles = state.customerModalRoles || (state.customerModalRoles = c ? personRolesList(c) : [baseType]);
+  const curType = cuPrimary(roles, c ? (state.customerModalType && roles.includes(state.customerModalType) ? state.customerModalType : baseType) : baseType);
   return stdFormHtml({ recordId: c? c.id : null, entity: ptLabel(curType), isEdit:isEdit, name:c? c.name : '', formKey:'customer', width:480,
     actions: personActs(c), links: c? `<button type="button" class="sf-ico" title="سوابق (تراکنش‌ها)" onclick="stdFormClose('closeCustomerModal').then(()=>openPersonHistory(${c.id}))">${ICO.clock}</button>` : '', onSave:`saveCustomerModal()`, onClose:'closeCustomerModal', onDelete:c? `deleteCustomer(${c.id})` : null, tools:`${isEdit?'':`<input type="file" id="cu-upload-input" accept=".xlsx,.xls" style="display:none" onchange="handleCustomersUpload(this)"/><button type="button" class="icon-only-btn" title="دانلود تمپلیت خام اکسل" onclick="downloadCustomersTemplate()">${ICO.download}</button><button type="button" class="icon-only-btn" title="آپلود از اکسل" onclick="document.getElementById('cu-upload-input').click()">${ICO.upload}</button>`}`, body:`
 
       <div class="sf-row">
         <div class="field"><label>نام</label><input id="cu-first-name" value="${firstName}"/></div>
         <div class="field"><label>نام‌خانوادگی</label><input id="cu-last-name" value="${lastName}"/></div>
-      </div>
       </div>
       <div class="field"><label>نام شرکت ${curType==='supplier' ? '' : '<span class="fin-dim">(اختیاری)</span>'}</label><input id="cu-company" value="${c && c.company ? String(c.company).replace(/"/g,'&quot;') : ''}"/></div>
       <div class="field"><label>شماره تماس</label>${latinNumInputHtml('cu-phone', c? c.phone : '', 'tel', 'مثلاً: 09121234567')}</div>
@@ -576,7 +587,7 @@ function customerModalHtml(){
         ${MKT_CHANNELS.map(ch=>`<option value="${ch.id}" ${c&&c.channelId===String(ch.id)?'selected':''}>${ch.name}</option>`).join('')}
       </select></div>
       <div class="field" id="cu-ref-row" style="${c && isReferralChannel(c.channelId)? '' : 'display:none'}"><label>معرف</label>${customerComboHtml('ref', c && c.referrerId ? c.referrerId : '')}</div>
-      <div class="field"><label>نوع شخص</label><select id="cu-ptype" onchange="state.customerModalType=this.value;if(state.customerModal==='new')render()">${PERSON_TYPES.map(([k,l])=>`<option value="${k}" ${curType===k?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label>نوع شخص <span class="fin-dim">(می‌توانید چند مورد را هم‌زمان تیک بزنید)</span></label><div class="cu-roles">${PERSON_TYPES.map(([k, l])=>`<label class="fin-check"><input type="checkbox" ${roles.includes(k) ? 'checked' : ''} onchange="cuRoleToggle('${k}')"/> ${l}</label>`).join('')}</div><input type="hidden" id="cu-ptype" value="${curType}"/></div>
       ${c && CUSTOMERS.some(x=>x.referrerId===c.id) ? `<div class="field"><label>معرفی کرده</label><div class="tf-static">${CUSTOMERS.filter(x=>x.referrerId===c.id).map(x=>customerLinkHtml(x.id, x.name)).join('، ')}</div></div>` : ''}
 
       <div class="field"><label>خصوصیات فردی</label><textarea id="cu-note">${c?c.note:''}</textarea></div>` });
@@ -618,6 +629,7 @@ async function saveCustomerModal(){
     company: (document.getElementById('cu-company')||{}).value||'',
     nationalId: readLatinNum('cu-national-id'),
     personType: (document.getElementById('cu-ptype')||{}).value || '',
+    personRoles: (state.customerModalRoles || []).join(','),
     referrerId: isReferralChannel(document.getElementById('cu-channel').value) ? ((document.getElementById('cc-ref-id')||{}).value || '') : '',
     note: document.getElementById('cu-note').value,
   };
@@ -1030,11 +1042,12 @@ function customerComboListHtml(prefix, query){
   for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(!toks.length || srchMatchRow(c, ['name','company','phone'], toks)){ out.push(c); if(out.length >= 60) break; } }
   const more = toks.length ? '' : `<div style="padding:8px 12px;font-size:11.5px;color:var(--ink-faint)">برای پیدا کردن بقیه، نام یا موبایل را تایپ کنید</div>`;
   const filtered = out;
-  return (filtered.length ? '' : `<div style="padding:8px 12px;font-size:12px;color:var(--ink-faint)">پیدا نشد</div>`) + filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.company ? `${c.company} <span class="fin-dim">(${c.name})</span>` : c.name}</button>`).join('') + (filtered.length ? more : '');
+  return (filtered.length ? '' : `<div style="padding:8px 12px;font-size:12px;color:var(--ink-faint)">پیدا نشد</div>`) + filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.company ? `${c.company} <span class="fin-dim">(${c.name})</span>` : c.name}${c.phone ? ` <span class="cc-ph-r num">${faDigits(c.phone)}</span>` : ''}</button>`).join('') + (filtered.length ? more : '');
 }
 let CC_TIMER = 0;
 /* با هر حرف فهرست ساخته نشود: ۱۲۰ میلی‌ثانیه بعد از آخرین حرف */
 function filterCustomerCombo(prefix, query){
+  { const ph = document.getElementById(`cc-${prefix}-ph`); if(ph) ph.textContent = ''; }
   clearTimeout(CC_TIMER); const panel0 = document.getElementById(`cc-${prefix}-combo`); if(panel0) panel0.style.display = 'block';
   CC_TIMER = setTimeout(()=>filterCustomerComboNow(prefix, query), 120);
 }
@@ -1052,6 +1065,7 @@ function selectCustomerForCombo(prefix, customerId){
   if(idEl) idEl.value = customerId;
   if(searchEl){ searchEl.value = c ? personLabel(c) : ''; }
   const prof = document.getElementById(`cc-${prefix}-profile`); if(prof){ prof.style.display = c ? 'block' : 'none'; prof.textContent = c ? personLabel(c) : ''; }
+  const ph = document.getElementById(`cc-${prefix}-ph`); if(ph) ph.textContent = c && c.phone ? faDigits(c.phone) : '';
   if(panel) panel.style.display = 'none';
   if(CC_ON_PICK[prefix]) CC_ON_PICK[prefix](customerId);
 }
@@ -1063,6 +1077,7 @@ function customerComboHtml(prefix, selectedCustomerId){
     <input type="text" id="cc-${prefix}-search" data-no-value-restore placeholder="جست‌وجو یا انتخاب مشتری…" value="${c? String(personLabel(c)).replace(/"/g,'&quot;') : ''}"
       oninput="filterCustomerCombo('${prefix}', this.value)"
       autocomplete="off" style="width:100%;${fieldStyle};padding-left:14px"/>
+    <span class="cc-ph num" id="cc-${prefix}-ph">${c && c.phone ? faDigits(c.phone) : ''}</span>
     <a class="cc-profile" id="cc-${prefix}-profile" title="باز کردن پروفایل" style="display:${c?'block':'none'}" onclick="event.stopPropagation();openCustomerProfile(+document.getElementById('cc-${prefix}-id').value)">${c ? String(personLabel(c)).replace(/</g,'&lt;') : ''}</a>
     <div id="cc-${prefix}-combo" style="display:none;position:absolute;top:100%;right:0;left:0;margin-top:2px;background:#fff;border:1px solid rgba(0,0,0,.16);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.14);z-index:50;max-height:220px;overflow-y:auto">
       <button type="button" onclick="openCustomerModal(${prefix==='sale'?'true':'false'})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:#FBFBFB;border:none;border-bottom:1px solid var(--border);cursor:pointer;font-family:inherit;font-size:12px;font-weight:700">+ افزودن مشتری</button>
@@ -1391,7 +1406,7 @@ function personMissing(c){
 function downloadIncompletePersons(){
   if(typeof XLSX==='undefined'){ showToast('کتابخانه اکسل بارگذاری نشد — اتصال اینترنت را بررسی کنید'); return; }
   const type = state.personsType || 'customer', all = state.personsTypeAll;
-  const rows = CUSTOMERS.filter(c=>!c.mergedInto && inScope(c) && (all || personTypeOf(c)===type)).map(c=>[c, personMissing(c)]).filter(([, m])=>m.length)
+  const rows = CUSTOMERS.filter(c=>!c.mergedInto && inScope(c) && (all || personHasRole(c, type))).map(c=>[c, personMissing(c)]).filter(([, m])=>m.length)
     .map(([c, m])=>[c.id, m.join('، '), (PERSON_TYPES.find(x=>x[0]===personTypeOf(c))||[])[1]||'', c.name, c.phone||'', c.city||'', c.address||'', mktChannelName(c.channelId), (userById(c.ownerId)||{}).fullName||'', c.occupation||'', c.nationalId||'', c.note||'']);
   if(!rows.length){ showToast('شخصِ ناقصی پیدا نشد'); return; }
   const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([['شناسه', 'موارد ناقص', 'نوع', 'نام و نام‌خانوادگی', 'موبایل', 'شهر', 'آدرس', 'شیوهٔ آشنایی', 'مسئول پیگیری', 'شغل', 'کد ملی', 'توضیحات'], ...rows]);

@@ -179,7 +179,7 @@ function finCatCode(c){ return c ? (c.code || (c.type==='income' ? '4900' : c.ty
 /* سند حسابداری دوطرفهٔ یک تراکنش */
 /* اسناد نرم‌افزار قبلی (legacy) در مانده حساب نمی‌آیند؛ به‌جایشان ردیف‌های سندهای حسابداری همان نرم‌افزار روی حساب‌های ترازنامه‌ای شخص (دریافتنی، پرداختنی، اسناد، حقوق، …) */
 function finPersonBalance(pid){ return finIdx().bal.get(+pid) || 0; }
-const finIsEmployee = pid => { const c = pid && custById(+pid); return !!(c && c.personType==='employee'); };
+const finIsEmployee = pid => { const c = pid && custById(+pid); return !!(c && personHasRole(c, 'employee')); };
 function finJournal(t){
   const acc = id => { const a = finAcc(id)||{}; if(a.kind==='petty'){ const k = (FIN.coa||[]).find(c=>c.code===a.coaCode); return { code:a.coaCode||'1110', name:`${k ? k.name : 'تنخواه'} — ${a.name||'؟'}`, personId:a.personId||0 }; } return { code:'1110', name:`موجودی نقد و بانک — ${a.name||'؟'}` }; };
   const pname = personLabel(custById(t.personId));
@@ -529,7 +529,7 @@ async function deleteFinTxn(id){
 function pettyHolderOptions(a){
   if(typeof hrEnsure==='function') hrEnsure();
   const keep = a ? +a.personId : 0, byId = new Map(), byName = new Map();
-  CUSTOMERS.forEach(c=>{ byId.set(+c.id, c); if(c.personType==='employee' && !c.mergedInto) byName.set(srchNorm(c.name||'').replace(/ /g,''), c); });
+  CUSTOMERS.forEach(c=>{ byId.set(+c.id, c); if(personHasRole(c, 'employee') && !c.mergedInto) byName.set(srchNorm(c.name||'').replace(/ /g,''), c); });
   const real = c => { for(let i=0; c && c.mergedInto && i<5; i++) c = byId.get(+c.mergedInto) || null; return c; };   /* شخص ادغام‌شده → شخص اصلی */
   const out = new Map();
   if(typeof HR!=='undefined' && HR.loaded){

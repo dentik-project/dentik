@@ -705,12 +705,15 @@ function pagerHtml(page, totalPages, go){
 /* جدولی که کاربر مرتبش نکرده و از قدیمی‌ترین تاریخ شروع می‌شود، «آخرین» اول می‌آید (اولین چیزی که می‌بینید آخرین سند ثبت‌شده است).
    فقط وقتی ستون «تاریخ» دارد و فهرست صعودی آمده؛ جدول‌های دفتر/کاردکس (مانده‌ی جاری) و فهرست‌های مرتب‌شدهٔ دلخواه دست نمی‌خورند. */
 const DT_NO_AUTOSORT = /ledger|cardex|kardex|statement|journalLines|calendar|shift|attendance|pivot|budget/i;
+/* کلید مرتب‌سازی تاریخ: ارقام فارسی/لاتین، با / یا - ، و روز/ماه یک‌رقمی هم درست مقایسه می‌شود (۱۴۰۵/۸/۲ بعد از ۱۴۰۵/۸/۱۰ نمی‌افتد) */
+const dtDateKey = v => { const p = toLatinDigits(String(v==null ? '' : v)).replace(/<[^>]*>/g, ' ').split(/\D+/).filter(Boolean); return p.length >= 3 ? p[0].padStart(4, '0') + p[1].padStart(2, '0') + p[2].padStart(2, '0') + (p[3]||'').padStart(2, '0') + (p[4]||'').padStart(2, '0') : ''; };
 function dtAutoDesc(key, list, getters){
-  const g0 = getters.date || getters.at, g = g0 && !g0._auto ? g0 : null; if(!g || list.length < 2 || DT_NO_AUTOSORT.test(key)) return list;
+  const g0 = getters.date || getters.at; if(!g0 || list.length < 2 || DT_NO_AUTOSORT.test(key)) return list;
   if(['bal', 'run', 'balance', 'running'].some(k=>getters[k] && !getters[k]._auto)) return list;
+  const g = r => dtDateKey(g0(r));
   const a = g(list[0]), b = g(list[list.length - 1]);
-  if(a===undefined || b===undefined || a==='' || b==='' || !(a < b)) return list;
-  return list.slice().sort((x, y)=>{ const va = g(x)||'', vb = g(y)||''; return va < vb ? 1 : va > vb ? -1 : 0; });
+  if(!a || !b || !(a < b)) return list;
+  return list.slice().sort((x, y)=>{ const va = g(x), vb = g(y); return va < vb ? 1 : va > vb ? -1 : 0; });
 }
 function sortList(key, list, getters){
   const st = getTableState(key);
@@ -1431,13 +1434,16 @@ function setFieldVal(scope, ref, fid, v, rerender){
   const c = fieldCtx(scope, ref); if(!c || c.readOnly) return;
   c.values[fid] = v; c.save(); if(rerender) render();
 }
-function fieldPickerHtml(ref_, v, list, label, addFn, pickFn){
+function fieldPickerHtml(ref_, v, list, label, addFn, pickFn, profiled){
   const open = state.fieldPickerOpen===ref_;
   const domId = 'fp-input-'+ref_.replace(/[^A-Za-z0-9]/g,'_');
   const query = state.fieldPickerQuery||'';
   const items = list.filter(x=>!query || srchMatch(x.name, query)).slice(0, 60);
   const q = x=>(x===undefined||x===null?'':String(x)).replace(/"/g,'&quot;');
-  return `<div style="position:relative">
+  /* اشخاص (مشتری، کارمند، تأمین‌کننده): بعد از انتخاب، شمارهٔ تماس ریز و کلیک‌پذیر جلوی فیلد است و پروفایل را باز می‌کند */
+  const pr = profiled && v && !open && typeof CUSTOMERS!=='undefined' ? CUSTOMERS.find(x=>!x.mergedInto && (x.name===v || (typeof personLabel==='function' && personLabel(x)===v))) : null;
+  const chip = pr ? `<a class="fp-chip num" title="باز کردن پروفایل" onclick="event.stopPropagation();openCustomerProfile(${pr.id})">${pr.phone ? faDigits(pr.phone) : 'پروفایل'}</a>` : '';
+  return `<div style="position:relative">${chip}
     <input id="${domId}" data-no-value-restore type="text" value="${open?q(query):q(v)}" placeholder="جست‌وجو یا انتخاب ${label}…" autocomplete="off"
       onclick="event.stopPropagation()" onfocus="openFieldPicker(${ref_})" oninput="setFieldPickerQuery(this.value)"/>
     ${open? `<div class="row-menu-panel" data-btn-id="${domId}" data-align-end="1" style="visibility:hidden;position:fixed;z-index:500;background:#fff;border:1px solid rgba(0,0,0,.14);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:240px;overflow-y:auto;min-width:220px;padding:4px" onclick="event.stopPropagation()">
@@ -1445,7 +1451,7 @@ function fieldPickerHtml(ref_, v, list, label, addFn, pickFn){
         <span style="width:20px;height:20px;border-radius:50%;background:#111;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;flex:none">+</span>
         <span style="font-size:12.5px;font-weight:700">افزودن ${label}</span>
       </div>` : ''}
-      ${items.map(x=>`<div style="padding:7px 10px;font-size:12.5px;cursor:pointer;border-radius:6px" onclick="${pickFn}(${ref_},'${q(x.name)}')">${x.name}</div>`).join('') || (query? `<div style="padding:7px 10px;font-size:12px;color:var(--ink-faint)">موردی یافت نشد</div>` : '')}
+      ${items.map(x=>`<div style="padding:7px 10px;font-size:12.5px;cursor:pointer;border-radius:6px" onclick="${pickFn}(${ref_},'${q(x.name)}')">${x.name}${x.sub ? ` <span class="cc-ph-r num">${x.sub}</span>` : ''}</div>`).join('') || (query? `<div style="padding:7px 10px;font-size:12px;color:var(--ink-faint)">موردی یافت نشد</div>` : '')}
     </div>` : ''}
   </div>`;
 }
@@ -1474,8 +1480,8 @@ function entityFieldPickerHtml(ref_, v, entityKey){
   const e = ENTITY_REGISTRY.find(x=>x.key===entityKey);
   /* فهرست‌های بزرگ (ده‌ها هزار شخص): فقط ۶۰ ردیف هم‌خوان با تایپ ساخته می‌شود، نه همهٔ ردیف‌ها در هر حرف */
   const toks = srchTokens(state.fieldPickerQuery||''), list = [];
-  if(e) for(const x of e.list()){ if(x.mergedInto) continue; const nm = String(x[e.nameField]||''); if(!nm) continue; if(toks.length && !srchMatchRow(x, [e.nameField], toks)) continue; list.push({ name:nm }); if(list.length >= 60) break; }
-  return fieldPickerHtml(ref_, v, list, e?e.label:'', ENTITY_QUICK_ADD[entityKey]||null, 'pickEntityFieldValue');
+  if(e) for(const x of e.list()){ if(x.mergedInto) continue; const nm = String(x[e.nameField]||''); if(!nm) continue; if(toks.length && !srchMatchRow(x, [e.nameField], toks)) continue; list.push({ name:nm, sub: x.phone ? faDigits(x.phone) : '' }); if(list.length >= 60) break; }
+  return fieldPickerHtml(ref_, v, list, e?e.label:'', ENTITY_QUICK_ADD[entityKey]||null, 'pickEntityFieldValue', entityKey==='customers' || entityKey==='techPersons');
 }
 function toggleFieldChk(scope, ref, fid, i){
   const c = fieldCtx(scope, ref); if(!c || c.readOnly) return;
