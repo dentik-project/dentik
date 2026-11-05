@@ -706,7 +706,7 @@ function pagerHtml(page, totalPages, go){
    فقط وقتی ستون «تاریخ» دارد و فهرست صعودی آمده؛ جدول‌های دفتر/کاردکس (مانده‌ی جاری) و فهرست‌های مرتب‌شدهٔ دلخواه دست نمی‌خورند. */
 const DT_NO_AUTOSORT = /ledger|cardex|kardex|statement|journalLines|calendar|shift|attendance|pivot|budget/i;
 /* کلید مرتب‌سازی تاریخ: ارقام فارسی/لاتین، با / یا - ، و روز/ماه یک‌رقمی هم درست مقایسه می‌شود (۱۴۰۵/۸/۲ بعد از ۱۴۰۵/۸/۱۰ نمی‌افتد) */
-const dtDateKey = v => { const p = toLatinDigits(String(v==null ? '' : v)).replace(/<[^>]*>/g, ' ').split(/\D+/).filter(Boolean); return p.length >= 3 ? p[0].padStart(4, '0') + p[1].padStart(2, '0') + p[2].padStart(2, '0') + (p[3]||'').padStart(2, '0') + (p[4]||'').padStart(2, '0') : ''; };
+const dtDateKey = v => { const p = toLatinDigits(String(v==null ? '' : v)).replace(/<[^>]*>/g, ' ').split(/\D+/).filter(Boolean); if(p.length===1 && /^\d{8,12}$/.test(p[0])) return p[0].padEnd(12, '0'); return p.length >= 3 ? p[0].padStart(4, '0') + p[1].padStart(2, '0') + p[2].padStart(2, '0') + (p[3]||'').padStart(2, '0') + (p[4]||'').padStart(2, '0') : ''; };
 function dtAutoDesc(key, list, getters){
   const g0 = getters.date || getters.at; if(!g0 || list.length < 2 || DT_NO_AUTOSORT.test(key)) return list;
   if(['bal', 'run', 'balance', 'running'].some(k=>getters[k] && !getters[k]._auto)) return list;

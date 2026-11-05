@@ -353,6 +353,20 @@ function renderSoon(){ if(RENDER_SOON) return; RENDER_SOON = setTimeout(()=>{ RE
    در این بازه رندری که کمتر از ۱۵۰ میلی‌ثانیه بعد از رندر قبلی بیاید، به یک رندرِ پایانی ادغام می‌شود؛ رندرِ ناشی از کار خود کاربر (کلیک، تایپ) همیشه همان لحظه است. */
 let RENDER_BOOT_UNTIL = 0, RENDER_LAST_END = 0, RENDER_THROTTLE = 0, RENDER_FORCE = false, LAST_INPUT_AT = 0;
 ['pointerdown', 'keydown', 'input', 'change'].forEach(t=>document.addEventListener(t, ()=>{ LAST_INPUT_AT = performance.now(); }, true));
+/* موقعیت اسکرول همهٔ بخش‌های اسکرول‌دار (منوی کناری، بدنهٔ فرم‌ها، جدول‌ها و اسکرول افقی‌شان، بردها، تب‌ها، …) با هر رندر حفظ می‌شود؛
+   وگرنه با هر کلیکِ ته منو/فرم/ردیف، صفحه می‌پرید به اولش. کلید هر ناحیه = کلاس + (شناسه یا کلید فرم یا شمارهٔ ترتیب). */
+const SCR_ALWAYS = ['.sidebar', '.sidebar *[class*="nav"]', '.modal-bg', '.modal', '.sf-body', '.tkf-body', '.pg-tabs', '.mm-scroll', '.notif-list'];
+const SCR_PAGE = ['.dt-scroll', '.dt-card', '.xlsx-wrap', '.mk-board', '.mk-board-wrap', '.bp-board', '.bp-tablewrap', '.ip-wrap', '.sh-wrap', '.pm-wrap', '.oc-wrap', '.funnel-scroll', '.tk-main', '.tk-side', '.tk-scroll', '.sc-msgs', '.sc-list', '.pp-box', '.inv-wrap', '.fin-bt-wrap', '.db-scroll', '.fin-ledger', '.retpick-list', '.ph-list', '.pn-list', '.ss-list', '.ln-pos', '.trn-list'];
+function scrKey(el, cnt){ const cls = String(el.className && el.className.baseVal!==undefined ? el.className.baseVal : el.className).trim().split(/\s+/).slice(0, 3).join('.'); const sf = el.closest && el.closest('[data-sf]'); const id = el.id || (sf ? sf.dataset.sf : '') || ''; const k = cls + '#' + id; cnt[k] = (cnt[k]||0) + 1; return k + '#' + cnt[k]; }
+function scrSnapshot(keepPage){
+  const out = new Map(), cnt = {}, sel = (SCR_ALWAYS.concat(keepPage ? SCR_PAGE : [])).map(x=>x.startsWith('.sidebar') ? x : '#app ' + x).join(', ');
+  try{ document.querySelectorAll(sel).forEach(el=>{ if(el.scrollTop!==0 || el.scrollLeft!==0) out.set(scrKey(el, cnt), [el.scrollTop, el.scrollLeft]); else scrKey(el, cnt); }); }catch(e){}
+  return out;
+}
+function scrRestore(snap, keepPage){
+  if(!snap.size) return; const cnt = {}, sel = (SCR_ALWAYS.concat(keepPage ? SCR_PAGE : [])).map(x=>x.startsWith('.sidebar') ? x : '#app ' + x).join(', ');
+  try{ document.querySelectorAll(sel).forEach(el=>{ const v = snap.get(scrKey(el, cnt)); if(v){ if(el.scrollTop!==v[0]) el.scrollTop = v[0]; if(el.scrollLeft!==v[1]) el.scrollLeft = v[1]; } }); }catch(e){}
+}
 function render(){
   if(arguments.length){ renderSoon(); return; }
   if(!state.authUser) RENDER_BOOT_UNTIL = 0;
@@ -394,10 +408,12 @@ function renderCore(){
   document.getElementById('app').style.flexDirection = state.rolePreviewName ? 'column' : 'row';
   /* موقعیت اسکرول صفحه (و جدول‌های اسکرول‌دار) در رندرهای همان صفحه حفظ می‌شود؛ وگرنه رسیدن داده یا هر رندر دیگری صفحه را به بالا می‌پراند */
   const keepScroll = RENDER_SCROLL.page===pageScrollKey(), mainEl = document.querySelector('#app .main');
+  const __scr = scrSnapshot(keepScroll);
   const sc = keepScroll ? { main: mainEl ? mainEl.scrollTop : 0, win: window.scrollY, cards: [...document.querySelectorAll('#app .dt-card, #app .xlsx-wrap')].map(e=>[e.scrollTop, e.scrollLeft]) } : null;
   document.getElementById('app').innerHTML = `${state.rolePreviewName? rolePreviewBannerHtml() : ''}<div style="display:flex;flex:1;min-height:0;width:100%">${sidebar()}<div class="main" style="${(state.page==='customers') ? 'background:#FBFBFB;' : ''}">${mobileTopbarHtml()}${mobileMenuHtml()}${content}</div></div>${checkinModal()}${content.indexOf('data-sf="closeMkLead"')<0 && state.mkLeadForm ? mkLeadFormHtml() : ''}${content.indexOf('data-sf="closeMkInteraction"')<0 && state.mkIntForm ? mkInteractionFormHtml() : ''}${invPurchaseFormHtml()}${retPickHtml()}${warrantyTypesHtml()}${salePrintFormHtml()}${serialViewHtml()}${typeof assetFormHtml==='function' ? assetFormHtml() : ''}${typeof hrResumeFormHtml==='function' ? hrResumeFormHtml() : ''}${supplierProfileHtml()}${invCardexFormHtml()}${invMoveFormHtml()}${finTxnFormHtml()}${finAccountFormHtml()}${finCatFormHtml()}${typeof budProposeHtml==='function' ? budProposeHtml() : ''}${coaFormHtml()}${finJournalFormHtml()}${acctDocViewHtml()}${invAutoDocHtml()}${partyLedgerHtml()}${personSmsHtml()}${hrFormHtml()}${typeof hrShiftFormHtml==='function' ? hrShiftFormHtml() : ''}${userModalHtml()}${roleModalHtml()}${changePasswordModalHtml()}${profileModalHtml()}${activityModalHtml()}${logModalHtml()}${adModalHtml()}${saleModalHtml()}${invoiceTplFormHtml()}${customerModalHtml()}${channelMgmtModalHtml()}${mktAdModalHtml()}${meetingModalHtml()}${meetingActionModalHtml()}${actionDetailModalHtml()}${taskReferFormHtml()}${rolePreviewPickHtml()}${invOpeningCostHtml()}${processModalHtml()}${processRunModalHtml()}${runStepProtocolModalHtml()}${stepChecklistEditorModalHtml()}${objectiveModalHtml()}${krModalHtml()}${feedbackModalHtml()}${productModalHtml()}${personHistoryModalHtml()}${content.indexOf('data-sf="closeActivityRunModal"')<0 ? activityRunModalHtml() : ''}${globalSearchModalHtml()}${notifPanelHtml()}${simpleFormHtml()}${formGuideModalHtml()}${formsGlobalModalsHtml(content)}${formChecklistModalHtml()}${printDialogHtml()}`;
   if(sc){ const m2 = document.querySelector('#app .main'); if(m2) m2.scrollTop = sc.main; if(window.scrollY!==sc.win) window.scrollTo(0, sc.win);
     document.querySelectorAll('#app .dt-card, #app .xlsx-wrap').forEach((e, i)=>{ const v = sc.cards[i]; if(v){ e.scrollTop = v[0]; e.scrollLeft = v[1]; } }); }
+  scrRestore(__scr, keepScroll);
   RENDER_SCROLL.page = pageScrollKey();
   restoreModalFormValues(__modalSnap);
   modalStackAfterRender();
