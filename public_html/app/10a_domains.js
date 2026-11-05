@@ -115,7 +115,7 @@ const LEGACY_TABS = {
   acct:{ budget:['finance','budget'], settings:['settingsHub','finance'] },
   reports:{ costs:['reports','statements'], sale:['reports','sales'], finance:['reports','statements'], customers:['reports','sales'], books:['reports','statements'], arap:['reports','statements'] },
   finance:{ reports:['reports','finance'], settings:['settingsHub','finance'], txns:['finance','receipts'], categories:['acct','coa'] },
-  hr:{ payroll:['payroll','month'] },
+  hr:{ payroll:['finance','payroll'] },
   sale:{ purchases:['product','purchases'], leads:['crm','leads'], products:['prod','products'], persons:['person','customer'], surveys:['crm','surveys'], services:['svc','form'], warranties:['svc','warranties'] },
   settingsHub:{ warehouses:['goods','warehouses'] },
 };

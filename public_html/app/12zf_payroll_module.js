@@ -24,11 +24,16 @@ function hrSlipHtml(){
   const me = hrMe(); if(!me) return pageShell({ title:'حقوق', body:'<div class="tf-note tf-keep">پروندهٔ کارمندی شما هنوز ثبت نشده است.</div>' });
   return pageShell({ title:'حقوق', body:hrPayslipsTable(me) });
 }
+/* حقوق: فعلاً تبی در «مالی»، قبل از «بودجه»؛ با سه نمای حقوق ماهانه / اطلاعات پرداخت / فیش حقوقی من */
 function setPayrollTab(t){ state.payrollTab = t; render(); }
-DOMAINS.payroll = { title:'حقوق', key:'payrollTab', setter:'setPayrollTab', pre:()=>{ if(typeof hrPre==='function') hrPre(); }, tabs:[
-  ['month', 'حقوق ماهانه', ()=>perm('payroll.view'), 'hr', ()=>hrReady(hrPayrollHtml)],
-  ['staff', 'اطلاعات پرداخت', ()=>perm('payroll.view'), 'hr', ()=>hrReady(hrPayStaffHtml)],
-  ['slip', 'فیش حقوقی من', ()=>{ if(typeof hrMe!=='function') return false; if(!HR.loaded){ if(typeof hrEnsure==='function') hrEnsure(); return false; } return !!hrMe(); }, 'hr', ()=>hrReady(hrSlipHtml)],
-]};
-HUB_TAB_KEY.payroll = 'payrollTab';
-NAV_MAIN.splice(NAV_MAIN.findIndex(n=>n[0]==='acct') + 1, 0, ['payroll', 'حقوق', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/></svg>', ()=>domainVisible('payroll')]);
+function hrSlipOk(){ if(typeof hrMe!=='function') return false; if(!HR.loaded){ if(typeof hrEnsure==='function') hrEnsure(); return false; } return !!hrMe(); }
+function payrollTabHtml(){
+  const views = [['month', 'حقوق ماهانه', perm('payroll.view')], ['staff', 'اطلاعات پرداخت', perm('payroll.view')], ['slip', 'فیش حقوقی من', hrSlipOk()]].filter(v=>v[2]);
+  if(!views.length) return pageShell({ title:'حقوق', body:'<div class="tf-note">دسترسی ندارید.</div>' });
+  const cur = views.some(v=>v[0]===state.payrollTab) ? state.payrollTab : views[0][0];
+  if(views.length>1 && HUB_CTX) HUB_CTX.subTabs = stdTabsHtml(views.map(v=>[v[0], v[1]]), cur, 'setPayrollTab');   /* نماهای حقوق: زیرتب‌های همین تب */
+  const body = cur==='month' ? hrReady(hrPayrollHtml) : cur==='staff' ? hrReady(hrPayStaffHtml) : hrReady(hrSlipHtml);
+  return body;
+}
+(function(){ const T = DOMAINS.finance && DOMAINS.finance.tabs; if(!T) return; const i = T.findIndex(t=>t[0]==='budget');
+  T.splice(i>=0 ? i : T.length, 0, ['payroll', 'حقوق', ()=>perm('payroll.view') || hrSlipOk(), 'hr', ()=>{ if(typeof hrPre==='function') hrPre(); return payrollTabHtml(); }]); })();

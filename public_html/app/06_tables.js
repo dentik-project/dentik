@@ -1470,12 +1470,17 @@ function openCustomerModalForField(scope, ref, fid){
   state.fieldPickerOpen = null;
   openCustomerModal(false);
 }
+function openTechPersonForField(scope, ref, fid){   /* افزودن کارشناس فنیِ تازه = ثبت یک شخص (پیش‌فرض تأمین‌کننده) و انتخابش */
+  state.customerModalForField = {scope, ref, fid};
+  state.fieldPickerOpen = null;
+  openCustomerModal(false, 'supplier');
+}
 function openProductModalForField(scope, ref, fid){
   state.productModalForFieldTarget = {scope, ref, fid};
   state.fieldPickerOpen = null;
   openProductModal(null);
 }
-const ENTITY_QUICK_ADD = { customers:'openCustomerModalForField', products:'openProductModalForField' };
+const ENTITY_QUICK_ADD = { customers:'openCustomerModalForField', products:'openProductModalForField', techPersons:'openTechPersonForField' };
 function entityFieldPickerHtml(ref_, v, entityKey){
   const e = ENTITY_REGISTRY.find(x=>x.key===entityKey);
   /* فهرست‌های بزرگ (ده‌ها هزار شخص): فقط ۶۰ ردیف هم‌خوان با تایپ ساخته می‌شود، نه همهٔ ردیف‌ها در هر حرف */
@@ -1599,7 +1604,10 @@ function toggleFieldMultiAll(scope, ref, fid){
   c.save(); render();
 }
 function moneyInput(el){ const n = parseFa(el.value); el.value = n ? n.toLocaleString('fa-IR') : ''; }
+/* «تعمیرکار / کارشناس فنی» فقط از بین اشخاص ثبت‌شده (کارمند یا تأمین‌کننده) انتخاب می‌شود؛ تایپ آزاد ندارد (حتی اگر تعریف قدیمی فرایند هنوز متن ساده باشد) */
+const TECH_FIELD_RE = /^\s*(تعمیر\s?کار|کارشناس فنی)\s*$/;
 function fieldHtml(scope, ref, f, v, readOnly){
+  if(f && (f.type==='short_text' || !f.type) && TECH_FIELD_RE.test(f.label||'')) f = Object.assign({}, f, { type:'select', optionsSource:'techPersons' });
   const label = `${f.label}${f.required? ' <span style="color:var(--red)">*</span>' : ''}`;
   const q = (x)=>(x===undefined||x===null?'':String(x)).replace(/"/g,'&quot;');
   const cls = 'full';
