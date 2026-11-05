@@ -219,7 +219,8 @@ const PERM_LAYOUT = [
   ['خدمات', ['serviceForm', 'serviceInvoice', 'warranty']],
   ['مالی', ['receipt', 'payment', 'transfer', 'cheque', 'petty', 'finAccount', 'finCategory', 'budget', 'finScope']],
   ['حسابداری', ['journal', 'payroll', 'coa', 'approval', 'finSettings']],
-  ['منابع انسانی', ['attendance', 'shift', 'leave', 'advance', 'bonus', 'employee', 'position', 'resume', 'training', 'trainingCourse', 'trainingReview', 'trainingReport', 'termination', 'hrSettings']],
+  ['منابع انسانی', ['attendance', 'shift', 'leave', 'advance', 'bonus', 'employee', 'position', 'resume', 'termination', 'hrSettings']],
+  ['آموزش', ['training', 'trainingCourse', 'trainingReview', 'trainingReport']],
   ['شخص', ['lead', 'customer', 'supplier', 'personEmployee']],
   ['انبار', ['stockIn', 'stockOut', 'stockOpening', 'stockCount', 'stockTransfer', 'warehouse', 'stock', 'asset']],
   ['محصول', ['product', 'productCategory', 'priceBuy', 'priceSell', 'priceService', 'serial']],
@@ -227,7 +228,7 @@ const PERM_LAYOUT = [
   ['گزارش', ['report', 'repPerf', 'repPerson', 'repCrm', 'repMkt', 'repSite', 'repSales', 'repServices', 'repPurchase', 'repStock', 'repProduct', 'repTreasury', 'repStatements', 'repHr']],
   ['تنظیمات', ['company', 'businessUnit', 'calendarSettings', 'user', 'role', 'audit', 'system']],
 ];
-const PERM_RELABEL = { protocol:'پروتکل', repPerf:'گزارش‌های عملیات', personEmployee:'کارمند (تب «شخص»)', employee:'پروندهٔ کارمند (منابع انسانی)', termination:'قطع همکاری', report:'خروجی گزارش‌ها (اکسل و PDF)' };
+const PERM_RELABEL = { protocol:'پروتکل', repPerf:'گزارش‌های عملیات', personEmployee:'کارمند (تب «شخص»)', employee:'پروندهٔ کارمند (منابع انسانی)', termination:'قطع همکاری', training:'آموزش من (یادگیرنده)', trainingCourse:'مدیریت مسیر و ماژول‌های آموزشی', trainingReview:'مربی: تأیید تمرین، سنجش و بازخورد (همهٔ افراد)', trainingReport:'گزارش آموزش', report:'خروجی گزارش‌ها (اکسل و PDF)' };
 function permLayout(groups){
   const all = groups.flatMap(g=>g.items.map(r=>Object.assign(r, PERM_RELABEL[r.key] ? { label:PERM_RELABEL[r.key] } : {})));
   const by = new Map(all.map(r=>[r.key, r])), used = new Set(), out = [];

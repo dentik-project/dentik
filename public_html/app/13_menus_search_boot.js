@@ -25,7 +25,7 @@ const MENU_HUB_TABS = [
   { page:'settingsHub', setter:'setSettingsHubTab', tabs:[['general','عمومی'],['access','کاربران و دسترسی'],['crm','بازاریابی و فرصت'],['comm','ارتباط'],['acct','حسابداری'],['hr','منابع انسانی'],['goods','انبار'],['system','سیستم']] },
 ];
 /* ترتیب منوی اصلی (بعد از لود همهٔ بخش‌ها): داشبورد / عملیات / بازاریابی / ارتباط / فرصت / خرید / فروش / خدمات / مالی / حسابداری / منابع انسانی / شخص / انبار / محصول؛ پایین: تیکت، گزارش، تنظیمات */
-{ const ORD = ['myMeetingActions','perf','mkt','comm','crm','product','sale','svc','finance','acct','hr','person','goods','prod','feedbackAdmin','reports','settingsHub'], ix = id => { const i = ORD.indexOf(id); return i<0 ? 99 : i; };
+{ const ORD = ['myMeetingActions','perf','mkt','comm','crm','product','sale','svc','finance','acct','hr','learn','person','goods','prod','feedbackAdmin','reports','settingsHub'], ix = id => { const i = ORD.indexOf(id); return i<0 ? 99 : i; };
   NAV_MAIN.sort((a, b)=>ix(a[0]) - ix(b[0])); }
 /* نام‌هایی که قبلاً در تنظیمات منو ثبت شده و دیگر نباید نشان داده شوند (نام تازه جایشان را می‌گیرد) */
 const MENU_LABEL_FIX = { 'CRM':'فرصت', 'crm':'فرصت', 'Crm':'فرصت', 'ارتباط مشتری':'فرصت', 'ارتباطات':'ارتباط', 'کارها':'عملیات', 'کار ها':'عملیات' };
