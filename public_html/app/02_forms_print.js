@@ -418,6 +418,14 @@ function sfSyncSave(){
   if(e.type==='click' && tg.closest('.sf-close, .tkf-pic, .tkf-send')) return;
   SF_TOUCH[form.dataset.sf] = 1; setTimeout(sfSyncSave, 0);
 }, true));
+/* ثبت دوباره روی سیستم‌های کند: وقتی کاربر «ثبت» را زد، تا ~۳ ثانیه کلیک‌های بعدیِ همان فرم نادیده گرفته می‌شود (قبلاً چند بار ثبت می‌شد) */
+const SF_LAST_SAVE = {};
+document.addEventListener('click', e=>{
+  const b = e.target && e.target.closest ? e.target.closest('.sf-saveico, .sf-save, .sf-foot .btn:not(.secondary)') : null; if(!b || b.disabled) return;
+  const sf = b.closest('.sf[data-sf], .modal.tkf[data-sf]'); if(!sf) return; const k = sf.dataset.sf, now = Date.now();
+  if(SF_LAST_SAVE[k] && now - SF_LAST_SAVE[k] < 3000){ e.stopImmediatePropagation(); e.preventDefault(); showToast('در حال ذخیره… لطفاً صبر کنید'); return; }
+  SF_LAST_SAVE[k] = now; sf.classList.add('sf-busy'); setTimeout(()=>{ const el = document.querySelector(`.sf[data-sf="${k}"]`); if(el) el.classList.remove('sf-busy'); }, 3000);
+}, true);
 function stdFormAfterRender(){
   setTimeout(sfSyncSave, 0);
   const open = [...document.querySelectorAll('.sf[data-sf]')].map(el=>el.dataset.sf);
@@ -590,7 +598,7 @@ async function saveCustomerApi(body){ return api('customers_save', {method:'POST
 async function deleteCustomerApi(id){ return api('customers_delete', {method:'POST', body:{id}}); }
 let PRODUCTS = [];
 async function loadProducts(){
-  try{ PRODUCTS = (await api('products_list')).map(p=>({ id:p.id, category:p.category, code:p.code||'', name:p.name, price:+p.price||0, priceUsd: p.price_usd!==null&&p.price_usd!==undefined? +p.price_usd : null, buyPrice:+p.buy_price||0, buyPriceUsd: p.buy_price_usd!==null&&p.buy_price_usd!==undefined? +p.buy_price_usd : null, isStock: p.is_stock===undefined || p.is_stock===null ? true : +p.is_stock===1, isSerial: +p.is_serial===1, active: p.active===undefined || p.active===null ? true : +p.active===1,
+  try{ PRODUCTS = (await api('products_list')).map(p=>({ id:p.id, category:p.category, code:p.code||'', name:p.name, price:+p.price||0, priceUsd: p.price_usd!==null&&p.price_usd!==undefined? +p.price_usd : null, unit:p.unit||'', buyPrice:+p.buy_price||0, buyPriceUsd: p.buy_price_usd!==null&&p.buy_price_usd!==undefined? +p.buy_price_usd : null, isStock: p.is_stock===undefined || p.is_stock===null ? true : +p.is_stock===1, isSerial: +p.is_serial===1, active: p.active===undefined || p.active===null ? true : +p.active===1,
     warehouseIds: String(p.warehouse_ids||'').split(',').map(Number).filter(Boolean),
     minStock: p.min_stock===null || p.min_stock===undefined ? null : +p.min_stock, leadDays: p.lead_days===null || p.lead_days===undefined ? null : +p.lead_days,
     minOrder: p.min_order===null || p.min_order===undefined ? null : +p.min_order, supplierId: p.supplier_id ? +p.supplier_id : 0 })); }
@@ -970,7 +978,7 @@ function recurDoneCurrent(a){
   if(!['daily','weekly','monthly','yearly'].includes(a.scheduleType)) return true;
   const d = typeof isoToPersianYMD==='function' ? isoToPersianYMD(a.doneAt) : null; if(!d || !d.year) return false;
   const t = getCurrentPersianYMD(), dk = finKey(d.year, d.month, d.day), tk = finKey(t.year, t.month, t.day);
-  if(a.scheduleType==='daily') return dk===tk;
+  if(a.scheduleType==='daily') return dk===tk || !dailyDaysOk(a, getTodayWeekdayFa());
   if(a.scheduleType==='weekly'){
     const back = (persianDateWeekdayIndex(t.year, t.month, t.day) - WEEKDAYS_FA.indexOf(a.weekday) + 7) % 7;
     return (hrDayIndex(t.year, t.month, t.day) - hrDayIndex(d.year, d.month, d.day)) <= back;

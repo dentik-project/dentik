@@ -4041,3 +4041,5 @@ input[id^="hps-"]{ height:32px; border:0 !important; border-radius:8px; backgrou
 .ln-card .field label, .ln-body .field label{ font-size:12.5px !important; font-weight:500 !important; }
 .ln-card textarea, .ln-card input, .ln-card select{ font-size:13px !important; }
 .ln-card .btn, .ln-hero .btn, .ln-lib .btn{ font-size:12.5px !important; }
+.fbt-files{ display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; } .fbt-file{ font-size:12px; background:var(--field-bg,#F4F4F1); border-radius:8px; padding:3px 9px; color:var(--ink); text-decoration:none; } .fbt-attach{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+.dt th.dt-rn, .dt td.dt-rn{ width:44px; text-align:center; color:var(--ink-faint); font-size:12px; padding:0 4px !important; }

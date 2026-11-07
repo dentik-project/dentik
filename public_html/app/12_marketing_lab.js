@@ -531,7 +531,8 @@ function mkOppTimelineHtml(o, keep, ro){
     : `<div class="tl-row tl-int ${e.x.done?'done':''}" onclick="openMkInteraction(${e.x.id})">
         <span class="tl-check ${e.x.done?'on':''}" title="${e.x.done?'انجام شده':'انجام شد'}" onclick="event.stopPropagation();toggleMkInteractionDone(${e.x.id})">${e.x.done? ICO.checkmark : ''}</span>
         <div class="tl-body"><div class="tl-text"><span class="tl-kind-ico">${MK_INT_ICON[e.x.kind]||''}</span><b>${e.x.kind}</b>${e.x.text? ' — '+String(e.x.text).replace(/</g,'&lt;') : ''}</div>
-          <div class="tl-meta">${e.x.dueYear? `<span class="${intOverdue(e.x)?'opp-late':''}">⏰ ${intDueLabel(e.x)}</span> · ` : ''}${who(e.x)} · <span class="num">${when(e.t)}</span></div></div></div>`).join('');
+          <div class="tl-meta">${e.x.dueYear? `<span class="${intOverdue(e.x)?'opp-late':''}">⏰ ${intDueLabel(e.x)}</span> · ` : ''}${who(e.x)} · <span class="num">${when(e.t)}</span></div></div>
+        ${permRow('crmAction', 'edit', e.x) ? `<button type="button" class="tl-del tl-ed" title="ویرایش اقدام" onclick="event.stopPropagation();openMkInteraction(${e.x.id})">✎</button>` : ''}${permRow('crmAction', 'delete', e.x) ? `<button type="button" class="tl-del" title="حذف اقدام" onclick="event.stopPropagation();deleteMkInteraction(${e.x.id})">×</button>` : ''}</div>`).join('');
   const created = `<div class="tl-row tl-start"><span class="tl-ico">●</span><div class="tl-body"><div class="tl-text">فرصت ثبت شد${oppChannel(o)? ' — '+mktChannelName(oppChannel(o)) : ''}</div><div class="tl-meta num">${o.year? fmtDateShort(o.day,o.month,o.year) : ''}</div></div></div>`;
   return `<div class="field" data-print="سوابق"><label>سوابق</label>
     ${ro? '' : `<div class="tl-composer">

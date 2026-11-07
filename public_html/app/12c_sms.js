@@ -7,7 +7,7 @@ function smsPre(){
   if(SMS.pre) return; SMS.pre = true;
   Promise.all([CUSTOMERS.length ? 0 : loadCustomers(), MKT_CHANNELS.length ? 0 : loadMktChannels(), PRODUCTS.length ? 0 : loadProducts(), loadSegments()]).then(render).catch(()=>{});
 }
-const smsF = () => state.smsF = state.smsF || { types:['customer'], channels:[], cities:[], segments:[], cats:[], buy:{ mode:'', days:90 } };
+const smsF = () => state.smsF = state.smsF || { types:['customer'], channels:[], cities:[], segments:[], lostReasons:[], cats:[], buy:{ mode:'', days:90 } };
 /* فیلترهای تاریخ (تاریخ خرید و تاریخ ورود) از انتخابگر تقویم؛ کلید = سال×۱۰۰۰۰ + ماه×۱۰۰ + روز */
 const smsCalKey = ctx => { const p = state[ctx+'CalPick']; return p && !state[ctx+'CalCleared'] ? finKey(p.year, p.month, p.day) : 0; };
 /* همهٔ شرط‌ها (بدون بازبینی) و با بازبینی (حذف‌شده‌ها و موبایل‌های اصلاح‌شده)؛ همین دو به سرور می‌روند */
@@ -54,6 +54,7 @@ function smsGroupHtml(){
     ${row('تاریخ خرید مشتری', `<div class="sms-buy"><span class="fin-dim">از</span>${calendarPopupHtml('smsBuyFrom', '', '', '')}<span class="fin-dim">تا</span>${calendarPopupHtml('smsBuyTo', '', '', '')}${hrSel('sms-brm', [['in','در این بازه خرید کرده'],['notin','در این بازه خرید نکرده']], f.buyRangeMode||'in', `onchange="smsF().buyRangeMode=this.value;SMS.aud=null;render()"`)}</div>`, 'از تاریخ فاکتورهای فروش')}
     ${row('تاریخ ورود لید / شخص', `<div class="sms-buy"><span class="fin-dim">از</span>${calendarPopupHtml('smsEntFrom', '', '', '')}<span class="fin-dim">تا</span>${calendarPopupHtml('smsEntTo', '', '', '')}<label class="ts-row" style="margin:0"><input type="checkbox" ${f.entryNoBuy ? 'checked' : ''} onchange="smsF().entryNoBuy=this.checked;SMS.aud=null;render()"/><span>فقط کسانی که خرید نکرده‌اند</span></label></div>`, 'تاریخ ثبت شخص در نرم‌افزار')}
     ${row('کانال جذب', smsChips('channels', MKT_CHANNELS.map(c=>[c.id, c.name])))}
+    ${row('دلیل شکست فرصت', smsChips('lostReasons', mkLostReasons().map(x=>[x, x])), 'کسانی که فرصتشان به این دلیل از دست رفته')}
     ${row('شهر', smsChips('cities', topCities.map(c=>[c, c, cities[c]])), topCities.length >= 24 ? 'پرتکرارترین شهرها' : '')}
     ${segs.length ? row('بخش مشتری', smsChips('segments', segs.map(s=>[+s.id, s.name])), 'از برندینگ › بخش‌بندی') : ''}
     <div class="sms-foot"><button class="btn secondary" onclick="smsPreview()">${SMS.busy ? 'در حال شمارش…' : 'پیش‌نمایش گیرندگان'}</button>

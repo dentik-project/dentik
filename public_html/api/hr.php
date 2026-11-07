@@ -51,7 +51,7 @@ function hr_sync_role($pdo, $empId) {
     if ($r && $r['user_id'] && $r['role_id']) $pdo->prepare("UPDATE users SET role_id=? WHERE id=?")->execute([$r['role_id'], (int)$r['user_id']]);
 }
 function hr_in_list($ids) { return $ids === null ? '' : ($ids ? ' WHERE employee_id IN (' . implode(',', array_map('intval', $ids)) . ')' : ' WHERE 0'); }
-function hr_date3($in, $p) { return [fa2en((string)($in[$p.'Year'] ?? '')), (string)($in[$p.'Month'] ?? ''), fa2en((string)($in[$p.'Day'] ?? ''))]; }
+function hr_date3($in, $p) { if ($p === '') return [fa2en((string)($in['year'] ?? $in['Year'] ?? '')), (string)($in['month'] ?? $in['Month'] ?? ''), fa2en((string)($in['day'] ?? $in['Day'] ?? ''))]; return [fa2en((string)($in[$p.'Year'] ?? '')), (string)($in[$p.'Month'] ?? ''), fa2en((string)($in[$p.'Day'] ?? ''))]; }
 
 switch ($action) {
     case 'hr_data': {

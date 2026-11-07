@@ -290,7 +290,7 @@ let DT_RK_N = 0;   /* شناسهٔ موقتِ ردیف‌هایی که id/key ن
 function dtBulkInner(key){
   const rows = dtSelRows(key), V = DT_VIS[key]; if(!rows.length || !V) return '';
   const cell = c => { if(!c.total) return ''; let v = ''; try{ v = c.total(rows); }catch(e){} return v || ''; };
-  return `<td class="dt-sel num" title="ردیف‌های انتخاب‌شده">#${fmtNum(rows.length)}</td>${V.cols.map(c=>`<td class="${V.align(c)}">${cell(c)}</td>`).join('')}${V.spacer}<td class="dt-selend"><button type="button" class="dt-selbtn" id="dt-selmore-${key}" title="بیشتر — اقدام برای ردیف‌های انتخاب‌شده" onclick="event.stopPropagation();state.dtMoreFrom='row';dtToggleMore('${key}:bulk')">${SF_MORE_ICO}</button><button type="button" class="dt-selbtn" title="لغو انتخاب" onclick="dtSelAll('${key}', false)"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></td>`;
+  return `<td class="dt-sel num" title="ردیف‌های انتخاب‌شده">#${fmtNum(rows.length)}</td>${V.rn ? '<td class="dt-rn"></td>' : ''}${V.cols.map(c=>`<td class="${V.align(c)}">${cell(c)}</td>`).join('')}${V.spacer}<td class="dt-selend"><button type="button" class="dt-selbtn" id="dt-selmore-${key}" title="بیشتر — اقدام برای ردیف‌های انتخاب‌شده" onclick="event.stopPropagation();state.dtMoreFrom='row';dtToggleMore('${key}:bulk')">${SF_MORE_ICO}</button><button type="button" class="dt-selbtn" title="لغو انتخاب" onclick="dtSelAll('${key}', false)"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></td>`;
 }
 /* همهٔ ردیف‌های فهرست فعلی انتخاب‌اند؟ (نه با شمارش؛ شناسهٔ تکراری یا ردیف بی‌شناسه شمارش را به‌هم می‌ریخت و «لغو انتخاب» کار نمی‌کرد) */
 function dtAllSelected(key){ const f = DT_SELKEY[key], L = DT_FILTERED_LISTS[key] || [], s = dtSelSet(key); return !!f && L.length>0 && s.size>0 && L.every(r=>s.has(String(f(r)))); }
@@ -495,19 +495,22 @@ function dentikTable(key, o){
   if(selOn && sel.size){ const ids = new Set(list.map(r=>String(selF(r)))); [...sel].forEach(id=>{ if(!ids.has(id)) sel.delete(id); }); } else if(!selOn) sel.clear();
   const selTh = selOn ? `<th class="dt-sel"><input type="checkbox" id="dt-selall-${key}" title="انتخاب همه (${fmtNum(list.length)}) / لغو انتخاب" ${sel.size && list.every(r=>sel.has(String(selF(r)))) ? 'checked' : ''} onclick="event.stopPropagation();dtSelToggle('${key}')"/></th>` : '';
   const selTd = r => selOn ? `<td class="dt-sel" onclick="event.stopPropagation()"><input type="checkbox" data-id="${String(selF(r)).replace(/"/g,'&quot;')}" ${sel.has(String(selF(r))) ? 'checked' : ''} onchange="dtSelOne('${key}', this)"/></td>` : '';
-  const ncols = vis.length + 1 + (o.compact?1:0) + (selOn?1:0);
+  /* ستون شمارهٔ ردیف: همیشه ستون دوم (بعد از تیک) در همهٔ جدول‌ها؛ جدول‌های داخل فرم (nested) و rownum:false ندارند */
+  const rnOn = !o.nested && o.rownum!==false;
+  const rnTh = rnOn ? '<th class="dt-rn">#</th>' : '';
+  const ncols = vis.length + 1 + (o.compact?1:0) + (selOn?1:0) + (rnOn?1:0);
   /* o.groups = [{label, test}]: یک جدول، چند بخش پشت سر هم با سرتیتر مینیمال (مثل تک‌مرحله‌ای / چندمرحله‌ای) */
   if(o.groups){ const gs = o.groups.map(g=>pageItems.filter(g.test)); pageItems = [].concat(...gs); o._gStart = {}; let at = 0; gs.forEach((l,gi)=>{ if(l.length) o._gStart[at] = `${o.groups[gi].label}<span class="num">${fmtNum(l.length)}</span>`; at += l.length; }); }
   const rows = pageItems.map((r, ri)=>{
     let out = (o._gStart && o._gStart[ri]) ? `<tr class="dt-group"><td colspan="${ncols}">${o._gStart[ri]}</td></tr>` : '';
     out += `<tr class="${o.rowClick?'dt-click':''} ${o.parentRows?'dt-parent':''} ${ri%2? 'dt-alt' : ''} ${selOn && sel.has(String(selF(r))) ? 'dt-selrow' : ''}" ${o.rowClick?`onclick="${o.rowClick(r)}"`:''} ${o.rowAttrs?o.rowAttrs(r):''}>
-      ${selTd(r)}${vis.map(c=>tdOf(c, r, false, ri>0? pageItems[ri-1] : null)).join('')}${spacerTd}
+      ${selTd(r)}${rnOn ? `<td class="dt-rn num">${fmtNum(((pageInfo ? (pageInfo.page-1)*pageInfo.pageSize : 0) + ri + 1))}</td>` : ''}${vis.map(c=>tdOf(c, r, false, ri>0? pageItems[ri-1] : null)).join('')}${spacerTd}
       ${o.rowActions ? o.rowActions(r, false) : '<td class="dt-actions"></td>'}
     </tr>`;
     if(o.children){
       (o.children(r)||[]).forEach(ch=>{
         out += `<tr class="dt-child ${ch.cls||''}" ${ch.attrs||''} style="${ch.style||''}">
-          ${selOn ? '<td class="dt-sel"></td>' : ''}${vis.map(c=>tdOf(c, ch.row, true)).join('')}${spacerTd}
+          ${selOn ? '<td class="dt-sel"></td>' : ''}${rnOn ? '<td class="dt-rn"></td>' : ''}${vis.map(c=>tdOf(c, ch.row, true)).join('')}${spacerTd}
           ${o.rowActions ? o.rowActions(ch.row, true) : '<td class="dt-actions"></td>'}
         </tr>`;
       });
@@ -518,9 +521,9 @@ function dentikTable(key, o){
     }
     return out;
   }).join('');
-  if(selOn) DT_VIS[key] = { cols:vis, align, spacer:spacerTd };
+  if(selOn) DT_VIS[key] = { cols:vis, align, spacer:spacerTd, rn:rnOn };
   const selRow = selOn ? (()=>{ const h = dtBulkInner(key); return `<tr class="dt-selsum" id="dt-bulk-${key}" ${h ? '' : 'style="display:none"'}>${h}</tr>`; })() : '';
-  const foot0 = o.totals!==false && list.length && vis.some(c=>c.total) ? `<tfoot>${selRow}<tr>${selOn ? '<td class="dt-sel"></td>' : ''}${vis.map(c=>`<td class="${align(c)}" data-l="${c.total ? 'جمع '+dtLabelText(c) : ''}">${c.total? c.total(list) : ''}</td>`).join('')}${spacerTd}<td></td></tr></tfoot>` : '';
+  const foot0 = o.totals!==false && list.length && vis.some(c=>c.total) ? `<tfoot>${selRow}<tr>${selOn ? '<td class="dt-sel"></td>' : ''}${rnOn ? '<td class="dt-rn"></td>' : ''}${vis.map(c=>`<td class="${align(c)}" data-l="${c.total ? 'جمع '+dtLabelText(c) : ''}">${c.total? c.total(list) : ''}</td>`).join('')}${spacerTd}<td></td></tr></tfoot>` : '';
   const foot = foot0 || (selRow ? `<tfoot>${selRow}</tfoot>` : '');
   const aw = o.actionsWidth ? `${o.actionsWidth}px` : 'var(--dt-row-actions-width)';
   const spacerCol = o.compact ? `<col class="dt-spacer" style="width:100%">` : '';
@@ -539,9 +542,9 @@ function dentikTable(key, o){
   const pager = paging && pageInfo.total > Math.min(pageInfo.pageSize, 10) ? `<div class="dt-foot dt-pagefoot">${dtPagerBarHtml(key, pageInfo)}</div>` : '';
   return `<div class="dt-wrap" id="dt-src-${key}" ${clipW? `style="--dt-clip-w:${clipW}px"` : ''}><div class="dt-card">${bar}<!--DT_CHIPS-->
     <div class="dt-scroll ${o.nested?'dt-scroll-free':''}"><table class="dt ${o.compact?'dt-compact':''} ${o.cls||''} ${o.nested?'dt-nested':''} ${!o.nested?'dt-zebra':''}">
-      <colgroup>${selOn ? '<col style="width:34px">' : ''}${vis.map(c=>`<col ${c.width?`style="width:${c.width}px"`:''}>`).join('')}${spacerCol}<col style="width:${aw}"></colgroup>
+      <colgroup>${selOn ? '<col style="width:34px">' : ''}${rnOn ? '<col style="width:44px">' : ''}${vis.map(c=>`<col ${c.width?`style="width:${c.width}px"`:''}>`).join('')}${spacerCol}<col style="width:${aw}"></colgroup>
       <thead>
-        <tr>${selTh}${head}${spacerTh}<th class="dt-actions"></th></tr>
+        <tr>${selTh}${rnTh}${head}${spacerTh}<th class="dt-actions"></th></tr>
       </thead>
       <tbody>${rows || `<tr><td class="dt-empty" colspan="${ncols}"><div class="dt-empty-box">${ICO.inbox}<span>${o.emptyText||'موردی یافت نشد'}</span></div></td></tr>`}</tbody>
       ${foot}

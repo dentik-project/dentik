@@ -8,6 +8,15 @@ switch ($action) {
         need($pdo, 'product.view');
         reply(['code' => product_next_code($pdo, (string)($_GET['category'] ?? ''), ($_GET['stock'] ?? '1') !== '0')]);
     }
+    // واحد کالا (0123): فهرست واحدها و افزودن واحد تازه
+    case 'product_units_list': {
+        require_login();
+        try { reply(array_map(fn($r) => $r['name'], $pdo->query("SELECT name FROM product_units ORDER BY sort_order, id")->fetchAll())); } catch (PDOException $e) { reply(['عدد']); }
+    }
+    case 'product_units_add': {
+        need($pdo, 'product.edit'); $n = mb_substr(trim((string)(input()['name'] ?? '')), 0, 30); if ($n === '') fail('نام واحد را بنویسید');
+        $pdo->prepare("INSERT IGNORE INTO product_units (name, sort_order) SELECT ?, COALESCE(MAX(sort_order),0)+1 FROM product_units")->execute([$n]); reply(['ok' => true, 'name' => $n]);
+    }
     case 'products_list': {
         require_login();
         reply($pdo->query("SELECT * FROM products ORDER BY category, name")->fetchAll());
@@ -27,6 +36,7 @@ switch ($action) {
         if (!empty($in['id'])) {
             $stmt = $pdo->prepare("UPDATE products SET category=?, name=?, price=?, price_usd=? WHERE id=?");
             $stmt->execute([$in['category'], $in['name'], (int)$in['price'], $priceUsd, $in['id']]);
+            if (array_key_exists('unit', $in)) { try { $pdo->prepare("UPDATE products SET unit=? WHERE id=?")->execute([mb_substr(trim((string)$in['unit']), 0, 30) ?: null, (int)$in['id']]); } catch (PDOException $e) {} }
             save_product_stock_flag($pdo, (int)$in['id'], $in);
             save_product_planning($pdo, (int)$in['id'], $in);
             save_product_serial_flag($pdo, (int)$in['id'], $in);
@@ -39,6 +49,7 @@ switch ($action) {
             $stmt = $pdo->prepare("INSERT INTO products (category, code, name, price, price_usd) VALUES (?,?,?,?,?)");
             $stmt->execute([$in['category'], $code, $in['name'], (int)$in['price'], $priceUsd]);
             $pid = (int)$pdo->lastInsertId();
+            if (!empty($in['unit'])) { try { $pdo->prepare("UPDATE products SET unit=? WHERE id=?")->execute([mb_substr(trim((string)$in['unit']), 0, 30), $pid]); } catch (PDOException $e) {} }
             save_product_stock_flag($pdo, $pid, $in, false);   // کد همین الان با نوع درست ساخته شد
             save_product_planning($pdo, $pid, $in);
             save_product_serial_flag($pdo, $pid, $in);

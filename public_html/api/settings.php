@@ -2,6 +2,8 @@
 // Dentik API — تنظیمات: جدول‌ها، بازخوردها، واحدها، دیتابیس
 // Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
 
+// پیوست تیکت: فقط مسیرهای خود پوشهٔ uploads
+function fb_clean_files($files) { $out = []; foreach (array_slice($files, 0, 8) as $f) { $p = (string)($f['path'] ?? ''); if (preg_match('#^uploads/[A-Za-z0-9_/\-]+\.[A-Za-z0-9]{2,5}$#', $p)) $out[] = ['path' => $p, 'name' => mb_substr((string)($f['name'] ?? basename($p)), 0, 120)]; } return $out; }
 switch ($action) {
     // ---------- TABLE SETTINGS (تنظیمات جدول‌ها — needs add_table_settings.sql) ----------
     case 'table_settings_list': {
@@ -162,6 +164,8 @@ switch ($action) {
             }
             $pdo->prepare("UPDATE feedback SET title=?, assignee_user_id=COALESCE(?, assignee_user_id) WHERE id=?")->execute([$in['title'] ?? null, $assignee, $savedId]);
         } catch (PDOException $e) {}
+        // پیوست‌ها (0122)
+        if (isset($in['files']) && is_array($in['files'])) { try { $pdo->prepare("UPDATE feedback SET files=? WHERE id=?")->execute([json_encode(fb_clean_files($in['files']), JSON_UNESCAPED_UNICODE), $savedId]); } catch (PDOException $e) {} }
         // اولویت (0089): کم / متوسط / زیاد
         if (isset($in['priority']) && in_array($in['priority'], ['low', 'medium', 'high'], true)) { try { $pdo->prepare("UPDATE feedback SET priority=? WHERE id=?")->execute([$in['priority'], $savedId]); } catch (PDOException $e) {} }
         reply(['ok' => true, 'id' => $savedId]);
@@ -194,20 +198,24 @@ switch ($action) {
         if ($own === false) fail('تیکت پیدا نشد', 404);
         if ((int)$own !== (int)$_SESSION['user_id'] && !has_cap($pdo, 'ticket.view')) fail('دسترسی ندارید', 403);
         try {
-            $st = $pdo->prepare("SELECT m.id, m.is_staff, m.body, m.created_at, u.full_name FROM feedback_msgs m LEFT JOIN users u ON u.id=m.user_id WHERE m.feedback_id=? ORDER BY m.id");
+            $st = $pdo->prepare("SELECT m.id, m.is_staff, m.body, m.files, m.created_at, u.full_name FROM feedback_msgs m LEFT JOIN users u ON u.id=m.user_id WHERE m.feedback_id=? ORDER BY m.id");
             $st->execute([$id]); reply($st->fetchAll());
-        } catch (PDOException $e) { reply([]); }
+        } catch (PDOException $e) {
+            try { $st = $pdo->prepare("SELECT m.id, m.is_staff, m.body, m.created_at, u.full_name FROM feedback_msgs m LEFT JOIN users u ON u.id=m.user_id WHERE m.feedback_id=? ORDER BY m.id"); $st->execute([$id]); reply($st->fetchAll()); } catch (PDOException $e2) { reply([]); }
+        }
     }
     case 'feedback_reply': {
         require_login();
         $in = input(); $id = (int)($in['id'] ?? 0); $body = trim((string)($in['body'] ?? ''));
-        if ($body === '') fail('متن پاسخ را بنویسید');
+        if ($body === '' && empty($in['files'])) fail('متن پاسخ را بنویسید');
         $st = $pdo->prepare("SELECT user_id, status FROM feedback WHERE id=?"); $st->execute([$id]); $f = $st->fetch();
         if (!$f) fail('تیکت پیدا نشد', 404);
         $isOwner = (int)$f['user_id'] === (int)$_SESSION['user_id'];
         if (!$isOwner) need($pdo, 'ticket.status');
         $staff = $isOwner ? 0 : 1;
-        $pdo->prepare("INSERT INTO feedback_msgs (feedback_id, user_id, is_staff, body) VALUES (?,?,?,?)")->execute([$id, $_SESSION['user_id'], $staff, mb_substr($body, 0, 5000)]);
+        $fj = !empty($in['files']) && is_array($in['files']) ? json_encode(fb_clean_files($in['files']), JSON_UNESCAPED_UNICODE) : null;
+        try { $pdo->prepare("INSERT INTO feedback_msgs (feedback_id, user_id, is_staff, body, files) VALUES (?,?,?,?,?)")->execute([$id, $_SESSION['user_id'], $staff, mb_substr($body, 0, 5000), $fj]); }
+        catch (PDOException $e) { $pdo->prepare("INSERT INTO feedback_msgs (feedback_id, user_id, is_staff, body) VALUES (?,?,?,?)")->execute([$id, $_SESSION['user_id'], $staff, mb_substr($body, 0, 5000)]); }
         if ($staff) {
             $ns = in_array($in['status'] ?? '', ['review', 'in_progress', 'waiting_user', 'done', 'cancelled'], true) ? $in['status'] : 'waiting_user';
         } else {

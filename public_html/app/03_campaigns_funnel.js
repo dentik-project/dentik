@@ -362,11 +362,12 @@ async function startDraftActivityRun(){
     });
     state.activityRunLogId = res.id;
     state.activityRunIsDraft = false;
-    if(isSurvey){ await finishActivityRun(); }
-    await loadMeetingActions();   /* سرور گام اول را به مسئولانش ارجاع می‌دهد (runs_advance) */
-    ACTIVITY_LOGS = await loadActivityLogs();
+    /* اجرا همین‌جا ساخته شده؛ خطای بارگذاری‌های بعدی (ارجاع گام اول، فهرست اجراها) «خطای شروع» نیست */
+    try{ if(isSurvey){ await finishActivityRun(); } }catch(e2){ showToast(e2.message || 'خطا در پایان نظرسنجی'); }
+    try{ await loadMeetingActions(); }catch(e2){}   /* سرور گام اول را به مسئولانش ارجاع می‌دهد (runs_advance) */
+    try{ ACTIVITY_LOGS = await loadActivityLogs(); }catch(e2){}
     render();
-  }catch(e){ showToast('خطا در شروع اجرا'); }
+  }catch(e){ showToast(e && e.message ? 'خطا در شروع اجرا: ' + e.message : 'خطا در شروع اجرا'); }
 }
 async function deleteProcessRun(logId){
   if(!await dkConfirm('این مورد کلاً حذف شود؟')) return;

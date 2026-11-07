@@ -338,6 +338,8 @@ function scInit(ctx, current){
   d.month = (current && current.schMonth) || today.month;
   d.day = (current && current.schDay) || today.day;
   d.weekday = (current && current.weekday && WEEKDAYS_FA.includes(current.weekday)) ? current.weekday : WEEKDAYS_FA[0];
+  d.dayset = (current && current.scheduleType==='daily' && current.weekday) ? String(current.weekday).split(',').filter(x=>WEEKDAYS_FA.includes(x)) : WEEKDAYS_FA.slice();
+  if(!d.dayset.length) d.dayset = WEEKDAYS_FA.slice();
   d.monthDay = (current && current.monthDay) || fmtNum(parseFa(today.day));
   d.time = (current && current.schTime) || '';
   d.endYear = today.year; d.endMonth = today.month; d.endDay = today.day;
@@ -406,6 +408,8 @@ function scPickDay(ctx, day){
   d.year=picked.year; d.month=picked.month; d.day=picked.day;
   render();
 }
+function scToggleDay(ctx, w){ const d = scState(ctx); const a = d.dayset||WEEKDAYS_FA.slice(); const i=a.indexOf(w); if(i>=0){ if(a.length>1) a.splice(i,1); } else a.push(w); d.dayset=a; d.touched=true; render(); }
+function dailyDaysOk(a, wdName){ const s=a&&a.weekday?String(a.weekday).split(',').filter(x=>WEEKDAYS_FA.includes(x)):[]; return !s.length || s.includes(wdName); }
 function scSetWeekday(ctx, w){ const d = scState(ctx); d.weekday=w; d.touched = true; render(); }
 function scSetMonthDay(ctx, day){ const d = scState(ctx); d.monthDay = fmtNum(day); d.touched = true; render(); }
 function scSetYearDay(ctx, val){ const d = scState(ctx); d.yearDay = fmtNum(parseFa(val||'0')); d.touched = true; render(); }
@@ -434,7 +438,7 @@ function scDraftLabel(ctx){
   if(d.type==='until') return `تا ${fmtDateShort(d.day,d.month,d.year)}${ts}`;
   if(d.type==='from') return `از ${fmtDateShort(d.day,d.month,d.year)}${ts}`;
   if(d.type==='range') return `از ${fmtDateShort(d.day,d.month,d.year)} تا ${fmtDateShort(d.endDay,d.endMonth,d.endYear)}${ts}`;
-  if(d.type==='daily') return `هر روز${ts}`;
+  if(d.type==='daily') return (d.dayset&&d.dayset.length<7)?`هر روز (${WEEKDAYS_FA.filter(x=>d.dayset.includes(x)).join('، ')})${ts}`:`هر روز${ts}`;
   if(d.type==='weekly') return `هر ${d.weekday}${ts}`;
   if(d.type==='monthly') return `روز ${faDigits(d.monthDay)} هر ماه${ts}`;
   if(d.type==='yearly') return `${d.yearMonth} ${faDigits(d.yearDay)} هر سال${ts}`;
@@ -559,7 +563,7 @@ function scPanelHtml(ctx){
   else if(d.type==='weekly') sub = `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">${WEEKDAYS_FA.map(w=>`<button type="button" onclick="scSetWeekday('${ctx}','${w}')" title="${w}" style="padding:5px 1px;font-size:9px;font-weight:700;border:none;border-radius:6px;background:${d.weekday===w?'#000':'transparent'};color:${d.weekday===w?'#fff':'var(--ink-soft)'};cursor:pointer;font-family:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${w}</button>`).join('')}</div>`;
   else if(d.type==='monthly') sub = scMonthDayGridHtml(ctx);
   else if(d.type==='yearly') sub = scYearlyGridHtml(ctx);
-  else if(d.type==='daily') sub = `<div class="de-hint" style="margin:0">این تسک هر روز تکرار می‌شود.</div>`;
+  else if(d.type==='daily') sub = `<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">${WEEKDAYS_FA.map(w=>{const on=(d.dayset||WEEKDAYS_FA).includes(w);return `<button type="button" onclick="scToggleDay('${ctx}','${w}')" title="${w}" style="padding:5px 1px;font-size:9px;font-weight:700;border:none;border-radius:6px;background:${on?'#000':'transparent'};color:${on?'#fff':'var(--ink-soft)'};cursor:pointer;font-family:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${w}</button>`}).join('')}</div><div class="de-hint" style="margin:4px 0 0">روزهای انتخاب‌نشده تسک ساخته نمی‌شود.</div>`;
   const timeRow = scTimeRowHtml(ctx);
   const typeBtn = k => `<button type="button" class="chip-filter ${d.type===k?'active':''}" style="flex:1;padding:6px 4px;font-size:10.5px" onclick="scSetType('${ctx}','${k}')">${SCHEDULE_TYPE_LABEL[k]}</button>`;
   return `<div class="row-menu-panel dt-datepop" data-down="1" data-btn-id="scbtn-${ctx}" style="visibility:hidden;width:280px;max-height:calc(100vh - 24px);overflow-y:auto" onclick="event.stopPropagation()">
@@ -599,6 +603,7 @@ function readScheduleField(ctx){
   if(d.type==='on' || d.type==='until' || d.type==='from'){ out.schYear=d.year; out.schMonth=d.month; out.schDay=d.day; }
   else if(d.type==='range'){ out.schYear=d.year; out.schMonth=d.month; out.schDay=d.day; out.weekday=encodeRangeEnd({year:d.endYear,month:d.endMonth,day:d.endDay}); }
   else if(d.type==='weekly'){ out.weekday=d.weekday; }
+  else if(d.type==='daily'){ const ds=(d.dayset||[]); out.weekday = (ds.length && ds.length<7) ? WEEKDAYS_FA.filter(x=>ds.includes(x)).join(',') : ''; }
   else if(d.type==='monthly'){ out.monthDay=d.monthDay; }
   else if(d.type==='yearly'){ out.schMonth=d.yearMonth; out.schDay=d.yearDay; }
   if(d.type) out.schTime = d.time;
@@ -844,7 +849,7 @@ function isActionScheduledOnDate(a, year, month, day){
     case 'on': return a.schYear===year && a.schMonth===month && a.schDay===day;
     case 'until': return a.schYear===year && a.schMonth===month && parseFa(a.schDay)===parseFa(day);
     case 'from': return a.schYear===year && a.schMonth===month && parseFa(a.schDay)===parseFa(day);
-    case 'daily': return true;
+    case 'daily': return dailyDaysOk(a, WEEKDAYS_FA[persianDateWeekdayIndex(year,month,day)]);
     case 'weekly': return a.weekday === WEEKDAYS_FA[persianDateWeekdayIndex(year,month,day)];
     case 'monthly': return a.monthDay? parseFa(a.monthDay)===parseFa(day) : false;
     case 'yearly': return a.schMonth===month && parseFa(a.schDay)===parseFa(day);
@@ -899,7 +904,7 @@ function isActionDueToday(a){
   if(a.scheduleType==='from') return a.schYear? compareYMD(a.schYear,a.schMonth,a.schDay, today.year,today.month,today.day) <= 0 : false;
   if(a.scheduleType==='weekly') return a.weekday === getTodayWeekdayFa();
   if(a.scheduleType==='monthly') return a.monthDay? parseFa(a.monthDay)===parseFa(today.day) : false;
-  if(a.scheduleType==='daily') return true;
+  if(a.scheduleType==='daily') return dailyDaysOk(a, getTodayWeekdayFa());
   if(a.scheduleType==='yearly') return a.schMonth===today.month && parseFa(a.schDay)===parseFa(today.day);
   return false;
 }

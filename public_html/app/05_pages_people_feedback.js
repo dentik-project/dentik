@@ -229,7 +229,7 @@ const PERM_LAYOUT = [
   ['گزارش', ['report', 'repPerf', 'repPerson', 'repCrm', 'repMkt', 'repSite', 'repSales', 'repServices', 'repPurchase', 'repStock', 'repProduct', 'repTreasury', 'repStatements', 'repHr']],
   ['تنظیمات', ['company', 'business', 'businessUnit', 'calendarSettings', 'user', 'role', 'audit', 'system']],
 ];
-const PERM_RELABEL = { protocol:'پروتکل', repPerf:'گزارش‌های عملیات', personEmployee:'کارمند (تب «شخص»)', employee:'پروندهٔ کارمند (منابع انسانی)', termination:'پایان همکاری', business:'کسب‌وکارها', training:'آموزش من (یادگیرنده)', trainingCourse:'مدیریت مسیر و ماژول‌های آموزشی', trainingReview:'مربی: تأیید تمرین، سنجش و بازخورد (همهٔ افراد)', trainingReport:'گزارش آموزش', report:'خروجی گزارش‌ها (اکسل و PDF)' };
+const PERM_RELABEL = { resume:'جذب و بانک رزومه (تب «جذب» و «رزومه‌ها»)', protocol:'پروتکل', repPerf:'گزارش‌های عملیات', personEmployee:'کارمند (تب «شخص»)', employee:'پروندهٔ کارمند (منابع انسانی)', termination:'پایان همکاری', business:'کسب‌وکارها', training:'آموزش من (یادگیرنده)', trainingCourse:'مدیریت مسیر و ماژول‌های آموزشی', trainingReview:'مربی: تأیید تمرین، سنجش و بازخورد (همهٔ افراد)', trainingReport:'گزارش آموزش', report:'خروجی گزارش‌ها (اکسل و PDF)' };
 function permLayout(groups){
   const all = groups.flatMap(g=>g.items.map(r=>Object.assign(r, PERM_RELABEL[r.key] ? { label:PERM_RELABEL[r.key] } : {})));
   const by = new Map(all.map(r=>[r.key, r])), used = new Set(), out = [];
@@ -465,7 +465,7 @@ function pageSegments(tabs){
   const gName = gid => (SEGMENT_GROUPS.find(g=>String(g.id)===String(gid))||{}).name || '—';
   const list = CUSTOMER_SEGMENTS.slice().sort((a,b)=> groupOrder(a.groupId)-groupOrder(b.groupId) || a.sortOrder-b.sortOrder);
   const cols = [
-    { id:'group', label:'گروه', width:140, strong:true, dedupe:true, sort:x=>groupOrder(x.groupId), filter:true, text:x=>gName(x.groupId), cell:x=>gName(x.groupId) },
+    { id:'group', label:'گروه', width:140, strong:true, dedupe:true, sort:x=>groupOrder(x.groupId), filter:true, text:x=>gName(x.groupId), cell:x=>`<a href="javascript:void(0)" class="inv-add" title="افزودن بخش به این گروه" onclick="event.stopPropagation();openSegmentModal(${x.groupId})">${gName(x.groupId)} <span class="fin-dim">+</span></a>` },
     { id:'name', label:'بخش', width:170, sort:x=>x.name, filter:true, text:x=>x.name, cell:x=>x.name },
     { id:'needs', label:'دغدغه‌ها و نیازها', align:'right', filter:true, text:x=>x.needs||'', cell:x=>x.needs||'—' },
     { id:'value', label:'ارزش پیشنهادی', align:'right', filter:true, text:x=>x.valueProposition||'', cell:x=>x.valueProposition||'—' },
@@ -473,7 +473,7 @@ function pageSegments(tabs){
   return pageShell({ title:'برندینگ', tabs, tools:`
       ${dtSearchBoxHtml('segments', cols)}
       <button class="pg-ctl" onclick="openSegGroupsModal()">گروه‌ها</button>
-      <button class="btn" onclick="openSegmentModal(${SEGMENT_GROUPS.length? SEGMENT_GROUPS[0].id : 'null'})">+ بخش جدید</button>`, body:`
+      <button class="btn" onclick="openSegmentGroupModal()">+ گروه</button>`, body:`
   ${dentikTable('segments', { cols, list, emptyText:'هنوز بخشی تعریف نشده', rowClick:x=>`editSegment(${x.id})`,
     rowAttrs:x=>`draggable="true" ondragstart="segDragRow=${x.id}" ondragover="event.preventDefault()" ondrop="segDropRow(event,${x.id})"` })}
   ${segGroupsModalHtml()}
@@ -572,6 +572,7 @@ function pageProducts(){
   const svc = state.productsKind==='services', key = svc ? 'productsSvc' : 'products';
   const cols = [
     { id:'code', label:'کد', sort:p=>+p.code||0, filter:true, text:p=>p.code||'', cell:p=>p.code ? `<span class="num">${faDigits(p.code)}</span>` : '—' },
+    { id:'unit', label:'واحد', sort:p=>p.unit||'', filter:true, text:p=>p.unit||'', cell:p=>p.unit || '—' },
     { id:'category', label:'دسته', sort:p=>p.category, filter:true, text:p=>p.category||'', cell:p=>p.category||'—' },
     { id:'whs', label:'انبار', text:p=>p.isStock===false ? '' : p.warehouseIds.length ? p.warehouseIds.map(whName).join('، ') : 'همه', cell:p=>p.isStock===false ? '—' : p.warehouseIds.length ? p.warehouseIds.map(whName).join('، ') : 'همه' },
     { id:'name', label:'عنوان', strong:true, sort:p=>p.name, filter:true, text:p=>p.name||'', cell:p=>p.name },
@@ -694,6 +695,7 @@ function productModalHtml(){
         </select>
       </div>
       <div class="field"><label>عنوان</label><input id="pr-name" value="${p?p.name:''}"/></div>
+      <div class="field"><label>واحد</label><div style="display:flex;gap:8px"><select id="pr-unit" style="flex:1">${prUnits().map(u=>`<option ${((p && p.unit) || 'عدد')===u ? 'selected' : ''}>${u}</option>`).join('')}</select><button type="button" class="btn secondary small" onclick="prAddUnit()">+ واحد</button></div></div>
       <div class="sf-row">
         <div class="field"><label>قیمت (دلار)</label><input id="pr-price-usd" type="text" inputmode="numeric" value="${p&&p.priceUsd?fmtNum(p.priceUsd):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
         <div class="field"><label>قیمت (تومان)</label><input id="pr-price" type="text" inputmode="numeric" value="${p&&p.price?moneyIn(p.price):''}" oninput="this.value=fmtNum(parseFa(this.value))"/></div>
@@ -749,7 +751,7 @@ async function saveProductModal(){
   const isEdit = state.productModal!=='new';
   const isStock = (document.getElementById('pr-type')||{}).value!=='service';
   const warehouseIds = [...document.querySelectorAll('input[name="pr-wh"]:checked')].map(x=>+x.value);
-  const body = { category, name, price: moneyOut(document.getElementById('pr-price').value||'0'), priceUsd: document.getElementById('pr-price-usd').value? parseFa(document.getElementById('pr-price-usd').value) : '', isStock, warehouseIds, isSerial: isStock && !!(document.getElementById('pr-serial')||{}).checked, active: (document.getElementById('pr-active')||{checked:true}).checked };
+  const body = { unit:(document.getElementById('pr-unit')||{}).value || '', category, name, price: moneyOut(document.getElementById('pr-price').value||'0'), priceUsd: document.getElementById('pr-price-usd').value? parseFa(document.getElementById('pr-price-usd').value) : '', isStock, warehouseIds, isSerial: isStock && !!(document.getElementById('pr-serial')||{}).checked, active: (document.getElementById('pr-active')||{checked:true}).checked };
   /* برنامهٔ خرید (0015) */
   const pv = id => toLatinDigits((document.getElementById(id)||{}).value||'').trim();
   if(isStock && document.getElementById('pr-min')) Object.assign(body, { minStock:pv('pr-min'), leadDays:pv('pr-lead'), minOrder:pv('pr-moq') });
@@ -786,13 +788,13 @@ async function deleteProduct(id){
 let FEEDBACK_LIST = [];
 async function loadFeedbackList(){
   if(!perm('ticket.view')) return;
-  try{ FEEDBACK_LIST = (await api('feedback_list')).map(f=>({ id:f.id, title:f.title||'', userId: f.user_id? String(f.user_id) : '', assigneeId: f.assignee_user_id? String(f.assignee_user_id) : '', priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'', resolutionNote:f.resolution_note||'', resolvedYear:f.resolved_year||'', resolvedMonth:f.resolved_month||'', resolvedDay:f.resolved_day||'', fullName:f.full_name||'—' })); }
+  try{ FEEDBACK_LIST = (await api('feedback_list')).map(f=>({ id:f.id, title:f.title||'', userId: f.user_id? String(f.user_id) : '', assigneeId: f.assignee_user_id? String(f.assignee_user_id) : '', priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'', resolutionNote:f.resolution_note||'', resolvedYear:f.resolved_year||'', resolvedMonth:f.resolved_month||'', resolvedDay:f.resolved_day||'', files:fbParseFiles(f.files), fullName:f.full_name||'—' })); }
   catch(e){ showToast('خطا در دریافت تیکت‌ها'); }
   if(typeof TICKETS!=='undefined'){ TICKETS.n = FEEDBACK_LIST.filter(f=>f.status==='review' || f.status==='user_replied').length; TICKETS.at = Date.now(); }
 }
 let MY_FEEDBACK = [];
 async function loadMyFeedback(){
-  try{ MY_FEEDBACK = (await api('feedback_list_mine')).map(f=>({ id:f.id, title:f.title||'', nMsgs:+f.n_msgs||0, lastStaff:+f.last_staff===1, priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'' })); }
+  try{ MY_FEEDBACK = (await api('feedback_list_mine')).map(f=>({ id:f.id, title:f.title||'', nMsgs:+f.n_msgs||0, lastStaff:+f.last_staff===1, priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'', files:fbParseFiles(f.files) })); }
   catch(e){ showToast('خطا در دریافت تیکت‌های من'); }
 }
 let FEEDBACK_CHANGELOG = [];
@@ -823,7 +825,8 @@ function feedbackModalHtml(){
   const tabs = `<div class="fbm-tabs"><button type="button" class="${tab==='new'?'on':''}" onclick="fbTab('new')">تیکت جدید</button><button type="button" class="${tab==='mine'?'on':''}" onclick="fbTab('mine')">تیکت‌های من <span class="num">${fmtNum(mine.length)}</span>${need ? `<i class="fbm-dot" title="منتظر پاسخ شما"></i>` : ''}</button><button type="button" class="${tab==='log'?'on':''}" onclick="fbTab('log')">گزارش بهبود نرم‌افزار <span class="num">${fmtNum(FEEDBACK_CHANGELOG.length)}</span></button></div>`;
   const newHtml = `<div class="tf-note">هر مشکل، پیشنهاد یا درخواستی دربارهٔ نرم‌افزار دارید اینجا بنویسید؛ پشتیبانی همین‌جا پاسخ می‌دهد و وضعیت تیکت را می‌بینید.</div>
       <div class="sf-row"><div class="field"><label>عنوان</label><input id="fb-title" placeholder="فقط عنوان تیکت را بنویسید"/></div><div class="field"><label>اولویت</label>${fbPrioritySelect('fb-priority', 'medium')}</div></div>
-      <div class="field"><label>توضیحات</label><textarea id="fb-text" style="min-height:150px" placeholder="مشکل را کامل و با جزئیات شرح دهید: در کدام صفحه، چه کاری کردید و چه اتفاقی افتاد"></textarea></div>`;
+      <div class="field"><label>توضیحات</label><textarea id="fb-text" style="min-height:150px" placeholder="مشکل را کامل و با جزئیات شرح دهید: در کدام صفحه، چه کاری کردید و چه اتفاقی افتاد"></textarea></div>
+      <div class="field"><label>پیوست (عکس، سند، …)</label>${fbAttachHtml('new')}</div>`;
   const mineHtml = mine.length ? `<div class="fbm-tbl"><div class="fbm-r fbm-h"><span>تاریخ</span><span>عنوان</span><span>اولویت</span><span>وضعیت</span><span>پاسخ‌ها</span></div>${mine.map(f=>`<div class="fbm-r fbm-row" onclick="openFbThread(${f.id})" title="باز کردن گفتگو و پاسخ">
         <span class="num">${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</span>
         <span class="fbm-t">${(f.title || f.text || '').replace(/</g,'&lt;')}${f.status==='waiting_user' ? ' <span class="fbt-need">منتظر پاسخ شما</span>' : ''}</span>
@@ -837,8 +840,8 @@ async function submitFeedback(closeAfter){
   if(!title && !text){ alert('عنوان یا شرح را وارد کنید.'); return; }
   const today = getCurrentPersianYMD();
   try{
-    await api('feedback_save', {method:'POST', body:{title, text, priority:(document.getElementById('fb-priority')||{}).value || 'medium', year:today.year, month:today.month, day:today.day}});
-    if(titleEl) titleEl.value = '';
+    await api('feedback_save', {method:'POST', body:{title, text, priority:(document.getElementById('fb-priority')||{}).value || 'medium', files:(FBT.pending.new||[]), year:today.year, month:today.month, day:today.day}});
+    FBT.pending.new = []; if(titleEl) titleEl.value = '';
     showToast('تیکت پشتیبانی ثبت شد');
     document.getElementById('fb-text').value = '';
     await loadMyFeedback();
@@ -1159,3 +1162,12 @@ function changePasswordModalHtml(){
 }
 
 
+
+/* واحد کالا: فهرست از سرور؛ «+ واحد» واحد تازه می‌افزاید و همان لحظه انتخاب می‌شود */
+let PRODUCT_UNITS = null;
+function prUnits(){ if(PRODUCT_UNITS===null){ PRODUCT_UNITS = ['عدد', 'جفت', 'دستگاه', 'بسته', 'کارتن']; api('product_units_list').then(r=>{ if(Array.isArray(r) && r.length){ PRODUCT_UNITS = r; render(); } }).catch(()=>{}); } return PRODUCT_UNITS; }
+async function prAddUnit(){
+  const n = await dkPrompt('نام واحد تازه (مثلاً جفت، دستگاه، متر):'); if(!n) return;
+  try{ await api('product_units_add', { method:'POST', body:{ name:n } }); if(!PRODUCT_UNITS.includes(n)) PRODUCT_UNITS.push(n); const s = document.getElementById('pr-unit'); if(s){ s.innerHTML = PRODUCT_UNITS.map(u=>`<option ${u===n?'selected':''}>${u}</option>`).join(''); } }
+  catch(e){ alert(e.message || 'خطا'); }
+}

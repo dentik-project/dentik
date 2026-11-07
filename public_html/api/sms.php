@@ -126,6 +126,8 @@ function sms_audience(PDO $pdo, array $f) {
     else $w[] = "(c.person_type IS NULL OR c.person_type IN ('customer','lead'))";
     $in('c.channel_id', array_map('intval', (array)($f['channels'] ?? [])));
     $in('c.city', array_values(array_filter(array_map(fn($x) => trim((string)$x), (array)($f['cities'] ?? [])))));
+    $lr = array_values(array_filter(array_map(fn($x) => trim((string)$x), (array)($f['lostReasons'] ?? []))));
+    if ($lr) { $w[] = "c.id IN (SELECT customer_id FROM mk_leads WHERE customer_id IS NOT NULL AND status='lost' AND lost_reason IN (" . implode(',', array_fill(0, count($lr), '?')) . "))"; array_push($p, ...$lr); }
     $segs = array_map('intval', (array)($f['segments'] ?? []));
     if ($segs) { $w[] = "c.id IN (SELECT customer_id FROM customer_segment_members WHERE segment_id IN (" . implode(',', $segs) . "))"; }
     $cats = array_values(array_filter(array_map(fn($x) => trim((string)$x), (array)($f['cats'] ?? []))));

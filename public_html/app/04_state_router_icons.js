@@ -94,6 +94,21 @@ function dkAlert(msg){
   }catch(e){ try{ window.__nativeAlert(msg); }catch(e2){} }
 }
 /* پرسش تأیید با ظاهر برنامه به‌جای confirm مرورگر: await dkConfirm('متن') ← true / false (Enter = تأیید، Esc = انصراف) */
+/* پرسش یک‌خطی (به‌جای prompt مرورگر): متن + یک ورودی؛ خروجی رشته یا null */
+function dkPrompt(msg, ph){
+  return new Promise(res=>{
+    const bg = document.createElement('div'); bg.className = 'dk-confirm-bg'; bg.setAttribute('role', 'dialog');
+    const box = document.createElement('div'); box.className = 'dk-confirm';
+    const t = document.createElement('div'); t.className = 'dk-confirm-t'; t.textContent = String(msg||'');
+    const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = ph || ''; inp.style.cssText = 'width:100%;margin:8px 0 4px;height:38px;border:0;border-radius:10px;background:var(--field-bg,#F4F4F1);padding:0 12px;font:inherit;box-sizing:border-box';
+    const row = document.createElement('div'); row.className = 'dk-confirm-b';
+    const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn'; yes.textContent = 'ثبت';
+    const no = document.createElement('button'); no.type = 'button'; no.className = 'btn secondary'; no.textContent = 'انصراف';
+    const done = v => { bg.remove(); res(v); };
+    yes.onclick = ()=>done(inp.value.trim()); no.onclick = ()=>done(null); inp.onkeydown = e=>{ if(e.key==='Enter') done(inp.value.trim()); if(e.key==='Escape') done(null); };
+    row.append(yes, no); box.append(t, inp, row); bg.append(box); document.body.appendChild(bg); setTimeout(()=>inp.focus(), 30);
+  });
+}
 function dkConfirm(msg, o){
   o = o || {};
   return new Promise(res=>{

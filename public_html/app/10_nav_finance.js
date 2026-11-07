@@ -458,9 +458,8 @@ function finTxnFormHtml(){
     <div class="sf-row">
       ${kind==='receipt' && sales.length ? `<div class="field"><label>بابت فاکتور</label><select id="ft-sale" ${dis} onchange="finTxnPickSale(this)"><option value="">بدون فاکتور</option>${sales.map(x=>`<option value="${x.s.id}" ${+x.s.id===state.finTxnSale?'selected':''}>فاکتور ${faDigits(saleNo(x.s))} — ${fmtDateShort(x.s.day, x.s.month, x.s.year)} — مانده ${fmtMoney(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
       ${kind==='payment' && purchases.length ? `<div class="field"><label>بابت فاکتور خرید</label><select id="ft-pur" ${dis} onchange="finTxnPickPurchase(this)"><option value="">بدون فاکتور</option>${purchases.map(x=>`<option value="${x.p.id}" ${x.p.id===state.finTxnPurchase?'selected':''}>خرید ${faDigits(x.p.docNo)} — ${fmtDateShort(x.p.day, x.p.month, x.p.year)} — مانده ${fmtMoney(Math.max(0, x.left))}</option>`).join('')}</select></div>` : ''}
-      ${!(kind==='receipt' && state.finTxnSale) && !(kind==='payment' && state.finTxnPurchase) ? `<div class="field"><label>${kind==='receipt' ? 'دریافت' : 'پرداخت'} بابت (سرفصل)</label><select id="ft-cat" ${dis} onchange="finTxnRefresh()"><option value="">${person ? (kind==='receipt' ? `${faDigits(RPT_ACC.ar[0])} ${RPT_ACC.ar[1]} — تسویه / پیش‌دریافت از طرف حساب` : `${faDigits(RPT_ACC.ap[0])} ${RPT_ACC.ap[1]} — تسویه / پیش‌پرداخت به طرف حساب`) : 'انتخاب حساب معین'}</option>${catOpts}</select></div>` : ''}
+      ${(kind==='receipt' && state.finTxnSale) || (kind==='payment' && state.finTxnPurchase) ? `<div class="field"><label>${kind==='receipt' ? 'دریافت' : 'پرداخت'} بابت (سرفصل)</label><div class="tf-static">${kind==='receipt' ? faDigits(RPT_ACC.ar[0])+' '+RPT_ACC.ar[1] : faDigits(RPT_ACC.ap[0])+' '+RPT_ACC.ap[1]} — تسویه فاکتور انتخاب‌شده</div></div>` : `<div class="field"><label>${kind==='receipt' ? 'دریافت' : 'پرداخت'} بابت (سرفصل)</label><select id="ft-cat" ${dis} onchange="finTxnRefresh()"><option value="">${person ? (kind==='receipt' ? `${faDigits(RPT_ACC.ar[0])} ${RPT_ACC.ar[1]} — تسویه / پیش‌دریافت از طرف حساب` : `${faDigits(RPT_ACC.ap[0])} ${RPT_ACC.ap[1]} — تسویه / پیش‌پرداخت به طرف حساب`) : 'انتخاب حساب معین'}</option>${catOpts}</select></div>`}
     </div>
-    ${kind==='payment' && ccAll().length ? `<div class="sf-row"><div class="field"><label>مرکز هزینه</label>${ccSelectHtml('ft-cc', t ? t.costCenterId : (pre.costCenterId||''), dis)}</div></div>` : ''}
     ${finBudgetBarHtml(budget, curAmount)}` : ''}
     ${kind!=='transfer' ? `<div class="field"><label>${kind==='receipt' ? 'دریافت از' : 'پرداخت به'} (طرف حساب)</label>${ro ? `<div class="tf-static">${person? customerLinkHtml(person) : '—'}</div>` : customerComboHtml('fin', person||'')}</div>` : ''}
     <div class="sf-row">
@@ -498,6 +497,7 @@ async function saveFinTxn(){
   if(kind!=='transfer' && !(+state.finTxnPerson)){ alert('طرف حساب (شخص) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود.'); return; }
   const catId = kind==='transfer' || (kind==='receipt' && state.finTxnSale) || (kind==='payment' && state.finTxnPurchase) ? '' : v('ft-cat');
   const personId = kind==='transfer' ? '' : (state.finTxnPerson||'');
+  if(catId && kind!=='transfer' && !isEdit && !await dkConfirm(`سرفصل (معین) انتخاب شده است؛ با این انتخاب حساب «طرف حساب» ${kind==='payment'?'بدهکار':'بستانکار'} نمی‌شود و فقط به همان سرفصل ثبت می‌شود.\nاگر این ${kind==='payment'?'پرداخت بابت تسویهٔ بدهی به طرف حساب':'دریافت بابت تسویهٔ طلب از طرف حساب'} است، سرفصل را خالی بگذارید. ادامه می‌دهید؟`)) return;
   const unitId = kind==='transfer' ? '' : ((finAcc(v('ft-account'))||{}).unitId || (FIN.allUnits ? '' : finMyUnitId()));   /* واحدِ سند از حساب می‌آید */
   const year = v('cal-date-year-fintx'), month = v('cal-date-month-fintx');
   if(kind==='payment' && catId){
@@ -507,7 +507,7 @@ async function saveFinTxn(){
   const body = { kind, amount, year, month, day, accountId:v('ft-account'), toAccountId: kind==='transfer' ? v('ft-to') : '', unitId, categoryId:catId, personId,
     saleId: kind==='receipt' ? (state.finTxnSale||'') : '', purchaseId: kind==='payment' ? (state.finTxnPurchase||'') : '', method:v('ft-method'), refNo:readLatinNum('ft-ref'), chequeNo:readLatinNum('ft-cheque'), sayadNo:readLatinNum('ft-sayad'),
     dueYear: v('ft-method')==='cheque' ? v('cal-date-year-finduetx') : '', dueMonth: v('ft-method')==='cheque' ? v('cal-date-month-finduetx') : '', dueDay: v('ft-method')==='cheque' ? v('cal-date-day-finduetx') : '',
-    costCenterId: kind==='payment' ? v('ft-cc') : '', status: state.finTxnStatus||'done', note:v('ft-note'), ownerId:v('ft-owner'), filePath: state.finTxnFile ? state.finTxnFile.path : '', fileName: state.finTxnFile ? state.finTxnFile.name : '',
+    costCenterId: '', status: state.finTxnStatus||'done', note:v('ft-note'), ownerId:v('ft-owner'), filePath: state.finTxnFile ? state.finTxnFile.path : '', fileName: state.finTxnFile ? state.finTxnFile.name : '',
     reconciled: isEdit ? !!(FIN.txns.find(x=>x.id===state.finTxnForm)||{}).reconciled : false };   /* تأیید فقط در «حسابداری › مغایرت‌گیری» */
   if(isEdit) body.id = state.finTxnForm;
   try{

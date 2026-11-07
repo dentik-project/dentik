@@ -648,7 +648,15 @@ function routine_last_due($a, DateTime $now) {
     [$ty, $tm, $td] = jalali_of($now); $y = (int)$ty; $mi = array_search($tm, FIN_MONTHS, true) + 1; $d = (int)$td;
     $mk = fn($y, $mi, $d) => [(string)$y, FIN_MONTHS[$mi - 1], (string)$d, $y * 10000 + $mi * 100 + $d];
     switch ($a['schedule_type']) {
-        case 'daily': return $mk($y, $mi, $d);
+        case 'daily': {
+            $set = array_filter(array_map('trim', explode(',', (string)($a['weekday'] ?? ''))));
+            if (!$set) return $mk($y, $mi, $d);
+            $wmap = ['یکشنبه' => 0, 'دوشنبه' => 1, 'سه‌شنبه' => 2, 'چهارشنبه' => 3, 'پنجشنبه' => 4, 'جمعه' => 5, 'شنبه' => 6];
+            $ok = []; foreach ($set as $n) { if (isset($wmap[$n])) $ok[$wmap[$n]] = 1; }
+            if (!$ok) return $mk($y, $mi, $d);
+            for ($b = 0; $b < 7; $b++) { $dt = (clone $now)->modify("-$b day"); if (isset($ok[(int)$dt->format('w')])) { [$a1, $b1, $c1] = jalali_of($dt); return $mk((int)$a1, array_search($b1, FIN_MONTHS, true) + 1, (int)$c1); } }
+            return null;
+        }
         case 'weekly': {
             $w = ['یکشنبه' => 0, 'دوشنبه' => 1, 'سه‌شنبه' => 2, 'سه شنبه' => 2, 'سهشنبه' => 2, 'چهارشنبه' => 3, 'پنجشنبه' => 4, 'پنج‌شنبه' => 4, 'جمعه' => 5, 'شنبه' => 6];
             $target = $w[trim((string)$a['weekday'])] ?? null; if ($target === null) return null;
@@ -852,11 +860,11 @@ function inv_wh_qty($pdo, $pid, $wh, $dk, $skip = null) {
         if ($r['kind'] === 'transfer') { if ((int)$r['wh'] === $wh) $q -= (float)$r['qty']; if ((int)$r['toWh'] === $wh) $q += (float)$r['qty']; }
         elseif ((int)$r['wh'] === $wh) $q += (float)$r['qty'];
     }
-    $st = $pdo->prepare("SELECT SUM(i.qty) FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE i.kind='stock' AND i.product_id=? AND p.date_key<=? AND COALESCE(p.warehouse_id, ?)=?");
+    $st = $pdo->prepare("SELECT SUM(i.qty) FROM fin_purchase_items i JOIN fin_purchases p ON p.id=i.purchase_id WHERE i.kind='stock' AND COALESCE(p.stock_move,1)=1 AND i.product_id=? AND p.date_key<=? AND COALESCE(p.warehouse_id, ?)=?");
     $st->execute([$pid, $dk, $main, $wh]);
     $q += (float)$st->fetchColumn();
     try {   // پیش‌فاکتورها اثری بر موجودی ندارند (0011)
-        $st = $pdo->prepare("SELECT si.qty, s.year, s.month, s.day FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id=? AND COALESCE(s.warehouse_id, ?)=? AND s.doc_type<>'proforma'");
+        $st = $pdo->prepare("SELECT si.qty, s.year, s.month, s.day FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id=? AND COALESCE(s.warehouse_id, ?)=? AND s.doc_type<>'proforma' AND s.stock_move=1");
         $st->execute([$pid, $main, $wh]);
     } catch (PDOException $e) {
         $st = $pdo->prepare("SELECT si.qty, s.year, s.month, s.day FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE si.product_id=? AND COALESCE(s.warehouse_id, ?)=?");

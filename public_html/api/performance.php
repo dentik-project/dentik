@@ -316,7 +316,9 @@ switch ($action) {
             service_order_sync($pdo, (int)$in['id']);
             reply(['ok' => true, 'id' => (int)$in['id']]);
         } else {
-            need($pdo, "$re.create");
+            // اجرای فرایند «پایان همکاری» (منابع انسانی): با دسترسی «پایان همکاری › ثبت» هم شروع می‌شود
+            $isTerm = false; if ($re === 'run') { try { $q = $pdo->prepare("SELECT title FROM activities WHERE id=?"); $q->execute([(int)($in['activityId'] ?? 0)]); $isTerm = mb_strpos((string)$q->fetchColumn(), 'پایان همکاری') !== false; } catch (PDOException $e) {} }
+            if ($isTerm) need($pdo, ['run.create', 'termination.create']); else need($pdo, "$re.create");
             $stmt = $pdo->prepare("INSERT INTO activity_logs (activity_id, log_date, user_id, note, result) VALUES (?,?,?,?,?)");
             $stmt->execute([$in['activityId'], $in['date'], $_SESSION['user_id'], $in['note'] ?? '', '']);
             $nid = (int)$pdo->lastInsertId();

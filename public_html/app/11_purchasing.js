@@ -233,7 +233,7 @@ function openInvPurchase(id, opts){
   state.invPrefill = src ? { unitId:src.unitId, whId:src.whId } : null;
   state.invSupplier = p ? p.supplierId : src ? src.supplierId : 0;
   serialsEnsure();
-  state.invKindDef = 'stock'; state.invStockMove = p ? p.stockMove!==false : true;
+  state.invKindDef = 'stock'; state.invStockMove = p ? p.stockMove!==false : false;   /* ثبت خرید جدید: سند انبار پیش‌فرض خاموش */
   state.invRows = p ? invRowsOf(p) : src ? invRowsOf(src, true) : [invEmptyRow()];
   state.invFile = p && p.filePath ? { path:p.filePath, name:p.fileName } : null;
   /* تخفیف و مالیات کلی از ردیف‌های ذخیره‌شده */
