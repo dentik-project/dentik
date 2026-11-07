@@ -13,8 +13,8 @@ const ASSET_ACC = {
   dep:['6950','هزینهٔ استهلاک اموال'], loss:['6960','زیان واگذاری اموال'], impLoss:['6970','زیان کاهش ارزش اموال'],
 };
 Object.values(ASSET_ACC).forEach(a=>{ const k = 'asset_' + a[0]; if(!RPT_ACC[k]) RPT_ACC[k] = a; });
-const ASSET_METHOD = { sl:'خط مستقیم', ddb:'نزولی دوبرابر' };
-const ASSET_FUNDING = { cash:'پرداخت از بانک / صندوق', ap:'نسیه از تأمین‌کننده', opening:'اموال موجود (اول دوره)' };
+const ASSET_METHOD = { manual:'دستی (حسابدار آخر سال ثبت می‌کند)', sl:'خط مستقیم', ddb:'نزولی دوبرابر' };
+const ASSET_FUNDING = { opening:'اموال موجود (اول دوره / موجودی اولیه)', cash:'خرید جدید — پرداخت از بانک / صندوق', ap:'خرید جدید — نسیه از تأمین‌کننده' };
 const ASSETS = { loaded:false, loading:false, ready:true, list:[], events:[] };
 const assetEsc = x => String(x===undefined||x===null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 function assetMap(rows, evs){
@@ -47,10 +47,11 @@ function assetSchedule(a, uptoKey){
   if(a.dispKey){ const [dy, dm, dd] = assetYM(a.dispKey); endKey = dd>15 ? assetMonthEnd(dy, dm) : (dm===1 ? assetMonthEnd(dy-1, 12) : assetMonthEnd(dy, dm-1)); }
   const S = { gross:a.cost, accDep:a.openingAccDep, accImp:0, surplus:0, impLossTotal:0 };
   const nbv = () => S.gross - S.accDep - S.accImp;
-  const rows = []; let remaining = Math.max(1, a.lifeMonths), ei = 0;
+  const rows = []; let remaining = a.method==='manual' ? 0 : Math.max(1, a.lifeMonths), ei = 0;
   const applyEvent = (e, row) => {
     const x = { e, ppe:0, accImp:0, surplus:0, impLoss:0, impRev:0 };
-    if(e.kind==='impair'){ const amt = Math.min(e.amount, Math.max(0, nbv())); x.accImp = amt; x.impLoss = amt; S.accImp += amt; S.impLossTotal += amt; }
+    if(e.kind==='dep'){ const amt = Math.min(e.amount, Math.max(0, nbv())); x.manDep = amt; S.accDep += amt; }
+    else if(e.kind==='impair'){ const amt = Math.min(e.amount, Math.max(0, nbv())); x.accImp = amt; x.impLoss = amt; S.accImp += amt; S.impLossTotal += amt; }
     else if(e.amount>0){ const rev = Math.min(e.amount, S.impLossTotal); x.impRev = rev; x.accImp = -rev; S.accImp -= rev; S.impLossTotal -= rev;
       x.ppe = e.amount - rev; x.surplus = e.amount - rev; S.gross += x.ppe; S.surplus += x.surplus; }
     else { const dn = Math.min(-e.amount, Math.max(0, nbv())), fromSur = Math.min(dn, S.surplus); x.surplus = -fromSur; x.ppe = -fromSur; S.gross -= fromSur; S.surplus -= fromSur;
@@ -82,7 +83,7 @@ function assetSchedule(a, uptoKey){
 function assetNow(a){
   const t = assetTodayKey(), r = assetSchedule(a, t);
   const disposed = a.dispKey && a.dispKey <= t;
-  return { gross:r.S.gross, accDep:r.S.accDep, accImp:r.S.accImp, nbv: disposed ? 0 : r.nbv, carryAtDisp:r.nbv, disposed, depThisYear: r.rows.filter(x=>x.y===assetYM(t)[0]).reduce((s, x)=>s + x.dep, 0) };
+  return { gross:r.S.gross, accDep:r.S.accDep, accImp:r.S.accImp, nbv: disposed ? 0 : r.nbv, carryAtDisp:r.nbv, disposed, depThisYear: r.rows.filter(x=>x.y===assetYM(t)[0]).reduce((s, x)=>s + x.dep + x.events.reduce((q, v)=>q + (v.manDep||0), 0), 0) };
 }
 
 /* ---- سندهای دفتر کل (فراخوانی از rptLedger) ---- */
@@ -102,12 +103,13 @@ function assetLedgerEntries(E, ln){
     sch.rows.forEach(r=>{
       if(r.dep){ const g = depByMonth[r.key] = depByMonth[r.key] || { n:0, L:[] }; g.n++; g.L.push(ln(ASSET_ACC.dep, null, r.dep, 0, u), ln(ASSET_ACC.accDep, ASSET_ACC.accDep[1] + nm, 0, r.dep, u)); }
       r.events.forEach(x=>{ const e = x.e, L2 = [];
+        if(x.manDep) L2.push(ln(ASSET_ACC.dep, null, x.manDep, 0, u), ln(ASSET_ACC.accDep, ASSET_ACC.accDep[1] + nm, 0, x.manDep, u));
         if(x.ppe) L2.push(ln(ASSET_ACC.ppe, ASSET_ACC.ppe[1] + nm, Math.max(x.ppe, 0), Math.max(-x.ppe, 0), u));
         if(x.accImp) L2.push(ln(ASSET_ACC.accImp, ASSET_ACC.accImp[1] + nm, Math.max(-x.accImp, 0), Math.max(x.accImp, 0), u));
         if(x.surplus) L2.push(ln(ASSET_ACC.surplus, null, Math.max(-x.surplus, 0), Math.max(x.surplus, 0)));
         if(x.impLoss) L2.push(ln(ASSET_ACC.impLoss, null, x.impLoss, 0, u));
         if(x.impRev) L2.push(ln(ASSET_ACC.impRev, null, 0, x.impRev, u));
-        if(L2.length) E.push({ key:e.key, doc:`${e.kind==='impair' ? 'کاهش ارزش' : 'تجدید ارزیابی'} اموال ${faDigits(a.code||'')}`, desc:`${a.name}${e.note ? ' — ' + e.note : ''}`, kind:'asset', ref:a, lines:L2 }); });
+        if(L2.length) E.push({ key:e.key, doc:`${e.kind==='dep' ? 'استهلاک (دستی)' : e.kind==='impair' ? 'کاهش ارزش' : 'تجدید ارزیابی'} اموال ${faDigits(a.code||'')}`, desc:`${a.name}${e.note ? ' — ' + e.note : ''}`, kind:'asset', ref:a, lines:L2 }); });
     });
     /* واگذاری */
     if(a.dispKey && a.dispKey <= assetTodayKey()){
@@ -134,8 +136,8 @@ function pageAssetsTab(){
   const cols = [
     { id:'code', label:'کد', keepDigits:true, filter:true, sort:a=>a.code, text:a=>a.code, cell:a=>`<span class="num">${assetEsc(a.code)}</span>` },
     { id:'name', label:'نام دارایی', strong:true, align:'right', filter:true, sort:a=>a.name, text:a=>a.name, cell:a=>assetEsc(a.name) },
-    { id:'category', label:'گروه', filter:true, text:a=>a.category, cell:a=>assetEsc(a.category)||'—' },
-    { id:'serial', label:'سریال', keepDigits:true, filter:true, text:a=>a.serial, cell:a=>a.serial ? `<span class="num">${assetEsc(a.serial)}</span>` : '—' },
+    { id:'category', label:'گروه', defaultHidden:true, filter:true, text:a=>a.category, cell:a=>assetEsc(a.category)||'—' },
+    { id:'serial', label:'سریال', defaultHidden:true, keepDigits:true, filter:true, text:a=>a.serial, cell:a=>a.serial ? `<span class="num">${assetEsc(a.serial)}</span>` : '—' },
     { id:'location', label:'محل', filter:true, text:a=>a.location, cell:a=>assetEsc(a.location)||'—' },
     { id:'custodian', label:'تحویل‌گیرنده', filter:true, text:a=>assetUserName(a.custodianUserId), cell:a=>assetEsc(assetUserName(a.custodianUserId))||'—' },
     { id:'acq', label:'تاریخ تحصیل', range:'date', sort:a=>a.acqKey, text:a=>fmtDateShort(a.acqDay, a.acqMonth, a.acqYear), cell:a=>`<span class="num">${fmtDateShort(a.acqDay, a.acqMonth, a.acqYear)}</span>` },
@@ -159,7 +161,7 @@ function pageAssetsTab(){
 /* ---- فرم دارایی ---- */
 function openAsset(id){
   if(id==='new'){ const t = getCurrentPersianYMD(); state.assetForm = { id:null, name:'', code:'', category:'', serial:'', location:'', custodianUserId:'', unitId:0,
-    acqYear:t.year, acqMonth:t.month, acqDay:t.day, cost:0, residual:0, lifeMonths:60, method:'sl', funding:'cash', accountId:0, supplierId:0, openingAccDep:0,
+    acqYear:t.year, acqMonth:t.month, acqDay:t.day, cost:0, residual:0, lifeMonths:60, method:'manual', funding:'opening', accountId:0, supplierId:0, openingAccDep:0,
     disposed:false, dispAmount:0, dispAccountId:0, dispNote:'', note:'' }; }
   else { const a = ASSETS.list.find(x=>x.id===+id); if(!a) return; state.assetForm = Object.assign({}, a, { disposed:!!a.dispKey }); }
   state.assetTab = 'info'; state.assetEv = null; render();
@@ -187,30 +189,30 @@ function assetFormHtml(){
   const sups = CUSTOMERS.filter(c=>!c.mergedInto && (personHasRole(c, 'supplier') || c.id===F.supplierId));
   const supName = F.supplierText!==undefined ? F.supplierText : ((custById(F.supplierId)||{}).name || '');
   const cats = [...new Set(ASSETS.list.map(a=>a.category).filter(Boolean).concat(['رایانه و تجهیزات اداری','اثاثه و منصوبات','ماشین‌آلات و ابزار کارگاه','وسایط نقلیه','ساختمان و تأسیسات']))];
-  const tabs = [['info','مشخصات'], ['value','ارزش و استهلاک']].concat(isEdit ? [['schedule','جدول استهلاک'], ['events','کاهش ارزش / تجدید ارزیابی'], ['disposal','واگذاری']] : []);
+  const tabs = [['info','مشخصات و ارزش']].concat(isEdit ? [['events','استهلاک'], ['disposal','واگذاری']].concat(F.method!=='manual' ? [['schedule','جدول استهلاک خودکار']] : []) : []);
   const t = state.assetTab || 'info', show = k => t===k ? '' : 'style="display:none"';
   let body = '';
   body += `<div ${show('info')}><div class="ip-head ip-3">
-      <div class="field"><label>نام دارایی *</label>${txt('as-name', F.name, 'مثلاً لپ‌تاپ ایسوس، یخچال ویترینی')}</div>
+      <div class="field"><label>دارایی *</label>${txt('as-name', F.name, 'مثلاً لپ‌تاپ ایسوس، یخچال ویترینی')}</div>
       <div class="field"><label>کد اموال</label>${txt('as-code', F.code, 'خودکار (FA-0001)')}</div>
       <div class="field"><label>گروه</label><input id="as-cat" list="as-cat-list" value="${assetEsc(F.category)}" placeholder="انتخاب یا تایپ" ${can ? '' : 'disabled'}/><datalist id="as-cat-list">${cats.map(c=>`<option value="${assetEsc(c)}"></option>`).join('')}</datalist></div>
       <div class="field"><label>سریال / پلاک</label>${txt('as-serial', F.serial, 'شمارهٔ سریال سازنده یا برچسب اموال')}</div>
       <div class="field"><label>محل استقرار</label>${txt('as-loc', F.location, 'مثلاً فروشگاه، کارگاه، دفتر')}</div>
-      <div class="field"><label>تحویل‌گیرنده (امین اموال)</label><select id="as-cust" ${can ? '' : 'disabled'}><option value="">—</option>${APP_USERS.filter(u=>u.active!==false || String(u.id)===String(F.custodianUserId)).map(u=>`<option value="${u.id}" ${String(u.id)===String(F.custodianUserId) ? 'selected' : ''}>${assetEsc(u.fullName)}</option>`).join('')}</select></div>
+      <div class="field"><label>تحویل‌گیرنده</label><select id="as-cust" ${can ? '' : 'disabled'}><option value="">—</option>${APP_USERS.filter(u=>u.active!==false || String(u.id)===String(F.custodianUserId)).map(u=>`<option value="${u.id}" ${String(u.id)===String(F.custodianUserId) ? 'selected' : ''}>${assetEsc(u.fullName)}</option>`).join('')}</select></div>
     </div><div class="field"><label>توضیح</label><textarea id="as-note" rows="2" ${can ? '' : 'disabled'}>${assetEsc(F.note)}</textarea></div></div>`;
-  body += `<div ${show('value')}><div class="ip-head ip-3">
-      <div class="field"><label>تاریخ تحصیل / آمادهٔ استفاده *</label>${calendarPopupHtml('asacq', F.acqYear, F.acqMonth, F.acqDay)}</div>
-      <div class="field"><label>بهای تمام‌شده (تومان) *</label>${money('as-cost', F.cost)}</div>
-      <div class="field"><label>ارزش باقی‌مانده (اسقاط)</label>${money('as-res', F.residual)}</div>
-      <div class="field"><label>عمر مفید (ماه) *</label><input id="as-life" class="num" inputmode="numeric" value="${F.lifeMonths ? faDigits(F.lifeMonths) : ''}" placeholder="مثلاً ۶۰" oninput="this.value=faDigits(parseFa(this.value)||'')" ${can ? '' : 'disabled'}/></div>
-      <div class="field"><label>روش استهلاک</label><select id="as-method" ${can ? '' : 'disabled'}>${Object.entries(ASSET_METHOD).map(([k, l])=>`<option value="${k}" ${F.method===k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="field"><label>محل تأمین</label><select id="as-fund" onchange="assetSetFunding(this.value)" ${can ? '' : 'disabled'}>${Object.entries(ASSET_FUNDING).map(([k, l])=>`<option value="${k}" ${F.funding===k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+  body += `<div ${show('info')} style="margin-top:10px"><div class="ip-head ip-3">
+      <div class="field"><label>تاریخ تحصیل *</label>${calendarPopupHtml('asacq', F.acqYear, F.acqMonth, F.acqDay)}</div>
+      <div class="field"><label>ارزش / بهای دارایی (تومان) *</label>${money('as-cost', F.cost)}</div>
+      ${F.method!=='manual' ? `<div class="field"><label>ارزش باقی‌مانده (اسقاط)</label>${money('as-res', F.residual)}</div>` : ''}
+      ${F.method!=='manual' ? `<div class="field"><label>عمر مفید (ماه) *</label><input id="as-life" class="num" inputmode="numeric" value="${F.lifeMonths ? faDigits(F.lifeMonths) : ''}" placeholder="مثلاً ۶۰" oninput="this.value=faDigits(parseFa(this.value)||'')" ${can ? '' : 'disabled'}/></div>` : ''}
+      <div class="field"><label>استهلاک</label><select id="as-method" onchange="assetRead();state.assetForm.method=this.value;render()" ${can ? '' : 'disabled'}>${Object.entries(ASSET_METHOD).map(([k, l])=>`<option value="${k}" ${F.method===k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label>نحوه ثبت</label><select id="as-fund" onchange="assetSetFunding(this.value)" ${can ? '' : 'disabled'}>${Object.entries(ASSET_FUNDING).map(([k, l])=>`<option value="${k}" ${F.funding===k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       ${F.funding==='cash' ? `<div class="field"><label>پرداخت از حساب *</label><select id="as-acc" ${can ? '' : 'disabled'}>${accOpts(F.accountId)}</select></div>` : ''}
       ${F.funding==='ap' ? `<div class="field"><label>تأمین‌کننده *</label><input id="as-sup" list="as-sup-list" value="${assetEsc(supName)}" placeholder="نام تأمین‌کننده" ${can ? '' : 'disabled'}/><datalist id="as-sup-list">${sups.map(c=>`<option value="${assetEsc(c.name)}"></option>`).join('')}</datalist></div>` : ''}
-      ${F.funding==='opening' ? `<div class="field"><label>استهلاک انباشتهٔ تا اول دوره</label>${money('as-opdep', F.openingAccDep)}</div>` : ''}
+      ${F.funding==='opening' ? `<div class="field"><label>استهلاک انباشته تا امروز (موجودی اولیه)</label>${money('as-opdep', F.openingAccDep)}</div>` : ''}
     </div>
-    <div class="tf-note">${F.funding==='opening' ? 'برای اموالی که از قبل داشته‌اید: «عمر مفید» را عمر باقی‌ماندهٔ از همین تاریخ بنویسید. مقابل حساب سرمایه ثبت می‌شود.' : 'بهای تمام‌شده شامل قیمت خرید، حمل، نصب و هزینه‌های لازم برای آماده‌شدن است (بدون مالیات بر ارزش افزودهٔ قابل استرداد).'}
-      استهلاک از ماه آمادهٔ استفاده شدن (بعد از روز ۱۵ ← از ماه بعد) هر ماه تا ارزش باقی‌مانده محاسبه می‌شود.</div></div>`;
+    <div class="tf-note">${F.funding==='opening' ? 'موجودی اولیه (اول دوره): ارزش دارایی و استهلاک انباشتهٔ تا امروز را وارد کنید؛ مقابل حقوق صاحبان سرمایه ثبت می‌شود.' : 'برای خرید جدید، بها مقابل بانک یا حساب تأمین‌کننده ثبت می‌شود؛ همان خرید را دوباره پرداخت هزینه نزنید.'}
+      استهلاک را حسابدار آخر سال از تب «استهلاک» دستی ثبت می‌کند (یا در «استهلاک» گزینهٔ خودکار را انتخاب کنید).</div></div>`;
   if(isEdit){
     const a = ASSETS.list.find(x=>x.id===F.id) || F, sch = assetSchedule(a), today = assetTodayKey();
     body += `<div ${show('schedule')}>${assetScheduleTableHtml(sch, today)}</div>`;
@@ -245,18 +247,18 @@ function assetEventsHtml(a, can){
   const evs = ASSETS.events.filter(e=>e.assetId===a.id).sort((x, y)=>x.key-y.key);
   const E = state.assetEv;
   return `<table class="fin-jr"><thead><tr><th>تاریخ</th><th>نوع</th><th>مبلغ</th><th>شرح</th><th></th></tr></thead><tbody>
-    ${evs.map(e=>`<tr><td class="num">${fmtDateShort(e.day, e.month, e.year)}</td><td>${e.kind==='impair' ? stPill('کاهش ارزش','r') : stPill('تجدید ارزیابی','b')}</td><td class="num">${e.amount<0 ? '−' : ''}${fmtMoney(Math.abs(e.amount))}</td><td>${assetEsc(e.note)}</td>
+    ${evs.map(e=>`<tr><td class="num">${fmtDateShort(e.day, e.month, e.year)}</td><td>${e.kind==='dep' ? stPill('استهلاک','n') : e.kind==='impair' ? stPill('کاهش ارزش','r') : stPill('تجدید ارزیابی','b')}</td><td class="num">${e.amount<0 ? '−' : ''}${fmtMoney(Math.abs(e.amount))}</td><td>${assetEsc(e.note)}</td>
       <td>${can ? `<button type="button" class="ip-del" title="حذف" onclick="deleteAssetEvent(${e.id})">×</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="fin-dim">رویدادی ثبت نشده</td></tr>'}</tbody></table>
     ${can ? (E ? `<div class="ip-head ip-3" style="margin-top:12px">
-        <div class="field"><label>نوع</label><select id="asev-kind"><option value="impair" ${E.kind==='impair' ? 'selected' : ''}>کاهش ارزش (IAS 36)</option><option value="reval" ${E.kind==='reval' ? 'selected' : ''}>تجدید ارزیابی (+ افزایش / − کاهش)</option></select></div>
+        <div class="field"><label>نوع</label><select id="asev-kind"><option value="dep" ${E.kind==='dep' ? 'selected' : ''}>استهلاک (ثبت دستی حسابدار)</option><option value="impair" ${E.kind==='impair' ? 'selected' : ''}>کاهش ارزش</option><option value="reval" ${E.kind==='reval' ? 'selected' : ''}>تجدید ارزیابی (+ افزایش / − کاهش)</option></select></div>
         <div class="field"><label>تاریخ</label>${calendarPopupHtml('asev', E.year, E.month, E.day)}</div>
         <div class="field"><label>مبلغ (تومان)</label><input id="asev-amt" class="num" inputmode="numeric" placeholder="برای کاهش در تجدید ارزیابی: با − شروع کنید"/></div></div>
         <div class="field"><label>شرح / مستند</label><input id="asev-note" placeholder="مثلاً گزارش کارشناس رسمی، خرابی جزئی"/></div>
         <div class="bp-outs"><button type="button" class="btn" onclick="saveAssetEvent()">ثبت رویداد</button><button type="button" class="btn secondary" onclick="state.assetEv=null;render()">انصراف</button></div>`
-      : `<button type="button" class="inv-add" style="margin-top:10px" onclick="assetNewEvent()">+ ثبت کاهش ارزش یا تجدید ارزیابی</button>`) : ''}
+      : `<button type="button" class="inv-add" style="margin-top:10px" onclick="assetNewEvent()">+ ثبت استهلاک (یا کاهش ارزش / تجدید ارزیابی)</button>`) : ''}
     <div class="tf-note">کاهش ارزش وقتی است که مبلغ بازیافتنی (بیشترِ ارزش فروش منهای مخارج و ارزش استفاده) کمتر از ارزش دفتری شود. بعد از هر رویداد، استهلاک ماه‌های بعد روی ارزش دفتری تازه در عمر باقی‌مانده محاسبه می‌شود.</div>`;
 }
-function assetNewEvent(){ assetRead(); const t = getCurrentPersianYMD(); state.assetEv = { kind:'impair', year:t.year, month:t.month, day:t.day }; render(); }
+function assetNewEvent(){ assetRead(); const t = getCurrentPersianYMD(); state.assetEv = { kind:'dep', year:t.year, month:t.month, day:t.day }; render(); }
 async function saveAssetEvent(){
   const F = state.assetForm; if(!F || !F.id) return;
   const raw = assetVal('asev-amt'), neg = /^\s*[-−]/.test(raw), amount = moneyOut(raw) * (neg ? -1 : 1);

@@ -30,8 +30,8 @@ switch ($action) {
         $acq = asset_date($in, 'acq'); if (!$acq) fail('تاریخ تحصیل (خرید یا آمادهٔ استفاده) را انتخاب کنید');
         $cost = max(0, (int)($in['cost'] ?? 0)); if (!$cost) fail('بهای تمام‌شدهٔ دارایی را وارد کنید');
         $residual = max(0, (int)($in['residual'] ?? 0)); if ($residual >= $cost) fail('ارزش باقی‌مانده باید کمتر از بها باشد');
-        $life = (int)($in['lifeMonths'] ?? 0); if ($life < 1 || $life > 1200) fail('عمر مفید را به ماه وارد کنید');
-        $method = in_array($in['method'] ?? '', ['sl', 'ddb'], true) ? $in['method'] : 'sl';
+        $method = in_array($in['method'] ?? '', ['manual', 'sl', 'ddb'], true) ? $in['method'] : 'manual';
+        $life = (int)($in['lifeMonths'] ?? 0); if ($method === 'manual' && $life < 1) $life = 60; if ($life < 1 || $life > 1200) fail('عمر مفید را به ماه وارد کنید');
         $funding = in_array($in['funding'] ?? '', ['cash', 'ap', 'opening'], true) ? $in['funding'] : 'cash';
         $accountId = $funding === 'cash' ? (int)($in['accountId'] ?? 0) : 0;
         $supplierId = $funding === 'ap' ? (int)($in['supplierId'] ?? 0) : 0;
@@ -88,13 +88,13 @@ switch ($action) {
         $aid = (int)($in['assetId'] ?? 0);
         $st = $pdo->prepare("SELECT acq_key, disp_key FROM fin_assets WHERE id=?"); $st->execute([$aid]); $a = $st->fetch();
         if (!$a) fail('دارایی یافت نشد', 404);
-        $kind = in_array($in['kind'] ?? '', ['impair', 'reval'], true) ? $in['kind'] : fail('نوع رویداد نامعتبر است');
+        $kind = in_array($in['kind'] ?? '', ['impair', 'reval', 'dep'], true) ? $in['kind'] : fail('نوع رویداد نامعتبر است');
         $dt = asset_date($in, ''); if (!$dt) fail('تاریخ را انتخاب کنید');
         if ($dt[3] < (int)$a['acq_key']) fail('تاریخ قبل از تحصیل دارایی است');
         if ($a['disp_key'] && $dt[3] >= (int)$a['disp_key']) fail('دارایی در این تاریخ واگذار شده است');
         asset_lock_check($pdo, $dt[3]);
         $amount = (int)($in['amount'] ?? 0);
-        if ($kind === 'impair') $amount = abs($amount);
+        if ($kind === 'impair' || $kind === 'dep') $amount = abs($amount);
         if (!$amount) fail('مبلغ را وارد کنید');
         $pdo->prepare("INSERT INTO fin_asset_events (asset_id, kind, year, month, day, date_key, amount, note, created_by) VALUES (?,?,?,?,?,?,?,?,?)")
             ->execute([$aid, $kind, $dt[0], $dt[1], $dt[2], $dt[3], $amount, mb_substr(trim((string)($in['note'] ?? '')), 0, 255) ?: null, (int)$_SESSION['user_id']]);

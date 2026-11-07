@@ -1007,7 +1007,7 @@ function processHasActiveRun(id){
   return ACTIVITY_LOGS.some(l=>{
     if(l.activityId!==id) return false;
     let d = {}; try{ d = runNormalizeSteps(JSON.parse(l.result||'{}')); }catch(e){}
-    return d.status==='in_progress';
+    return d.status==='in_progress' || d.status==='revisit';
   });
 }
 async function deleteActivity(id){

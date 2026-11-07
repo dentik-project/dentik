@@ -136,7 +136,7 @@ function processRunFieldCell(data, col){
   if(col.type==='money'){ const n = parseFa(val); return n ? fmtMoney(n) : String(val); }
   return String(val);
 }
-function processRunBadge(data){ return statusBadge3(data && data.status); }
+function processRunBadge(data){ return data && data.status==='revisit' ? '<span class="st-pill st-r">مراجعه مجدد</span>' : statusBadge3(data && data.status); }
 function processRunListPageHtml(opts){
   const { title, tableKey, proc, canManage, itemLabel, emptyProcMsg, emptyListMsg, extraTools, headHtml, leadCols } = opts;
   let items = [];

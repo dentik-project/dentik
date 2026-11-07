@@ -1239,7 +1239,7 @@ async function startActivityRun(processId, campaignId, forceNew){
   const inProgress = forceNew ? null : ACTIVITY_LOGS.filter(l=>l.activityId===processId && l.result).map(l=>{
     let d = {}; try{ d = runNormalizeSteps(JSON.parse(l.result||'{}')); }catch(e){}
     return { log:l, data:d };
-  }).find(x=>x.data && x.data.status==='in_progress' && (x.data.campaignId||null)===(campaignId||null));
+  }).find(x=>x.data && (x.data.status==='in_progress' || x.data.status==='revisit') && (x.data.campaignId||null)===(campaignId||null));
   if(inProgress){ openActivityRunLog(inProgress.log.id); return; }
   openUnifiedRunDraft(processId, campaignId);
 }
@@ -1678,7 +1678,7 @@ async function setActivityRunStatus(v){
   if(v==='done'){ const ok = await finishActivityRun(); if(!ok) render(); return; }
   state.activityRunStatus = v;
   await persistActivityRun(v);
-  showToast('وضعیت: '+ACTION_STATUS_LABEL[v]);
+  showToast('وضعیت: '+(ACTION_STATUS_LABEL[v]||RUN_STATUS_EXTRA[v]||v));
   render();
 }
 function setRunStepDueDate(idx, from){

@@ -29,7 +29,7 @@ function unifiedRunFormHtml(a){
     ${multi ? `<span class="bp-prog big" title="${fmtNum(nDone)} از ${fmtNum(real.length)} مرحله"><i style="width:${pct}%"></i></span><span class="num fin-dim" style="font-size:12px">${fmtNum(nDone)}/${fmtNum(real.length)}</span>` : ''}</div>`;
   const panel = runPanelHtml(sel, a, multi);
   return stdFormHtml({ entity:a.title, isEdit:!isDraft, name:runName, width: multi ? 1040 : 660, stayOpen:true,
-    status: isDraft ? null : { value:state.activityRunStatus, onchange:'setActivityRunStatus(this.value)' },
+    status: isDraft ? null : { value:state.activityRunStatus, onchange:'setActivityRunStatus(this.value)', extra: (typeof servicesProcess==='function' && servicesProcess() && servicesProcess().id===a.id) ? RUN_STATUS_EXTRA : null },
     onSave: isDraft ? 'startDraftActivityRun()' : 'saveActivityRunForm()', saveLabel: isDraft ? 'شروع' : null, onClose:'closeActivityRunModal',
     onDelete: (!isDraft && state.activityRunLogId && canDeleteRun()) ? `deleteProcessRun(${state.activityRunLogId})` : null,
     after: actRunStepProtocolModalHtml(), body:`<div class="bp-run tk-body-clean">${head}

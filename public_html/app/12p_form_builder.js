@@ -8,7 +8,7 @@ const FB_ROLES = [['', 'بدون نقش'], ['name', 'نام مشتری'], ['mobi
 let FB = { defs:null, draft:null, busy:false, notReady:false };
 const fbEsc = x => String(x===null||x===undefined ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const fbHasOpts = t => t==='select' || t==='radio' || t==='checkbox';
-const fbDefaults = () => ({ title:'', desc:'', button:'ارسال', success:'ثبت شد؛ سپاسگزاریم.', accent:'#111111', radius:12, theme:'light', font:'inherit', createLead:true, redirect:'' });
+const fbDefaults = () => ({ title:'', desc:'', button:'ارسال', success:'ثبت شد؛ سپاسگزاریم.', accent:'#111111', radius:12, theme:'auto', font:'inherit', createLead:true, redirect:'' });
 function fbNewField(type){ return { id:'f' + Math.random().toString(36).slice(2, 8), type, label: (FB_TYPES.find(t=>t[0]===type)||['', 'فیلد'])[1], placeholder:'', help:'', required:false, role:'', options: fbHasOpts(type) ? ['گزینهٔ ۱', 'گزینهٔ ۲'] : [], optionsFrom:'', width:'full' }; }
 
 async function fbLoad(){
@@ -125,7 +125,7 @@ function fbEditorHtml(){
           <div class="field"><label>گردی گوشه‌ها: <b id="fb-rv" class="num">${fmtNum(S.radius)}</b></label><input type="range" min="0" max="28" ${dis} value="${+S.radius||0}" oninput="document.getElementById('fb-rv').textContent=faDigits(this.value);fbSetS('radius', +this.value)"/></div>
         </div>
         <div class="co-grid">
-          <div class="field"><label>پوسته</label><select ${dis} onchange="fbSetS('theme', this.value)"><option value="light" ${S.theme==='light' ? 'selected' : ''}>روشن</option><option value="dark" ${S.theme==='dark' ? 'selected' : ''}>تیره</option><option value="auto" ${S.theme==='auto' ? 'selected' : ''}>خودکار (مثل دستگاه)</option></select></div>
+          <div class="field"><label>پوسته</label><select ${dis} onchange="fbSetS('theme', this.value)"><option value="auto" ${S.theme!=='dark' ? 'selected' : ''}>خودکار (هماهنگ با پس‌زمینهٔ سایت)</option><option value="dark" ${S.theme==='dark' ? 'selected' : ''}>همیشه تیره (کادر تیره)</option></select></div>
           <div class="field"><label>فونت</label><select ${dis} onchange="fbSetS('font', this.value)"><option value="inherit" ${S.font==='inherit' ? 'selected' : ''}>فونت سایت (در لینک و iframe: وزیرمتن)</option><option value="dentik" ${S.font==='dentik' ? 'selected' : ''}>همیشه وزیرمتن</option><option value="system" ${S.font==='system' ? 'selected' : ''}>فونت سیستم</option></select></div>
         </div>
         <label class="ts-row"><input type="checkbox" ${S.createLead ? 'checked' : ''} ${dis} onchange="fbSetS('createLead', this.checked)"/> هر ارسال، شخص و فرصت تازه بسازد (فیلد «موبایل مشتری» لازم است)</label>

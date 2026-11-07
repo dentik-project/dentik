@@ -82,23 +82,32 @@
         .then(function(){ b.disabled = false; });
     });
   }
+  /* تشخیص تیره یا روشن بودن پس‌زمینهٔ خودِ سایت: اولین پس‌زمینهٔ غیرشفاف بالادست؛ اگر نبود، از رنگ متن سایت (متن روشن = پس‌زمینهٔ تیره) */
+  function dkLum(c){ var m = /rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)(?:[ ,\/]+([\d.]+))?/.exec(c||''); if(!m) return null; var a = m[4]===undefined ? 1 : +m[4]; return { l:(0.2126*m[1] + 0.7152*m[2] + 0.0722*m[3]) / 255, a:a }; }
+  function dkSiteDark(el){
+    try{
+      for(var n = el; n && n.nodeType===1; n = n.parentElement){ var v = dkLum(getComputedStyle(n).backgroundColor); if(v && v.a > 0.5) return v.l < 0.5; }
+      var t = dkLum(getComputedStyle(el).color); if(t) return t.l > 0.6;
+    }catch(e){}
+    return false;
+  }
   /* ---- فرم‌ساز: <div class="dentik-form" data-form="کد"></div> ---- */
   function dkForm(el){
     var code = el.getAttribute('data-form'); if(!code || el.__dkf) return; el.__dkf = 1;
     post('form_def', { code:code }).then(function(d){
-      var S = d.settings || {}, acc = S.accent || '#111111', rad = (S.radius==null ? 12 : +S.radius), dark = S.theme==='dark';
+      var S = d.settings || {}, acc = S.accent || '#111111', rad = (S.radius==null ? 12 : +S.radius), dark = S.theme==='dark' ? true : dkSiteDark(el);   /* «روشن» و «خودکار» هر دو با پس‌زمینهٔ سایت هماهنگ می‌شوند */
       var root = el.attachShadow ? el.attachShadow({ mode:'open' }) : el;
       var fnt = S.font==='system' ? 'Tahoma,"Segoe UI",sans-serif' : S.font==='dentik' ? "'Vazirmatn',Tahoma,sans-serif" : 'inherit';
       if(S.font==='dentik' && !document.getElementById('dk-vazir')){ var lk = document.createElement('link'); lk.id = 'dk-vazir'; lk.rel = 'stylesheet'; lk.href = 'https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300..700&display=swap'; document.head.appendChild(lk); }
       var bd = dark ? 'rgba(255,255,255,.16)' : '#e4e4e4', bg = dark ? 'rgba(255,255,255,.06)' : '#fff';
-      var css = ':host{all:initial;display:block}*{box-sizing:border-box}.f{direction:rtl;font-family:'+fnt+';font-size:14px;line-height:1.75;color:'+(dark?'#ececec':'#1b1b1b')+';background:'+(dark?'#1c1c1e':'transparent')+';'+(dark?'padding:18px;':'')+'border-radius:'+(rad+4)+'px;max-width:520px}'
+      var css = ':host{all:initial;display:block}*{box-sizing:border-box}.f{direction:rtl;font-family:'+fnt+';font-size:14px;line-height:1.75;color:'+(dark?'#ececec':'#1b1b1b')+';background:'+(dark&&S.theme==='dark'?'#1c1c1e':'transparent')+';'+(dark&&S.theme==='dark'?'padding:18px;':'')+'border-radius:'+(rad+4)+'px;max-width:520px}'
         + '.f h3{margin:0 0 2px;font-size:17px;font-weight:700}.f .d{margin:0 0 14px;font-size:12.5px;opacity:.7}.g{display:flex;flex-wrap:wrap;gap:10px}.w{flex:1 1 100%;min-width:0}.w.h{flex:1 1 calc(50% - 5px)}'
         + 'label.l{display:block;font-size:12px;font-weight:500;margin-bottom:3px;opacity:.85}.r{color:#d33;margin-right:3px}.hp{font-size:11.5px;opacity:.6;margin-top:2px}'
         + 'input[type=text],input[type=tel],input[type=email],input[type=number],input[type=date],select,textarea{width:100%;font:inherit;font-size:13.5px;color:inherit;background:'+bg+';border:1px solid '+bd+';border-radius:'+rad+'px;padding:7px 11px;outline:none;-webkit-appearance:none;appearance:none;transition:border-color .15s,box-shadow .15s}'
         + 'textarea{min-height:74px;resize:vertical}input:focus,select:focus,textarea:focus{border-color:'+acc+';box-shadow:0 0 0 3px '+acc+'1f}.o{display:flex;align-items:center;gap:8px;font-size:13.5px;margin:4px 0;cursor:pointer}.o input{width:auto;accent-color:'+acc+'}'
         + '.b{margin-top:14px;display:inline-block;width:auto;font:inherit;font-weight:600;font-size:13.5px;color:#fff;background:'+acc+';border:0;border-radius:'+rad+'px;padding:7px 22px;cursor:pointer;transition:opacity .15s,transform .15s}.b:hover{opacity:.9}.b:active{transform:scale(.98)}.b[disabled]{opacity:.55;cursor:default}'
         + '.m{margin-top:10px;font-size:13px;min-height:1.2em}.m.ok{color:#2E7D46;font-weight:600}.m.err{color:#c0392b}.hpx{position:absolute;opacity:0;height:0;width:0;padding:0;border:0;overflow:hidden;pointer-events:none}@media(max-width:480px){.w.h{flex-basis:100%}}'
-        + (S.theme==='auto' ? '@media(prefers-color-scheme:dark){.f{color:#ececec;background:#1c1c1e;padding:18px}input,select,textarea{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}}' : '');
+        ;
       var fh = function(f){
         var id = 'k_'+f.id, req = f.required ? '<span class="r">*</span>' : '', lab = f.label ? '<label class="l" for="'+id+'">'+esc(f.label)+req+'</label>' : '', opts = f.options||[], ph = esc(f.placeholder||''), c = '';
         if(f.type==='textarea') c = '<textarea id="'+id+'" name="'+f.id+'" placeholder="'+ph+'"></textarea>';

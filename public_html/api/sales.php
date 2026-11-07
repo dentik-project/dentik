@@ -1,4 +1,14 @@
 <?php
+
+function cfb_mirror_sale(PDO $pdo, int $saleId, $custId, $y, $m, $d, $pr, $wu) {
+    try {
+        $pr = trim((string)$pr); $wu = trim((string)$wu);
+        $st = $pdo->prepare("SELECT id FROM customer_feedback WHERE source='sale' AND source_id=?"); $st->execute([$saleId]); $fid = (int)$st->fetchColumn();
+        if ($pr === '' && $wu === '') { if ($fid) $pdo->prepare("DELETE FROM customer_feedback WHERE id=?")->execute([$fid]); return; }
+        if ($fid) $pdo->prepare("UPDATE customer_feedback SET customer_id=?, year=?, month=?, day=?, product_reason=?, why_us_reason=? WHERE id=?")->execute([$custId, $y, $m, $d, $pr, $wu, $fid]);
+        else $pdo->prepare("INSERT INTO customer_feedback (source, source_id, customer_id, year, month, day, product_reason, why_us_reason, created_by) VALUES ('sale',?,?,?,?,?,?,?,?)")->execute([$saleId, $custId, $y, $m, $d, $pr, $wu, $_SESSION['user_id'] ?? null]);
+    } catch (PDOException $e) {}
+}
 // Dentik API — فروش: اشخاص و فروش‌ها
 // Included by api.php; reply() and fail() end the request, so the first matching case is the only one that runs.
 
@@ -186,6 +196,8 @@ switch ($action) {
         need($pdo, "$se.edit"); need_scope($pdo, $se, $row['owner_user_id'], $row['created_by']);
         if (!empty($row['locked_at'])) fail('این سند تأیید و قفل شده است', 403);
         $pdo->prepare("UPDATE sales SET owner_user_id=?, note=?, product_reason=?, why_us_reason=? WHERE id=?")->execute([!empty($in['ownerId']) ? (int)$in['ownerId'] : null, mb_substr((string)($in['note'] ?? ''), 0, 2000), (string)($in['productReason'] ?? ''), (string)($in['whyUsReason'] ?? ''), $id]);
+        $cr = $pdo->prepare("SELECT customer_id, year, month, day FROM sales WHERE id=?"); $cr->execute([$id]); $cr = $cr->fetch();
+        if ($cr) cfb_mirror_sale($pdo, $id, (int)$cr['customer_id'], $cr['year'], $cr['month'], $cr['day'], $in['productReason'] ?? '', $in['whyUsReason'] ?? '');
         reply(['ok' => true]);
     }
     // تأیید / عدم تأیید سند از خود جدول (0054): type = sale | purchase | txn
@@ -262,6 +274,7 @@ switch ($action) {
                 $stmt->execute([(int)$in['customerId'], !empty($in['ownerId']) ? (int)$in['ownerId'] : null, $in['year'], $in['month'], $in['day'], $in['productReason'] ?? '', $in['whyUsReason'] ?? '']);
                 $saleId = (int)$pdo->lastInsertId();
             }
+            cfb_mirror_sale($pdo, $saleId, (int)$in['customerId'], $in['year'], $in['month'], $in['day'], $in['productReason'] ?? '', $in['whyUsReason'] ?? '');
             try { $pdo->prepare("UPDATE sales SET doc_type=?, ref_id=? WHERE id=?")->execute([$docType, $refId, $saleId]); } catch (PDOException $e) {}
             // صدور حواله (0034): خاموش = بدون اثر بر موجودی
             if (array_key_exists('stockMove', $in)) { try { $pdo->prepare("UPDATE sales SET stock_move=? WHERE id=?")->execute([empty($in['stockMove']) ? 0 : 1, $saleId]); } catch (PDOException $e) {} }

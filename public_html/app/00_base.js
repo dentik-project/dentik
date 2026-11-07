@@ -716,12 +716,13 @@ const SCHEDULE_TYPE_LABEL = { on:'در تاریخ', until:'تا تاریخ', ran
 /* زمان‌بندی مجاز تسک‌ها (هفتگی ندارد) */
 const TASK_SCHEDULE_TYPES = ['on','until','range','daily','monthly','yearly'];
 const ACTION_STATUS_LABEL = { pending:'انجام‌نشده', in_progress:'در حال انجام', done:'انجام‌شده' };
+const RUN_STATUS_EXTRA = { revisit:'مراجعه مجدد' };   /* وضعیت چهارم فقط برای فرم خدمات: همان «در حال انجام» است با برچسب جدا */
 const ACTION_STATUS_COLOR = { pending:'gray', in_progress:'amber', done:'green' };
 /* وضعیت استاندارد همه‌جا فقط سه حالت است: انجام‌نشده / در حال انجام / انجام‌شده (تسک، اجرای فرایند، هدف، تأمین، …)
    مقدارهای قدیمی (cancelled, on_track, achieved, stopped, …) هنگام نمایش به همین سه نگاشت می‌شوند. */
 /* شناسهٔ کاربر برای کلیدهای localStorage: در کسب‌وکارهای غیر از اصلی شناسهٔ کسب‌وکار هم می‌آید تا شناسهٔ یکسان دو کاربر در دو کسب‌وکار قاطی نشود */
 function bizUid(){ const u = state.authUser; if(!u) return ''; const b = u.business && +u.business.id; return b>1 ? b + '_' + u.id : u.id; }
-function status3(s){ return (s==='done' || s==='achieved') ? 'done' : (s==='in_progress' || s==='on_track') ? 'in_progress' : 'pending'; }
+function status3(s){ return (s==='done' || s==='achieved') ? 'done' : (s==='in_progress' || s==='on_track' || s==='revisit') ? 'in_progress' : 'pending'; }
 function statusBadge3(s){ return actionStatusBadge(status3(s)); }
 const WEEKDAYS_FA = ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
 let MEETINGS = [];

@@ -345,6 +345,24 @@ switch ($action) {
     }
 
     // ---------- CUSTOMER SEGMENTS ----------
+    case 'cfb_list': {
+        need($pdo, 'cfeedback.view');
+        reply($pdo->query("SELECT f.*, c.name AS customer_name, c.phone AS customer_phone FROM customer_feedback f LEFT JOIN customers c ON c.id=f.customer_id ORDER BY f.id DESC LIMIT 5000")->fetchAll());
+    }
+    case 'cfb_save': {
+        require_login();
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        need($pdo, $id ? 'cfeedback.edit' : 'cfeedback.create');
+        $v = [!empty($in['customerId']) ? (int)$in['customerId'] : null, (string)($in['year'] ?? ''), (string)($in['month'] ?? ''), fa2en((string)($in['day'] ?? '')), mb_substr((string)($in['productReason'] ?? ''), 0, 2000), mb_substr((string)($in['whyUsReason'] ?? ''), 0, 2000), mb_substr((string)($in['note'] ?? ''), 0, 2000)];
+        if ($id) { $v[] = $id; $pdo->prepare("UPDATE customer_feedback SET customer_id=?, year=?, month=?, day=?, product_reason=?, why_us_reason=?, note=? WHERE id=?")->execute($v); }
+        else { $v[] = $_SESSION['user_id'] ?? null; $pdo->prepare("INSERT INTO customer_feedback (customer_id, year, month, day, product_reason, why_us_reason, note, source, created_by) VALUES (?,?,?,?,?,?,?, 'manual', ?)")->execute($v); $id = (int)$pdo->lastInsertId(); }
+        reply(['ok' => true, 'id' => $id]);
+    }
+    case 'cfb_delete': {
+        require_login(); need($pdo, 'cfeedback.delete');
+        $in = input(); $pdo->prepare("DELETE FROM customer_feedback WHERE id=?")->execute([(int)($in['id'] ?? 0)]);
+        reply(['ok' => true]);
+    }
     case 'segment_groups_list': {
         require_login();
         reply($pdo->query("SELECT * FROM segment_groups ORDER BY sort_order, id")->fetchAll());
