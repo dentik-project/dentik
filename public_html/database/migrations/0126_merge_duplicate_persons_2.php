@@ -1,3 +1,9 @@
+<?php
+// Duplicate persons, round 2 (0126): the same person registered twice with a different type (e.g. «old customer» + «lead with acquaintance date»)
+// or with a phone written differently. Same normalised name among customer/lead profiles; merged only when phones (last 10 digits) and national ids
+// do not conflict. Documents move onto the oldest profile; duplicates are only marked merged_into (nothing is deleted).
+return function (PDO $pdo) {
+    $sql = <<<'SQLEOF'
 -- Duplicate persons, round 2 (0126): the same person registered twice with a different type (e.g. «old customer» + «lead with acquaintance date»)
 -- or with a phone written differently. Same normalised name (ي/ی, ك/ک, spaces, ZWNJ) among customer/lead profiles; merged only when the phones
 -- (compared by their last 10 digits, Persian/Arabic digits normalised) and national ids do not conflict. Everything moves onto the oldest
@@ -45,3 +51,10 @@ UPDATE customers t JOIN person_merge_map2 m ON t.id=m.keep_id JOIN customers s O
 UPDATE customers t JOIN person_merge_map2 m ON t.id=m.keep_id JOIN customers s ON s.id=m.dup_id SET t.person_type='customer' WHERE s.person_type='customer' AND (t.person_type IS NULL OR t.person_type IN ('','lead'));
 UPDATE customers t JOIN person_merge_map2 m ON t.id=m.keep_id SET t.person_type='customer' WHERE (t.person_type IS NULL OR t.person_type IN ('','lead')) AND EXISTS (SELECT 1 FROM sales sx WHERE sx.customer_id=t.id);
 UPDATE customers s JOIN person_merge_map2 m ON s.id=m.dup_id SET s.merged_into=m.keep_id;
+
+SQLEOF;
+    $pdo->exec('SET SESSION group_concat_max_len = 1000000');
+    foreach (dk_split_sql($sql) as $stmt) $pdo->exec($stmt);
+    $n = (int)$pdo->query("SELECT COUNT(*) FROM person_merge_map2")->fetchColumn();
+    echo "duplicate persons merged: $n";
+};
