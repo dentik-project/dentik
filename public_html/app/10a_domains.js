@@ -71,7 +71,7 @@ const DOMAINS = {
     ['campaigns','کمپین', ()=>perm('campaign.view'), 'marketingLab', ()=>mkCampaignsHtml() + mkFormsHtml()],
     ['ads','تبلیغات', ()=>perm('ad.view'), 'marketingLab', ()=>mkAdsHtml() + mkFormsHtml()],
     ['channels','کانال', ()=>perm('channel.view'), 'marketingLab', ()=>mkChannelsHtml() + mkFormsHtml()],
-    ['brand','برندینگ', ()=>perm('brand.view'), 'brandingSegmentation', ()=>pageBrandingSegmentation(), 'sub'],
+    /* برندینگ (برندبوک، تجربه مشتری، بخش‌بندی) به «عملیات › اسناد › استراتژی» رفت (0128) */
   ]},
   finance: { title:'مالی', key:'finTab', setter:'setFinTab', pre:()=>{ finEnsure(); if(FIN.loaded && !SALES.length && !state.finSalesLoaded){ state.finSalesLoaded = true; Promise.all([loadSales(), loadCustomers()]).then(render); } },
     titleSuffix:()=> !FIN.allUnits && finMyUnitId() ? ` — ${finUnitName(finMyUnitId())}` : '', tabs:[
@@ -102,14 +102,14 @@ const LEGACY_PAGES = {
   meetingActionsAdmin:['perf','tasks'], calendar:['perf','calendar'], processes:['perf','processes'], okr:['perf','okr'], meetings:['perf','meetings'], activities:['perf','processes'], mgmt:['perf',null],
   site:['comm','site'], sms:['comm','sms'],
   products:['prod','products'], purchasing:['product',null],
-  marketingLab:['mkt',null], marketingHub:['reports','mkt'], purchase:['product','purchases'], ads:['mkt','ads'], customers:['mkt','channels'], brandingSegmentation:['mkt','brand'],
+  marketingLab:['mkt',null], marketingHub:['reports','mkt'], purchase:['product','purchases'], ads:['mkt','ads'], customers:['mkt','channels'], brandingSegmentation:['perf','docs'],
   salesHub:['sale',null], persons:['person','customer'], sales:['sale','sales'], services:['svc','form'], surveys:['crm','surveys'],
   customerReports:['reports','sales'],
 };
 /* تب‌هایی که در حوزهٔ تازه جای دیگری دارند (همان کلید state با مقدار قدیمی) */
 const LEGACY_TABS = {
-  mkt:{ notes:['crm','notes'], leads:['crm','leads'], surveys:['crm','surveys'], attribution:['reports','mkt'], overview:['reports','mkt'], reports:['reports','mkt'] },
-  perf:{ runs:['perf','processes'], docs:['perf','processes'] },
+  mkt:{ brand:['perf','docs'], notes:['crm','notes'], leads:['crm','leads'], surveys:['crm','surveys'], attribution:['reports','mkt'], overview:['reports','mkt'], reports:['reports','mkt'] },
+  perf:{ runs:['perf','processes'] },
   product:{ suppliers:['person','supplier'], profit:['reports','product'], products:['prod','products'], categories:['prod','categories'], stock:['reports','product'], adjust:['goods','adjust'], warehouses:['goods','warehouses'], docs:['goods','docs'] },
   goods:{ products:['prod','products'], categories:['prod','categories'], serials:['prod','serials'] },
   acct:{ budget:['finance','budget'], settings:['settingsHub','finance'] },
@@ -129,7 +129,10 @@ function domainVisible(id){ return domainTabs(id).length > 0; }
 function normalizeLegacyPage(){
   const p = state.page;
   if(p==='meetingActionsAdmin' && state.tasksViewTab==='calendar'){ state.page = 'perf'; state.perfTab = 'calendar'; return true; }
-  if(p==='activities' && ['protocols','forms','checklists'].includes(state.actMainTab)){ state.page = 'perf'; state.perfTab = 'processes'; state.docsTab = state.actMainTab; return true; }
+  if(p==='activities' && state.actMainTab==='protocols'){ state.page = 'perf'; state.perfTab = 'docs'; state.opsDocsTab = 'protocol'; return true; }
+  if(p==='activities' && ['forms','checklists'].includes(state.actMainTab)){ state.page = 'perf'; state.perfTab = 'processes'; state.docsTab = state.actMainTab; return true; }
+  if(p==='brandingSegmentation' || (p==='mkt' && state.mkTab==='brand')){ state.opsDocsTab = 'strategy'; state.stratView = state.brandSegTab==='cx' ? 'cx' : state.brandSegTab==='segments' ? 'segments' : null; }
+  if(p==='perf' && state.perfTab==='processes' && state.docsTab==='protocols'){ state.perfTab = 'docs'; state.opsDocsTab = 'protocol'; state.docsTab = null; }
   if(p==='mgmt' && state.mgmtTab){ state.perfTab = state.mgmtTab; state.mgmtTab = null; }
   const r = LEGACY_PAGES[p];
   if(r){ state.page = r[0]; if(r[1]) state[DOMAINS[r[0]].key] = r[1]; }
@@ -177,7 +180,8 @@ function finReady(fn){ return !FIN.loaded ? pageShell({ body:`<div class="tf-not
 function pageDocsTab(){
   /* فاز ۱ فرم یکپارچه: پروتکل و چک‌لیست داخل هر فرم‌اند؛ همه در «بانک فرم‌ها» */
   /* فرایند / پروتکل / فرم / چک‌لیست / اجرا؛ پروتکل، فرم و چک‌لیست فقط از داخل خود فرایند ساخته می‌شوند (این تب‌ها فهرست و ویرایش‌اند) */
-  const tabs = [['list','فرایند'], ['protocols','پروتکل'], ['forms','فرم'], ['checklists','چک‌لیست'], ['runs','اجرا']];
+  /* پروتکل‌ها به «عملیات › اسناد» رفتند (0128) */
+  const tabs = [['list','فرایند'], ['forms','فرم'], ['checklists','چک‌لیست'], ['runs','اجرا']];
   let tab = state.docsTab==='bank' ? 'forms' : state.docsTab; if(!tabs.find(t=>t[0]===tab)) tab = 'list';
   if(HUB_CTX) HUB_CTX.subTabs = stdTabsHtml(tabs, tab, 'setDocsTab');
   return ({ list:pageActivitiesTab, protocols:()=>pdBankTab('protocol'), forms:()=>pdBankTab('form'), checklists:()=>pdBankTab('checklist'), runs:pageRunsTab })[tab]();

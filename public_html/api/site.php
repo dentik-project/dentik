@@ -1,4 +1,6 @@
 <?php
+// ستون ویرایش پیام چت (0127)؛ اگر مایگریشن هنوز اجرا نشده، با اولین ویرایش ساخته می‌شود
+function site_chat_edcol($pdo) { try { $pdo->exec("ALTER TABLE site_chat_messages ADD COLUMN IF NOT EXISTS edited_at DATETIME NULL"); } catch (PDOException $e) {} }
 // Dentik API — منوی «سایت» (0027): پنل پاسخ به گفتگوی آنلاین، فرم‌های سایت، گزارش بازدید و تنظیمات اتصال.
 // The public side (what the website calls) is ../site.php. Included by api.php; reply() and fail() end the request.
 require_once __DIR__ . '/site_lib.php';
@@ -22,12 +24,13 @@ switch ($action) {
     case 'site_chat_get': {
         need($pdo, 'siteChat.view');
         $id = (int)($_GET['id'] ?? 0); $after = (int)($_GET['after'] ?? 0);
-        $st = $pdo->prepare("SELECT id, sender, user_id, kind, text, created_at, edited_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id"); $st->execute([$id, $after]);
+        try { $st = $pdo->prepare("SELECT id, sender, user_id, kind, text, created_at, edited_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id"); $st->execute([$id, $after]); }
+        catch (PDOException $e) { $st = $pdo->prepare("SELECT id, sender, user_id, kind, text, created_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id"); $st->execute([$id, $after]); }   // تا مایگریشن 0127 اجرا نشده
         if (has_cap($pdo, 'siteChat.reply')) $pdo->prepare("UPDATE site_chats SET unread_agent=0 WHERE id=?")->execute([$id]);
         $msgsOut = $st->fetchAll();
         $typing = site_typing_get($pdo, 'visitor_typing_at', $id);
-        $ed = $pdo->prepare("SELECT id, text, edited_at FROM site_chat_messages WHERE chat_id=? AND edited_at IS NOT NULL ORDER BY edited_at DESC LIMIT 60"); $ed->execute([$id]);
-        reply(['messages' => $msgsOut, 'edits' => $ed->fetchAll(), 'typing' => $typing]);
+        $edl = []; try { $ed = $pdo->prepare("SELECT id, text, edited_at FROM site_chat_messages WHERE chat_id=? AND edited_at IS NOT NULL ORDER BY edited_at DESC LIMIT 60"); $ed->execute([$id]); $edl = $ed->fetchAll(); } catch (PDOException $e) {}
+        reply(['messages' => $msgsOut, 'edits' => $edl, 'typing' => $typing]);
     }
     case 'site_chat_reply': {
         need($pdo, 'siteChat.reply');
@@ -45,6 +48,7 @@ switch ($action) {
     case 'site_chat_edit': {
         need($pdo, 'siteChat.reply');
         $in = input(); $text = fix_url_digits(mb_substr(trim((string)($in['text'] ?? '')), 0, 2000)); if ($text === '') fail('پیام خالی است');
+        site_chat_edcol($pdo);
         $st = $pdo->prepare("UPDATE site_chat_messages SET text=?, edited_at=NOW() WHERE id=? AND sender='agent' AND kind='text' AND user_id=?");
         $st->execute([$text, (int)($in['id'] ?? 0), (int)$_SESSION['user_id']]);
         $c = $pdo->prepare("SELECT COUNT(*) FROM site_chat_messages WHERE id=? AND sender='agent' AND kind='text' AND user_id=?"); $c->execute([(int)($in['id'] ?? 0), (int)$_SESSION['user_id']]);

@@ -266,6 +266,7 @@ function pdBankTab(kind){
     { id:'title', label:K.label, align:'right', strong:true, filter:true, sort:x=>x.title, text:x=>x.title, cell:x=>pdEsc(x.title) },
     { id:'used', label:'فرایندها', align:'right', keepDigits:true, filter:true, sort:x=>usedBy(x).length, text:x=>usedBy(x).map(procName).join('، '), cell:x=>{ const u = usedBy(x); return u.length ? pdEsc(u.map(procName).join('، ')) : '<span class="fin-dim">استفاده نشده</span>'; } },
     { id:'size', label: kind==='protocol' ? 'طول متن' : kind==='form' ? 'فیلد' : 'مورد', sort:size, text:size, cell:x=>fmtNum(size(x)) },
+    ...(typeof pdBankExtraCols==='function' ? pdBankExtraCols(kind) : []),
   ];
   const open = x => kind==='protocol' ? `openProtocolBankModal('${x.id}')` : kind==='form' ? `openCustomFormBuilder('${x.id}')` : `openChecklistForm('${x.id}')`;
   const tk = 'pdBank_' + kind;

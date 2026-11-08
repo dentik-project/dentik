@@ -36,7 +36,7 @@ async function loadHrData(){
     const d = await api('hr_data');
     HR.ready = !!d.ready; HR.me = +d.me||0; HR.all = !!d.all; HR.pay = !!d.pay; HR.manage = !!d.manage; HR.approveAll = !!d.approveAll;
     HR.settings = d.settings || {};
-    HR.positions = (d.positions||[]).map(p=>({ id:+p.id, title:p.title||'', parentId:+p.parent_id||0, unitId:+p.unit_id||0, roleId:p.role_id||'', sort:+p.sort_order||0, shiftId:+p.shift_id||0 }));
+    HR.positions = (d.positions||[]).map(p=>({ id:+p.id, title:p.title||'', parentId:+p.parent_id||0, unitId:+p.unit_id||0, roleId:p.role_id||'', sort:+p.sort_order||0, shiftId:+p.shift_id||0, jobDesc:p.job_desc||'', skillIds:hrIdList(p.skill_ids), protocolIds:hrIdList(p.protocol_ids), strategyIds:hrIdList(p.strategy_ids), learnPath:hrIdList(p.learn_path) }));
     HR.shifts = (d.shifts||[]).map(x=>({ id:+x.id, title:x.title||'', start:x.start_time||'', end:x.end_time||'', grace:+x.grace_min||0, off:+x.is_off===1, color:x.color||'', onHoliday:+x.on_holiday===1, week:(()=>{ try{ const w = JSON.parse(x.week_hours||'null'); return Array.isArray(w) && w.length>=7 ? w.slice(0, 7) : null; }catch(e){ return null; } })(),
       ...(()=>{ try{ const w = JSON.parse(x.week_hours||'null'); return Array.isArray(w) && w.length>=9 ? { holHours:w[7] || null, altAnchor:+w[8] || 0 } : { holHours:null, altAnchor:0 }; }catch(e){ return { holHours:null, altAnchor:0 }; } })() }));
     HR.shiftDays = {}; (d.shiftDays||[]).forEach(x=>{ HR.shiftDays[`${+x.unit_id}:${+x.date_key}`] = +x.shift_id; });
@@ -451,7 +451,7 @@ async function hrSettingsSave(){
 
 /* ======================= فرم‌ها ======================= */
 function hrOpen(type, id, extra){ sfForgetInputs('hrClose'); state.hrEmpStatus = undefined; state.hrEmpUser = undefined; ['hrf','hrfh','hrfe','hrff','hrft','hrfb','hrfl'].forEach(c=>{ state[c+'CalPick'] = null; state[c+'CalCleared'] = false; }); state.hrForm = { type, id: id==='new' ? 'new' : +id, extra }; state.hrBonusRows = null; state.hrBonusHead = null; render(); }
-function hrClose(){ state.hrEmpStatus = undefined; state.hrEmpUser = undefined; state.hrForm = null; state.hrBonusRows = null; state.hrBonusHead = null; render(); }
+function hrClose(){ state.hrPosDraft = null; state.hrpPick = null; state.hrEmpStatus = undefined; state.hrEmpUser = undefined; state.hrForm = null; state.hrBonusRows = null; state.hrBonusHead = null; render(); }
 const hrSel = (id, opts, cur, extra) => `<select id="${id}" ${extra||''}>${opts.map(([k,l])=>`<option value="${hrQ(k)}" ${String(k)===String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 const hrV = id => (document.getElementById(id)||{}).value || '';
 const hrCal = ctx => ({ year:hrV(`cal-date-year-${ctx}`), month:hrV(`cal-date-month-${ctx}`), day:hrV(`cal-date-day-${ctx}`) });
@@ -528,18 +528,20 @@ function hrPosForm(p, parentId){
   const parents = [['', '— بالاترین سمت —']].concat(HR.positions.filter(x=>!bad.includes(x.id)).map(x=>[x.id, x.title]));
   const units = [['', '—']].concat(BUSINESS_UNITS.map(u=>[u.id, u.name])), roles = [['', '— بدون تغییر نقش —']].concat(ROLES.map(r=>[r.id, r.name]));
   const holders = p ? hrPosHolders(p.id) : [];
-  return stdFormHtml({ entity:'سمت', isEdit:!!p, name: p ? p.title : '', width:520, noPrint:true, onSave:'hrSavePos()', onClose:'hrClose', onDelete: p ? `hrDeletePos(${p.id})` : null, body:`
+  return stdFormHtml({ entity:'سمت', isEdit:!!p, name: p ? p.title : '', width:640, noPrint:true, onSave:'hrSavePos()', onClose:'hrClose', onDelete: p ? `hrDeletePos(${p.id})` : null, body:`
     <div class="field"><label>عنوان سمت</label><input id="hrp-title" value="${hrQ(p && p.title)}" placeholder="مثلاً مدیر فروش، کارشناس فروش"/></div>
     <div class="sf-row"><div class="field"><label>سمت بالادست (مدیر)</label>${hrSel('hrp-parent', parents, p ? p.parentId||'' : parentId||'')}</div>
       <div class="field"><label>واحد</label>${hrSel('hrp-unit', units, p ? p.unitId||'' : (parentId && hrPos(parentId) ? hrPos(parentId).unitId||'' : ''))}</div></div>
     <div class="sf-row"><div class="field"><label>نقش (دسترسی‌ها)</label>${hrSel('hrp-role', roles, p ? p.roleId : '')}</div>
       <div class="field"><label>شیفت ثابت</label>${hrSel('hrp-shift', [['', '— شیفت پیش‌فرض —']].concat((HR.shifts||[]).map(x=>[x.id, hrShiftLabel(x)])), p ? p.shiftId||'' : '')}</div></div>
     ${p ? `<div class="field"><label>کارمند این سمت</label><div class="tf-static">${holders.length ? holders.map(h=>h.name).join('، ') : '—'}</div></div>` : ''}
-    <div class="tf-note">نقش کاربرِ کارمندانی که روی این سمت‌اند خودکار همین نقش می‌شود.</div>` });
+    <div class="de-hint" style="margin:-6px 0 4px">نقش کاربرِ کارمندانی که روی این سمت‌اند خودکار همین نقش می‌شود.</div>
+    ${hrPosLearnHtml(p, HR.manage ? '' : 'disabled')}` });
 }
 async function hrSavePos(){
   const f = state.hrForm, title = hrV('hrp-title').trim(); if(!title){ alert('عنوان سمت را وارد کنید.'); return; }
-  try{ const r = await api('hr_position_save', {method:'POST', body:{ id: f.id==='new' ? 0 : f.id, title, parentId:hrV('hrp-parent'), unitId:hrV('hrp-unit'), roleId:hrV('hrp-role') }});
+  try{ const r = await api('hr_position_save', {method:'POST', body:Object.assign({ id: f.id==='new' ? 0 : f.id, title, parentId:hrV('hrp-parent'), unitId:hrV('hrp-unit'), roleId:hrV('hrp-role') }, hrPosLearnBody())});
+    state.hrPosDraft = null;
     if(document.getElementById('hrp-shift')) await api('hr_position_shift', {method:'POST', body:{ id: f.id==='new' ? (r && r.id) : f.id, shiftId:hrV('hrp-shift') }}).catch(()=>{});
     SF_DIRTY.hrClose = false; state.hrForm = null; await hrReload(); loadUsersAndRoles().then(render); showToast('ثبت شد'); return true; }
   catch(e){ alert(e.message||'خطا در ثبت'); }

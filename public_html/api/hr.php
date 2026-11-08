@@ -110,6 +110,13 @@ switch ($action) {
         $vals = [$title, $parent, !empty($in['unitId']) ? (int)$in['unitId'] : null, ($in['roleId'] ?? '') !== '' ? mb_substr((string)$in['roleId'], 0, 30) : null];
         if ($id) { $vals[] = $id; $pdo->prepare("UPDATE hr_positions SET title=?, parent_id=?, unit_id=?, role_id=? WHERE id=?")->execute($vals); }
         else { $vals[] = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM hr_positions")->fetchColumn(); $pdo->prepare("INSERT INTO hr_positions (title, parent_id, unit_id, role_id, sort_order) VALUES (?,?,?,?,?)")->execute($vals); $id = (int)$pdo->lastInsertId(); }
+        // شرح شغل، مهارت‌ها، پروتکل‌ها، استراتژی‌ها و مسیر آموزش سمت (0128)
+        if (array_key_exists('learnPath', $in)) {
+            $ids = fn($k, $re) => implode(',', array_slice(array_values(array_unique(array_filter(array_map(fn($x) => trim((string)$x), (array)($in[$k] ?? [])), fn($x) => preg_match($re, $x)))), 0, 200));
+            try { $pdo->prepare("UPDATE hr_positions SET job_desc=?, skill_ids=?, protocol_ids=?, strategy_ids=?, learn_path=? WHERE id=?")
+                ->execute([mb_substr(trim((string)($in['jobDesc'] ?? '')), 0, 20000), $ids('skillIds', '/^\d+$/'), $ids('protocolIds', '/^\d+$/'), $ids('strategyIds', '/^\d+$/'), $ids('learnPath', '/^[mp]\d+$/'), $id]); }
+            catch (PDOException $e) { fail('اول مایگریشن 0128 را از «تنظیمات › دیتابیس» اجرا کنید'); }
+        }
         // نقش همهٔ کسانی که روی این سمت‌اند
         $st = $pdo->prepare("SELECT id FROM hr_employees WHERE position_id=?"); $st->execute([$id]);
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $eid) hr_sync_role($pdo, $eid);

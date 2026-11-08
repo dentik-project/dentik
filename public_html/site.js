@@ -52,7 +52,7 @@
       + '.dkw-emo{flex:none;width:28px;height:28px;border-radius:50%;border:0;background:transparent;color:#555;font-size:17px;line-height:1;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center}.dkw-emo:hover{background:rgba(0,0,0,.06)}'
       + '.dkw-emop{position:absolute;bottom:52px;right:10px;left:10px;background:#fff;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:8px;display:none;grid-template-columns:repeat(8,1fr);gap:2px;z-index:3}.dkw-emop.on{display:grid}.dkw-emop button{border:0;background:transparent;font-size:19px;line-height:1.5;border-radius:8px;cursor:pointer;padding:0}.dkw-emop button:hover{background:#f0f0f0}'
       + '.dkw-in{position:relative}'
-      + '.dkw-ed{cursor:pointer;opacity:.5;margin-right:6px;font-size:11px}.dkw-ed:hover{opacity:1}.dkw-et{width:100%;min-width:160px;border:1px solid rgba(0,0,0,.15);border-radius:8px;padding:4px 6px;font-size:13px;resize:none;background:#fff;color:#111}.dkw-eb{display:flex;gap:12px;font-size:11.5px;margin-top:3px}.dkw-eb a{cursor:pointer}'
+      + '.dkw-ed{display:inline-block;cursor:pointer;opacity:.6;margin-right:8px;font-size:10.5px;text-decoration:none}.dkw-ed:hover{opacity:1}.dkw-et{width:100%;min-width:160px;border:1px solid rgba(0,0,0,.15);border-radius:8px;padding:4px 6px;font-size:13px;resize:none;background:#fff;color:#111}.dkw-eb{display:flex;gap:12px;font-size:11.5px;margin-top:3px}.dkw-eb a{cursor:pointer}'
       + '.dkw-b .t{display:inline-block;font-size:9.5px;opacity:.55;margin-right:8px;vertical-align:bottom}'
       + '.dkw-in{padding:6px 10px 10px;background:transparent;border-top:0;flex:none}.dkw-field{display:flex;align-items:flex-end;gap:4px;border:1px solid rgba(255,255,255,.85);border-radius:20px;background:rgba(255,255,255,.5);-webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%);box-shadow:0 4px 16px rgba(20,30,60,.1);padding:3px 4px}.dkw-field:focus-within{background:rgba(255,255,255,.78)}.dkw-field textarea{flex:1 1 auto;min-width:0;display:block;resize:none;height:30px;max-height:100px;border:0;outline:none;background:transparent;padding:5px 8px;font-size:13px;line-height:1.6;color:#111;direction:rtl}'
       + '.dkw-send{flex:none;width:28px;height:28px;border-radius:50%;border:0;background:#111;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}.dkw-send svg{width:15px;height:15px}'
@@ -226,7 +226,7 @@
     function paint(d){
       var m = d.__m; if(!m) return;
       d.innerHTML = '<span class="dkw-tx">'+esc(m.text)+'</span><span class="t">'+(m.edited_at ? 'edited · ' : '')+time(m.created_at)+'</span>'
-        + (m.sender==='visitor' && m.kind==='text' ? '<a class="dkw-ed" role="button" title="ویرایش">✎</a>' : '');
+        + (m.sender==='visitor' && m.kind==='text' ? '<a class="dkw-ed" role="button" title="ویرایش پیام">✎ ویرایش</a>' : '');
       var e = d.querySelector('.dkw-ed'); if(e) e.addEventListener('click', function(){ edit(d); });
     }
     function edit(d){

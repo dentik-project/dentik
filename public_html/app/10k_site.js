@@ -76,7 +76,7 @@ function siteBubblesHtml(id){
   const tick = i => unseenSet.has(i) ? '<i class="sc-tk" role="img" aria-label="ارسال شد" title="ارسال شد">✓</i>' : '<i class="sc-tk seen" role="img" aria-label="خوانده شد" title="خوانده شد">✓✓</i>';
   const b = ms.map((m, i)=> m.kind==='form' ? `<div class="sc-sys">✓ اطلاعات تماس: ${siteEsc(m.text)}</div>`
     : m.sender==='visitor' ? `<div class="sc-r v"><span class="sc-tm num">${m.edited_at ? '<i class="sc-ed">edited</i> ' : ''}${siteTime(m.created_at)}</span><div class="sc-b v" data-latin>${chatLinkify(m.text)}</div></div>`
-    : `<div class="sc-r a"><div class="sc-b a" data-latin>${chatLinkify(m.text)}</div><span class="sc-tm num">${m.edited_at ? '<i class="sc-ed">edited</i> ' : ''}${siteTime(m.created_at)} ${tick(i)}${m.kind==='text' && +m.user_id===+((state.authUser||{}).id||0) ? ` <a class="sc-edit" title="ویرایش پیام" onclick="siteEditMsg(${id},${m.id})">✎</a>` : ''}</span></div>`).join('');
+    : `<div class="sc-r a"><div class="sc-b a" data-latin>${chatLinkify(m.text)}</div><span class="sc-tm num">${m.edited_at ? '<i class="sc-ed">edited</i> ' : ''}${siteTime(m.created_at)} ${tick(i)}${m.kind==='text' && +m.user_id===+((state.authUser||{}).id||0) ? ` <button type="button" class="sc-edit" title="ویرایش پیام" aria-label="ویرایش پیام" onclick="siteEditMsg(${id},${m.id})"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg> ویرایش</button>` : ''}</span></div>`).join('');
   return (b || '<div class="sc-sys">پیامی نیست</div>') + (SITE.typing[id] ? '<div class="sc-b v sc-typing"><i></i><i></i><i></i></div>' : '');
 }
 /* به‌روزرسانی بی‌دست‌زدن به کادر پاسخ */
@@ -134,7 +134,7 @@ function pageSiteChats(){
 function siteEditMsg(chatId, msgId){
   const m = (SITE.msgs[chatId]||[]).find(x=>x.id===+msgId); if(!m) return;
   const ta = document.getElementById('site-reply'); if(!ta) return;
-  SITE.editing = { chatId, msgId:+msgId }; ta.onkeydown = e=>{ if(e.key==='Escape'){ SITE.editing = null; ta.value = ''; ta.onkeydown = null; } }; ta.value = m.text || ''; ta.focus(); ta.dispatchEvent(new Event('input'));
+  SITE.editing = { chatId, msgId:+msgId }; if(!ta.__edEsc){ ta.__edEsc = 1; ta.addEventListener('keydown', e=>{ if(e.key==='Escape' && SITE.editing){ SITE.editing = null; ta.value = ''; } }); } ta.value = m.text || ''; ta.focus(); ta.dispatchEvent(new Event('input'));
   showToast('در حال ویرایش پیام — Enter برای ثبت');
 }
 async function siteReply(id, kind){

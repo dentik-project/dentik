@@ -65,6 +65,7 @@ function hrPositionsHtml(){
     { id:'unit', label:'واحد', filter:true, text:p=>unitName(p.unitId), cell:p=>unitName(p.unitId)||'—' },
     { id:'role', label:'نقش دسترسی', filter:true, text:p=>roleName(p.roleId), cell:p=>roleName(p.roleId)||'—' },
     { id:'shift', label:'شیفت ثابت', filter:true, text:p=>(hrShiftById(p.shiftId)||{}).title||'', cell:p=>p.shiftId && hrShiftById(p.shiftId) ? hrShiftLabel(hrShiftById(p.shiftId)) : '<span class="fin-dim">شیفت پیش‌فرض</span>' },
+    { id:'path', label:'مسیر آموزش', sort:p=>(p.learnPath||[]).length, text:p=>(p.learnPath||[]).length, cell:p=>(p.learnPath||[]).length ? `${fmtNum(p.learnPath.length)} موضوع` : '<span class="fin-dim">—</span>' },
     { id:'n', label:'کارمند', sort:p=>hrPosHolders(p.id).length, text:p=>hrPosHolders(p.id).map(h=>h.name).join('، '), cell:p=>{ const h = hrPosHolders(p.id); return h.length ? h.map(x=>x.name).join('، ') : '<span class="fin-dim">خالی</span>'; } },
   ];
   return pageShell({ title:'سمت‌ها', tableKey:'hrPositions', tools:`${dtSearchBoxHtml('hrPositions', cols)}${ed ? `<button class="btn" onclick="hrOpen('pos','new',0)">+ سمت</button>` : ''}`, body:`
