@@ -122,8 +122,11 @@ function sms_audience(PDO $pdo, array $f) {
     $w = ['c.merged_into IS NULL']; $p = [];
     $in = function ($col, $vals) use (&$w, &$p) { if (!$vals) return; $w[] = "$col IN (" . implode(',', array_fill(0, count($vals), '?')) . ")"; array_push($p, ...$vals); };
     $types = array_values(array_intersect((array)($f['types'] ?? []), ['customer', 'lead']));
-    if ($types) { $w[] = "(" . implode(' OR ', array_map(fn($t) => $t === 'customer' ? "c.person_type='customer' OR c.person_type IS NULL" : "c.person_type='lead'", $types)) . ")"; }
-    else $w[] = "(c.person_type IS NULL OR c.person_type IN ('customer','lead'))";
+    /* نوع مؤثر دقیقاً مثل برنامه (personTypeOf): نوع ثبت‌شده؛ اگر خالی بود «دارای فروش = مشتری، بدون فروش = لید» */
+    $hasSale = "EXISTS (SELECT 1 FROM sales sx WHERE sx.customer_id=c.id)";
+    $eff = "(CASE WHEN c.person_type IN ('lead','customer','supplier','employee') THEN c.person_type WHEN $hasSale THEN 'customer' ELSE 'lead' END)";
+    if ($types) { $w[] = "$eff IN (" . implode(',', array_map(fn($t) => "'$t'", $types)) . ")"; }
+    else $w[] = "$eff IN ('customer','lead')";
     $in('c.channel_id', array_map('intval', (array)($f['channels'] ?? [])));
     $in('c.city', array_values(array_filter(array_map(fn($x) => trim((string)$x), (array)($f['cities'] ?? [])))));
     $lr = array_values(array_filter(array_map(fn($x) => trim((string)$x), (array)($f['lostReasons'] ?? []))));
@@ -152,9 +155,9 @@ function sms_audience(PDO $pdo, array $f) {
     $ef = $keyOf($f['entryFrom'] ?? 0); $et = $keyOf($f['entryTo'] ?? 0);
     if ($ef) $w[] = "$ekey >= $ef"; if ($et) $w[] = "$ekey <= $et";
     if (!empty($f['entryNoBuy'])) $w[] = "NOT EXISTS (SELECT 1 FROM sales s WHERE s.customer_id=c.id AND s.doc_type='invoice')";
-    $st = $pdo->prepare("SELECT c.id, c.name, c.phone, (SELECT MAX($skey) FROM sales s WHERE s.customer_id=c.id AND s.doc_type='invoice') AS last_buy, $ekey AS entry_key, c.person_type FROM customers c WHERE " . implode(' AND ', $w) . " ORDER BY c.id"); $st->execute($p);
+    $st = $pdo->prepare("SELECT c.id, c.name, c.phone, (SELECT MAX($skey) FROM sales s WHERE s.customer_id=c.id AND s.doc_type='invoice') AS last_buy, $ekey AS entry_key, $eff AS eff_type FROM customers c WHERE " . implode(' AND ', $w) . " ORDER BY c.id"); $st->execute($p);
     $out = []; $seen = [];
-    foreach ($st->fetchAll() as $c) { $mob = sms_mobile($c['phone']); if ($mob === '' || isset($seen[$mob])) continue; $seen[$mob] = 1; $out[] = ['customer_id' => (int)$c['id'], 'name' => trim((string)$c['name']), 'mobile' => $mob, 'last_buy' => $c['last_buy'] ? (int)$c['last_buy'] : null, 'entry' => $c['entry_key'] ? (int)$c['entry_key'] : null, 'type' => $c['person_type'] === 'lead' ? 'lead' : 'customer']; }
+    foreach ($st->fetchAll() as $c) { $mob = sms_mobile($c['phone']); if ($mob === '' || isset($seen[$mob])) continue; $seen[$mob] = 1; $out[] = ['customer_id' => (int)$c['id'], 'name' => trim((string)$c['name']), 'mobile' => $mob, 'last_buy' => $c['last_buy'] ? (int)$c['last_buy'] : null, 'entry' => $c['entry_key'] ? (int)$c['entry_key'] : null, 'type' => $c['eff_type'] === 'lead' ? 'lead' : 'customer']; }
     return sms_apply_review($out, $f);
 }
 

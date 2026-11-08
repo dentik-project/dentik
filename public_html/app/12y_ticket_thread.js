@@ -5,13 +5,37 @@
 const FBT = { msgs:{}, pending:{} };
 const fbParseFiles = v => { try{ const a = typeof v==='string' ? JSON.parse(v||'[]') : v; return Array.isArray(a) ? a : []; }catch(e){ return []; } };
 /* پیوست تیکت (۰۱۲۲): فایل‌ها با همان آپلود استاندارد بالا می‌روند و با پیام ثبت می‌شوند */
-function fbFilesHtml(files){ files = fbParseFiles(files); return files.length ? `<div class="fbt-files">${files.map(x=>`<a class="fbt-file" href="${String(x.path).replace(/"/g,'&quot;')}" target="_blank" rel="noopener">📎 ${String(x.name||'فایل').replace(/</g,'&lt;')}</a>`).join('')}</div>` : ''; }
-function fbAttachHtml(key){ const L = FBT.pending[key] || []; return `<div class="fbt-attach"><label class="btn secondary small" style="cursor:pointer">انتخاب فایل<input type="file" style="display:none" onchange="fbUpload(this,'${key}')"/></label>${L.map((x, i)=>`<span class="fbt-file">📎 ${String(x.name).replace(/</g,'&lt;')} <a onclick="fbUnattach('${key}',${i})">✕</a></span>`).join('')}</div>`; }
+const FBT_CLIP = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>';
+const fbHasFiles = f => !!((f.files && f.files.length) || f.nMsgFiles);
+const fbtEsc = x => String(x==null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const fbIsImg = x => /\.(jpe?g|png|gif|webp)$/i.test(String(x && x.path || ''));
+/* فایل‌های هر پیام زیر خودِ پیام می‌آیند (نه داخل فیلدهای فرم)؛ کلیک = نمایش در پاپ‌آپ، نه صفحهٔ جدید */
+function fbFilesHtml(files){ files = fbParseFiles(files); return files.length ? `<div class="fbt-files">${files.map(x=>`<a class="fbt-file ${fbIsImg(x) ? 'img' : ''}" href="${fbtEsc(x.path)}" onclick="return fbOpenFile(this.getAttribute('href'), this.getAttribute('data-n'), event)" data-n="${fbtEsc(x.name||'فایل')}" title="${fbtEsc(x.name||'فایل')}">${fbIsImg(x) ? `<img src="${fbtEsc(x.path)}" alt="" loading="lazy"/>` : `${FBT_CLIP} ${fbtEsc(x.name||'فایل')}`}</a>`).join('')}</div>` : ''; }
+function fbOpenFile(path, name, ev){
+  if(ev){ ev.preventDefault(); ev.stopPropagation(); }
+  const old = document.getElementById('fbt-viewer'); if(old) old.remove();
+  const isImg = /\.(jpe?g|png|gif|webp)$/i.test(path), isPdf = /\.pdf$/i.test(path);
+  const body = isImg ? `<img src="${fbtEsc(path)}" alt=""/>` : isPdf ? `<iframe src="${fbtEsc(path)}" title="${fbtEsc(name)}"></iframe>` : `<div class="fbt-vnone">${fbtEsc(name||'فایل')}<br><a class="btn" href="${fbtEsc(path)}" download>دانلود فایل</a></div>`;
+  const d = document.createElement('div'); d.id = 'fbt-viewer'; d.className = 'fbt-viewer';
+  d.innerHTML = `<div class="fbt-vbox">${body}</div><button type="button" class="fbt-vx" aria-label="بستن">✕</button>`;
+  d.addEventListener('click', e=>{ if(!e.target.closest('.fbt-vbox a, .fbt-vbox iframe')) d.remove(); });
+  document.body.appendChild(d);
+  return false;
+}
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ const v = document.getElementById('fbt-viewer'); if(v){ v.remove(); e.stopImmediatePropagation(); e.preventDefault(); } } }, true);
+/* فایل‌های در انتظار ارسال: فقط آیکون سنجاق (چند فایل همزمان) + چیپ‌های کوچک */
+function fbAttachHtml(key){ const L = FBT.pending[key] || []; return `<span class="fbt-attach"><label class="fbt-pin" title="پیوست فایل (چند فایل)">${FBT_CLIP.replace(/13/g, '17')}<input type="file" multiple style="display:none" onchange="fbUpload(this,'${key}')"/></label>${L.map((x, i)=>`<span class="fbt-chip">${fbtEsc(x.name)} <a onclick="fbUnattach('${key}',${i})">✕</a></span>`).join('')}</span>`; }
 async function fbUpload(el, key){
-  const file = el.files[0]; if(!file) return; const fd = new FormData(); fd.append('file', file);
-  try{ const res = await fetch('api.php?action=upload_file', { method:'POST', credentials:'include', body:fd }); const data = await res.json(); if(!res.ok) throw new Error(data.error || 'خطا در آپلود');
-    (FBT.pending[key] = FBT.pending[key] || []).push({ path:data.path, name:data.name }); const k = String(key); const ta = document.getElementById(k==='new' ? 'fb-text' : 'fbt-body-' + k); const keep = ta ? ta.value : ''; render(); const ta2 = document.getElementById(k==='new' ? 'fb-text' : 'fbt-body-' + k); if(ta2 && keep) ta2.value = keep; }
-  catch(e){ showToast(e.message || 'خطا در آپلود فایل'); }
+  const files = [...el.files]; if(!files.length) return;
+  const k = String(key), tid = k==='new' ? 'fb-text' : 'fbt-body-' + k, ta = document.getElementById(tid), keep = ta ? ta.value : '';
+  try{
+    for(const file of files){
+      const fd = new FormData(); fd.append('file', file);
+      const res = await fetch('api.php?action=upload_file', { method:'POST', credentials:'include', body:fd }); const data = await res.json(); if(!res.ok) throw new Error((data.error || 'خطا در آپلود') + ' — ' + file.name);
+      (FBT.pending[key] = FBT.pending[key] || []).push({ path:data.path, name:data.name });
+    }
+  }catch(e){ showToast(e.message || 'خطا در آپلود فایل'); }
+  render(); const ta2 = document.getElementById(tid); if(ta2 && keep) ta2.value = keep;
 }
 function fbUnattach(key, i){ (FBT.pending[key]||[]).splice(i, 1); render(); }
 async function fbLoadMsgs(id){ try{ FBT.msgs[id] = await api('feedback_msgs&id=' + id); }catch(e){ FBT.msgs[id] = []; } }
@@ -30,7 +54,7 @@ function fbThreadHtml(f, staff){
   return `<div class="fbt"><div class="fbt-top">${feedbackStatusBadge(f.status)}${hint ? `<span class="fbt-hint">${hint}</span>` : ''}</div>
     <div class="fbt-list">${first}${list}</div>
     ${closed && !staff ? '<div class="fin-dim" style="padding:6px 2px">این تیکت رد شده است؛ با ارسال پاسخ دوباره باز می‌شود.</div>' : ''}
-    <div class="fbt-new"><textarea id="fbt-body-${f.id}" rows="2" data-no-value-restore onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); fbSend(${f.id}, ${staff ? 'true' : 'false'}); }" placeholder="${staff ? 'پاسخ به کاربر…' : 'پاسخ شما…'}"></textarea>${fbAttachHtml(f.id)}${stSel}<button type="button" class="sf-saveico mk-send" title="ارسال پاسخ" aria-label="ارسال" onclick="fbSend(${f.id}, ${staff ? 'true' : 'false'})"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></div></div>`;
+    <div class="fbt-new"><textarea id="fbt-body-${f.id}" rows="1" data-no-value-restore oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px'" onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); fbSend(${f.id}, ${staff ? 'true' : 'false'}); }" placeholder="${staff ? 'پاسخ به کاربر…' : 'پاسخ شما…'}"></textarea>${fbAttachHtml(f.id)}${stSel}<button type="button" class="fbt-send" title="ارسال پاسخ" aria-label="ارسال" onclick="fbSend(${f.id}, ${staff ? 'true' : 'false'})"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></div></div>`;
 }
 async function fbSend(id, staff){
   const el = document.getElementById('fbt-body-' + id), body = el ? el.value.trim() : '';

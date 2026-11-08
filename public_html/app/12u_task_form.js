@@ -205,7 +205,7 @@ function meetingActionModalHtml(){
             ...(typeof recActs==='function' ? recActs('تسک: ' + (a.title||''), 'task', a.id).slice(1) : []),
             canDeleteTask(a.id) ? { ico:ICO.trash, label:'حذف تسک', js:`deleteMeetingAction(${a.id})`, danger:true, ord:99 } : null], 1200) : ''}
           ${a ? shareBtn : ''}
-          ${!ro ? `<button type="button" class="sf-saveico" disabled title="ثبت" aria-label="ثبت" onclick="tkfClose()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}
+          ${!ro ? `<button type="button" class="sf-saveico" title="ثبت" aria-label="ثبت" onclick="tkfClose()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}
           ${ib('', 'بستن (بدون ذخیره)', 'closeMeetingActionModal()', TKF_ICO.x)}
         </div>
       </div>${a && protoView ? `<div class="tkf-hdesc">${protoView}</div>` : ''}</div>

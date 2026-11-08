@@ -656,7 +656,6 @@ const RPT_GROUPS = {
     ['cash','گردش حساب‌ها', ()=>true, rptCashFlowHtml],
     ['debtors','طرف حساب‌ها', ()=>true, rptDebtorsHtml],
     ['personItems','مرور اشخاص', ()=>true, rptPersonItemsHtml],
-    ['units','گردش مرکز هزینه', ()=>true, rptCostCenterHtml],
   ]},
 };
 function rptGroupVisible(g){ return RPT_GROUPS[g].items.some(it=>it[2]()); }

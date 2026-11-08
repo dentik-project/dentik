@@ -432,8 +432,7 @@ function settingsGroups(){
       ['site','سایت', perm('siteSettings.view'), ()=>pageSiteInstall()],
       ['builder','فرم‌ساز', perm('siteSettings.view') || perm('siteForm.view'), ()=>pageFormBuilder()]]],
     ['acct','حسابداری', [
-      ['finance','مالی و حسابداری', perm('finSettings.view'), ()=>{ finEnsure(); return finReady(finSettingsOtherHtml); }],
-      ['costCenters','مرکز هزینه', perm('finCategory.view'), ()=>{ finEnsure(); return finReady(settingsCostCentersHtml); }]]],
+      ['finance','مالی و حسابداری', perm('finSettings.view'), ()=>{ finEnsure(); return finReady(finSettingsOtherHtml); }]]],
     ['hr','منابع انسانی', [
       ['hr','منابع انسانی', perm('hrSettings.view'), ()=>{ hrPre(); return hrReady(hrSettingsHtml); }]]],
     ['goods','انبار', [

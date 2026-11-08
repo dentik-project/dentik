@@ -52,6 +52,7 @@
       + '.dkw-emo{flex:none;width:28px;height:28px;border-radius:50%;border:0;background:transparent;color:#555;font-size:17px;line-height:1;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center}.dkw-emo:hover{background:rgba(0,0,0,.06)}'
       + '.dkw-emop{position:absolute;bottom:52px;right:10px;left:10px;background:#fff;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:8px;display:none;grid-template-columns:repeat(8,1fr);gap:2px;z-index:3}.dkw-emop.on{display:grid}.dkw-emop button{border:0;background:transparent;font-size:19px;line-height:1.5;border-radius:8px;cursor:pointer;padding:0}.dkw-emop button:hover{background:#f0f0f0}'
       + '.dkw-in{position:relative}'
+      + '.dkw-ed{cursor:pointer;opacity:.5;margin-right:6px;font-size:11px}.dkw-ed:hover{opacity:1}.dkw-et{width:100%;min-width:160px;border:1px solid rgba(0,0,0,.15);border-radius:8px;padding:4px 6px;font-size:13px;resize:none;background:#fff;color:#111}.dkw-eb{display:flex;gap:12px;font-size:11.5px;margin-top:3px}.dkw-eb a{cursor:pointer}'
       + '.dkw-b .t{display:inline-block;font-size:9.5px;opacity:.55;margin-right:8px;vertical-align:bottom}'
       + '.dkw-in{padding:6px 10px 10px;background:transparent;border-top:0;flex:none}.dkw-field{display:flex;align-items:flex-end;gap:4px;border:1px solid rgba(255,255,255,.85);border-radius:20px;background:rgba(255,255,255,.5);-webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%);box-shadow:0 4px 16px rgba(20,30,60,.1);padding:3px 4px}.dkw-field:focus-within{background:rgba(255,255,255,.78)}.dkw-field textarea{flex:1 1 auto;min-width:0;display:block;resize:none;height:30px;max-height:100px;border:0;outline:none;background:transparent;padding:5px 8px;font-size:13px;line-height:1.6;color:#111;direction:rtl}'
       + '.dkw-send{flex:none;width:28px;height:28px;border-radius:50%;border:0;background:#111;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}.dkw-send svg{width:15px;height:15px}'
@@ -219,12 +220,30 @@
       if(m.sender==='visitor' && m.kind!=='form') ta.placeholder = 'پیام…';
       if(m.kind==='form'){ return; }
       showTyping(false);
-      bubble(m.sender==='visitor' ? 'v' : 'a', esc(m.text) + '<span class="t">'+time(m.created_at)+'</span>');
+      var d = bubble(m.sender==='visitor' ? 'v' : 'a', ''); d.setAttribute('data-id', m.id); d.__m = m; paint(d);
     }
+    /* محتوای حباب: متن + «edited» + ساعت؛ پیام‌های خودِ بازدیدکننده با ✎ قابل ویرایش‌اند */
+    function paint(d){
+      var m = d.__m; if(!m) return;
+      d.innerHTML = '<span class="dkw-tx">'+esc(m.text)+'</span><span class="t">'+(m.edited_at ? 'edited · ' : '')+time(m.created_at)+'</span>'
+        + (m.sender==='visitor' && m.kind==='text' ? '<a class="dkw-ed" role="button" title="ویرایش">✎</a>' : '');
+      var e = d.querySelector('.dkw-ed'); if(e) e.addEventListener('click', function(){ edit(d); });
+    }
+    function edit(d){
+      var m = d.__m; d.innerHTML = '<textarea class="dkw-et" rows="2">'+esc(m.text)+'</textarea><span class="dkw-eb"><a class="dkw-es">ثبت</a><a class="dkw-ec">انصراف</a></span>';
+      var t = d.querySelector('textarea'); t.focus();
+      var done = function(){ paint(d); };
+      d.querySelector('.dkw-ec').addEventListener('click', done);
+      var save = function(){ var v = t.value.trim(); if(!v || v===m.text){ done(); return; }
+        post('chat_edit', { visitor:LS.get('dentik_chat'), id:m.id, text:v }).then(function(){ m.text = v; m.edited_at = new Date().toISOString(); paint(d); }).catch(function(err){ done(); bubble('s', esc(err.message)); }); };
+      d.querySelector('.dkw-es').addEventListener('click', save);
+      t.addEventListener('keydown', function(ev){ if(ev.key==='Enter' && !ev.shiftKey){ ev.preventDefault(); save(); } else if(ev.key==='Escape') done(); });
+    }
+    function applyEdits(list){ (list||[]).forEach(function(e){ var d = body.querySelector('[data-id="'+e.id+'"]'); if(d && d.__m && (d.__m.text!==e.text || !d.__m.edited_at) && !d.querySelector('textarea')){ d.__m.text = e.text; d.__m.edited_at = e.edited_at; paint(d); } }); }
     function poll(){
       if(!LS.get('dentik_chat')) return;
       post('chat_poll', { visitor:LS.get('dentik_chat'), since:since, open:open?1:0 }).then(function(r){
-        if(open){ (r.messages||[]).forEach(add); showTyping(!!r.typing); }
+        if(open){ (r.messages||[]).forEach(add); applyEdits(r.edits); showTyping(!!r.typing); }
         if(!open && r.unread){ badge.style.display = 'flex'; badge.textContent = fa(r.unread); }
       }).catch(function(){});
     }

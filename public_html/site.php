@@ -79,7 +79,12 @@ $vis = preg_match('/^[a-f0-9]{32}$/', (string)($in['visitor'] ?? '')) ? $in['vis
 $device = preg_match('/Mobi|Android|iPhone/i', $_SERVER['HTTP_USER_AGENT'] ?? '') ? 'mobile' : 'desktop';
 $chatOf = function () use ($pdo, &$vis) { if (!$vis) return null; $st = $pdo->prepare("SELECT * FROM site_chats WHERE visitor=?"); $st->execute([$vis]); return $st->fetch() ?: null; };
 $msgs = function ($chatId, $after) use ($pdo) {
-    $st = $pdo->prepare("SELECT id, sender, kind, text, created_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id LIMIT 200"); $st->execute([$chatId, (int)$after]);
+    $st = $pdo->prepare("SELECT id, sender, kind, text, created_at, edited_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id LIMIT 200"); $st->execute([$chatId, (int)$after]);
+    return $st->fetchAll();
+};
+
+$edits = function ($chatId) use ($pdo) {
+    $st = $pdo->prepare("SELECT id, text, edited_at FROM site_chat_messages WHERE chat_id=? AND edited_at IS NOT NULL ORDER BY edited_at DESC LIMIT 60"); $st->execute([$chatId]);
     return $st->fetchAll();
 };
 
@@ -235,12 +240,21 @@ switch ($action) {
         $pdo->prepare("UPDATE site_chats SET last_at=NOW(), status='open', unread_agent=unread_agent+1, page=COALESCE(?, page) WHERE id=?")->execute([site_clean($in['page'] ?? '', 250) ?: null, (int)$chat['id']]);
         reply(['ok' => true, 'visitor' => $chat['visitor'], 'messages' => $msgs((int)$chat['id'], (int)($in['since'] ?? 0))]);
     }
+    // ویرایش پیام خودِ بازدیدکننده (فقط پیام متنی خودش در همین گفتگو)
+    case 'chat_edit': {
+        $chat = $chatOf(); if (!$chat) fail('گفتگو پیدا نشد', 404);
+        $text = mb_substr(trim((string)($in['text'] ?? '')), 0, 2000); if ($text === '') fail('پیام خالی است');
+        $st = $pdo->prepare("UPDATE site_chat_messages SET text=?, edited_at=NOW() WHERE id=? AND chat_id=? AND sender='visitor' AND kind='text'");
+        $st->execute([$text, (int)($in['id'] ?? 0), (int)$chat['id']]);
+        if (!$st->rowCount()) { $st = $pdo->prepare("SELECT COUNT(*) FROM site_chat_messages WHERE id=? AND chat_id=? AND sender='visitor' AND kind='text'"); $st->execute([(int)($in['id'] ?? 0), (int)$chat['id']]); if (!(int)$st->fetchColumn()) fail('پیام پیدا نشد', 404); }
+        reply(['ok' => true]);
+    }
     case 'chat_poll': {
         $chat = $chatOf(); if (!$chat) reply(['messages' => []]);
         $m = $msgs((int)$chat['id'], (int)($in['since'] ?? 0));
         if ($m && !empty($in['open'])) $pdo->prepare("UPDATE site_chats SET unread_visitor=0 WHERE id=?")->execute([(int)$chat['id']]);
         $typing = site_typing_get($pdo, 'agent_typing_at', $chat['id']);
-        reply(['messages' => $m, 'typing' => $typing, 'unread' => !empty($in['open']) ? 0 : (int)$chat['unread_visitor']]);
+        reply(['messages' => $m, 'edits' => $edits((int)$chat['id']), 'typing' => $typing, 'unread' => !empty($in['open']) ? 0 : (int)$chat['unread_visitor']]);
     }
 }
 fail('درخواست نامعتبر', 404);

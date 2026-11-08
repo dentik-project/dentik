@@ -69,7 +69,6 @@ function pettyTxnFormHtml(){
       <div class="field"><label>تنخواه</label>${mkSelectHtml('pt-acc', funds.map(a=>[a.id, a.name]), curAcc, 'انتخاب تنخواه', 'onchange="pettyFilterCats()"')}</div>
       <div class="field"><label>بابت (سرفصل)</label><select id="pt-cat"><option value="">انتخاب سرفصل</option>${cats}</select></div>
     </div>
-    ${t && t.costCenterId ? `<div class="de-hint">مرکز هزینهٔ ثبت‌شدهٔ قبلی برای این سند: ${mkEsc((ccAll().find(c=>+c.id===+t.costCenterId)||{}).name||'')} (در سندهای تازه فقط سرفصل معین انتخاب می‌شود)</div>` : ''}
     <div class="sf-row">
       <div class="field"><label>شمارهٔ رسید / فاکتور</label>${latinNumInputHtml('pt-ref', t ? t.refNo : '', 'text')}</div>
       <div class="field"><label>توضیحات</label><input id="pt-note" value="${t ? String(t.note).replace(/"/g,'&quot;') : ''}"/></div>
@@ -133,14 +132,7 @@ function pettyCatOptions(acc, kind, selId){
   const types = kind==='receipt' ? ['income','balance'] : ['expense','balance'];
   return finCatTree(types, true).filter(x=>pettyCatOk(acc, x.c) || +selId===x.c.id).map(x=>`<option value="${x.c.id}" ${+selId===x.c.id ? 'selected' : ''}>${x.depth ? '— ' : ''}${pettyCatName(x.c.name)}</option>`).join('');
 }
-function pettyFilterCc(){
-  const w = document.getElementById('pt-cc-w'); if(!w) return;
-  const cur = (document.getElementById('pt-cc')||{}).value, f = (document.getElementById('pt-acc')||{}).value;
-  w.innerHTML = `<label>مرکز هزینه</label>${ccSelectHtml('pt-cc', '', '', f)}`;
-  const s = document.getElementById('pt-cc'); if(s && cur && [...s.options].some(o=>o.value===cur)) s.value = cur;
-}
 function pettyFilterCats(){
-  pettyFilterCc();
   const sel = document.getElementById('pt-cat'), acc = finAcc(+(document.getElementById('pt-acc')||{}).value); if(!sel) return;
   const keep = +sel.value || 0;
   sel.innerHTML = '<option value="">انتخاب سرفصل</option>' + pettyCatOptions(acc, state.pettyKind, pettyCatOk(acc, finCat(keep)) ? keep : 0);

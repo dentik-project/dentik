@@ -43,7 +43,7 @@ async function siteExportChats(){
 async function siteLoadMsgs(id){
   const cur = SITE.msgs[id] || [], after = cur.length ? cur[cur.length-1].id : 0;
   try{ const r = await api(`site_chat_get&id=${id}&after=${after}`); const add = (r.messages||[]).map(m=>({ ...m, id:+m.id }));
-    const wasTyping = !!SITE.typing[id]; SITE.typing[id] = !!r.typing; SITE.msgs[id] = cur.concat(add); if(after && add.some(m=>m.sender==='visitor' && m.kind!=='form')) siteDing(); const c = SITE.chats.find(x=>x.id===id); if(c) c.unread = 0; return add.length || (wasTyping !== !!r.typing ? 1 : 0); }catch(e){ return 0; }
+    let edChg = false; const wasTyping = !!SITE.typing[id]; SITE.typing[id] = !!r.typing; SITE.msgs[id] = cur.concat(add); (r.edits||[]).forEach(e=>{ const m = SITE.msgs[id].find(x=>x.id===+e.id); if(m && (m.text!==e.text || !m.edited_at)){ m.text = e.text; m.edited_at = e.edited_at; edChg = true; } }); if(after && add.some(m=>m.sender==='visitor' && m.kind!=='form')) siteDing(); const c = SITE.chats.find(x=>x.id===id); if(c) c.unread = 0; return add.length || (edChg ? 1 : 0) || (wasTyping !== !!r.typing ? 1 : 0); }catch(e){ return 0; }
 }
 /* نشان پیام‌های خوانده‌نشده روی منو + اعلان، هر ۸ ثانیه */
 let SITE_TIMER = null;
@@ -75,8 +75,8 @@ function siteBubblesHtml(id){
   const unseenSet = new Set(agentIdx.slice(Math.max(0, agentIdx.length - unseen)));
   const tick = i => unseenSet.has(i) ? '<i class="sc-tk" role="img" aria-label="ارسال شد" title="ارسال شد">✓</i>' : '<i class="sc-tk seen" role="img" aria-label="خوانده شد" title="خوانده شد">✓✓</i>';
   const b = ms.map((m, i)=> m.kind==='form' ? `<div class="sc-sys">✓ اطلاعات تماس: ${siteEsc(m.text)}</div>`
-    : m.sender==='visitor' ? `<div class="sc-r v"><span class="sc-tm num">${siteTime(m.created_at)}</span><div class="sc-b v" data-latin>${chatLinkify(m.text)}</div></div>`
-    : `<div class="sc-r a"><div class="sc-b a" data-latin>${chatLinkify(m.text)}</div><span class="sc-tm num">${siteTime(m.created_at)} ${tick(i)}</span></div>`).join('');
+    : m.sender==='visitor' ? `<div class="sc-r v"><span class="sc-tm num">${m.edited_at ? '<i class="sc-ed">edited</i> ' : ''}${siteTime(m.created_at)}</span><div class="sc-b v" data-latin>${chatLinkify(m.text)}</div></div>`
+    : `<div class="sc-r a"><div class="sc-b a" data-latin>${chatLinkify(m.text)}</div><span class="sc-tm num">${m.edited_at ? '<i class="sc-ed">edited</i> ' : ''}${siteTime(m.created_at)} ${tick(i)}${m.kind==='text' && +m.user_id===+((state.authUser||{}).id||0) ? ` <a class="sc-edit" title="ویرایش پیام" onclick="siteEditMsg(${id},${m.id})">✎</a>` : ''}</span></div>`).join('');
   return (b || '<div class="sc-sys">پیامی نیست</div>') + (SITE.typing[id] ? '<div class="sc-b v sc-typing"><i></i><i></i><i></i></div>' : '');
 }
 /* به‌روزرسانی بی‌دست‌زدن به کادر پاسخ */
@@ -130,10 +130,23 @@ function pageSiteChats(){
   return pageShell({ title:'چت بات', tools: bell + exp + viewToggleHtml(filt, `setViewPref('siteChatFilter','%V%');render()`, [['open','باز'],['closed','بسته'],['all','همه']]), body:`
     <div class="sc-wrap"><div class="sc-list">${items}</div><div class="sc-thread">${thread}</div></div>` });
 }
+/* ویرایش پیام کارشناس: متن همان حباب در کادر باز می‌شود؛ Enter = ثبت، Esc = انصراف */
+function siteEditMsg(chatId, msgId){
+  const m = (SITE.msgs[chatId]||[]).find(x=>x.id===+msgId); if(!m) return;
+  const ta = document.getElementById('site-reply'); if(!ta) return;
+  SITE.editing = { chatId, msgId:+msgId }; ta.onkeydown = e=>{ if(e.key==='Escape'){ SITE.editing = null; ta.value = ''; ta.onkeydown = null; } }; ta.value = m.text || ''; ta.focus(); ta.dispatchEvent(new Event('input'));
+  showToast('در حال ویرایش پیام — Enter برای ثبت');
+}
 async function siteReply(id, kind){
   const ta = document.getElementById('site-reply'), text = ta ? ta.value.trim() : '';
   if(!text) return;
   ta.value = ''; ta.style.height = ''; ta.focus();
+  if(SITE.editing && SITE.editing.chatId===id){
+    const ed = SITE.editing; SITE.editing = null;
+    try{ await api('site_chat_edit', {method:'POST', body:{ id:ed.msgId, text }}); const m = (SITE.msgs[id]||[]).find(x=>x.id===ed.msgId); if(m){ m.text = text; m.edited_at = new Date().toISOString(); } if(!sitePatch()) render(); }
+    catch(e){ if(ta) ta.value = text; alert(e.message||'خطا در ویرایش'); }
+    return;
+  }
   try{ await api('site_chat_reply', {method:'POST', body:{ id, text, kind:'text' }}); await siteLoadMsgs(id); if(!sitePatch()) render();
     const m = document.getElementById('sc-msgs'); if(m) m.scrollTop = m.scrollHeight; }
   catch(e){ if(ta) ta.value = text; alert(e.message||'خطا در ارسال'); }

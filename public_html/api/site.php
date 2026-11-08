@@ -22,11 +22,12 @@ switch ($action) {
     case 'site_chat_get': {
         need($pdo, 'siteChat.view');
         $id = (int)($_GET['id'] ?? 0); $after = (int)($_GET['after'] ?? 0);
-        $st = $pdo->prepare("SELECT id, sender, user_id, kind, text, created_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id"); $st->execute([$id, $after]);
+        $st = $pdo->prepare("SELECT id, sender, user_id, kind, text, created_at, edited_at FROM site_chat_messages WHERE chat_id=? AND id>? ORDER BY id"); $st->execute([$id, $after]);
         if (has_cap($pdo, 'siteChat.reply')) $pdo->prepare("UPDATE site_chats SET unread_agent=0 WHERE id=?")->execute([$id]);
         $msgsOut = $st->fetchAll();
         $typing = site_typing_get($pdo, 'visitor_typing_at', $id);
-        reply(['messages' => $msgsOut, 'typing' => $typing]);
+        $ed = $pdo->prepare("SELECT id, text, edited_at FROM site_chat_messages WHERE chat_id=? AND edited_at IS NOT NULL ORDER BY edited_at DESC LIMIT 60"); $ed->execute([$id]);
+        reply(['messages' => $msgsOut, 'edits' => $ed->fetchAll(), 'typing' => $typing]);
     }
     case 'site_chat_reply': {
         need($pdo, 'siteChat.reply');
@@ -38,6 +39,16 @@ switch ($action) {
         if ($text === '') fail('پیام خالی است');
         $pdo->prepare("INSERT INTO site_chat_messages (chat_id, sender, user_id, kind, text) VALUES (?, 'agent', ?, ?, ?)")->execute([$id, (int)$_SESSION['user_id'], $kind, $text]);
         $pdo->prepare("UPDATE site_chats SET last_at=NOW(), unread_visitor=unread_visitor+1, unread_agent=0, status='open', assigned_user_id=COALESCE(assigned_user_id, ?) WHERE id=?")->execute([(int)$_SESSION['user_id'], $id]);
+        reply(['ok' => true]);
+    }
+    // ویرایش پیام ارسال‌شدهٔ خودِ کارشناس
+    case 'site_chat_edit': {
+        need($pdo, 'siteChat.reply');
+        $in = input(); $text = fix_url_digits(mb_substr(trim((string)($in['text'] ?? '')), 0, 2000)); if ($text === '') fail('پیام خالی است');
+        $st = $pdo->prepare("UPDATE site_chat_messages SET text=?, edited_at=NOW() WHERE id=? AND sender='agent' AND kind='text' AND user_id=?");
+        $st->execute([$text, (int)($in['id'] ?? 0), (int)$_SESSION['user_id']]);
+        $c = $pdo->prepare("SELECT COUNT(*) FROM site_chat_messages WHERE id=? AND sender='agent' AND kind='text' AND user_id=?"); $c->execute([(int)($in['id'] ?? 0), (int)$_SESSION['user_id']]);
+        if (!(int)$c->fetchColumn()) fail('فقط پیام‌های خودتان قابل ویرایش است', 403);
         reply(['ok' => true]);
     }
     // «در حال تایپ…» کارشناس

@@ -788,7 +788,7 @@ async function deleteProduct(id){
 let FEEDBACK_LIST = [];
 async function loadFeedbackList(){
   if(!perm('ticket.view')) return;
-  try{ FEEDBACK_LIST = (await api('feedback_list')).map(f=>({ id:f.id, title:f.title||'', userId: f.user_id? String(f.user_id) : '', assigneeId: f.assignee_user_id? String(f.assignee_user_id) : '', priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'', resolutionNote:f.resolution_note||'', resolvedYear:f.resolved_year||'', resolvedMonth:f.resolved_month||'', resolvedDay:f.resolved_day||'', files:fbParseFiles(f.files), fullName:f.full_name||'—' })); }
+  try{ FEEDBACK_LIST = (await api('feedback_list')).map(f=>({ id:f.id, title:f.title||'', userId: f.user_id? String(f.user_id) : '', assigneeId: f.assignee_user_id? String(f.assignee_user_id) : '', priority:f.priority||'medium', text:f.text, status:f.status, year:f.year||'', month:f.month||'', day:f.day||'', resolutionNote:f.resolution_note||'', resolvedYear:f.resolved_year||'', resolvedMonth:f.resolved_month||'', resolvedDay:f.resolved_day||'', files:fbParseFiles(f.files), nMsgFiles:+f.n_msg_files||0, fullName:f.full_name||'—' })); }
   catch(e){ showToast('خطا در دریافت تیکت‌ها'); }
   if(typeof TICKETS!=='undefined'){ TICKETS.n = FEEDBACK_LIST.filter(f=>f.status==='review' || f.status==='user_replied').length; TICKETS.at = Date.now(); }
 }
@@ -909,7 +909,7 @@ function pageFeedbackAdmin(){
   const titleOf = f => f.title || (f.text||'').split('\n')[0].slice(0,60);
   const cols = [
     { id:'title', label:'عنوان', align:'right', strong:true, sort:titleOf, filter:true, text:titleOf, clip:false,
-      cell:f=>`<span style="display:inline-flex;align-items:center;gap:10px;max-width:320px"><span class="desk-check ${f.status==='done'?'done':''}" title="${f.status==='done'?'بازگشایی':'انجام شد'}" onclick="event.stopPropagation();toggleFeedbackDone(${f.id})">${f.status==='done'?ICO.checkmark:''}</span><span class="dt-clip" data-tip="${titleOf(f).replace(/"/g,'&quot;')}">${titleOf(f)}</span></span>` },
+      cell:f=>`<span style="display:inline-flex;align-items:center;gap:10px;max-width:320px"><span class="desk-check ${f.status==='done'?'done':''}" title="${f.status==='done'?'بازگشایی':'انجام شد'}" onclick="event.stopPropagation();toggleFeedbackDone(${f.id})">${f.status==='done'?ICO.checkmark:''}</span><span class="dt-clip" data-tip="${titleOf(f).replace(/"/g,'&quot;')}">${titleOf(f)}</span>${fbHasFiles(f) ? `<span class="fbt-clip" title="دارای پیوست">${FBT_CLIP}</span>` : ''}</span></span>` },
     { id:'status', label:'وضعیت', width:140, sort:f=>f.status, cell:f=>`<select class="fb-status st-${f.status}" onclick="event.stopPropagation()" onchange="changeFeedbackStatus(${f.id}, this.value)">${Object.entries(FEEDBACK_STATUS).map(([k,l])=>`<option value="${k}" ${f.status===k?'selected':''}>${l}</option>`).join('')}</select>` },
     { id:'text', label:'شرح', align:'right', filter:true, text:f=>f.text||'', cell:f=>(f.text||'—').replace(/</g,'&lt;') },
     { id:'pri', label:'اولویت', width:90, filter:'select', options:[['all','همه'], ...Object.entries(FEEDBACK_PRIORITY)], match:(f, v)=>(f.priority||'medium')===v, sort:f=>FB_PRI_RANK[f.priority||'medium'], text:f=>FEEDBACK_PRIORITY[f.priority||'medium'], cell:f=>fbPriorityPill(f.priority) },
@@ -935,7 +935,7 @@ function feedbackAdminFormHtml(){
   if(st.id && !f){ state.feedbackAdminForm = null; return ''; }
   const q = v => String(v||'').replace(/"/g,'&quot;');
   const assignee = f ? (f.assigneeId || defaultAdminUserId()) : defaultAdminUserId();
-  return stdFormHtml({ noRecActs:true, recordId: f? f.id : null, entity:'تیکت', isEdit:!!f, name: f? (f.title || (f.text||'').slice(0,40)) : '', width:520, formKey:'feedback', saveLabel: f ? null : 'ثبت و بستن',
+  return stdFormHtml({ noRecActs:true, noAutoSave:true, recordId: f? f.id : null, entity:'تیکت', isEdit:!!f, name: f? (f.title || (f.text||'').slice(0,40)) : '', width:520, formKey:'feedback', saveLabel: f ? null : 'ثبت و بستن',
     onSave:'saveFeedbackAdminForm()', onSaveStay: f ? null : 'saveFeedbackAdminForm(true)', onClose:'closeFeedbackAdminForm', onDelete: f? `deleteFeedback(${f.id})` : null, body:`
       ${f? `<div class="tf-note" style="margin-top:0">ثبت‌کننده: ${f.fullName||'—'} — ${f.year? fmtDateShort(f.day,f.month,f.year) : '—'}</div>` : ''}
       <div class="field"><label>عنوان</label><input id="fba-title" value="${q(f && f.title)}" placeholder="مثلاً: خطا در ثبت فروش"/></div>

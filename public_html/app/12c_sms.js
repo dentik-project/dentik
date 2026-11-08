@@ -47,7 +47,7 @@ function smsGroupHtml(){
   const filters = `${peopleBar}<div class="card card-pad sms-card" style="${ppl ? 'opacity:.45;pointer-events:none' : ''}">
     <div class="settings-h" style="margin-bottom:8px">گیرندگان</div>
     <div class="de-hint" style="margin-bottom:10px">در هر ردیف چیزی انتخاب نکنید یعنی همه. شرط‌های ردیف‌های مختلف با هم (و) حساب می‌شوند. هر موبایل فقط یک پیام می‌گیرد.</div>
-    ${row('نوع شخص', smsChips('types', [['customer','مشتری', count(c=>!c.personType || c.personType==='customer')], ['lead','سرنخ', count(c=>c.personType==='lead')]]))}
+    ${row('نوع شخص', smsChips('types', [['customer','مشتری', count(c=>personTypeOf(c)==='customer')], ['lead','سرنخ', count(c=>personTypeOf(c)==='lead')]]))}
     ${row('دستهٔ کالای خریده‌شده', smsChips('cats', cats.map(c=>[c, c])), 'کسانی که از این دسته‌ها خرید کرده‌اند')}
     ${row('آخرین خرید', `<div class="sms-buy">${hrSel('sms-buy', [['','— مهم نیست —'],['within','در این مدت خرید کرده'],['before','در این مدت خرید نکرده (مشتری قدیمی)'],['never','هیچ‌وقت خرید نکرده']], buy.mode||'', `onchange="smsF().buy.mode=this.value;SMS.aud=null;render()"`)}
       ${buy.mode==='within' || buy.mode==='before' ? `<input class="num" style="width:90px" value="${faDigits(buy.days||90)}" oninput="faDigitsInput(this)" onchange="smsF().buy.days=+toLatinDigits(this.value)||90;SMS.aud=null;render()"/><span class="fin-dim">روز گذشته</span>` : ''}</div>`)}

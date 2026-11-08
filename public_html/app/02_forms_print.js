@@ -14,7 +14,7 @@ const SF_REG = {}, SF_SNAP = {}, SF_STRUCT = {};
 /* هر بار که کد «تغییر نکرده» (false) می‌نویسد (بعد از ذخیره یا باز شدن) نمای اولیهٔ فیلدها هم دوباره گرفته می‌شود */
 const SF_DIRTY = new Proxy({}, { set(t, k, v){ t[k] = v; if(!v){ delete SF_SNAP[k]; SF_STRUCT[k] = false; } return true; } });
 let SF_OPEN = [];
-function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o.saveLabel); }
+function stdFormAutoSave(o){ return !!(o.isEdit && o.onSave && !o.readOnly && !o.saveLabel && !o.noAutoSave); }
 /* سربرگ استاندارد:
    ردیف ۱: عنوان (می‌شکند، حذف نمی‌شود) + وضعیت مینیمال دقیقاً کنار عنوان · (ذخیره فقط در ثبت جدید) · بستن
    ردیف ۲ (همه از راست): پروتکل · چک‌لیست · (links دیگر) · PDF · پرینت · ویرایش · حذف · ابزارهای اضافه
@@ -154,7 +154,7 @@ function stdFormHtml(o){
   /* سربرگ استاندارد همهٔ فرم‌ها: عنوان وسط، اشتراک و بیشتر راست، بستن (چپ‌ترین) و ثبت چپ */
   const centerHead = true;
   const canSave = !(o.readOnly || !o.onSave), twoBtn = canSave && !!o.onSaveStay;
-  const headSave = canSave ? `<button type="button" class="sf-saveico" disabled title="${formEsc(twoBtn ? (o.saveLabel || 'ثبت و بستن') : (o.saveLabel || 'ثبت'))}" aria-label="ثبت" onclick="${auto ? close : o.onSave}">${o.saveIcon==="send" ? '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'}</button>${twoBtn ? `<button type="button" class="sf-saveico sf-saveico-w" disabled title="ثبت و ادامه" aria-label="ثبت و ادامه" onclick="${o.onSaveStay}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}` : '';
+  const headSave = canSave ? `<button type="button" class="sf-saveico" title="${formEsc(twoBtn ? (o.saveLabel || 'ثبت و بستن') : (o.saveLabel || 'ثبت'))}" aria-label="ثبت" onclick="${auto ? close : o.onSave}">${o.saveIcon==="send" ? '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'}</button>${twoBtn ? `<button type="button" class="sf-saveico sf-saveico-w" title="ثبت و ادامه" aria-label="ثبت و ادامه" onclick="${o.onSaveStay}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}` : '';
   const footHtml = o.footExtra ? `<div class="sf-foot"><span class="sf-foot-hint"></span>${o.footExtra}</div>` : '';
   return `<div class="modal-bg" ${o.z?`style="z-index:${o.z}"`:''} onclick="if(event.target===this)stdFormDismiss('${key}')">
     <div class="modal tf-clean sf ${centerHead ? 'sf-center' : ''}" data-sf="${key}" style="${width}max-width:94vw" onclick="event.stopPropagation()">
@@ -398,7 +398,7 @@ function sfSyncSave(){
   const open = new Set();
   document.querySelectorAll('.sf[data-sf], .modal.tkf[data-sf]').forEach(el=>{
     const k = el.dataset.sf; open.add(k);
-    const on = !!SF_TOUCH[k] || !!SF_DIRTY[k];
+    const on = true; /* دکمهٔ ثبت همیشه فعال است */
     el.querySelectorAll('.sf-head .sf-saveico').forEach(x=>{ if(x.disabled === on) x.disabled = !on; });
   });
   Object.keys(SF_TOUCH).forEach(k=>{ if(!open.has(k)) delete SF_TOUCH[k]; });

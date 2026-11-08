@@ -179,7 +179,8 @@ switch ($action) {
     case 'feedback_list': {
         need($pdo, 'ticket.view');
         $rows = $pdo->query("
-            SELECT f.*, u.full_name
+            SELECT f.*, u.full_name,
+                   (SELECT COUNT(*) FROM feedback_msgs m WHERE m.feedback_id=f.id AND m.files IS NOT NULL AND m.files NOT IN ('', '[]', 'null')) AS n_msg_files
             FROM feedback f LEFT JOIN users u ON u.id = f.user_id
             ORDER BY f.id DESC
         ")->fetchAll();

@@ -4043,3 +4043,21 @@ input[id^="hps-"]{ height:32px; border:0 !important; border-radius:8px; backgrou
 .ln-card .btn, .ln-hero .btn, .ln-lib .btn{ font-size:12.5px !important; }
 .fbt-files{ display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; } .fbt-file{ font-size:12px; background:var(--field-bg,#F4F4F1); border-radius:8px; padding:3px 9px; color:var(--ink); text-decoration:none; } .fbt-attach{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px; }
 .dt th.dt-rn, .dt td.dt-rn{ width:44px; text-align:center; color:var(--ink-faint); font-size:12px; padding:0 4px !important; }
+
+/* ---- تیکت: پیوست چندفایلی با آیکون، پاسخ مینیمال، پاپ‌آپ فایل ---- */
+.fbt-new{ display:flex; align-items:center; gap:6px; margin-top:10px; background:var(--field-bg,#F4F4F2); border-radius:14px; padding:4px 6px; flex-wrap:wrap; }
+.fbt-new textarea{ flex:1 1 160px; min-height:34px; max-height:140px; resize:none; border:0 !important; outline:none !important; background:transparent !important; box-shadow:none !important; padding:7px 8px; font:inherit; font-size:13px; line-height:1.8; }
+.fbt-attach{ display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 !important; }
+.fbt-pin{ flex:none; width:30px; height:30px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; color:var(--ink-faint); cursor:pointer; } .fbt-pin:hover{ background:rgba(0,0,0,.06); color:var(--ink); }
+.fbt-chip{ font-size:11.5px; background:#fff; border-radius:8px; padding:2px 8px; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fbt-chip a{ cursor:pointer; color:var(--ink-faint); }
+.fbt-send{ flex:none; width:30px; height:30px; border:0; border-radius:8px; background:#111; color:#fff; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; }
+.fbt-files{ display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.fbt-file{ display:inline-flex; align-items:center; gap:4px; font-size:11.5px; background:rgba(255,255,255,.75); border-radius:8px; padding:3px 9px; color:var(--ink); text-decoration:none; cursor:pointer; }
+.fbt-file.img{ padding:0; background:transparent; } .fbt-file.img img{ width:72px; height:72px; object-fit:cover; border-radius:10px; display:block; }
+.fbt-clip{ flex:none; color:var(--ink-faint); display:inline-flex; }
+.fbt-viewer{ position:fixed; inset:0; z-index:9500; background:rgba(0,0,0,.72); display:flex; align-items:center; justify-content:center; padding:24px; }
+.fbt-vbox{ max-width:92vw; max-height:90vh; display:flex; } .fbt-vbox img{ max-width:92vw; max-height:90vh; border-radius:12px; background:#fff; } .fbt-vbox iframe{ width:min(900px,92vw); height:88vh; border:0; border-radius:12px; background:#fff; }
+.fbt-vnone{ background:#fff; border-radius:14px; padding:28px 36px; text-align:center; line-height:3; }
+.fbt-vx{ position:absolute; top:16px; left:16px; width:34px; height:34px; border:0; border-radius:50%; background:rgba(255,255,255,.9); cursor:pointer; font-size:15px; }
+
+.sc-ed{ font-style:normal; font-size:10px; color:var(--ink-faint); } .sc-edit{ cursor:pointer; color:var(--ink-faint); } .sc-edit:hover{ color:var(--ink); }
