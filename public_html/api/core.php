@@ -349,8 +349,15 @@ function scope_sql($ids, $cols) {
     return '(' . implode(' OR ', array_map(fn($c) => "$c IN ($in)", (array)$cols)) . ')';
 }
 // مورد باید در دامنهٔ کاربر باشد (برای ویرایش و حذف موارد دیگران «مشاهدهٔ تیم» یا «مشاهدهٔ همه» لازم است)
+// اسناد مالی و انبار که از نرم‌افزار قبلی آمده‌اند ثبت‌کننده ندارند؛ «بی‌صاحب» بودن مانع ویرایش و دیدن آن‌ها برای دارندهٔ دسترسی همان سند نیست
+const ORPHAN_OK_ENTITIES = ['receipt', 'payment', 'transfer', 'cheque', 'journal', 'purchaseInvoice', 'purchaseReturn', 'stockIn', 'stockOut', 'stockOpening', 'stockCount', 'stockTransfer'];
+function scope_orphan($entity, $owners) {
+    if (!in_array($entity, ORPHAN_OK_ENTITIES, true)) return false;
+    foreach ($owners as $o) if ($o !== null && $o !== '' && (int)$o !== 0) return false;
+    return true;
+}
 function need_scope($pdo, $entity, ...$owners) {
-    if (!in_scope(scope_ids($pdo, $entity), ...$owners)) fail('این مورد مربوط به شخص دیگری است و در دامنهٔ دسترسی شما نیست', 403);
+    if (!in_scope(scope_ids($pdo, $entity), ...$owners) && !scope_orphan($entity, $owners)) fail('این مورد مربوط به شخص دیگری است و در دامنهٔ دسترسی شما نیست', 403);
 }
 // پرچم «_v» روی هر ردیف: آیا در دامنهٔ مشاهدهٔ بخش خودش هست (فهرست‌ها و پروفایل‌ها فقط این ردیف‌ها را نشان می‌دهند؛
 // ردیف‌های دیگر فقط برای محاسبه‌های بخش‌های دیگر — موجودی، گزارش‌ها — می‌آیند)
@@ -359,13 +366,38 @@ function scope_flag(array $rows, callable $entityOf, callable $ownersOf) {
     foreach ($rows as &$r) {
         $e = $entityOf($r);
         if (!array_key_exists($e, $memo)) $memo[$e] = can($GLOBALS['pdo'], "$e.view") ? scope_ids($GLOBALS['pdo'], $e) : [];
-        $r['_v'] = ($memo[$e] !== [] && in_scope($memo[$e], ...$ownersOf($r))) ? 1 : 0;
+        $r['_v'] = ($memo[$e] !== [] && (in_scope($memo[$e], ...$ownersOf($r)) || scope_orphan($e, $ownersOf($r)))) ? 1 : 0;
     }
     unset($r);
     return $rows;
 }
 // تأیید اسناد (0054): سند تازه «تأییدنشده» است مگر کسی که ثبتش می‌کند اجازهٔ تأیید همان سند را داشته باشد؛ ویرایش سند تأییدشده توسط کسی که اجازهٔ تأیید ندارد، آن را دوباره «تأییدنشده» می‌کند.
 // $table ∈ sales | fin_purchases | fin_transactions؛ $entity = بخش دسترسی (saleInvoice، serviceInvoice، purchaseInvoice، receipt، payment، …)
+// وقتی طرف حساب یک فاکتور عوض می‌شود، دفترهایی که از فاکتور جدا نگه‌داری می‌شوند هم باید عوض شوند:
+//  - دریافت‌ها/پرداخت‌های وصل‌شده به همان فاکتور؛
+//  - فاکتور منتقل‌شده از نرم‌افزار قبلی (legacy): حسابداری‌اش یک سند دستیِ جدا (fin_journals.legacy=1) است که شمارهٔ فاکتور را در شرحش دارد؛ ردیف دریافتنی (۱۱۳۰) / پرداختنی (۲۱۱۰) آن شخص هم عوض می‌شود.
+function doc_move_party($pdo, $kind, $docId, $oldId, $newId) {
+    $oldId = (int)$oldId; $newId = (int)$newId; $docId = (int)$docId;
+    if (!$docId || !$oldId || !$newId || $oldId === $newId) return;
+    try {
+        $col = $kind === 'sale' ? 'sale_id' : 'purchase_id';
+        $pdo->prepare("UPDATE fin_transactions SET person_id=? WHERE $col=? AND person_id=?")->execute([$newId, $docId, $oldId]);
+        $tbl = $kind === 'sale' ? 'sales' : 'fin_purchases';
+        $st = $pdo->prepare("SELECT legacy, legacy_ref" . ($kind === 'sale' ? ", invoice_no" : ", doc_no") . " FROM $tbl WHERE id=?"); $st->execute([$docId]); $d = $st->fetch();
+        if (!$d || empty($d['legacy'])) return;
+        $no = preg_replace('/^D/', '', (string)$d['legacy_ref']); if ($no === '') return;
+        $code = $kind === 'sale' ? '1130' : '2110'; $word = $kind === 'sale' ? 'فروش' : 'خرید';
+        $js = $pdo->prepare("SELECT DISTINCT j.id, COALESCE(NULLIF(j.legacy_desc,''), j.description) AS d FROM fin_journals j JOIN fin_journal_lines l ON l.journal_id=j.id WHERE j.legacy=1 AND l.code=? AND l.person_id=? AND (j.description LIKE ? OR j.legacy_desc LIKE ?)");
+        $like = '%' . $no . '%'; $js->execute([$code, $oldId, $like, $like]);
+        $up = $pdo->prepare("UPDATE fin_journal_lines SET person_id=? WHERE journal_id=? AND code=? AND person_id=?");
+        foreach ($js->fetchAll() as $j) {
+            $desc = fa2en((string)$j['d']);
+            if (preg_match('/فاکتور\s*' . $word . '\s*#?\s*(?:شماره)?\s*([A-Za-z]?[\d-]+)/u', $desc, $m) || preg_match('/فاکتور\s*شماره\s*([\d-]+)/u', $desc, $m)) {
+                if ($m[1] === $no) $up->execute([$newId, (int)$j['id'], $code, $oldId]);
+            }
+        }
+    } catch (PDOException $e) { /* ستون‌های قدیمی: بی‌صدا */ }
+}
 function doc_approval_touch($pdo, $table, $id, $entity, $isNew) {
     if (!in_array($table, ['sales', 'fin_purchases', 'fin_transactions'], true) || !$id) return;
     try {

@@ -667,7 +667,7 @@ function dtDigits(c, html){
 const DT_DEFAULT_FILTERS = { finAccounts:{ status:'active' } };
 function getTableState(key){
   if(!state.tableStates) state.tableStates = {};
-  if(!state.tableStates[key]) state.tableStates[key] = { page:1, pageSize:20, sortCol:null, sortDir:'asc', filters:Object.assign({}, DT_DEFAULT_FILTERS[key]||{}) };
+  if(!state.tableStates[key]) state.tableStates[key] = { page:1, pageSize:/^feedback-/.test(key) ? 100 : 20, sortCol:null, sortDir:'asc', filters:Object.assign({}, DT_DEFAULT_FILTERS[key]||{}) };
   return state.tableStates[key];
 }
 function tableSetSort(key, col){

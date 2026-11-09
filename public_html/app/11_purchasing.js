@@ -707,7 +707,7 @@ function invMoveFormHtml(){
   if(isEdit && !invDocs().some(x=>x.key===d.key)){ state.invMove = null; return ''; }
   const kinds = invMoveKinds(), kind = m.kind;
   const locked = isEdit && (finLockKey() && d.rows.some(r=>r.key<=finLockKey()) || d.rows.some(r=>r.lockedAt));
-  const ro = !invMoveCanKind(kind) || (isEdit && !invMoveCanKind(d.kind)) || locked || (isEdit && !d.docNo && d.rows.length>1), dis = ro ? 'disabled' : '';
+  const ro = !invMoveCanKind(kind) || (isEdit && !invMoveCanKind(d.kind)) || locked, dis = ro ? 'disabled' : '';
   const date = d || getCurrentPersianYMD();
   const wh = imVal('im-wh') || (d ? whOf(d.whId) : whLast());
   const toWh = imVal('im-towh') || (d && d.toWhId ? d.toWhId : (WAREHOUSES.find(w=>w.active && w.id!==+wh)||{}).id || '');
@@ -768,7 +768,7 @@ async function saveInvMove(){
   if(!items.length){ alert('حداقل یک ردیف کالا وارد کنید.'); return; }
   const wh = imVal('im-wh');
   const body = { kind:m.kind, year:imVal('cal-date-year-invm'), month:imVal('cal-date-month-invm'), day, warehouseId:wh, toWarehouseId:imVal('im-towh')||'', reason:imVal('im-reason')||'', note:imVal('im-note')||'', ownerId:imVal('im-owner')||'', refDoc: ['in','out'].includes(m.kind) ? (m.refDoc||'') : '', items };
-  if(m.doc) body.doc = m.doc.docNo ? { year:parseFa(m.doc.year), docNo:m.doc.docNo } : { id:m.doc.id };
+  if(m.doc) body.doc = m.doc.docNo ? { year:parseFa(m.doc.year), docNo:m.doc.docNo } : m.doc.rows.length>1 ? { ids:m.doc.rows.map(r=>r.id) } : { id:m.doc.id };   /* سند قدیمی بی‌شماره (چندردیفی هم) قابل ویرایش است */
   try{
     const res = await api('inv_move_save', {method:'POST', body});
     whRemember(wh);
@@ -785,7 +785,7 @@ async function saveInvMove(){
 async function deleteInvMove(){
   const d = state.invMove && state.invMove.doc; if(!d) return;
   if(!await dkConfirm('این سند انبار حذف شود؟')) return;
-  try{ await api('inv_move_delete', {method:'POST', body: d.docNo ? { year:parseFa(d.year), docNo:d.docNo } : { id:d.id }}); await loadInvData(); SF_DIRTY.closeInvMove = false; closeInvMove(); showToast('حذف شد'); }
+  try{ await api('inv_move_delete', {method:'POST', body: d.docNo ? { year:parseFa(d.year), docNo:d.docNo } : d.rows && d.rows.length>1 ? { ids:d.rows.map(r=>r.id) } : { id:d.id }}); await loadInvData(); SF_DIRTY.closeInvMove = false; closeInvMove(); showToast('حذف شد'); }
   catch(e){ alert(e.message||'خطا در حذف'); }
 }
 

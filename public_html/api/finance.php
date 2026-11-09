@@ -8,6 +8,14 @@ function fin_cat_units_save($pdo, $id, $in) {
     $ids = implode(',', array_values(array_unique(array_filter(array_map('intval', (array)$in['unitIds'])))));
     try { $pdo->prepare("UPDATE fin_categories SET unit_ids=? WHERE id=?")->execute([$ids !== '' ? $ids : null, $id]); } catch (PDOException $e) {}
 }
+// معینِ تفصیل‌پذیر (0129): ستون detail؛ NULL = پیش‌فرض (دریافتنی، پرداختنی، حقوق پرداختنی، مساعده، حساب شرکا)
+function fin_cat_is_detail($pdo, $catId) {
+    try { $st = $pdo->prepare("SELECT code, name, detail FROM fin_categories WHERE id=?"); $st->execute([(int)$catId]); $c = $st->fetch(); }
+    catch (PDOException $e) { try { $st = $pdo->prepare("SELECT code, name, NULL AS detail FROM fin_categories WHERE id=?"); $st->execute([(int)$catId]); $c = $st->fetch(); } catch (PDOException $e2) { return true; } }
+    if (!$c) return true;
+    if ($c['detail'] !== null) return (int)$c['detail'] === 1;
+    return in_array((string)$c['code'], ['1130', '2110', '2130', '1170'], true) || mb_strpos((string)$c['name'], 'شرکا') !== false;
+}
 function fin_cat_allowed($pdo, $catId) {
     return true;   // واحد از پرداخت حذف شد: همهٔ سرفصل‌ها برای همه
     if (fin_all_units($pdo)) return true;
@@ -185,14 +193,18 @@ switch ($action) {
             if (!$chequeOnly) {
                 need($pdo, $old['kind'] . '.edit');
                 if ($kind !== $old['kind']) need($pdo, "$kind.create");
-                if ((int)$old['created_by'] !== (int)$_SESSION['user_id']) { need($pdo, 'finScope.others'); need_scope($pdo, $old['kind'], $old['created_by']); }
+                if ((int)$old['created_by'] && (int)$old['created_by'] !== (int)$_SESSION['user_id']) { need($pdo, 'finScope.others'); need_scope($pdo, $old['kind'], $old['created_by']); }
             }
             if ($old['unit_id'] !== null && !fin_all_units($pdo) && (int)$old['unit_id'] !== fin_my_unit($pdo)) fail('این سند مربوط به واحد دیگری است', 403);
         } else need($pdo, "$kind.create");
         $amount = (int)($in['amount'] ?? 0);
         if ($amount <= 0) fail('مبلغ را وارد کنید');
         // دریافت و پرداخت همیشه طرف حساب دارد (فقط تغییر وضعیت چک مستثناست)
-        if ($kind !== 'transfer' && empty($chequeOnly) && (int)($in['personId'] ?? 0) <= 0) fail('طرف حساب (شخص) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود');
+        if ($kind !== 'transfer' && empty($chequeOnly) && (int)($in['personId'] ?? 0) <= 0) {
+            // طرف حساب فقط برای معینِ غیر تفصیل‌پذیر لازم نیست؛ بدون معین (تسویه/پیش‌پرداخت) یا با معینِ تفصیل‌پذیر اجباری است
+            $cid = (int)($in['categoryId'] ?? 0);
+            if (!$cid || fin_cat_is_detail($pdo, $cid)) fail($cid ? 'این سرفصل تفصیل‌پذیر است؛ طرف حساب (تفصیلی) را انتخاب کنید' : 'طرف حساب (شخص) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود');
+        }
         if (empty($in['year']) || empty($in['month']) || empty($in['day'])) fail('تاریخ را انتخاب کنید');
         $dk = fin_date_key($in['year'], $in['month'], $in['day']);
         $lock = fin_lock_key($pdo);
@@ -308,7 +320,7 @@ switch ($action) {
         $old = $st->fetch();
         if (!$old) reply(['ok' => true]);
         need($pdo, $old['kind'] . '.delete');
-        if ((int)$old['created_by'] !== (int)$_SESSION['user_id']) { need($pdo, 'finScope.others'); need_scope($pdo, $old['kind'], $old['created_by']); }
+        if ((int)$old['created_by'] && (int)$old['created_by'] !== (int)$_SESSION['user_id']) { need($pdo, 'finScope.others'); need_scope($pdo, $old['kind'], $old['created_by']); }
         if ($old['unit_id'] !== null && !fin_all_units($pdo) && (int)$old['unit_id'] !== fin_my_unit($pdo)) fail('این سند مربوط به واحد دیگری است', 403);
         $lock = fin_lock_key($pdo);
         if ($lock && (int)$old['date_key'] <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند و قابل حذف نیستند');
@@ -462,12 +474,15 @@ switch ($action) {
                 $vals[] = (int)$in['id'];
                 $pdo->prepare("UPDATE fin_categories SET name=?, type=IF(sys IS NULL, ?, type), parent_id=?, code=?, ctrl=?, active=? WHERE id=?")->execute($vals);
                 fin_cat_units_save($pdo, (int)$in['id'], $in);
+                if (array_key_exists('detail', $in)) { try { $pdo->prepare("UPDATE fin_categories SET detail=? WHERE id=?")->execute([$in['detail'] === null || $in['detail'] === '' ? null : (empty($in['detail']) ? 0 : 1), (int)$in['id']]); } catch (PDOException $e) {} }
                 reply(['ok' => true, 'id' => (int)$in['id']]);
             }
             $vals[] = (int)$pdo->query("SELECT COALESCE(MAX(sort_order),0)+1 FROM fin_categories")->fetchColumn();
             $pdo->prepare("INSERT INTO fin_categories (name, type, parent_id, code, ctrl, active, sort_order) VALUES (?,?,?,?,?,?,?)")->execute($vals);
-            fin_cat_units_save($pdo, (int)$pdo->lastInsertId(), $in);
-            reply(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+            $newCid = (int)$pdo->lastInsertId();
+            fin_cat_units_save($pdo, $newCid, $in);
+            if (array_key_exists('detail', $in)) { try { $pdo->prepare("UPDATE fin_categories SET detail=? WHERE id=?")->execute([empty($in['detail']) ? 0 : 1, $newCid]); } catch (PDOException $e) {} }
+            reply(['ok' => true, 'id' => $newCid]);
         } catch (PDOException $e) { fail('خطای دیتابیس در ثبت سند مالی: ' . mb_substr($e->getMessage(), 0, 200) . ' — اگر مایگریشن اجرانشده‌ای هست از تنظیمات › سیستم › دیتابیس اجرا کنید', 500); }
     }
     // ---------- سند حسابداری دستی (0012): سربرگ + ردیف‌های متوازن ----------

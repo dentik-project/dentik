@@ -514,6 +514,8 @@ switch ($action) {
             $isEditPurchase = (bool)$id;
             if ($id) {
                 $vals[] = $id;
+                $os = $pdo->prepare("SELECT supplier_id FROM fin_purchases WHERE id=?"); $os->execute([$id]); $oldSup = (int)$os->fetchColumn();
+                doc_move_party($pdo, 'purchase', $id, $oldSup, $supplier);
                 $pdo->prepare("UPDATE fin_purchases SET supplier_id=?, unit_id=?, year=?, month=?, day=?, date_key=?, ref_no=?, note=?, file_path=?, file_name=? WHERE id=?")->execute($vals);
                 $pdo->prepare("DELETE FROM fin_purchase_items WHERE purchase_id=?")->execute([$id]);
             } else {
@@ -623,6 +625,7 @@ switch ($action) {
         $old = $in['doc'] ?? null; $oldRows = [];
         if ($old) {
             if (!empty($old['docNo'])) { $st = $pdo->prepare("SELECT * FROM fin_stock_adjust WHERE year=? AND doc_no=?"); $st->execute([fa2en($old['year'] ?? ''), (int)$old['docNo']]); }
+            elseif (!empty($old['ids']) && is_array($old['ids'])) { $ids = array_values(array_filter(array_map('intval', $old['ids']))); $st = $pdo->query("SELECT * FROM fin_stock_adjust WHERE doc_no IS NULL AND id IN (" . implode(',', $ids ?: [0]) . ")"); }   // سند قدیمیِ چندردیفی (انتقالی از نرم‌افزار قبلی)
             else { $st = $pdo->prepare("SELECT * FROM fin_stock_adjust WHERE id=? AND doc_no IS NULL"); $st->execute([(int)($old['id'] ?? 0)]); }
             $oldRows = $st->fetchAll();
             if (!$oldRows) fail('سند یافت نشد', 404);
@@ -677,6 +680,7 @@ switch ($action) {
         require_login();
         $in = input();
         if (!empty($in['docNo'])) { $st = $pdo->prepare("SELECT id, kind, date_key, created_by FROM fin_stock_adjust WHERE year=? AND doc_no=?"); $st->execute([fa2en($in['year'] ?? ''), (int)$in['docNo']]); }
+        elseif (!empty($in['ids']) && is_array($in['ids'])) { $ids = array_values(array_filter(array_map('intval', $in['ids']))); $st = $pdo->query("SELECT id, kind, date_key, created_by FROM fin_stock_adjust WHERE doc_no IS NULL AND id IN (" . implode(',', $ids ?: [0]) . ")"); }
         else { $st = $pdo->prepare("SELECT id, kind, date_key, created_by FROM fin_stock_adjust WHERE id=? AND doc_no IS NULL"); $st->execute([(int)($in['id'] ?? 0)]); }
         $rows = $st->fetchAll();
         if (!$rows) fail('سند یافت نشد', 404);

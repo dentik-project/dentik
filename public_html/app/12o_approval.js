@@ -24,6 +24,8 @@ async function docApprove(type, id, approve){
   const r = DOC_APPR[type].find(id); if(!r) return;
   const prev = r.approval; r.approval = approve ? 'approved' : 'pending'; render();
   const pb = r.approvedBy, pa = r.approvedAt;
-  try{ await api('doc_approve', {method:'POST', body:{ type, id, approve:!!approve }}); r.approvedBy = approve && state.authUser ? String(state.authUser.id) : ''; r.approvedAt = approve ? new Date().toISOString().slice(0, 19).replace('T', ' ') : ''; render(); }
+  try{ await api('doc_approve', {method:'POST', body:{ type, id, approve:!!approve }}); r.approvedBy = approve && state.authUser ? String(state.authUser.id) : ''; r.approvedAt = approve ? new Date().toISOString().slice(0, 19).replace('T', ' ') : ''; render();
+    /* هر فاکتور فقط یک رکورد است؛ بعد از تأیید دادهٔ همهٔ فهرست‌ها (فروش، خدمات، تأیید اسناد، پروفایل) از سرور تازه می‌شود تا هیچ جا وضعیت کهنه نماند */
+    try{ if(type==='sale') await loadSales(); else if(type==='purchase' && typeof loadInvData==='function') await loadInvData(); else if(type==='txn') await loadFinData(); render(); }catch(e2){} }
   catch(e){ r.approval = prev; r.approvedBy = pb; r.approvedAt = pa; render(); alert(e.message || 'تأیید انجام نشد'); }
 }

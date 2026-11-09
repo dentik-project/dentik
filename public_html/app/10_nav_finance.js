@@ -36,7 +36,14 @@ const FIN_ACC_KINDS_ALL = FIN_ACC_KINDS;
 const FIN_CAT_TYPES = [['expense','هزینه'],['income','درآمد'],['balance','ترازنامه‌ای (آورده، وام، پیش‌پرداخت)']];
 /* ثبت سند مالی از نوع داده‌شده (دریافت/پرداخت/انتقال) */
 const finCanCreate = kind => perm(`${kind}.create`);
-function finMapCats(rows){ return (rows||[]).map(c=>({ unitIds:String(c.unit_ids||'').split(',').map(Number).filter(Boolean), id:+c.id, parentId: c.parent_id? +c.parent_id : 0, name:c.name||'', type:c.type||'expense', code:c.code||'', ctrl:+c.ctrl===1, sys:c.sys||'', active:+c.active!==0, sortOrder:+c.sort_order||0 })); }
+/* معینِ تفصیل‌پذیر: انتخاب طرف حساب (تفصیلی) روی آن اجباری است. پیش‌فرض: دریافتنی، پرداختنی، حقوق پرداختنی، مساعده و حساب شرکا؛ با کلید «تفصیل‌پذیر» در فرم سرفصل عوض می‌شود */
+const FIN_DETAIL_DEFAULT = ['1130', '2110', '2130', '1170'];
+function finCatIsDetail(c){
+  if(!c) return false;
+  if(c.detail===true || c.detail===false) return c.detail;
+  const code = String(c.code || (typeof finCatCode==='function' ? finCatCode(c) : '')); return FIN_DETAIL_DEFAULT.includes(code) || /شرکا/.test(c.name||'');
+}
+function finMapCats(rows){ return (rows||[]).map(c=>({ unitIds:String(c.unit_ids||'').split(',').map(Number).filter(Boolean), id:+c.id, parentId: c.parent_id? +c.parent_id : 0, name:c.name||'', type:c.type||'expense', code:c.code||'', ctrl:+c.ctrl===1, sys:c.sys||'', active:+c.active!==0, sortOrder:+c.sort_order||0, detail:c.detail===null||c.detail===undefined ? null : +c.detail===1 })); }
 /* سرفصل‌های واحد: کاربرِ بدون «همهٔ واحدها» فقط سرفصل‌هایی را می‌بیند که برای واحدش تعیین شده (اگر برای واحدش چیزی تعیین نشده، همه را) */
 function finCatAllowed(c){
   return true;   /* واحد از پرداخت حذف شد: همهٔ سرفصل‌ها برای همه */
@@ -153,12 +160,12 @@ function finIdx(){
   });
   SALES.forEach(x=>{ if(!x.legacy) add(bal, +x.customerId, saleTotal(x.id)); });
   PU.forEach(p=>{ if(!p.legacy) add(bal, p.supplierId, -invPurchaseTotal(p.id)); });
-  J.forEach(j=>{ if(j.legacy) j.lines.forEach(l=>{ if(/^[123]/.test(l.code)) add(bal, l.personId, l.debit - l.credit); }); });
+  J.forEach(j=>{ j.lines.forEach(l=>{ if(l.personId && /^[123]/.test(l.code)) add(bal, l.personId, l.debit - l.credit); }); });   /* همهٔ سندهای دستی (نه فقط قدیمی‌ها): دفتر کل هم همه را می‌شمارد */
   T.forEach(t=>{
     if(!finDone(t) || t.legacy) return;
     if(t.kind==='receipt' && !t.catId) add(bal, t.personId, -t.amount);
     if(t.kind==='payment' && !t.catId) add(bal, t.personId, t.amount);
-    if(t.kind==='payment' && t.catId && finCatCode(finCat(t.catId))==='1170') add(bal, t.personId, t.amount);   /* مساعدهٔ پرداختی به کارمند */
+    if(t.catId && t.personId && finCatIsDetail(finCat(t.catId))){ if(t.kind==='payment') add(bal, t.personId, t.amount); else if(t.kind==='receipt') add(bal, t.personId, -t.amount); }   /* معینِ تفصیل‌پذیر: مساعدهٔ پرداختی، حساب شرکا، … */
   });
   /* حقوق تأییدشده: خالص پرداختنی به کارمند و قسط مساعدهٔ کسرشده */
   PY.forEach(p=>add(bal, p.personId, -(p.net + p.advance)));
@@ -392,7 +399,7 @@ function finTxnCanEdit(t){
   if(t.lockedAt || t.reconciled) return false;   /* تأییدشده: تا لغو تأیید فقط‌خواندنی */
   if(finLockKey() && t.key<=finLockKey()) return false;
   if(!perm(`${t.kind}.edit`) || !inScope(t)) return false;
-  return perm('finScope.others') || (state.authUser && t.createdBy===String(state.authUser.id));
+  return !t.createdBy || perm('finScope.others') || (state.authUser && t.createdBy===String(state.authUser.id));   /* سند منتقل‌شده از نرم‌افزار قبلی ثبت‌کننده ندارد: با دسترسی ویرایش همان سند قابل ویرایش است */
 }
 function finBudgetBarHtml(st, amount){
   if(!st) return '';
@@ -439,6 +446,8 @@ function finTxnFormHtml(){
   const method = v('ft-method')!==undefined ? v('ft-method') : (t ? t.method : 'transfer');
   const pname = person ? personLabel(custById(+person)) : '';
   const locked = t && finLockKey() && t.key<=finLockKey();
+  /* معین انتخاب‌شده تفصیل‌پذیر نباشد ← طرف حساب غیرفعال؛ بدون معین (تسویه/پیش‌پرداخت) یا معینِ تفصیل‌پذیر ← فعال و اجباری */
+  const partyOff = kind!=='transfer' && !state.finTxnSale && !state.finTxnPurchase && !!curCat && !finCatIsDetail(finCat(curCat)) && !(t && t.personId);   /* سند قدیمی که طرف حساب دارد، طرف حسابش را نگه می‌دارد (اصلاح تاریخ و … آن را پاک نکند) */
   const body = `
     <!-- هر نوع (دریافت / پرداخت / انتقال) فرم جدای خودش را دارد؛ نوع از تبی که فرم از آن باز شده می‌آید -->
     ${locked? `<div class="tf-note">این سند در دورهٔ قفل‌شده است و قابل تغییر نیست.</div>` : ''}
@@ -461,7 +470,7 @@ function finTxnFormHtml(){
       ${(kind==='receipt' && state.finTxnSale) || (kind==='payment' && state.finTxnPurchase) ? `<div class="field"><label>${kind==='receipt' ? 'دریافت' : 'پرداخت'} بابت (سرفصل)</label><div class="tf-static">${kind==='receipt' ? faDigits(RPT_ACC.ar[0])+' '+RPT_ACC.ar[1] : faDigits(RPT_ACC.ap[0])+' '+RPT_ACC.ap[1]} — تسویه فاکتور انتخاب‌شده</div></div>` : `<div class="field"><label>${kind==='receipt' ? 'دریافت' : 'پرداخت'} بابت (سرفصل)</label><select id="ft-cat" ${dis} onchange="finTxnRefresh()"><option value="">${person ? (kind==='receipt' ? `${faDigits(RPT_ACC.ar[0])} ${RPT_ACC.ar[1]} — تسویه / پیش‌دریافت از طرف حساب` : `${faDigits(RPT_ACC.ap[0])} ${RPT_ACC.ap[1]} — تسویه / پیش‌پرداخت به طرف حساب`) : 'انتخاب حساب معین'}</option>${catOpts}</select></div>`}
     </div>
     ${finBudgetBarHtml(budget, curAmount)}` : ''}
-    ${kind!=='transfer' ? `<div class="field"><label>${kind==='receipt' ? 'دریافت از' : 'پرداخت به'} (طرف حساب)</label>${ro ? `<div class="tf-static">${person? customerLinkHtml(person) : '—'}</div>` : customerComboHtml('fin', person||'')}</div>` : ''}
+    ${kind!=='transfer' ? `<div class="field"><label>${kind==='receipt' ? 'دریافت از' : 'پرداخت به'} (طرف حساب)${partyOff ? '' : ' <span class="fin-req" title="اجباری">*</span>'}</label>${ro ? `<div class="tf-static">${person? customerLinkHtml(person) : '—'}</div>` : partyOff ? `<div class="tf-static fin-dim">این سرفصل تفصیل‌پذیر نیست؛ انتخاب طرف حساب لازم نیست</div>` : customerComboHtml('fin', person||'')}</div>` : ''}
     <div class="sf-row">
       <div class="field"><label>${kind==='receipt' ? 'شیوهٔ دریافت' : kind==='payment' ? 'شیوهٔ پرداخت' : 'شیوهٔ انتقال'}</label><select id="ft-method" ${dis} onchange="finTxnRefresh()">${FIN_METHODS.map(([k,l])=>`<option value="${k}" ${method===k?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>شمارهٔ پیگیری</label>${latinNumInputHtml('ft-ref', t ? t.refNo : '', 'text')}</div>
@@ -494,9 +503,11 @@ async function saveFinTxn(){
   const day = v('cal-date-day-fintx'); if(!day){ alert('تاریخ را انتخاب کنید.'); return; }
   if(!v('ft-account')){ alert('حساب را انتخاب کنید.'); return; }
   if(kind==='transfer' && !v('ft-to')){ alert('حساب مقصد را انتخاب کنید.'); return; }
-  if(kind!=='transfer' && !(+state.finTxnPerson)){ alert('طرف حساب (شخص) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود.'); return; }
   const catId = kind==='transfer' || (kind==='receipt' && state.finTxnSale) || (kind==='payment' && state.finTxnPurchase) ? '' : v('ft-cat');
-  const personId = kind==='transfer' ? '' : (state.finTxnPerson||'');
+  const keepParty = isEdit && !!(FIN.txns.find(x=>x.id===state.finTxnForm)||{}).personId;
+  const partyOff = kind!=='transfer' && !!catId && !finCatIsDetail(finCat(+catId)) && !keepParty;
+  if(kind!=='transfer' && !partyOff && !(+state.finTxnPerson)){ alert(catId ? 'این سرفصل تفصیل‌پذیر است؛ طرف حساب (تفصیلی) را انتخاب کنید.' : 'طرف حساب (شخص) را انتخاب کنید؛ دریافت و پرداخت بدون طرف حساب ثبت نمی‌شود.'); return; }
+  const personId = kind==='transfer' || partyOff ? '' : (state.finTxnPerson||'');
   if(catId && kind!=='transfer' && !isEdit && !await dkConfirm(`سرفصل (معین) انتخاب شده است؛ با این انتخاب حساب «طرف حساب» ${kind==='payment'?'بدهکار':'بستانکار'} نمی‌شود و فقط به همان سرفصل ثبت می‌شود.\nاگر این ${kind==='payment'?'پرداخت بابت تسویهٔ بدهی به طرف حساب':'دریافت بابت تسویهٔ طلب از طرف حساب'} است، سرفصل را خالی بگذارید. ادامه می‌دهید؟`)) return;
   const unitId = kind==='transfer' ? '' : ((finAcc(v('ft-account'))||{}).unitId || (FIN.allUnits ? '' : finMyUnitId()));   /* واحدِ سند از حساب می‌آید */
   const year = v('cal-date-year-fintx'), month = v('cal-date-month-fintx');
@@ -841,6 +852,7 @@ function finCatFormHtml(){
     ${type==='expense' || type==='purchase' ? `<div class="field"><label>کنترل بودجه</label><label class="fin-check"><input type="checkbox" id="fc-ctrl" ${c && c.ctrl ? 'checked' : ''}/> کنترلی — پرداخت بیش از بودجه مجاز نباشد</label></div>` : ''}
     ${type!=='purchase' && BUSINESS_UNITS.length ? `<div class="field"><label>واحدهایی که در فرم دریافت/پرداخت این سرفصل را می‌بینند</label><div class="fc-units" style="display:flex;flex-wrap:wrap;gap:6px 14px">${BUSINESS_UNITS.map(u=>`<label class="fin-check"><input type="checkbox" class="fc-unit" value="${u.id}" ${c && c.unitIds.includes(+u.id) ? 'checked' : ''}/> ${String(u.name).replace(/</g,'&lt;')}</label>`).join('')}</div>
       <div class="tf-note" style="margin-top:4px">هیچ‌کدام = برای همه. کاربر واحدی که برایش سرفصل تعیین شده، فقط همان سرفصل‌ها را می‌بیند (مثلاً بازاریابی فقط سرفصل‌های بازاریابی). کاربر با دسترسی «همهٔ واحدها» همه را می‌بیند.</div></div>` : ''}
+    ${type==='purchase' ? '' : `<div class="field"><label>تفصیل</label><label class="fin-check"><input type="checkbox" id="fc-detail" ${(c ? finCatIsDetail(c) : false) ? 'checked' : ''}/> تفصیل‌پذیر — در دریافت، پرداخت و سند دستی انتخاب طرف حساب (تفصیلی) اجباری است</label></div>`}
     ${isEdit ? `<div class="field"><label>وضعیت</label><label class="fin-check"><input type="checkbox" id="fc-active" ${c.active?'checked':''}/> فعال (در فرم‌ها قابل انتخاب)</label></div>` : ''}` });
 }
 async function saveFinCat(){
@@ -848,6 +860,7 @@ async function saveFinCat(){
   const name = v('fc-name').trim(); if(!name){ alert('نام سرفصل را وارد کنید.'); return; }
   const body = { name, type:v('fc-type'), code:readLatinNum('fc-code'), parentId:v('fc-parent'), ctrl: !!(document.getElementById('fc-ctrl')||{}).checked };
   if(document.querySelector('.fc-units')) body.unitIds = [...document.querySelectorAll('.fc-unit:checked')].map(x=>+x.value);
+  if(document.getElementById('fc-detail')) body.detail = document.getElementById('fc-detail').checked;
   if(state.finCatForm!=='new'){ body.id = state.finCatForm; body.active = !!(document.getElementById('fc-active')||{}).checked; }
   try{ await api('fin_category_save', {method:'POST', body}); await loadFinData(); closeFinCat(); return true; }
   catch(e){ alert(e.message||'خطا در ثبت'); }

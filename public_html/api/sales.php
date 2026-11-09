@@ -266,9 +266,11 @@ switch ($action) {
         try {
             if (!empty($in['id'])) {
                 $saleId = (int)$in['id'];
+                $oc = $pdo->prepare("SELECT customer_id FROM sales WHERE id=?"); $oc->execute([$saleId]); $oldCust = (int)$oc->fetchColumn();
                 $stmt = $pdo->prepare("UPDATE sales SET customer_id=?, owner_user_id=?, year=?, month=?, day=?, product_reason=?, why_us_reason=? WHERE id=?");
                 $stmt->execute([(int)$in['customerId'], !empty($in['ownerId']) ? (int)$in['ownerId'] : null, $in['year'], $in['month'], $in['day'], $in['productReason'] ?? '', $in['whyUsReason'] ?? '', $saleId]);
                 $pdo->prepare("DELETE FROM sale_items WHERE sale_id=?")->execute([$saleId]);
+                doc_move_party($pdo, 'sale', $saleId, $oldCust, (int)$in['customerId']);   // دفتر شخص قبلی هم عوض شود
             } else {
                 $stmt = $pdo->prepare("INSERT INTO sales (customer_id, owner_user_id, year, month, day, product_reason, why_us_reason) VALUES (?,?,?,?,?,?,?)");
                 $stmt->execute([(int)$in['customerId'], !empty($in['ownerId']) ? (int)$in['ownerId'] : null, $in['year'], $in['month'], $in['day'], $in['productReason'] ?? '', $in['whyUsReason'] ?? '']);

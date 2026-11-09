@@ -116,7 +116,7 @@ function rptLedger(){
   (FIN.txns||[]).filter(t=>finDone(t) && !t.legacy).forEach(t=>{
     E.push({ key:t.key, doc:`سند ${faDigits(t.docNo)}`, desc:finSubject(t), kind:t.kind, ref:t,
       lines: finJournal(t).map((l, i)=>Object.assign({}, l, { unitId:t.unitId },
-        [RPT_ACC.ar[0], RPT_ACC.ap[0], RPT_ACC.payroll[0], RPT_ACC.advance[0]].includes(l.code) || (t.personId && /شرکا/.test((finCat(t.catId)||{}).name||'') && ((t.kind==='receipt' && i===1) || (t.kind==='payment' && i===0))) ? { pid:t.personId } : {},   /* واریز و برداشت شرکا: تفصیلی شخص */
+        [RPT_ACC.ar[0], RPT_ACC.ap[0], RPT_ACC.payroll[0], RPT_ACC.advance[0]].includes(l.code) || (t.personId && t.catId && finCatIsDetail(finCat(t.catId)) && ((t.kind==='receipt' && i===1) || (t.kind==='payment' && i===0))) ? { pid:t.personId } : {},   /* معینِ تفصیل‌پذیر (و حساب شرکا): تفصیلی شخص */   /* واریز و برداشت شرکا: تفصیلی شخص */
         l.code===RPT_ACC.cash[0] ? { accId: t.kind==='transfer' ? (i===0 ? t.toAccountId : t.accountId) : t.accountId } : {})) });
   });
   /* اسناد انبار (به بهای میانگین همان invCompute)؛ انتقال سند ندارد */
@@ -284,9 +284,14 @@ function rptTrialHtml(){
 function rptAccountsReviewHtml(){
   const P = rptPeriod(), d = state.rptDrill;
   if(d && d.rep==='acc'){
-    const acc = rptAccounts(P.a, P.b).find(r=>r.id===d.id) || { name:'', open:0 };
+    const acc0 = rptAccounts(P.a, P.b).find(r=>r.id===d.id) || { name:'', open:0 };
+    /* اگر در «مرور حساب» تفصیلی (شخص) انتخاب شده، ریز گردش هم فقط ردیف‌های همان شخص است (قبلاً کل حساب را نشان می‌داد و جمع با لیست نمی‌خواند) */
+    const pids = typeof rvSel==='function' ? (rvSel().taf || []) : [];
+    const mine = l=>(l.code+'|'+l.name)===d.id && (!pids.length || pids.includes(String(l.pid || 0)));
+    const inAcc = rptLedger().lines.filter(l=>mine(l) && l.entry.key<=P.b);
+    const acc = pids.length ? { name:acc0.name, open:inAcc.filter(l=>l.entry.key<P.a).reduce((t, l)=>t + l.debit - l.credit, 0), close:inAcc.reduce((t, l)=>t + l.debit - l.credit, 0) } : acc0;
     let run = acc.open;
-    const list = rptLedger().lines.filter(l=>(l.code+'|'+l.name)===d.id && l.entry.key>=P.a && l.entry.key<=P.b).map(l=>({ l, bal:(run += l.debit - l.credit) }));
+    const list = inAcc.filter(l=>l.entry.key>=P.a).map(l=>({ l, bal:(run += l.debit - l.credit) }));
     const cols = [
       { id:'date', label:'تاریخ', sort:r=>r.l.entry.key, text:r=>rptDate(r.l.entry.key), cell:r=>`<span class="num">${rptDate(r.l.entry.key)}</span>` },
       { id:'doc', label:'سند', keepDigits:true, text:r=>r.l.entry.doc, cell:r=>r.l.entry.doc },
@@ -294,7 +299,7 @@ function rptAccountsReviewHtml(){
       rptMoneyCol('debit', 'بدهکار', r=>r.l.debit), rptMoneyCol('credit', 'بستانکار', r=>r.l.credit),
       { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>rptMoney(r.bal) },
     ];
-    return rptShell(`مرور حساب — ${acc.name}`, `${rptNote(`مانده ابتدای بازه: ${rptMoney(acc.open)} — مانده پایان بازه: ${rptMoney(acc.close||0)}`)}
+    return rptShell(`مرور حساب — ${acc.name}`, `${rptNote(`${pids.length ? 'فقط ' + pids.map(x=>rptPersonName(+x)).join('، ') + ' — ' : ''}مانده ابتدای بازه: ${rptMoney(acc.open)} — مانده پایان بازه: ${rptMoney(acc.close||0)}`)}
       ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>rptEntryOpen(r.l.entry) })}`, rptBack('همهٔ حساب‌ها'));
   }
   const list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);
