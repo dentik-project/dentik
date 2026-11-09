@@ -401,6 +401,17 @@ function finTxnCanEdit(t){
   if(!perm(`${t.kind}.edit`) || !inScope(t)) return false;
   return !t.createdBy || perm('finScope.others') || (state.authUser && t.createdBy===String(state.authUser.id));   /* سند منتقل‌شده از نرم‌افزار قبلی ثبت‌کننده ندارد: با دسترسی ویرایش همان سند قابل ویرایش است */
 }
+/* چرا فرم فقط‌خواندنی است؟ (بدون این توضیح، دکمهٔ ثبت بی‌صدا نمی‌آمد) */
+function finTxnRoReason(t){
+  if(!t) return finCanCreate(state.finTxnKind || 'receipt') ? '' : 'دسترسی ثبت این نوع سند را ندارید.';
+  if(t.lockedAt) return 'این سند تأیید و قفل شده است؛ در «حسابداری › تأیید اسناد» قفلش را باز کنید.';
+  if(t.reconciled) return 'این سند تأیید حسابداری شده است؛ اول تأیید را لغو کنید.';
+  if(finLockKey() && t.key<=finLockKey()) return 'تاریخ سند در دورهٔ قفل‌شده (حسابداری › تنظیمات) است.';
+  if(!perm(`${t.kind}.edit`)) return `دسترسی «ویرایش ${finKindLabel(t.kind)}» را ندارید.`;
+  if(!inScope(t)) return 'این سند خارج از دامنهٔ مشاهدهٔ شماست (فقط خودتان یا تیمتان).';
+  if(!finTxnCanEdit(t)) return 'این سند را شخص دیگری ثبت کرده؛ برای ویرایش، دسترسی «ویرایش اسناد دیگران» (finScope.others) لازم است.';
+  return '';
+}
 function finBudgetBarHtml(st, amount){
   if(!st) return '';
   const used = st.done + st.open + (amount||0), p = st.budget ? used/st.budget : (used ? 2 : 0);
@@ -450,7 +461,8 @@ function finTxnFormHtml(){
   const partyOff = kind!=='transfer' && !state.finTxnSale && !state.finTxnPurchase && !!curCat && !finCatIsDetail(finCat(curCat)) && !(t && t.personId);   /* سند قدیمی که طرف حساب دارد، طرف حسابش را نگه می‌دارد (اصلاح تاریخ و … آن را پاک نکند) */
   const body = `
     <!-- هر نوع (دریافت / پرداخت / انتقال) فرم جدای خودش را دارد؛ نوع از تبی که فرم از آن باز شده می‌آید -->
-    ${locked? `<div class="tf-note">این سند در دورهٔ قفل‌شده است و قابل تغییر نیست.</div>` : ''}
+    ${ro ? `<div class="tf-note tf-keep">فقط‌خواندنی: ${finTxnRoReason(t)}</div>` : ''}
+    ${locked && !ro ? `<div class="tf-note">این سند در دورهٔ قفل‌شده است و قابل تغییر نیست.</div>` : ''}
     ${t && t.reconciled ? `<div class="tf-note">این سند تأیید شده و قابل ویرایش نیست؛ برای تغییر، اول در «حسابداری › تأیید اسناد» تأییدش را لغو کنید.</div>` : ''}
     <!-- ترتیب استاندارد: تاریخ، مبلغ، توضیحات، از حساب، بابت (سرفصل)، طرف حساب، شیوه، شمارهٔ پیگیری، پیوست -->
     <div class="sf-row">

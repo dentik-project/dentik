@@ -373,14 +373,26 @@ function rptDebtorsHtml(){
    سند افتتاحیه همیشه «مانده اول دوره» است (ردیف اول)، نه یک گردش داخل بازه. کلیک = همان سند در همین‌جا */
 const PL_TYPE = { sale:'فاکتور فروش', saleReturn:'برگشت از فروش', purchase:'فاکتور خرید', purReturn:'برگشت از خرید', receipt:'دریافت', payment:'پرداخت', transfer:'انتقال', payroll:'حقوق', opening:'افتتاحیه', stock:'سند انبار', manual:'سند حسابداری' };
 function personDocRows(pid, a, b){
-  const by = new Map(); let open = 0, openDoc = 0;
+  const by = new Map(), priorN = new Set(), openJ = new Set(); let open = 0, openDoc = 0;
   rptLedger().lines.forEach(l=>{ if(+l.pid!==+pid || l.entry.key>(b||99999999)) return;
     const e = l.entry, v = l.debit - l.credit;
-    if(e.type==='opening' || (a && e.key<a)){ open += v; if(e.type==='opening') openDoc += v; return; }
+    if(e.type==='opening' || (a && e.key<a)){ open += v; priorN.add(e); if(e.type==='opening'){ openDoc += v; if(e.kind==='manual' && e.ref && e.ref.id) openJ.add(e.ref.id); } return; }
     let r = by.get(e); if(!r){ r = { e, debit:0, credit:0 }; by.set(e, r); } r.debit += l.debit; r.credit += l.credit; });
   let run = open;
   const rows = [...by.values()].sort((x, y)=>x.e.key-y.e.key || 0).map(r=>Object.assign(r, { bal:(run += r.debit - r.credit) }));
-  return { open, openDoc, rows, close:run };
+  return { open, openDoc, rows, close:run, openJ:[...openJ], priorN:priorN.size };
+}
+/* ردیف «مانده اول دوره» در گردش حساب شخص: اگر سند افتتاحیه دارد همان سند (قابل اصلاح) باز می‌شود؛ وگرنه معلوم می‌شود مانده از کجا آمده یا سند افتتاحیه تازه ثبت می‌شود */
+function rptOpenRowClick(pid){
+  const P = rptPeriod(), D = personDocRows(pid, P.a, rptEndKey(P));
+  if(D.openJ.length){ finEnsure(); openFinJournal(D.openJ[0]); return; }
+  if(Math.round(D.open)){ showToast(`این مانده مجموع ${fmtNum(D.priorN)} سند قبل از ${rptDate(P.a)} است (سند افتتاحیه جدا ندارد). برای ثبت سند افتتاحیهٔ دستی، از «حسابداری › سند حسابداری» یک سند تازه بزنید.`); return; }
+  if(!perm('journal.create')){ showToast('برای این شخص مانده‌ای قبل از این بازه نیست.'); return; }
+  finEnsure(); openFinJournal('new');
+  state.fjCopyDesc = `سند افتتاحیه — ${rptPersonName(pid)}`;
+  state.fjLines = [{ code:RPT_ACC.ar[0], personId:pid, debit:0, credit:0, note:'' }, { code:RPT_ACC.equity[0], personId:'', debit:0, credit:0, note:'' }];
+  render();
+  setTimeout(()=>{ const el = document.getElementById('fj-desc'); if(el && !el.value) el.value = state.fjCopyDesc; }, 50);
 }
 function rptPersonLedgerHtml(pid, back){
   const P = rptPeriod(), D = personDocRows(pid, P.a, rptEndKey(P));
@@ -396,7 +408,7 @@ function rptPersonLedgerHtml(pid, back){
     { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>`${rptMoney(Math.abs(r.bal))} <span class="fin-dim">${r.bal>0 ? 'بد' : r.bal<0 ? 'بس' : ''}</span>` },
   ];
   return rptShell(`گردش حساب — ${rptPersonName(pid)}`, `${rptNote(`مانده اول دوره (با سند افتتاحیه): ${rptMoney(Math.abs(D.open))} ${D.open>0?'بدهکار':D.open<0?'بستانکار':''} — مانده پایان بازه: ${rptMoney(Math.abs(D.close))} ${D.close>0?'بدهکار':D.close<0?'بستانکار':''}. هر ردیف یک سند است (فاکتور، برگشت، دریافت، پرداخت)؛ روی هر ردیف بزنید تا خود سند باز شود.`)}
-    ${dentikTable('rptPersonLedger', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>r.isOpen ? '' : rptEntryOpen(r.e) })}`, rptBack(back||'بازگشت'));
+    ${dentikTable('rptPersonLedger', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>r.isOpen ? `rptOpenRowClick(${pid})` : rptEntryOpen(r.e) })}`, rptBack(back||'بازگشت'));
 }
 function rptCashFlowHtml(){
   const P = rptPeriod(), d = state.rptDrill;
