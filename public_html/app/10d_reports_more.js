@@ -145,12 +145,12 @@ function rptStockAtHtml(mode){
     ...(byWh ? whs.map(w=>rptQtyCol('w'+w.id, w.name, r=>r.w[w.id]||0)) : []),
     /* مبلغ موجودی هر انبار = تعداد همان انبار × بهای واحد کالا (همان معیار ارزش‌گذاری) */
     ...(byWh && perm('product.cost') ? whs.map(w=>rptMoneyCol('wv'+w.id, `مبلغ ${w.name}`, r=>Math.max(0, r.w[w.id]||0)*(r.unit||0))) : []),
-    ...(byWh || mode==='value' ? [] : [rptQtyCol('open', 'اول دوره', r=>r.open), rptQtyCol('inQ', 'ورود', r=>r.inQ), rptQtyCol('outQ', 'خروج', r=>r.outQ)]),
+    ...(byWh ? [] : [rptQtyCol('open', 'اول دوره', r=>r.open), rptQtyCol('inQ', 'ورود', r=>r.inQ), rptQtyCol('outQ', 'خروج', r=>r.outQ)]),
     rptQtyCol('qty', byWh ? (selWh ? 'موجودی انبار' : 'جمع موجودی') : 'موجودی (تعداد)', r=>r.qty),
     ...(byWh && perm('product.cost') ? [rptMoneyCol('value', `جمع مبلغ موجودی (${crit})`, r=>r.value)] : []),
     ...(cost ? [rptMoneyCol('unit', `بهای واحد (${crit})`, r=>r.unit||0, { total:null }), rptMoneyCol('avg', 'بهای میانگین', r=>r.avg, { total:null }), rptMoneyCol('last', 'آخرین قیمت خرید', r=>r.last||0, { total:null }), rptMoneyCol('value', `ارزش موجودی (${crit})`, r=>r.value)] : []),
   ];
-  return rptShell(mode==='value' ? 'موجودی مبلغی' : mode==='wh' ? 'موجودی به تفکیک انبار' : 'موجودی تعدادی', `${whPickHtml}${cost ? rptKpis([dbKpi('ارزش موجودی', fmtToman(rptSum(list, r=>r.value)), `معیار: ${crit} · در ${rptDate(endK)}`), dbKpi('کالای دارای موجودی', fmtNum(list.filter(r=>r.qty>0).length), '')]) : ''}
+  return rptShell('گردش کالا', `${whPickHtml}${cost ? rptKpis([dbKpi('ارزش موجودی', fmtToman(rptSum(list, r=>r.value)), `معیار: ${crit} · در ${rptDate(endK)}`), dbKpi('کالای دارای موجودی', fmtNum(list.filter(r=>r.qty>0).length), '')]) : ''}
     ${dentikTable('rptStockAt_' + mode, { cols, list, totals:true, emptyText:'کالای انباری موجودی ندارد', rowClick:r=>`openInvCardex(${r.p.id})` })}
     ${rptNote(`موجودی هر کالا در پایان بازه (${rptDate(endK)}) ؛ ارزش موجودی به ${(INV.costMethod||'last')==='last' ? 'آخرین قیمت خرید' : 'بهای میانگین موزون'} همان تاریخ (روش در حسابداری › تنظیمات). برای تاریخ دیگر، پایان بازه را عوض کنید.`)}`);
 }
@@ -170,7 +170,7 @@ function rptCountDiffHtml(){
     ...(cost ? [rptMoneyCol('value', 'ارزش اختلاف', r=>r.value)] : []),
   ];
   const short = -rptSum(list.filter(r=>r.value<0), r=>r.value), extra = rptSum(list.filter(r=>r.value>0), r=>r.value);
-  return rptShell('اختلاف انبارگردانی', `${rptKpis([dbKpi('ردیف شمارش', fmtNum(list.length), `${fmtNum(list.filter(r=>r.diff).length)} ردیف با اختلاف`), ...(cost ? [dbKpi('کسری', fmtToman(short), ''), dbKpi('اضافه', fmtToman(extra), ''), dbKpi('خالص', fmtToman(extra - short), '')] : [])])}
+  return rptShell('انبارگردانی', `${rptKpis([dbKpi('ردیف شمارش', fmtNum(list.length), `${fmtNum(list.filter(r=>r.diff).length)} ردیف با اختلاف`), ...(cost ? [dbKpi('کسری', fmtToman(short), ''), dbKpi('اضافه', fmtToman(extra), ''), dbKpi('خالص', fmtToman(extra - short), '')] : [])])}
     ${dentikTable('rptCountDiff', { cols, list, totals:true, emptyText:'در این بازه انبارگردانی ثبت نشده' })}
     ${rptNote('اختلاف = شمارش‌شده منهای موجودی سیستم در زمان ثبت؛ ارزش به بهای میانگین همان زمان (در سود و زیان: کسری و اضافات انبار).')}`);
 }
@@ -422,7 +422,7 @@ Object.assign(RPT_ITEM, {
   bottleneck:['bottleneck','گلوگاه فرایندها', ()=>perm('process.view'), ()=>rptBottleneckHtml()],
 });
 /* نام‌های کوتاه در زیرتب‌ها (عنوان تب اصلی موضوع را می‌گوید) */
-const RPT_LABELS = {
+const RPT_LABELS = { accReview:'گردش حساب (دفتر کل)',
   tasks:'تسک', okr:'هدف', runs:'فرایند', bottleneck:'گلوگاه',
   stockAt:'موجودی', stock:'گردش کالا', dead:'کالای راکد', countDiff:'انبارگردانی', abc:'تحلیل ABC',
   funnel:'قیف فروش', surveys:'نظرسنجی', newRepeat:'تکرار خرید',
@@ -458,7 +458,9 @@ const RPT_TABS = [
 const rdList = (title, rows, empty) => { const max = Math.max(1, ...rows.map(r=>Math.abs(r[2]||0)));
   return `<div class="card card-pad rd-panel"><div class="settings-h">${title}</div>${rows.length ? rows.map(([l, v, n])=>`<div class="rd-row"><span class="rd-l">${l}</span><span class="rpt-bar"><i style="width:${Math.round(Math.abs(n||0)/max*100)}%"></i></span><b class="num">${v}</b></div>`).join('') : `<div class="de-hint">${empty||'داده‌ای نیست'}</div>`}</div>`; };
 const rdTop = (obj, n) => Object.entries(obj).sort((a,b)=>b[1]-a[1]).slice(0, n||5);
+let RPT_DASH_RAW = false;   /* ویجت‌های داشبورد اصلی همین محاسبه‌ها را بدون صفحهٔ گزارش می‌گیرند */
 function rptDash(title, tiles, panels, tools){
+  if(RPT_DASH_RAW) return { title, tiles, panels };
   return pageShell({ title, tools: tools===undefined ? rptTools() : tools, body:`${rptKpis(tiles)}<div class="rd-grid">${panels.join('')}</div>` });
 }
 const rptInP = (P, s) => { const k = finKey(s.year, s.month, s.day); return k>=P.a && k<=P.b; };

@@ -326,7 +326,7 @@ function rptAccountsReviewHtml(){
       rptMoneyCol('debit', 'بدهکار', r=>r.l.debit), rptMoneyCol('credit', 'بستانکار', r=>r.l.credit),
       { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>rptMoney(r.bal) },
     ];
-    return rptShell(`مرور حساب — ${acc.name}`, `${rptNote(`${pids.length ? 'فقط ' + pids.map(x=>rptPersonName(+x)).join('، ') + ' — ' : ''}مانده ابتدای بازه: ${rptMoney(acc.open)} — مانده پایان بازه: ${rptMoney(acc.close||0)}`)}
+    return rptShell(`گردش حساب — ${acc.name}`, `${rptNote(`${pids.length ? 'فقط ' + pids.map(x=>rptPersonName(+x)).join('، ') + ' — ' : ''}مانده ابتدای بازه: ${rptMoney(acc.open)} — مانده پایان بازه: ${rptMoney(acc.close||0)}`)}
       ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>rptEntryOpen(r.l.entry, r.l.pid) })}`, rptBack('همهٔ حساب‌ها'));
   }
   const list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);
@@ -335,7 +335,7 @@ function rptAccountsReviewHtml(){
     { id:'name', label:'حساب', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
     rptMoneyCol('open', 'مانده ابتدای بازه', r=>r.open), rptMoneyCol('debit', 'بدهکار', r=>r.debit), rptMoneyCol('credit', 'بستانکار', r=>r.credit), rptMoneyCol('close', 'مانده پایان بازه', r=>r.close),
   ];
-  return rptShell('مرور حساب‌ها', `${rptNote('روی هر حساب بزنید تا ریز گردش آن با ماندهٔ جاری باز شود. مانده مثبت = بدهکار، منفی = بستانکار.')}
+  return rptShell('گردش حساب (دفتر کل)', `${rptNote('روی هر حساب بزنید تا ریز گردش آن با ماندهٔ جاری باز شود. مانده مثبت = بدهکار، منفی = بستانکار.')}
     ${dentikTable('rptAccReview', { cols, list, totals:true, emptyText:'حسابی گردش ندارد', rowClick:r=>`rptDrill('acc','${r.id.replace(/'/g,"\\'")}')` })}`);
 }
 function rptBalanceSheetHtml(){

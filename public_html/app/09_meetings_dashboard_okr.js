@@ -605,7 +605,7 @@ function dbKpiHrHtml(){
     dbKpi('کارتابل تأیید', fmtNum(inbox), 'درخواست مرخصی و مساعده'), ...(bal ? [dbKpi('مانده مرخصی من', hrDurDays(bal.left), '')] : [])]);
 }
 /* بخش‌های داشبورد به ترتیب: مدیریت و تسک‌ها › مارکتینگ › فروش › منابع انسانی › مالی؛ span = عرض در شبکهٔ ۱۲ ستونی */
-const DB_SECTIONS = [['mgmt','مدیریت و تسک‌ها'],['mkt','بازاریابی'],['sales','فروش'],['hr','منابع انسانی'],['fin','مالی']];
+const DB_SECTIONS = [['mgmt','مدیریت و تسک‌ها'],['mkt','بازاریابی'],['sales','فروش'],['inv','انبار و خرید'],['hr','منابع انسانی'],['fin','مالی']];
 /* هر ویجت سازمانی داشبورد دسترسی جدای خودش را دارد («dash.شناسه» در گروه «داشبورد» صفحهٔ دسترسی‌ها)؛ بی آن، هر کس فقط
    داشبورد خودش را می‌بیند: تسک‌های من، فرایندهای من، و از شاخص‌های مدیریت و منابع انسانی فقط بخش‌های شخصی. */
 const DASH_PERSONAL = ['shortcuts','myTasks','kartable'];
@@ -613,6 +613,15 @@ function dashAllowed(id){ return DASH_PERSONAL.includes(id) || hasPerm('dash.' +
 function dashboardWidgetDefs(){
   const hrOk = typeof HR!=='undefined' && (canHrAny() || (HR.loaded && HR.ready && !!HR.me));
   return dashboardWidgetDefsAll().map(w=>DASH_PERSONAL.includes(w.id) || w.id==='kpiMgmt' || w.id==='kpiHr' ? w : Object.assign(w, { ok: w.ok && dashAllowed(w.id) }));
+}
+/* ویجت‌هایی که پنل‌های داشبوردِ قدیمیِ گزارش‌ها را می‌گیرند (RPT_DASH در 10d_reports_more.js) */
+function dbRptPanels(key, need){
+  if(need==='inv' || key==='stock' || key==='purchase'){ if(typeof invEnsure==='function') invEnsure(); if(typeof INV==='undefined' || !INV.loaded) return '<div class="fin-dim" style="padding:14px">در حال دریافت…</div>'; }
+  if(need==='fin'){ if(typeof finEnsure==='function') finEnsure(); if(typeof FIN==='undefined' || !FIN.loaded) return '<div class="fin-dim" style="padding:14px">در حال دریافت…</div>'; }
+  let r = null; RPT_DASH_RAW = true;
+  try{ r = RPT_DASH[key] ? RPT_DASH[key]() : null; }catch(e){ r = null; } finally{ RPT_DASH_RAW = false; }
+  if(!r || !r.panels) return '';
+  return `${r.tiles && r.tiles.length ? rptKpis(r.tiles) : ''}<div class="rd-grid">${r.panels.join('')}</div>`;
 }
 function dashboardWidgetDefsAll(){
   const hrOk = typeof HR!=='undefined' && (canHrAny() || (HR.loaded && HR.ready && !!HR.me));
@@ -637,6 +646,11 @@ function dashboardWidgetDefsAll(){
     { id:'finCash', sec:'fin', label:'موجودی نقد و بانک', span:4, ok:canFin(), html:dbFinCashHtml },
     { id:'finBudget', sec:'fin', label:'مصرف بودجه', span:4, ok:canFin(), html:dbFinBudgetHtml },
     { id:'finUpcoming', sec:'fin', label:'دریافت و پرداخت‌های پیش رو', span:4, ok:canFin(), html:dbFinUpcomingHtml },
+    /* داشبوردهای قدیمیِ تب‌های گزارش (حذف شدند) اینجا آمده‌اند */
+    { id:'rdStock', sec:'inv', label:'خلاصهٔ موجودی کالا', span:12, ok:canInv(), html:()=>dbRptPanels('stock', 'inv') },
+    { id:'rdPurchase', sec:'inv', label:'خلاصهٔ خرید', span:12, ok:canInv(), html:()=>dbRptPanels('purchase', 'inv') },
+    { id:'rdStatements', sec:'fin', label:'خلاصهٔ صورت‌های مالی', span:12, ok:canFin() && typeof finRpt==='function' && finRpt(), html:()=>dbRptPanels('statements', 'fin') },
+    { id:'rdPerf', sec:'mgmt', label:'عملکرد تسک‌ها و اهداف', span:12, ok:perm('task.view') || perm('objective.view'), html:()=>dbRptPanels('perf', '') },
   ];
 }
 function dashboardRowsFromSaved(saved){ return null; }
@@ -689,7 +703,7 @@ function dashboardHtml(){
 }
 /* ویجت‌های سنگین (آمار فروش/مالی/قیف و …) فقط وقتی دوباره محاسبه می‌شوند که داده یا دوره عوض شده باشد؛ رندرهای پشت‌سرهم (رسیدن هر فهرست، باز و بسته‌شدن یک فرم) نتیجهٔ قبلی را برمی‌دارند.
    روی سیستم‌های ضعیف همین محاسبه‌ها هر بار چند ثانیه صفحه را قفل می‌کردند. */
-const DASH_HEAVY = new Set(['ceo', 'kpiMkt', 'funnel', 'channels', 'kpiSales', 'trend', 'productShare', 'topProducts', 'sellers', 'saleList', 'finCash', 'finBudget', 'finUpcoming', 'okr', 'meetList']);
+const DASH_HEAVY = new Set(['rdStock', 'rdPurchase', 'rdStatements', 'rdPerf', 'ceo', 'kpiMkt', 'funnel', 'channels', 'kpiSales', 'trend', 'productShare', 'topProducts', 'sellers', 'saleList', 'finCash', 'finBudget', 'finUpcoming', 'okr', 'meetList']);
 const DASH_MEMO = {};
 function dashSig(){
   const n = x=>x && x.length || 0, t = getCurrentPersianYMD();

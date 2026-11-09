@@ -10,11 +10,11 @@ const RPT_LAYOUT = [
   ['purchase', 'خرید', [['dash','داشبورد'], ['purProduct','به تفکیک کالا'], ['purSupplier','به تفکیک تأمین‌کننده'], ['purInvoice','به تفکیک فاکتور'], ['purPrice','روند قیمت خرید']]],
   ['sales', 'فروش', [['dash','داشبورد'], ['byProduct','به تفکیک کالا'], ['byExpert','به تفکیک کارشناس'], ['byCustomer','به تفکیک مشتری'], ['byInvoice','به تفکیک فاکتور'], ['discounts','تخفیف‌ها']]],
   ['services', 'خدمات', [['dash','داشبورد'], ['byProduct','به تفکیک خدمت'], ['byExpert','به تفکیک کارشناس'], ['byCustomer','به تفکیک مشتری'], ['byInvoice','به تفکیک فاکتور'], ['stageChart','به تفکیک مراحل']]],
-  ['treasury', 'مالی', [['dash','داشبورد'], ['debtors','گردش اشخاص'], ['personItems','مرور اشخاص'], ['cash','گردش حساب'], ['expenses','گردش هزینه'], ['wcTurn','گردش سرمایه'], ['pettyRep','گردش تنخواه'], ['budget','گردش بودجه'], ['forecast','پیش‌بینی نقدینگی']]],
-  ['statements', 'حسابداری', [['dash','داشبورد'], ['pl','سود و زیان'], ['balance','ترازنامه'], ['trial','تراز آزمایشی'], ['journal','دفتر روزنامه'], ['accReview','مرور حساب'], ['cashStmt','جریان وجوه نقد'], ['ratios','نسبت مالی'], ['breakEven','سر به سر'], ['vat','ارزش افزوده'], ['incomeTax','مالیات بر عملکرد']]],
+  ['treasury', 'مالی', [['dash','داشبورد'], ['debtors','گردش اشخاص'], ['personItems','مرور اشخاص'], ['cash','گردش بانک و صندوق'], ['expenses','گردش هزینه'], ['wcTurn','گردش سرمایه'], ['pettyRep','گردش تنخواه'], ['budget','گردش بودجه'], ['forecast','پیش‌بینی نقدینگی']]],
+  ['statements', 'حسابداری', [['dash','داشبورد'], ['pl','سود و زیان'], ['balance','ترازنامه'], ['trial','تراز آزمایشی'], ['journal','دفتر روزنامه'], ['accReview','گردش حساب (دفتر کل)'], ['cashStmt','جریان وجوه نقد'], ['ratios','نسبت مالی'], ['breakEven','سر به سر'], ['vat','ارزش افزوده'], ['incomeTax','مالیات بر عملکرد']]],
   ['hr', 'منابع انسانی', [['dash','داشبورد'], ['attendance','حضور و غیاب'], ['absence','غیبت و تأخیر'], ['leaves','مرخصی'], ['leaveBal','مانده مرخصی'], ['payroll','حقوق و دستمزد'], ['staffCost','هزینهٔ نیروی انسانی'], ['bonus','پاداش']]],
   ['person', 'شخص', [['newRepeat','مشتری جدید و تکراری'], ['rfm','ارزش مشتریان (RFM)'], ['clv','ارزش طول عمر مشتری'], ['cohort','ماندگاری مشتری (کوهورت)']]],
-  ['stock', 'انبار', [['dash','داشبورد'], ['stockAt','موجودی تعدادی'], ['stockValue','موجودی مبلغی'], ['stockWh','موجودی به تفکیک انبار'], ['stock','گردش کالا'], ['cardex','کاردکس کالا'], ['dio','سرعت گردش کالا'], ['reorder','نقطهٔ سفارش کالا'], ['dead','کالای راکد'], ['countDiff','مغایرت انبارگردانی']]],
+  ['stock', 'انبار', [['dash','داشبورد'], ['stockAt','موجودی تعدادی'], ['stockValue','موجودی مبلغی'], ['stockWh','موجودی به تفکیک انبار'], ['stock','گردش کالا'], ['cardex','کاردکس کالا'], ['dio','سرعت گردش کالا'], ['reorder','نقطهٔ سفارش کالا'], ['dead','کالای راکد'], ['countDiff','انبارگردانی']]],
   ['product', 'محصول', [['dash','داشبورد'], ['profit','سود به تفکیک کالا'], ['marginCat','سود به تفکیک دسته'], ['svcProfit','سود خدمات'], ['abc','تحلیل ABC کالا']]],
 ];
 /* کارت شاخص برای گزارشی که خودش کارت ندارد: تعداد ردیف و جمع ستون‌های جدول (تا چهار کارت) */
@@ -106,25 +106,30 @@ RPT_ITEM.stageChart = ['stageChart', 'فرم‌ها به تفکیک مراحل',
   const groups = {};
   RPT_LAYOUT.forEach(([g, , list])=>{
     const items = [];
-    list.forEach(([id, label])=>{ const p = pick(g, id); if(!p) return;
+    list.forEach(([id, label])=>{ if(id==='dash' || id==='mkDash') return;   /* داشبوردها به داشبورد اصلی رفته‌اند */
+      const p = pick(g, id); if(!p) return;
       const [, , ok, fn, keep] = p.it, gate = p.gate, base = gate ? ()=>gate() && ok() : ok;
-      items.push([id, label, ()=>rptPerm(g, id) && base(), ()=>rptAutoKpis(fn()), keep]); });
+      items.push([id, label, ()=>rptPerm(g, id) && base(), ()=>rptStripKpis(fn()), keep]); });   /* گزارش‌ها فقط جدول‌اند: کارت شاخص نه */
     groups[g] = { key: (RPT_GROUPS[g] && RPT_GROUPS[g].key) || 'rep' + g[0].toUpperCase() + g.slice(1) + 'Tab', items };
   });
   Object.assign(RPT_GROUPS, groups);
-  /* فروش: ۴ گزارش «به تفکیک …» یک گزارش «تحلیل فروش» با نوار حالت شد (کالا · کارشناس · مشتری · فاکتور)؛ تخفیف‌ها و داشبورد می‌مانند. دسترسی هر حالت همان دسترسی قبلی گزارش خودش است. */
-  (function(){ const G = groups.sales; if(!G) return;
-    const modes = [['byProduct','کالا'], ['byExpert','کارشناس'], ['byCustomer','مشتری'], ['byInvoice','فاکتور']], by = {}; G.items.forEach(it=>{ by[it[0]] = it; });
-    const have = modes.filter(([id])=>by[id]); if(have.length<2) return;
-    const ok = ()=>have.some(([id])=>by[id][2]());
-    const fn = ()=>{ const avail = have.filter(([id])=>by[id][2]()); if(!avail.length) return '';
-      const cur = rptMode('rptSalesMode', avail);
-      RPT_MODE_BAR = rptModeHtml('rptSalesMode', avail).replace(/;render\(\)/g, ';state.rptDrill=null;render()'); RPT_MODE_TITLE = 'تحلیل فروش';
-      try{ return by[cur][3](); }finally{ RPT_MODE_BAR = ''; RPT_MODE_TITLE = ''; } };
-    const rest = G.items.filter(it=>!modes.some(([id])=>id===it[0]) && it[0]!=='seller');
-    const dash = rest.filter(it=>it[0]==='dash'), other = rest.filter(it=>it[0]!=='dash');
-    G.items = [...dash, ['analysis', 'تحلیل فروش', ok, fn], ...other];
-  })();
+  /* گزارش‌های ادغام‌شده: چند گزارش هم‌خانواده یک جدول با نوار حالت‌اند. نام همه «گردش …»؛ دسترسی هر حالت همان دسترسی قبلی گزارش خودش است. */
+  const merge = (g, spec)=>{ const G = groups[g]; if(!G) return;
+    const by = {}; G.items.forEach(it=>{ by[it[0]] = it; });
+    const modes = spec.modes.filter(m=>m[2] ? m[2].some(id=>by[id]) : by[m[0]]);
+    if(modes.length<2) return;
+    const okOf = m => m[2] ? m[2].some(id=>by[id] && by[id][2]()) : by[m[0]][2]();
+    const html = m => m[3] ? m[3](by) : by[m[0]][3]();
+    const fn = ()=>{ const avail = modes.filter(okOf); if(!avail.length) return '';
+      const cur = rptMode(spec.key, avail);
+      RPT_MODE_BAR = rptModeHtml(spec.key, avail.map(m=>[m[0], m[1]])).replace(/;render\(\)/g, ';state.rptDrill=null;render()'); RPT_MODE_TITLE = spec.title;
+      try{ return html(avail.find(m=>m[0]===cur)); }finally{ RPT_MODE_BAR = ''; RPT_MODE_TITLE = ''; } };
+    const gone = new Set([...(spec.modes.flatMap(m=>m[2] || [m[0]])), ...(spec.drop||[])]);
+    G.items = [[spec.id, spec.title, ()=>modes.some(okOf), fn], ...G.items.filter(it=>!gone.has(it[0]))]; };
+  merge('sales', { id:'turnover', title:'گردش فروش', key:'rptSalesMode', modes:[['byProduct','کالا'], ['byExpert','کارشناس'], ['byCustomer','مشتری'], ['byInvoice','فاکتور'], ['discounts','تخفیف']] });
+  merge('services', { id:'turnover', title:'گردش خدمات', key:'rptSvcModeBar', modes:[['byProduct','خدمت'], ['byExpert','کارشناس'], ['byCustomer','مشتری'], ['byInvoice','فاکتور'], ['stageChart','مرحله']] });
+  merge('purchase', { id:'turnover', title:'گردش خرید', key:'rptPurModeBar', modes:[['purProduct','کالا'], ['purSupplier','تأمین‌کننده'], ['purInvoice','فاکتور']], drop:['purPrice'] });
+  merge('stock', { id:'turnover', title:'گردش کالا', key:'rptStockModeBar', modes:[['stockAt','تعداد'], ['stockValue','مبلغ'], ['stockWh','انبار'], ['health','سلامت', ['dio','reorder','dead'], ()=>rptStockHealthHtml()]], drop:['stock','cardex'] });
   const finTab = g => g==='treasury' || g==='statements';
   DOMAINS.reports.tabs = RPT_LAYOUT.map(([g, label])=>{
     const o = oldTabs[g];
