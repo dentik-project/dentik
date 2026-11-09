@@ -14,7 +14,7 @@ const RPT_ACC = {
   ap:['2110','حساب‌های پرداختنی'], payroll:['2130','حقوق پرداختنی'], advance:['1170','مساعدهٔ کارکنان'], vatOut:['2310','مالیات بر ارزش افزودهٔ فروش'], equity:['3100','سرمایه و مانده‌های اول دوره'],
   sales:['4110','فروش'], otherIncome:['4900','سایر درآمدها'], cogs:['5110','بهای تمام‌شدهٔ کالای فروش‌رفته'], shrink:['5120','کسری و اضافات انبار'],
   internalUse:['5130','مصرف داخلی کالا'], samples:['5140','نمونه و هدیهٔ کالا'],
-  warranty:['6120','هزینهٔ گارانتی'], warrantySvc:['4120','خدمات داخلی گارانتی (انتقال هزینه)'],
+  retained:['3300','سود (زیان) انباشته'],   warranty:['6120','هزینهٔ گارانتی'], warrantySvc:['4120','خدمات داخلی گارانتی (انتقال هزینه)'],
   salary:['6110','حقوق و دستمزد'], commission:['6111','پورسانت فروش'], bonus:['6112','پاداش'],
 };
 const RPT_CLASS = [['1','دارایی‌ها'],['2','بدهی‌ها'],['3','حقوق صاحبان سرمایه'],['4','درآمدها'],['5','بهای تمام‌شده'],['6','هزینه‌ها'],['7','سایر'],['8','سایر'],['9','سایر']];
@@ -80,8 +80,12 @@ function rptByProduct(a, b){
 }
 
 /* ======================= دفتر کل ======================= */
+/* روز قبل از یک کلید تاریخ (YYYYMMDD جلالی) */
+function rptPrevKey(K){ const y = Math.floor(K/10000), m = Math.floor(K/100)%100, d = K%100; if(d>1) return K-1; if(m>1) return y*10000 + (m-1)*100 + (m-1<=6 ? 31 : m-1<=11 ? 30 : 29); return (y-1)*10000 + 1229; }
+let RPT_FORCE_B = 0;   /* ساخت سند افتتاحیه: دفتر کامل (همهٔ اختتامیه‌ها) */
 function rptLedger(){
-  if(RPT_MEMO) return RPT_MEMO;
+  const hasOpen = (FIN.journals||[]).some(j=>j.kind==='opening'), curB = hasOpen ? (RPT_FORCE_B || rptPeriod().b) : 0;
+  if(RPT_MEMO && (!hasOpen || RPT_MEMO.b===curB)) return RPT_MEMO;
   const E = [];
   const ln = (acc, name, debit, credit, x) => Object.assign({ code:acc[0], name: name || acc[1], debit:Math.round(debit||0), credit:Math.round(credit||0) }, x||{});
   const salesCat = (FIN.cats||[]).find(c=>c.sys==='sales');
@@ -150,9 +154,27 @@ function rptLedger(){
   /* اموال (0041): تحصیل، استهلاک ماهانه، کاهش ارزش، تجدید ارزیابی و واگذاری */
   if(typeof assetLedgerEntries==='function') assetLedgerEntries(E, ln);
   E.forEach(e=>{ e.lines = e.lines.map(jrNorm).filter(l=>l.debit || l.credit); jrTitle(e, salesAcc[0]); });
+  /* سند منتقل‌شده از نرم‌افزار قبلی: تاریخ سند حسابداری همیشه تاریخِ «سند اصلی» (فاکتور، دریافت، پرداخت) است؛ ویرایش تاریخ سند اصلی فوری در دفتر می‌نشیند */
+  E.forEach(e=>{ if(e.kind!=='manual' || !e.ref || !e.ref.legacy) return;
+    const L = rptLegacySrc(e); let k = 0;
+    if(L){ const d = L.kind==='sale' ? SALES.find(x=>+x.id===L.id) : L.kind==='purchase' ? (INV.purchases||[]).find(x=>x.id===L.id) : (FIN.txns||[]).find(x=>x.id===L.id); k = d ? (L.kind==='sale' ? finKey(d.year, d.month, d.day) : d.key) : 0; }
+    else if(['receipt','payment','transfer'].includes(e.type)){ const t = rptLegacyIdx().txn.get(String(e.ref.legacyRef || e.ref.docNo)); if(t && t.key) k = t.key; }
+    if(k && k!==e.key) e.key = k; });
+  /* سال مالی: برای هر «سند افتتاحیه» (سند دستی با نوع opening) یک «سند اختتامیه»ی خودکار در روز قبلش ساخته می‌شود که همهٔ حساب‌ها را تا آن روز صفر می‌کند؛ سند افتتاحیه مانده‌های دائمی را از نو می‌آورد.
+     نتیجه: سود و زیان هر سال از صفر شروع می‌شود، سود سال قبل در سرمایه/سود انباشته می‌نشیند و مانده هر شخص و حساب از سند افتتاحیهٔ قابل ویرایش می‌آید. اختتامیه فقط در گزارش‌هایی که تا بعد از آن سال ادامه دارند دیده می‌شود. */
+  if(hasOpen){
+    E.forEach(e=>{ if(e.kind==='manual' && e.ref && e.ref.kind==='opening'){ e.opening = true; e.type = 'opening'; e.title = 'سند افتتاحیه'; } });
+    (FIN.journals||[]).filter(j=>j.kind==='opening').sort((a, b)=>a.key-b.key).forEach(j=>{
+      const K = j.key; if(curB < K) return;
+      const sums = new Map();
+      E.forEach(e=>{ if(e.key>=K) return; e.lines.forEach(l=>{ const g = [l.code, l.name, l.pid||0, l.accId||0, l.unitId||0].join('\u0001'); const r = sums.get(g); if(r) r.s += l.debit - l.credit; else sums.set(g, { l, s:l.debit - l.credit }); }); });
+      const lines = []; sums.forEach(({ l, s })=>{ s = Math.round(s); if(!s) return; lines.push(Object.assign({ code:l.code, name:l.name, debit:s<0 ? -s : 0, credit:s>0 ? s : 0 }, l.pid ? { pid:l.pid } : {}, l.accId ? { accId:l.accId } : {}, l.unitId ? { unitId:l.unitId } : {})); });
+      if(lines.length) E.push({ key:rptPrevKey(K), doc:`اختتامیه ${faDigits(Math.floor(K/10000)-1)}`, desc:'بستن همهٔ حساب‌ها در پایان سال مالی (خودکار؛ سند افتتاحیه سال بعد مانده‌ها را برمی‌گرداند)', kind:'closing', closing:true, type:'closing', title:'سند اختتامیه', num:'', lines });
+    });
+  }
   E.sort((x, y)=>x.key-y.key);
   E.forEach((e, i)=>{ e.no = i+1; e.lines.forEach(l=>{ l.entry = e; }); });
-  RPT_MEMO = { entries:E, lines:E.flatMap(e=>e.lines) };
+  RPT_MEMO = { entries:E, lines:E.flatMap(e=>e.lines), b:curB };
   return RPT_MEMO;
 }
 let RPT_MEMO = null;
@@ -185,11 +207,13 @@ function jrTitle(e, salesCode){
   e.doc = e.title + (e.num ? ' ' + e.num : '');
 }
 /* حساب‌ها: کد + نام (زیرحساب‌ها مثل «نقد و بانک — بانک ملت» جدا) */
+/* ردیفی که «مانده اول دوره» حساب می‌شود: قبل از شروع بازه، یا سند افتتاحیهٔ دقیقاً همان روز شروع */
+const rptIsOpen = (l, a) => l.entry.key<a || (l.entry.opening && l.entry.key<=a);
 function rptAccounts(a, b){
   const by = {};
   rptLedger().lines.forEach(l=>{ const k = l.entry.key; if(k>b) return;
     const id = l.code+'|'+l.name, r = by[id] || (by[id] = { id, code:l.code, name:l.name, open:0, debit:0, credit:0 });
-    if(k<a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
+    if(rptIsOpen(l, a)) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
   return Object.values(by).map(r=>Object.assign(r, { close: r.open + r.debit - r.credit })).sort((x, y)=>x.code.localeCompare(y.code) || x.name.localeCompare(y.name, 'fa'));
 }
 const rptClassOf = code => (RPT_CLASS.find(c=>c[0]===String(code)[0])||['','سایر'])[1];
@@ -289,7 +313,7 @@ function rptAccountsReviewHtml(){
     const pids = typeof rvSel==='function' ? (rvSel().taf || []) : [];
     const mine = l=>(l.code+'|'+l.name)===d.id && (!pids.length || pids.includes(String(l.pid || 0)));
     const inAcc = rptLedger().lines.filter(l=>mine(l) && l.entry.key<=P.b);
-    const acc = pids.length ? { name:acc0.name, open:inAcc.filter(l=>l.entry.key<P.a).reduce((t, l)=>t + l.debit - l.credit, 0), close:inAcc.reduce((t, l)=>t + l.debit - l.credit, 0) } : acc0;
+    const acc = pids.length ? { name:acc0.name, open:inAcc.filter(l=>rptIsOpen(l, P.a)).reduce((t, l)=>t + l.debit - l.credit, 0), close:inAcc.reduce((t, l)=>t + l.debit - l.credit, 0) } : acc0;
     let run = acc.open;
     const list = inAcc.filter(l=>l.entry.key>=P.a).map(l=>({ l, bal:(run += l.debit - l.credit) }));
     const cols = [
@@ -300,7 +324,7 @@ function rptAccountsReviewHtml(){
       { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>rptMoney(r.bal) },
     ];
     return rptShell(`مرور حساب — ${acc.name}`, `${rptNote(`${pids.length ? 'فقط ' + pids.map(x=>rptPersonName(+x)).join('، ') + ' — ' : ''}مانده ابتدای بازه: ${rptMoney(acc.open)} — مانده پایان بازه: ${rptMoney(acc.close||0)}`)}
-      ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>rptEntryOpen(r.l.entry) })}`, rptBack('همهٔ حساب‌ها'));
+      ${dentikTable('rptAccDetail', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>rptEntryOpen(r.l.entry, r.l.pid) })}`, rptBack('همهٔ حساب‌ها'));
   }
   const list = rptAccounts(P.a, P.b).filter(r=>r.open || r.debit || r.credit);
   const cols = [
@@ -340,7 +364,7 @@ function rptPersons(a, b){
   const by = {};
   rptLedger().lines.forEach(l=>{ if(!l.pid) return; const k = l.entry.key; if(k>b) return;
     const r = by[l.pid] || (by[l.pid] = { id:l.pid, name:personLabel(custById(l.pid)) || '—', open:0, debit:0, credit:0 });
-    if(k<a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
+    if(rptIsOpen(l, a)) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
   return Object.values(by).map(r=>Object.assign(r, { close: r.open + r.debit - r.credit }));
 }
 let RPT_NAME_IDX = null, RPT_NAME_N = -1;
@@ -408,12 +432,12 @@ function rptPersonLedgerHtml(pid, back){
     { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>`${rptMoney(Math.abs(r.bal))} <span class="fin-dim">${r.bal>0 ? 'بد' : r.bal<0 ? 'بس' : ''}</span>` },
   ];
   return rptShell(`گردش حساب — ${rptPersonName(pid)}`, `${rptNote(`مانده اول دوره (با سند افتتاحیه): ${rptMoney(Math.abs(D.open))} ${D.open>0?'بدهکار':D.open<0?'بستانکار':''} — مانده پایان بازه: ${rptMoney(Math.abs(D.close))} ${D.close>0?'بدهکار':D.close<0?'بستانکار':''}. هر ردیف یک سند است (فاکتور، برگشت، دریافت، پرداخت)؛ روی هر ردیف بزنید تا خود سند باز شود.`)}
-    ${dentikTable('rptPersonLedger', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>r.isOpen ? `rptOpenRowClick(${pid})` : rptEntryOpen(r.e) })}`, rptBack(back||'بازگشت'));
+    ${dentikTable('rptPersonLedger', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>r.isOpen ? `rptOpenRowClick(${pid})` : rptEntryOpen(r.e, pid) })}`, rptBack(back||'بازگشت'));
 }
 function rptCashFlowHtml(){
   const P = rptPeriod(), d = state.rptDrill;
   const accs = (FIN.accounts||[]).map(acc=>{ const L = rptLedger().lines.filter(l=>l.accId===acc.id);
-    const open = rptSum(L.filter(l=>l.entry.key<P.a), l=>l.debit - l.credit), inn = rptSum(L.filter(l=>l.entry.key>=P.a && l.entry.key<=P.b), l=>l.debit), out = rptSum(L.filter(l=>l.entry.key>=P.a && l.entry.key<=P.b), l=>l.credit);
+    const open = rptSum(L.filter(l=>rptIsOpen(l, P.a)), l=>l.debit - l.credit), inn = rptSum(L.filter(l=>!rptIsOpen(l, P.a) && l.entry.key>=P.a && l.entry.key<=P.b), l=>l.debit), out = rptSum(L.filter(l=>l.entry.key>=P.a && l.entry.key<=P.b), l=>l.credit);
     return { acc, L, open, inn, out, close: open + inn - out }; });
   if(d && d.rep==='cash'){
     const r = accs.find(x=>x.acc.id===+d.id); if(!r){ state.rptDrill = null; return rptCashFlowHtml(); }

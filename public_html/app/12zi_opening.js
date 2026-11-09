@@ -1,0 +1,53 @@
+/* ======================= حسابداری › افتتاحیه (سال مالی) =======================
+   اسناد قبلی از ابتدای ۱۴۰۴ تا اواسط ۱۴۰۵ بدون جداسازی سال مالی منتقل شده‌اند، پس مانده اول دورهٔ ۱۴۰۵ سندی نداشت.
+   روش استاندارد: هر سال مالی با «سند افتتاحیه» شروع می‌شود (سند دستی، قابل ویرایش، روز اول سال) که مانده‌های دائمی (دارایی‌ها، بدهی‌ها، سرمایه)
+   را به تفکیک حساب و شخص از پایان سال قبل می‌آورد؛ سود و زیان سال قبل در «سود (زیان) انباشته» می‌نشیند.
+   دفتر هم برای هر سند افتتاحیه یک «سند اختتامیه»ی خودکار در پایان سال قبل می‌سازد (همهٔ حساب‌ها را صفر می‌کند) تا جمع‌ها دوباره‌شماری نشوند. */
+function openJournalOf(Y){ return (FIN.journals||[]).find(j=>j.kind==='opening' && Math.floor(j.key/10000)===+Y) || null; }
+function openingYears(){
+  let keys = [];
+  const prev = RPT_FORCE_B; RPT_FORCE_B = 1e9; RPT_MEMO = null;
+  try{ keys = rptLedger().entries.filter(e=>!e.closing && !e.opening && e.key>0).map(e=>Math.floor(e.key/10000)); }finally{ RPT_FORCE_B = prev; RPT_MEMO = null; }
+  const ys = [...new Set(keys)].sort((a, b)=>a - b), out = [];
+  const cur = +toLatinDigits(String(fiscalYear()));
+  const lo = ys.length ? ys[0] : cur, hi = Math.max(cur, ys.length ? ys[ys.length-1] : cur);
+  for(let y = lo+1; y<=hi; y++) out.push(y);
+  return out;
+}
+/* ردیف‌های سند افتتاحیهٔ سال Y از دفتر پایان سال قبل */
+function openingLinesFor(Y){
+  const K = Y*10000 + 101, prev = RPT_FORCE_B; RPT_FORCE_B = 1e9; RPT_MEMO = null;
+  let E;
+  try{ E = rptLedger().entries.filter(e=>!(e.closing && e.key===rptPrevKey(K)) && !(e.opening && e.key>=K)); }finally{ RPT_FORCE_B = prev; RPT_MEMO = null; }
+  const sums = new Map();
+  E.forEach(e=>{ if(e.key>=K) return; e.lines.forEach(l=>{ const g = [l.code, l.name, l.pid||0, l.unitId||0].join('\u0001'); const r = sums.get(g); if(r) r.s += l.debit - l.credit; else sums.set(g, { l, s:l.debit - l.credit }); }); });
+  let pl = 0; const lines = [], ret = RPT_ACC.retained;
+  sums.forEach(({ l, s })=>{ s = Math.round(s); if(!s) return; const c = String(l.code)[0];
+    if(+c>=4){ pl += s; return; }
+    lines.push({ code:String(l.code), name:l.name, personId:l.pid||'', unitId:l.unitId||'', debit:s>0 ? s : 0, credit:s<0 ? -s : 0 }); });
+  if(Math.round(pl)) lines.push({ code:ret[0], name:ret[1] + ' — نتیجهٔ سال‌های قبل', personId:'', debit:pl>0 ? Math.round(pl) : 0, credit:pl<0 ? -Math.round(pl) : 0 });
+  return lines.sort((a, b)=>a.code.localeCompare(b.code) || a.name.localeCompare(b.name, 'fa'));
+}
+async function openingBuild(Y){
+  const old = openJournalOf(Y);
+  const lines = openingLinesFor(Y);
+  if(!lines.length){ alert(`در ${faDigits(Y-1)} مانده‌ای برای انتقال نیست.`); return; }
+  const d = lines.reduce((t, l)=>t + l.debit, 0), c = lines.reduce((t, l)=>t + l.credit, 0);
+  if(d!==c){ alert(`دفتر تا پایان ${faDigits(Y-1)} متوازن نیست (اختلاف ${fmtMoney(Math.abs(d-c))}); اول سندهای نامتوازن را اصلاح کنید.`); return; }
+  if(!await dkConfirm(old ? `سند افتتاحیهٔ ${faDigits(Y)} دوباره از مانده‌های پایان ${faDigits(Y-1)} ساخته می‌شود و ویرایش‌های دستی روی آن از بین می‌رود. ادامه؟` : `سند افتتاحیهٔ ${faDigits(Y)} با ${fmtNum(lines.length)} ردیف از مانده‌های پایان ${faDigits(Y-1)} ساخته می‌شود. ادامه؟`)) return;
+  try{
+    if(old) await api('fin_journal_delete', { method:'POST', body:{ id:old.id } });
+    await api('fin_journal_save', { method:'POST', body:{ year:faDigits(Y), month:MONTHS[0], day:'۱', description:`سند افتتاحیه سال ${faDigits(Y)}`, kind:'opening', lines:lines.map(l=>({ code:l.code, name:l.name, personId:l.personId||null, unitId:l.unitId||null, debit:l.debit, credit:l.credit })) } });
+    await loadFinData(); RPT_MEMO = null; showToast('سند افتتاحیه ساخته شد'); render();
+  }catch(e){ alert(e.message || 'خطا در ساخت سند افتتاحیه'); }
+}
+function openingPageHtml(){
+  const ys = openingYears();
+  const rows = ys.map(y=>{ const j = openJournalOf(y), n = j ? (j.lines||[]).length : 0, tot = j ? j.lines.reduce((t, l)=>t + (+l.debit||0), 0) : 0;
+    return `<tr><td class="num"><b>${faDigits(y)}</b></td><td>${j ? `<a class="cust-link" onclick="openFinJournal(${j.id})">سند ${faDigits(j.docNo)} — ${fmtNum(n)} ردیف · جمع ${fmtMoney(tot)}</a>` : '<span class="st-pill st-a">ساخته نشده</span>'}</td>
+      <td>${perm('journal.create') ? `<button class="btn ${j ? 'secondary' : ''} small" onclick="openingBuild(${y})">${j ? 'ساخت دوبارهٔ خودکار' : `ساخت از مانده‌های پایان ${faDigits(y-1)}`}</button>` : ''}</td></tr>`; }).join('');
+  return pageShell({ title:'افتتاحیه', body:`
+    <div class="card card-pad" style="padding:0"><table class="ln-tbl"><thead><tr><th>سال مالی</th><th>سند افتتاحیه</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="fin-dim" style="padding:20px">هنوز سندی نیست.</td></tr>'}</tbody></table></div>
+    <div class="tf-note">سند افتتاحیه روز اول هر سال مالی، مانده‌های دائمی (دارایی‌ها، بدهی‌ها، سرمایه) را به تفکیک حساب و شخص می‌آورد و قابل ویرایش است؛ سود و زیان سال قبل در «سود (زیان) انباشته» می‌نشیند. دفتر برای هر سند افتتاحیه یک «سند اختتامیه» خودکار در پایان سال قبل می‌سازد؛ در گزارش‌های همان سال قبل دیده نمی‌شود. اگر بعد از ساخت، سندی در سال‌های قبل عوض شود، مانده‌ها با افتتاحیه فرق می‌کنند؛ «ساخت دوبارهٔ خودکار» را بزنید. موجودی اول دورهٔ کالا جدا و از «سند انبار › موجودی اول دوره» می‌آید.</div>` });
+}
+(function(){ const T = DOMAINS.acct && DOMAINS.acct.tabs; if(T) T.push(['opening', 'افتتاحیه', ()=>seeAny('journal') && FIN.allUnits, 'finance', ()=>finReady(openingPageHtml)]); })();

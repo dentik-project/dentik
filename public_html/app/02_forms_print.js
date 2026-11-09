@@ -289,7 +289,7 @@ function printDocHtml(d){
   }
   /* رسید و حوالهٔ انبار (دستی و خودکار): جای امضا و تأیید پایین برگه */
   const sign = d.kind==='form' && ['closeInvMove', 'closeInvAutoDoc'].includes(d.key) ? `<table class="pf-sign"><tr>${['تحویل‌دهنده', 'تحویل‌گیرنده', 'انباردار', 'تأیید مدیر / مسئول'].map(t=>`<td><div>${t}</div><span>نام و امضا:</span></td>`).join('')}</tr></table>` : '';
-  return `<div class="pf"><div class="pf-head"><div class="pf-title">${d.title}</div><div class="pf-meta">DENTIK · ${fmtDateShort(today.day, today.month, today.year)}</div></div>${body}${sign}</div>`;
+  return `<div class="pf"><div class="pf-head"><div class="pf-title">${d.title}</div>${printHeaderOn(d.pkey) && d.mode==='pdf' ? `<div class="pf-meta">DENTIK · ${fmtDateShort(today.day, today.month, today.year)}</div>` : ''}</div>${body}${sign}</div>`;   /* مشخصات نرم‌افزار فقط وقتی سربرگ روشن است (در پرینت، سربرگ خودش جداست) */
 }
 const PRINT_CSS = `.pf-sign{width:100%;border-collapse:separate;border-spacing:10px 0;margin-top:46px;page-break-inside:avoid}.pf-sign td{width:25%;height:92px;border:1px solid #bdbdb8;border-radius:6px;vertical-align:top;text-align:center;padding:8px 6px;font-size:11px}.pf-sign td div{font-weight:700;margin-bottom:6px}.pf-sign td span{color:#8a8a85;font-size:10px;display:block;text-align:right;margin-top:10px}
 .pf{font-family:'Vazirmatn',Tahoma,sans-serif;direction:rtl;color:#1d1c1a;font-size:12px}
@@ -848,11 +848,16 @@ function pdfWrapWords(root){
   const fa = /[؀-ۿ]/;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes = [];
-  while(walker.nextNode()){ const n = walker.currentNode; if(n.parentElement && n.parentElement.closest('style')) continue; if(/\S\s+\S/.test(n.nodeValue)) nodes.push(n); }
+  while(walker.nextNode()){ const n = walker.currentNode; if(n.parentElement && n.parentElement.closest('style')) continue;
+    /* دونقطهٔ برچسب‌ها («نشانی: …») در رسم تصویری سمت چپ کلمه می‌افتاد؛ نشانهٔ راست‌به‌چپ بعدش آن را سر جایش نگه می‌دارد */
+    if(/[:؛،]/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/([:؛،])(?=\s|$)/g, '$1\u200F');
+    if(/\S\s+\S/.test(n.nodeValue)) nodes.push(n); }
   nodes.forEach(n=>{
     const chunks = [];
     n.nodeValue.trim().split(/\s+/).forEach(word=>{
       const last = chunks[chunks.length-1];
+      /* نشانه‌های بی‌حرف (، : ؛ - /) به کلمهٔ قبلی می‌چسبند، نه یک تکهٔ چپ‌به‌راست جدا (دونقطه و ویرگول جابه‌جا می‌شدند) */
+      if(!/[A-Za-z0-9۰-۹٠-٩؀-ۿ]/.test(word) && last){ last.text += ' ' + word; return; }
       if(!fa.test(word) && last && !last.fa) last.text += ' '+word;
       else chunks.push({ text:word, fa: fa.test(word) });
     });
@@ -861,7 +866,7 @@ function pdfWrapWords(root){
       if(i) frag.appendChild(document.createTextNode(' '));
       const sp = document.createElement('span');
       sp.style.display = 'inline-block';
-      if(!c.fa){ sp.style.direction = 'ltr'; sp.style.unicodeBidi = 'isolate'; }
+      if(!c.fa){ sp.style.direction = 'ltr'; sp.style.unicodeBidi = 'isolate'; } else { sp.style.direction = 'rtl'; sp.style.unicodeBidi = 'isolate'; }
       sp.textContent = c.text;
       frag.appendChild(sp);
     });

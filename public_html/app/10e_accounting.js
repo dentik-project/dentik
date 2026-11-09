@@ -24,7 +24,7 @@ function finCoaHtml(){
   const groups = coa.filter(x=>x.level===1), kols = coa.filter(x=>x.level===2);
   const btn = (label, oc) => ed ? `<button type="button" class="btn secondary small" onclick="event.stopPropagation();${oc}">${label}</button>` : '';
   const leafRow = l => `<div class="mn-row coa-row coa-l3 ${l.cat && !l.cat.active ? 'off' : ''}" ${ed ? (l.cat ? `onclick="openFinCat(${l.cat.id})"` : `onclick="openCoaSys('${l.code}')"`) : ''}>
-      <span class="coa-code num">${faDigits(l.code)}</span><span class="coa-name">${l.name}</span>
+      <span class="coa-code num">${faDigits(l.code)}</span><span class="coa-name" title="${String(l.name).replace(/"/g,'&quot;')}">${catShort(l.name)}</span>
       <span class="coa-flag">${(l.cat ? finCatIsDetail(l.cat) : finCodeIsDetail(l.code)) ? stPill('تفصیل‌پذیر', 'b') : ''}${l.cat && l.cat.ctrl ? stPill('کنترلی', 'a') : ''}${l.cat && !l.cat.active ? stPill('غیرفعال', 'n') : ''}</span></div>`;
   const placed = new Set();
   /* جست‌وجو در درخت: کد یا نام حساب؛ با جست‌وجو شاخه‌های هم‌خوان باز می‌شوند */
@@ -231,7 +231,7 @@ async function saveFinJournal(){
   const bad = state.fjLines.findIndex(l=>!l.code && (l.debit || l.credit));
   if(bad>=0){ alert(`ردیف ${faDigits(bad+1)}: حساب معین را از فهرست انتخاب کنید.`); return; }
   const jOld = state.fjForm && state.fjForm!=='new' ? (FIN.journals||[]).find(x=>x.id===state.fjForm) : null;   /* سند منتقل‌شده از نرم‌افزار قبلی: تفصیلی‌های خالی قدیمی مانع ثبت اصلاح نمی‌شوند */
-  if(!(jOld && jOld.legacy)){ const md = state.fjLines.findIndex(l=>(l.debit || l.credit) && fjDetailable(l.code) && !l.personId); if(md>=0){ alert(`ردیف ${faDigits(md+1)}: حساب «${(coaLeaves().find(a=>a.code===state.fjLines[md].code)||{}).name || state.fjLines[md].code}» تفصیل‌پذیر است؛ تفصیلی (شخص) را انتخاب کنید.`); return; } }
+  if(!(jOld && (jOld.legacy || jOld.kind==='opening'))){ const md = state.fjLines.findIndex(l=>(l.debit || l.credit) && fjDetailable(l.code) && !l.personId); if(md>=0){ alert(`ردیف ${faDigits(md+1)}: حساب «${(coaLeaves().find(a=>a.code===state.fjLines[md].code)||{}).name || state.fjLines[md].code}» تفصیل‌پذیر است؛ تفصیلی (شخص) را انتخاب کنید.`); return; } }
     { const bd = state.fjLines.findIndex(l=>l.personId && fjNoDetail(l.code)); if(bd>=0){ alert(`ردیف ${faDigits(bd+1)}: حساب «اسناد دریافتنی / پرداختنی» تفصیل‌پذیر نیست؛ شخص را از این ردیف بردارید.`); return; } }
   const lines = state.fjLines.filter(l=>l.code && (l.debit || l.credit)).map(l=>({ code:l.code, name:(leaves.find(a=>a.code===l.code)||{}).name || l.code, personId:l.personId||null, debit:+l.debit||0, credit:+l.credit||0, note:l.note }));
   if(lines.some(l=>l.debit && l.credit)){ alert('هر ردیف فقط بدهکار یا بستانکار است.'); return; }

@@ -4093,3 +4093,12 @@ input[id^="hps-"]{ height:32px; border:0 !important; border-radius:8px; backgrou
 /* درخت حساب: هم‌اندازه با بقیهٔ نرم‌افزار */
 .coa-tree .coa-row{ font-size:12.5px; } .coa-l1 .coa-name{ font-weight:700 !important; font-size:13px; } .coa-l2 .coa-name{ font-weight:600 !important; } .coa-l3 .coa-name{ font-weight:500; }
 .coa-row .coa-flag .btn.small{ font-size:11.5px; padding:3px 10px; }
+
+/* فرم فروش: ستون‌ها با کلاس (نه نوبت) هم‌عرض و هم‌قد؛ عنوان کالا کامل، تعداد کوچک، ستون جمع پر */
+.ip-table.ip-sale{ table-layout:fixed; width:100%; }
+.ip-table.ip-sale th.c-no{ width:30px; } .ip-table.ip-sale th.c-ser{ width:18%; } .ip-table.ip-sale th.c-wh{ width:110px; }
+.ip-table.ip-sale th.c-qty{ width:58px; } .ip-table.ip-sale th.c-price{ width:118px; } .ip-table.ip-sale th.c-disc{ width:100px; } .ip-table.ip-sale th.c-tot{ width:118px; } .ip-table.ip-sale th.c-x{ width:30px; }
+.ip-table.ip-sale th.c-qty, .ip-table.ip-sale th.c-price, .ip-table.ip-sale th.c-disc, .ip-table.ip-sale th.c-tot{ text-align:center; }
+.ip-table.ip-sale td{ padding:4px 3px; } .ip-table.ip-sale .inv-in{ padding:8px 8px !important; font-size:12.5px !important; text-overflow:ellipsis; }
+.ip-table.ip-sale .ip-qty{ text-align:center !important; padding-inline:2px !important; }
+.ip-table.ip-sale td.ip-total{ text-align:center; font-size:12.5px; white-space:nowrap; }

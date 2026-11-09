@@ -21,7 +21,7 @@ function rvRows(level, P){
     else if(level==='moin'){ id = m; c = code; n = l.name; }
     else { if(!pid) return; id = String(pid); c = ''; n = rptPersonName(pid); }
     const r = by.get(id) || { id, code:c, name:n, open:0, debit:0, credit:0 };
-    if(l.entry.key<P.a) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; }
+    if(rptIsOpen(l, P.a)) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; }
     by.set(id, r);
   });
   return [...by.values()].map(r=>Object.assign(r, { close:r.open + r.debit - r.credit })).filter(r=>Math.round(r.open) || Math.round(r.debit) || Math.round(r.credit))

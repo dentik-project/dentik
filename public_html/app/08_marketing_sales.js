@@ -855,7 +855,7 @@ function updateSaleTotal(){
   saleReadAdj();
   const idxs = saleRowEls().map(row=>+row.getAttribute('data-idx'));
   const sp = saleSpread(idxs.map(i=>{ const it = readSaleLine(i); if(it.discount===undefined) it.discount = 0; return it; }));
-  sp.forEach((it, n)=>{ const g = saleGross(it), out = document.getElementById(`sale-item-${idxs[n]}-total`); if(out) out.textContent = g ? fmtMoney(g - it.discount) : ''; });
+  sp.forEach((it, n)=>{ const g = saleGross(it), out = document.getElementById(`sale-item-${idxs[n]}-total`); if(out) out.textContent = g ? fmtMoney(g - it.discount) : '—'; });
   const sum = saleSums(sp, saleAdjCfg());
   docDiscShow('sale-all-disc', sum.disc, sum.gross);
   const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = fmtNum(v); };
@@ -935,7 +935,7 @@ function productComboRowHtml(idx, it){
       <td><input id="sale-item-${idx}-qty" class="inv-in num ip-qty" data-no-value-restore type="text" inputmode="numeric" placeholder="۱" value="${fmtNum(it.qty||1)}" ${money}/></td>
       <td><input id="sale-item-${idx}-price" class="inv-in num" data-no-value-restore type="text" inputmode="numeric" placeholder="—" value="${it.price?moneyIn(it.price):''}" ${money} onchange="saleMaybeAddRow(${idx})"/></td>
       ${discOn ? `<td><input id="sale-item-${idx}-disc" class="inv-in num" data-no-value-restore type="text" inputmode="numeric" placeholder="—" value="${it.discount ? moneyIn(it.discount) : ''}" ${money}/></td>` : ''}
-      <td class="num ip-total" id="sale-item-${idx}-total">${g? fmtMoney(g - d) : ''}</td>
+      <td class="num ip-total" id="sale-item-${idx}-total">${g? fmtMoney(g - d) : '<span class="fin-dim">—</span>'}</td>
       <td><button type="button" class="ip-del" title="حذف ردیف" onclick="removeSaleLine(${idx})">×</button></td>
     </tr>`;
 }
@@ -1018,7 +1018,7 @@ function saleInvoiceTableHtml(items, head){
       ${cells.map(([c, cls])=>`<div class="field ${cls||''}">${c}</div>`).join('')}
     </div>
     <div class="field"><div class="ip-wrap ip-sale-wrap"><table class="ip-table ip-sale ${adj.disc ? 'ip-hasdisc' : ''}">
-      <thead><tr><th>#</th><th>محصول</th><th>شرح / سریال</th>${saleWhCol() ? '<th>انبار</th>' : ''}<th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
+      <thead><tr><th class="c-no">#</th><th class="c-prod">محصول</th><th class="c-ser">شرح / سریال</th>${saleWhCol() ? '<th class="c-wh">انبار</th>' : ''}<th class="c-qty">تعداد</th><th class="c-price">مبلغ واحد</th>${adj.disc ? '<th class="c-disc">تخفیف</th>' : ''}<th class="c-tot">جمع</th><th class="c-x"></th></tr></thead>
       <tbody id="sale-items-wrap">${items.map((it,idx)=>productComboRowHtml(idx, it)).join('')}</tbody></table></div>
       <div class="ip-foot">
         <button type="button" class="inv-add" onclick="addSaleLine()">+ افزودن ردیف</button>

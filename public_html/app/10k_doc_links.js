@@ -156,23 +156,23 @@ function rptLegacyIdx(){
   const sale = new Map(), pur = new Map(), txn = new Map(), stk = new Map();
   SALES.forEach(s=>{ if(s.legacyRef) sale.set(s.legacyRef.replace(/^D/, ''), s); });
   (INV.purchases||[]).forEach(p=>{ if(p.legacy && p.legacyRef && !pur.has(p.legacyRef + '|' + (p.docType==='return' ? 'r' : ''))) pur.set(p.legacyRef + '|' + (p.docType==='return' ? 'r' : ''), p); });
-  (FIN.txns||[]).forEach(t=>{ if(t.legacy && t.legacyRef && !txn.has(String(t.legacyRef))) txn.set(String(t.legacyRef), t); });
+  (FIN.txns||[]).forEach(t=>{ if(t.legacy && t.legacyRef){ if(!txn.has(String(t.legacyRef))) txn.set(String(t.legacyRef), t); if(t.personId && !txn.has(t.legacyRef + '|' + t.personId)) txn.set(t.legacyRef + '|' + t.personId, t); } });
   return (RPT_LEG = { sig, sale, pur, txn });
 }
-function rptLegacySrc(e){
+function rptLegacySrc(e, pid){
   const r = e.ref || {}; if(e.kind!=='manual' || !r.legacy) return null;
   const I = rptLegacyIdx(), d = toLatinDigits(r.description||'');
   /* سند چندطرفه (چند شخص در یک سند پرداخت/دریافت): تراکنش قدیمی جمع کل سند را بدون شخص دارد؛ ردیف شخص باید خود سند حسابداری را باز کند، نه جمع کل */
-  if(['receipt','payment','transfer'].includes(e.type)){ const t = I.txn.get(String(r.legacyRef || r.docNo)); if(t && (t.personId || e.type==='transfer')) return { kind:'txn', id:t.id }; }
+  if(['receipt','payment','transfer'].includes(e.type)){ const ref = String(r.legacyRef || r.docNo), t = (pid && I.txn.get(ref + '|' + pid)) || I.txn.get(ref); if(t && (t.personId || e.type==='transfer' || !pid)) return { kind:'txn', id:t.id }; }
   let m = d.match(/فاکتور (فروش|خرید)\s*#?\s*(?:شماره)?\s*([A-Za-z]?[\d-]+)/) || d.match(/فاکتور شماره\s*([\d-]+)/);
   if(m){ const no = m.length===3 ? m[2] : m[1], buy = m.length===3 ? m[1]==='خرید' : e.type==='purchase' || e.type==='purReturn';
     if(buy){ const p = I.pur.get(no + '|' + (e.type==='purReturn' ? 'r' : '')) || I.pur.get(no + '|'); if(p) return { kind:'purchase', id:p.id }; }
     else { const s = I.sale.get(no); if(s && ['sale','saleReturn'].includes(e.type)) return { kind:'sale', id:s.id }; } }
   return null;
 }
-function rptEntryOpen(e){
+function rptEntryOpen(e, pid){
   if(!e || !e.ref) return '';
-  const L = rptLegacySrc(e);
+  const L = rptLegacySrc(e, pid);
   if(L) return L.kind==='sale' ? `openSaleModal(null, ${L.id})` : L.kind==='purchase' ? `openInvPurchase(${L.id})` : `openFinTxn(${L.id})`;
   if(e.kind==='sale') return `openSaleModal(null, ${e.ref.id})`;
   if(e.kind==='purchase') return `openInvPurchase(${e.ref.id})`;
@@ -198,7 +198,7 @@ function partyLedgerHtml(){
     <div class="fin-accbal">مانده: ${last ? `<b class="num ${last>0?'fin-a-payment':'fin-a-receipt'}">${fmtMoney(Math.abs(last))}</b> تومان ${last>0 ? 'بدهکار' : 'بستانکار'}` : '<b>تسویه</b>'}
       <span class="fin-dim" style="margin-inline-start:12px">جمع بدهکار <b class="num">${fmtMoney(d)}</b> — جمع بستانکار <b class="num">${fmtMoney(c)}</b></span></div>
     <div class="field" data-print="گردش حساب">${rows.length || D.open ? `<div class="fin-ledger" style="max-height:480px"><table class="fin-jr"><thead><tr><th>تاریخ</th><th>نوع سند</th><th>شماره</th><th>شرح</th><th>بدهکار</th><th>بستانکار</th><th>مانده</th></tr></thead><tbody>
-      ${rows.map(r=>{ const o = rptEntryOpen(r.e); return `<tr class="${o ? 'fin-ledger-row' : ''}" ${o ? `onclick="docLinkGo('closePartyLedger', &quot;${o}&quot;)"` : ''}><td class="num">${rptDate(r.e.key)}</td><td>${PL_TYPE[r.e.type]||'سند'}</td><td class="num">${r.e.num||'—'}</td><td>${r.e.desc||''}</td>
+      ${rows.map(r=>{ const o = rptEntryOpen(r.e, pid); return `<tr class="${o ? 'fin-ledger-row' : ''}" ${o ? `onclick="docLinkGo('closePartyLedger', &quot;${o}&quot;)"` : ''}><td class="num">${rptDate(r.e.key)}</td><td>${PL_TYPE[r.e.type]||'سند'}</td><td class="num">${r.e.num||'—'}</td><td>${r.e.desc||''}</td>
         <td class="num">${r.debit ? fmtMoney(r.debit) : ''}</td><td class="num">${r.credit ? fmtMoney(r.credit) : ''}</td>${balTd(r.bal)}</tr>`; }).join('')}
       <tr><td>—</td><td><b>مانده اول دوره</b></td><td></td><td>${D.openDoc ? 'سند افتتاحیه' : ''}</td><td class="num">${D.open>0 ? fmtMoney(D.open) : ''}</td><td class="num">${D.open<0 ? fmtMoney(-D.open) : ''}</td>${balTd(D.open)}</tr>
       </tbody></table></div>` : '<div class="de-hint">این شخص گردشی ندارد.</div>'}</div>` });

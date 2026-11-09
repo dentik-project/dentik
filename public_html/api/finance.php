@@ -547,6 +547,7 @@ switch ($action) {
                 $vals[] = (int)$st->fetchColumn(); $vals[] = $_SESSION['user_id'] ?? null;
                 $pdo->prepare("INSERT INTO fin_journals (year, month, day, date_key, description, doc_no, created_by) VALUES (?,?,?,?,?,?,?)")->execute($vals);
                 $id = (int)$pdo->lastInsertId();
+                if (($in['kind'] ?? '') === 'opening') { try { $pdo->prepare("UPDATE fin_journals SET kind='opening' WHERE id=?")->execute([$id]); } catch (PDOException $e) {} }
             }
             $ins = $pdo->prepare("INSERT INTO fin_journal_lines (journal_id, code, name, person_id, unit_id, debit, credit, note) VALUES (?,?,?,?,?,?,?,?)");
             foreach ($lines as $l) $ins->execute(array_merge([$id], $l));
