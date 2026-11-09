@@ -129,6 +129,8 @@ function pickCalendarDay(ctx, d){
   if(disp) disp.textContent = fmtDate(fmtNum(d), cs.month, cs.year);
   const popup = document.getElementById('cal-popup-'+ctx);
   if(popup) popup.style.display = 'none';
+  /* انتخاب تاریخ فرم را «تغییرکرده» می‌کند (قبلاً بی‌صدا بود و «ثبت» بدون ذخیره می‌بست) */
+  try{ document.getElementById('cal-date-day-'+ctx).dispatchEvent(new Event('change', { bubbles:true })); }catch(e){}
 }
 function toggleCalHeaderEdit(key){
   if(!state.calHeaderEdit) state.calHeaderEdit = {};

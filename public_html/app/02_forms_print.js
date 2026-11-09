@@ -154,7 +154,7 @@ function stdFormHtml(o){
   /* سربرگ استاندارد همهٔ فرم‌ها: عنوان وسط، اشتراک و بیشتر راست، بستن (چپ‌ترین) و ثبت چپ */
   const centerHead = true;
   const canSave = !(o.readOnly || !o.onSave), twoBtn = canSave && !!o.onSaveStay;
-  const headSave = canSave ? `<button type="button" class="sf-saveico" title="${formEsc(twoBtn ? (o.saveLabel || 'ثبت و بستن') : (o.saveLabel || 'ثبت'))}" aria-label="ثبت" onclick="${auto ? close : o.onSave}">${o.saveIcon==="send" ? '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'}</button>${twoBtn ? `<button type="button" class="sf-saveico sf-saveico-w" title="ثبت و ادامه" aria-label="ثبت و ادامه" onclick="${o.onSaveStay}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}` : '';
+  const headSave = canSave ? `<button type="button" class="sf-saveico" title="${formEsc(twoBtn ? (o.saveLabel || 'ثبت و بستن') : (o.saveLabel || 'ثبت'))}" aria-label="ثبت" onclick="${auto ? `stdFormSaveNow('${key}')` : o.onSave}">${o.saveIcon==="send" ? '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'}</button>${twoBtn ? `<button type="button" class="sf-saveico sf-saveico-w" title="ثبت و ادامه" aria-label="ثبت و ادامه" onclick="${o.onSaveStay}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : ''}` : '';
   const footHtml = o.footExtra ? `<div class="sf-foot"><span class="sf-foot-hint"></span>${o.footExtra}</div>` : '';
   return `<div class="modal-bg" ${o.z?`style="z-index:${o.z}"`:''} onclick="if(event.target===this)stdFormDismiss('${key}')">
     <div class="modal tf-clean sf ${centerHead ? 'sf-center' : ''}" data-sf="${key}" style="${width}max-width:94vw" onclick="event.stopPropagation()">
@@ -358,6 +358,8 @@ async function stdFormDismiss(key){
   SF_DIRTY[key] = false; window[r.onClose]();
   return true;
 }
+/* دکمهٔ «ثبت» سربرگ همیشه ذخیره می‌کند (حتی اگر تغییرِ فرم شناسایی نشده باشد) */
+async function stdFormSaveNow(key){ SF_DIRTY[key] = true; return stdFormClose(key); }
 async function stdFormClose(key){
   const r = SF_REG[key]; if(!r || SF_CLOSING[key]) return;
   const closeFn = window[r.onClose];

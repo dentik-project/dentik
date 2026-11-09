@@ -682,7 +682,14 @@ function imReadDom(){
       counted: g('counted') ? (g('counted').value.trim()==='' ? '' : parseDec(g('counted').value)) : r.counted, serials: g('serials') ? serialSplit(g('serials').value) : r.serials });
   });
 }
-function imRefresh(){ imReadDom(); SF_DIRTY.closeInvMove = true; render(); }
+function imRefresh(){
+  imReadDom();
+  /* سند انبار: کالای بدون سریال تکراری هنگام انتخاب تجمیع می‌شود (تعداد ردیف قبلی زیاد می‌شود)؛ کالای سریال‌دار هر بار ردیف جدا می‌گیرد */
+  const seen = new Map(), rows = state.invMove.rows;
+  for(let i = 0; i<rows.length; i++){ const r = rows[i]; if(!r.productId || isSerialProduct(r.productId) || state.invMove.kind==='count') continue;
+    const k = String(r.productId);
+    if(seen.has(k)){ const t = rows[seen.get(k)]; t.qty = (+t.qty||0) + (+r.qty||1); showToast(`«${(invProduct(r.productId)||{}).name || 'کالا'}» از قبل در ردیف ${faDigits(seen.get(k)+1)} بود؛ تعدادها جمع شد`); rows.splice(i--, 1); if(!rows.length) rows.push(imEmptyRow()); } else seen.set(k, i); }
+  SF_DIRTY.closeInvMove = true; render(); }
 function imRowAdd(){ imReadDom(); state.invMove.rows.push(imEmptyRow()); SF_DIRTY.closeInvMove = true; render(); }
 function imRowDel(i){ imReadDom(); state.invMove.rows.splice(i, 1); if(!state.invMove.rows.length) state.invMove.rows.push(imEmptyRow()); SF_DIRTY.closeInvMove = true; render(); }
 /* انبارگردانی: همهٔ کالاهای انباری که هنوز در سند نیستند */
@@ -765,13 +772,6 @@ async function saveInvMove(){
     if(['opening','in','out'].includes(m.kind) && isSerialProduct(r.productId) && (r.serials||[]).length!==Math.round(r.qty)){ alert(`ردیف ${faDigits(i+1)}: کالای سریال‌دار است؛ برای ${faDigits(Math.round(r.qty))} عدد، همان تعداد سریال لازم است.`); return; }
     items.push({ productId:r.productId, qty:r.qty, unitCost:r.unitCost||0, serials:r.serials||[] });
   }
-  /* کالای سریال‌دار در سند انبار فقط یک ردیف دارد: ردیف‌های تکرارِ همان کالا یکی می‌شوند (تعداد و سریال‌ها جمع) */
-  { const seen = new Map(); let n = 0;
-    for(let i = 0; i<items.length; i++){ const it = items[i]; if(!isSerialProduct(it.productId)) continue;
-      const hit = seen.get(String(it.productId));
-      if(hit){ hit.qty = (hit.qty||0) + (it.qty||0); hit.serials = [...new Set([...(hit.serials||[]), ...(it.serials||[])])]; items.splice(i--, 1); n++; } else seen.set(String(it.productId), it); }
-    if(n){ const dup = items.find(it=>isSerialProduct(it.productId) && (it.serials||[]).length!==Math.round(it.qty)); if(dup){ alert('بعد از یکی‌کردن ردیف‌های تکراریِ کالای سریال‌دار، تعداد با شمار سریال‌ها نمی‌خواند؛ سریال‌ها را بررسی کنید.'); return; } showToast(`${fmtNum(n)} ردیف تکراریِ کالای سریال‌دار یکی شد`); } }
-  if(!items.length){ alert('حداقل یک ردیف کالا وارد کنید.'); return; }
   const wh = imVal('im-wh');
   const body = { kind:m.kind, year:imVal('cal-date-year-invm'), month:imVal('cal-date-month-invm'), day, warehouseId:wh, toWarehouseId:imVal('im-towh')||'', reason:imVal('im-reason')||'', note:imVal('im-note')||'', ownerId:imVal('im-owner')||'', refDoc: ['in','out'].includes(m.kind) ? (m.refDoc||'') : '', items };
   if(m.doc) body.doc = m.doc.docNo ? { year:parseFa(m.doc.year), docNo:m.doc.docNo } : m.doc.rows.length>1 ? { ids:m.doc.rows.map(r=>r.id) } : { id:m.doc.id };   /* سند قدیمی بی‌شماره (چندردیفی هم) قابل ویرایش است */

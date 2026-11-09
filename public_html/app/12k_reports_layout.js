@@ -112,6 +112,19 @@ RPT_ITEM.stageChart = ['stageChart', 'فرم‌ها به تفکیک مراحل',
     groups[g] = { key: (RPT_GROUPS[g] && RPT_GROUPS[g].key) || 'rep' + g[0].toUpperCase() + g.slice(1) + 'Tab', items };
   });
   Object.assign(RPT_GROUPS, groups);
+  /* فروش: ۴ گزارش «به تفکیک …» یک گزارش «تحلیل فروش» با نوار حالت شد (کالا · کارشناس · مشتری · فاکتور)؛ تخفیف‌ها و داشبورد می‌مانند. دسترسی هر حالت همان دسترسی قبلی گزارش خودش است. */
+  (function(){ const G = groups.sales; if(!G) return;
+    const modes = [['byProduct','کالا'], ['byExpert','کارشناس'], ['byCustomer','مشتری'], ['byInvoice','فاکتور']], by = {}; G.items.forEach(it=>{ by[it[0]] = it; });
+    const have = modes.filter(([id])=>by[id]); if(have.length<2) return;
+    const ok = ()=>have.some(([id])=>by[id][2]());
+    const fn = ()=>{ const avail = have.filter(([id])=>by[id][2]()); if(!avail.length) return '';
+      const cur = rptMode('rptSalesMode', avail);
+      RPT_MODE_BAR = rptModeHtml('rptSalesMode', avail).replace(/;render\(\)/g, ';state.rptDrill=null;render()'); RPT_MODE_TITLE = 'تحلیل فروش';
+      try{ return by[cur][3](); }finally{ RPT_MODE_BAR = ''; RPT_MODE_TITLE = ''; } };
+    const rest = G.items.filter(it=>!modes.some(([id])=>id===it[0]) && it[0]!=='seller');
+    const dash = rest.filter(it=>it[0]==='dash'), other = rest.filter(it=>it[0]!=='dash');
+    G.items = [...dash, ['analysis', 'تحلیل فروش', ok, fn], ...other];
+  })();
   const finTab = g => g==='treasury' || g==='statements';
   DOMAINS.reports.tabs = RPT_LAYOUT.map(([g, label])=>{
     const o = oldTabs[g];

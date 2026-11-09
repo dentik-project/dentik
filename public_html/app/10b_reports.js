@@ -44,7 +44,10 @@ const backBtnHtml = (js, label) => `<button type="button" class="back-btn" oncli
 const rptBack = (label) => backBtnHtml('state.rptDrill=null;render()', label);
 function rptNote(t){ return `<div class="tf-note" style="margin-bottom:10px">${t}</div>`; }
 /* فیلترهای حالت/سطح (inv-mode) از نوار ابزار جدا و به‌صورت نوار شیشه‌ای تمام‌عرض بالای جدول می‌آیند */
+/* گزارش ادغام‌شده (مثل «تحلیل فروش»): نوار حالت و عنوان را بالای گزارشِ حالت انتخاب‌شده می‌گذارد */
+let RPT_MODE_BAR = '', RPT_MODE_TITLE = '';
 function rptShell(title, body, extraTools){
+  if(RPT_MODE_BAR){ extraTools = RPT_MODE_BAR + (extraTools||''); } if(RPT_MODE_TITLE) title = RPT_MODE_TITLE;
   /* هر جزئیات یا ریز گزارش (rptDrill) دکمهٔ بازگشت دارد، حتی اگر خود گزارش نگذاشته باشد */
   let backBar = '';
   if(state.rptDrill){ extraTools = String(extraTools||'').replace(/<button type="button" class="back-btn"[\s\S]*?<\/button>/g, ''); if(HUB_CTX){ HUB_CTX.crumbBack = true; if(HUB_CTX.crumb) HUB_CTX.crumbLast = title; } else backBar = `<div class="back-bar">${rptBack()}</div>`; }

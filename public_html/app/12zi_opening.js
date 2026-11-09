@@ -41,6 +41,13 @@ async function openingBuild(Y){
     await loadFinData(); RPT_MEMO = null; showToast('سند افتتاحیه ساخته شد'); render();
   }catch(e){ alert(e.message || 'خطا در ساخت سند افتتاحیه'); }
 }
+/* کنترل: موجودی کالا در دفتر (۱۱۵۰) با ارزش موجودی انبار در پایان سال قبل */
+function openingStockCheck(Y){
+  const endK = (Y-1)*10000 + 1229; let inv = 0;
+  try{ const { st } = invCompute(); invStockProducts().forEach(p=>{ const s = st[p.id]; if(!s) return; const rows = s.rows.filter(e=>e.key<=endK); if(!rows.length) return; const last = rows[rows.length-1]; inv += Math.max(0, last.balance) * (last.unit||0); }); }catch(e){ return null; }
+  const led = openingLinesFor(Y).filter(l=>String(l.code)==='1150').reduce((t, l)=>t + l.debit - l.credit, 0);
+  return { led:Math.round(led), inv:Math.round(inv), diff:Math.round(led - inv) };
+}
 function openingPageHtml(){
   const ys = openingYears();
   const rows = ys.map(y=>{ const j = openJournalOf(y), n = j ? (j.lines||[]).length : 0, tot = j ? j.lines.reduce((t, l)=>t + (+l.debit||0), 0) : 0;
@@ -48,6 +55,7 @@ function openingPageHtml(){
       <td>${perm('journal.create') ? `<button class="btn ${j ? 'secondary' : ''} small" onclick="openingBuild(${y})">${j ? 'ساخت دوبارهٔ خودکار' : `ساخت از مانده‌های پایان ${faDigits(y-1)}`}</button>` : ''}</td></tr>`; }).join('');
   return pageShell({ title:'افتتاحیه', body:`
     <div class="card card-pad" style="padding:0"><table class="ln-tbl"><thead><tr><th>سال مالی</th><th>سند افتتاحیه</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="fin-dim" style="padding:20px">هنوز سندی نیست.</td></tr>'}</tbody></table></div>
+    <div class="card card-pad" style="padding:0;margin-top:14px"><table class="ln-tbl"><thead><tr><th>سال مالی</th><th>موجودی کالا در دفتر (۱۱۵۰)</th><th>ارزش موجودی انبار</th><th>اختلاف</th></tr></thead><tbody>${ys.map(y=>{ const c = openingStockCheck(y); return c ? `<tr><td class="num">${faDigits(y)} (پایان ${faDigits(y-1)})</td><td>${rptMoney(c.led)}</td><td>${rptMoney(c.inv)}</td><td>${c.diff ? `<span class="st-pill st-r">${rptMoney(c.diff)}</span>` : '<span class="st-pill st-g">یکی است</span>'}</td></tr>` : ''; }).join('')}</tbody></table></div>
     <div class="tf-note">سند افتتاحیه روز اول هر سال مالی، مانده‌های دائمی (دارایی‌ها، بدهی‌ها، سرمایه) را به تفکیک حساب و شخص می‌آورد و قابل ویرایش است؛ سود و زیان سال قبل در «سود (زیان) انباشته» می‌نشیند. دفتر برای هر سند افتتاحیه یک «سند اختتامیه» خودکار در پایان سال قبل می‌سازد؛ در گزارش‌های همان سال قبل دیده نمی‌شود. اگر بعد از ساخت، سندی در سال‌های قبل عوض شود، مانده‌ها با افتتاحیه فرق می‌کنند؛ «ساخت دوبارهٔ خودکار» را بزنید. موجودی اول دورهٔ کالا جدا و از «سند انبار › موجودی اول دوره» می‌آید.</div>` });
 }
 (function(){ const T = DOMAINS.acct && DOMAINS.acct.tabs; if(T) T.push(['opening', 'افتتاحیه', ()=>seeAny('journal') && FIN.allUnits, 'finance', ()=>finReady(openingPageHtml)]); })();

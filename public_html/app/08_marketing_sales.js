@@ -904,6 +904,17 @@ function selectProductForLine(idx, productId){
   syncSaleItemsFromDom();
   const p = PRODUCTS.find(x=>String(x.id)===String(productId));
   const old = state.saleLineItems[idx] || emptySaleLine();
+  /* کالای تکراری هنگام انتخاب تجمیع می‌شود: اگر همین کالا (بدون سریال) در ردیف دیگری هست، تعدادِ آن ردیف زیاد می‌شود و این ردیف حذف می‌شود؛ کالای سریال‌دار هر بار ردیف جدا می‌گیرد */
+  if(p && !isSerialProduct(productId)){
+    const j = state.saleLineItems.findIndex((x, i)=>i!==idx && x && String(x.productId)===String(productId));
+    if(j>=0){
+      state.saleLineItems[j] = { ...state.saleLineItems[j], qty:(+state.saleLineItems[j].qty||1) + (old.productId ? 0 : 1) };
+      state.saleLineItems.splice(idx, 1); state.saleLineItems = padSaleLines(state.saleLineItems);
+      render(); showToast(`«${p.name}» از قبل در ردیف ${faDigits(j+1)} بود؛ تعدادش یکی زیاد شد`);
+      const jj = j > idx ? j-1 : j; setTimeout(()=>{ const n = document.getElementById(`sale-item-${jj}-qty`); if(n){ n.focus(); n.select(); } }, 0);
+      return;
+    }
+  }
   const dw = warrantyForProduct(productId);   /* گارانتی پیش‌فرض دستهٔ کالا */
   state.saleLineItems[idx] = { ...old, productId:String(productId), productName: p? p.name : '', price: p? p.price : 0, qty: old.qty||1, warrantyId: old.productId===String(productId) ? old.warrantyId : (dw ? String(dw.id) : '') };
   if(dw && old.productId!==String(productId)) saleNoteAddWarranty(dw);
@@ -1151,9 +1162,9 @@ async function saveSaleModal(asType){
     if(it.productId && isSerialProduct(it.productId) && docType!=='proforma' && serialSplit(it.serial).length!==Math.round(it.qty)){ alert(`ردیف ${faDigits(+row.getAttribute('data-idx')+1)}: کالای سریال‌دار است؛ برای ${faDigits(Math.round(it.qty))} عدد، همان تعداد سریال وارد کنید.`); return; }
     items.push({ productId: it.productId||null, productName: product? product.name : (it.productName.trim()||'محصول'), serial:it.serial.trim(), warrantyId: it.warrantyId ? +it.warrantyId : null, price:it.price, qty:it.qty, discount: it.discount||0, warehouseId: saleWhCol() && it.whId && product && product.isStock!==false ? it.whId : '' });
   }
-  /* فاکتور فروش: کالای تکراری تجمیع می‌شود (همان کالا، قیمت، تخفیف، گارانتی و انبار ← یک ردیف با جمع تعداد و سریال‌ها) */
+  /* فاکتور فروش: کالای بدون سریالِ تکراری تجمیع می‌شود (همان کالا، قیمت، تخفیف، گارانتی و انبار)؛ کالای سریال‌دار هر ردیفش جدا می‌ماند */
   { const by = new Map(), merged = []; let n = 0;
-    items.forEach(it=>{ if(!it.productId){ merged.push(it); return; }
+    items.forEach(it=>{ if(!it.productId || isSerialProduct(it.productId)){ merged.push(it); return; }
       const k = [it.productId, it.price, it.discount, it.warrantyId||'', it.warehouseId||''].join('|'), hit = by.get(k);
       if(hit){ hit.qty += it.qty; hit.serial = [hit.serial, it.serial].filter(Boolean).join('\n'); n++; } else { by.set(k, it); merged.push(it); } });
     if(n){ items.length = 0; items.push(...merged); showToast(`${fmtNum(n)} ردیف تکراری تجمیع شد`); } }
