@@ -38,6 +38,8 @@ const FIN_CAT_TYPES = [['expense','هزینه'],['income','درآمد'],['balanc
 const finCanCreate = kind => perm(`${kind}.create`);
 /* معینِ تفصیل‌پذیر: انتخاب طرف حساب (تفصیلی) روی آن اجباری است. پیش‌فرض: دریافتنی، پرداختنی، حقوق پرداختنی، مساعده و حساب شرکا؛ با کلید «تفصیل‌پذیر» در فرم سرفصل عوض می‌شود */
 const FIN_DETAIL_DEFAULT = ['1130', '2110', '2130', '1170'];
+/* معینِ ثابت (بدون ردیف سرفصل): ویرایش‌شدهٔ کاربر، وگرنه پیش‌فرض */
+function finCodeIsDetail(code){ const o = (FIN.coaOv||{})[String(code)]; return o && o.detail!==null && o.detail!==undefined ? o.detail : FIN_DETAIL_DEFAULT.includes(String(code)); }
 function finCatIsDetail(c){
   if(!c) return false;
   if(c.detail===true || c.detail===false) return c.detail;
@@ -80,6 +82,9 @@ async function loadFinData(){
     FIN.payroll = digitsIn(d.payroll||[]).map(p=>({ year:p.year, month:p.month, key:+p.date_key||0, employeeId:+p.employee_id, personId:+p.person_id||0, name:p.full_name||'', unitId:+p.unit_id||0,
       salary:+p.salary||0, commission:+p.commission||0, bonus:+p.bonus||0, advance:+p.advance||0, net:+p.net||0 }));
     if(d.assets && typeof assetMap==='function') assetMap(d.assets, d.assetEvents);
+    /* حساب‌های معینِ ثابت: نام و تفصیل‌پذیری قابل ویرایش (0132) */
+    FIN.coaOv = {}; (d.coaOv||[]).forEach(o=>{ FIN.coaOv[String(o.code)] = { name:o.name||'', detail:o.detail===null||o.detail===undefined ? null : +o.detail===1 }; });
+    Object.values(RPT_ACC).forEach(a=>{ if(!a._orig) a._orig = a[1]; const o = FIN.coaOv[a[0]]; a[1] = o && o.name ? o.name : a._orig; });
     FIN.coa = (d.coa||[]).map(c=>({ id:+c.id, code:String(c.code), name:c.name||'', level:+c.level||String(c.code).length }));
     if(FIN.settings.vatRate!==undefined) FIN_VAT = +FIN.settings.vatRate||0;
   }catch(e){ FIN.ready = false; FIN.readyError = (e && e.message) || ""; }
@@ -399,7 +404,7 @@ function finTxnCanEdit(t){
   if(t.lockedAt || t.reconciled) return false;   /* تأییدشده: تا لغو تأیید فقط‌خواندنی */
   if(finLockKey() && t.key<=finLockKey()) return false;
   if(!perm(`${t.kind}.edit`) || !inScope(t)) return false;
-  return !t.createdBy || perm('finScope.others') || (state.authUser && t.createdBy===String(state.authUser.id));   /* سند منتقل‌شده از نرم‌افزار قبلی ثبت‌کننده ندارد: با دسترسی ویرایش همان سند قابل ویرایش است */
+  return true;   /* هر کسی که دسترسی ویرایش این نوع سند را دارد (و سند در دامنهٔ دیدش است) می‌تواند ویرایش کند؛ ثبت‌کننده مهم نیست */
 }
 /* چرا فرم فقط‌خواندنی است؟ (بدون این توضیح، دکمهٔ ثبت بی‌صدا نمی‌آمد) */
 function finTxnRoReason(t){
@@ -409,7 +414,6 @@ function finTxnRoReason(t){
   if(finLockKey() && t.key<=finLockKey()) return 'تاریخ سند در دورهٔ قفل‌شده (حسابداری › تنظیمات) است.';
   if(!perm(`${t.kind}.edit`)) return `دسترسی «ویرایش ${finKindLabel(t.kind)}» را ندارید.`;
   if(!inScope(t)) return 'این سند خارج از دامنهٔ مشاهدهٔ شماست (فقط خودتان یا تیمتان).';
-  if(!finTxnCanEdit(t)) return 'این سند را شخص دیگری ثبت کرده؛ برای ویرایش، دسترسی «ویرایش اسناد دیگران» (finScope.others) لازم است.';
   return '';
 }
 function finBudgetBarHtml(st, amount){

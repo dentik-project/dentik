@@ -23,9 +23,9 @@ function finCoaHtml(){
   const coa = FIN.coa || [], leaves = coaLeaves(), ed = coaCan();
   const groups = coa.filter(x=>x.level===1), kols = coa.filter(x=>x.level===2);
   const btn = (label, oc) => ed ? `<button type="button" class="btn secondary small" onclick="event.stopPropagation();${oc}">${label}</button>` : '';
-  const leafRow = l => `<div class="mn-row coa-row coa-l3 ${l.cat && !l.cat.active ? 'off' : ''}" ${l.cat && ed ? `onclick="openFinCat(${l.cat.id})"` : ''}>
+  const leafRow = l => `<div class="mn-row coa-row coa-l3 ${l.cat && !l.cat.active ? 'off' : ''}" ${ed ? (l.cat ? `onclick="openFinCat(${l.cat.id})"` : `onclick="openCoaSys('${l.code}')"`) : ''}>
       <span class="coa-code num">${faDigits(l.code)}</span><span class="coa-name">${l.name}</span>
-      <span class="coa-flag">${l.sys ? stPill('سیستمی', 'n') : l.cat && l.cat.sys ? stPill('سیستمی', 'n') : ''}${l.cat && l.cat.ctrl ? stPill('کنترلی', 'a') : ''}${l.cat && !l.cat.active ? stPill('غیرفعال', 'n') : ''}</span></div>`;
+      <span class="coa-flag">${(l.cat ? finCatIsDetail(l.cat) : finCodeIsDetail(l.code)) ? stPill('تفصیل‌پذیر', 'b') : ''}${l.cat && l.cat.ctrl ? stPill('کنترلی', 'a') : ''}${l.cat && !l.cat.active ? stPill('غیرفعال', 'n') : ''}</span></div>`;
   const placed = new Set();
   /* جست‌وجو در درخت: کد یا نام حساب؛ با جست‌وجو شاخه‌های هم‌خوان باز می‌شوند */
   const qt = srchTokens(state.coaQ || ''), hit = x => srchMatch([x.code, x.name], qt);
@@ -51,7 +51,23 @@ function finCoaHtml(){
     <div class="dt-wrap" id="dt-src-coaTree"><div class="dt-card"><div class="dt-bar">${dtTitleHtml('درخت حساب‌ها', leaves.length)}<div class="dt-bar-r"><!--DT_PAGE_TOOLS--></div></div>
       <div class="coa-tree coa-in-card">${body}
       ${orphan.length ? `<div class="coa-group"><div class="mn-row coa-row coa-l1"><span class="coa-code"></span><span class="coa-name">بدون حساب کل</span></div>${orphan.map(leafRow).join('')}</div>` : ''}</div></div></div>
-    <div class="tf-note">کدینگ سه‌سطحی: گروه (یک رقم) › حساب کل (دو رقم) › حساب معین (چهار رقم، همان سرفصل‌ها). هر معین با دو رقم اول کدش زیر حساب کل می‌آید. حساب‌های «سیستمی» را نرم‌افزار خودش سند می‌زند. روی هر ردیف بزنید تا ویرایش شود.</div>` });
+    <div class="tf-note">کدینگ سه‌سطحی: گروه (یک رقم) › حساب کل (دو رقم) › حساب معین (چهار رقم، همان سرفصل‌ها). هر معین با دو رقم اول کدش زیر حساب کل می‌آید. برچسب «تفصیل‌پذیر» یعنی در دریافت، پرداخت و سند دستی انتخاب طرف حساب روی آن اجباری است. همهٔ حساب‌ها قابل ویرایش‌اند؛ روی هر ردیف بزنید.</div>` });
+}
+/* معینِ ثابت (دریافتنی، پرداختنی، موجودی، …): نام و تفصیل‌پذیری */
+function openCoaSys(code){ sfForgetInputs('closeCoaSys'); state.coaSys = String(code); render(); }
+function closeCoaSys(){ state.coaSys = null; render(); }
+function coaSysFormHtml(){
+  if(!state.coaSys) return '';
+  const code = state.coaSys, a = Object.values(RPT_ACC).find(x=>x[0]===code); if(!a){ state.coaSys = null; return ''; }
+  return stdFormHtml({ entity:'حساب معین', isEdit:true, name:`${faDigits(code)} — ${a[1]}`, width:520, noPrint:true, noAutoSave:true, onSave:'saveCoaSys()', onClose:'closeCoaSys', body:`
+    <div class="field"><label>نام حساب</label><input id="cs-name" value="${String(a[1]).replace(/"/g,'&quot;')}"/></div>
+    <div class="field"><label>تفصیل</label><label class="fin-check"><input type="checkbox" id="cs-detail" ${finCodeIsDetail(code) ? 'checked' : ''}/> تفصیل‌پذیر — در دریافت، پرداخت و سند دستی انتخاب طرف حساب (تفصیلی) اجباری است</label></div>
+    <div class="de-hint">کد حساب (${faDigits(code)}) ثابت است چون گزارش‌ها و سندهای خودکار با آن کار می‌کنند؛ نام و تفصیل‌پذیری آزاد است.</div>` });
+}
+async function saveCoaSys(){
+  const code = state.coaSys, name = (document.getElementById('cs-name')||{}).value || '';
+  try{ await api('fin_coa_ov_save', { method:'POST', body:{ code, name:name.trim(), detail:(document.getElementById('cs-detail')||{}).checked } }); await loadFinData(); RPT_MEMO = null; state.coaSys = null; render(); showToast('ثبت شد'); return true; }
+  catch(e){ alert(e.message || 'خطا در ثبت'); return false; }
 }
 function openCoa(id, parentCode){ sfForgetInputs('closeCoa'); state.coaForm = id==='new' ? { parent:parentCode||'' } : +id; render(); }
 function closeCoa(){ state.coaForm = null; render(); }
@@ -141,7 +157,7 @@ function fjNoDetail(code){
 function fjDetailable(code){
   const c = String(code||''); if(!c || fjNoDetail(c)) return false;
   const leaf = coaLeaves().find(x=>x.code===c);
-  return leaf && leaf.cat ? finCatIsDetail(leaf.cat) : FIN_DETAIL_DEFAULT.includes(c);
+  return leaf && leaf.cat ? finCatIsDetail(leaf.cat) : finCodeIsDetail(c);
 }
 /* سندهای دستیِ قبلی که روی این حساب‌ها تفصیل دارند: برای اصلاح فهرست می‌شوند */
 function fjDetailViolations(){

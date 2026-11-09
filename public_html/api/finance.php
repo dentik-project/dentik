@@ -16,6 +16,29 @@ function fin_cat_is_detail($pdo, $catId) {
     if ($c['detail'] !== null) return (int)$c['detail'] === 1;
     return in_array((string)$c['code'], ['1130', '2110', '2130', '1170'], true) || mb_strpos((string)$c['name'], 'شرکا') !== false;
 }
+// دریافت/پرداخت منتقل‌شده از نرم‌افزار قبلی دو رکورد جدا دارد: خودِ تراکنش و «سند حسابداری» (fin_journals.legacy=1) که دفتر از آن ساخته می‌شود.
+// ویرایش تراکنش تا حالا روی دفتر اثر نداشت (تاریخ، مبلغ و شخص همان قبلی می‌ماند). حالا:
+//  - سند ساده (یک تراکنش + سند دو ردیفی با همان مبلغ): سند قدیمی کنار می‌رود و تراکنش «بومی» می‌شود؛ دفتر از خودِ تراکنش ساخته می‌شود و همهٔ ویرایش‌ها اثر دارد.
+//  - سند چندطرفه (مثلاً یک سند پرداخت به چند نفر): ساختارش دست نمی‌خورد؛ فقط تاریخ سند قدیمی و تراکنش‌های همان سند همراه می‌شوند.
+function fin_legacy_txn_sync($pdo, $old, $id, $dk, $year, $month, $day, $person) {
+    try {
+        $ref = (string)$old['legacy_ref']; if ($ref === '') return;
+        $js = $pdo->prepare("SELECT id FROM fin_journals WHERE legacy=1 AND legacy_ref=?"); $js->execute([$ref]); $jids = array_map('intval', $js->fetchAll(PDO::FETCH_COLUMN));
+        $tc = $pdo->prepare("SELECT COUNT(*) FROM fin_transactions WHERE legacy=1 AND legacy_ref=?"); $tc->execute([$ref]); $nTx = (int)$tc->fetchColumn();
+        if (count($jids) === 1 && $nTx === 1) {
+            $ls = $pdo->prepare("SELECT debit, credit FROM fin_journal_lines WHERE journal_id=?"); $ls->execute([$jids[0]]); $L = $ls->fetchAll();
+            $amt = (int)$old['amount'];
+            if (count($L) === 2 && max((int)$L[0]['debit'], (int)$L[0]['credit'], (int)$L[1]['debit'], (int)$L[1]['credit']) === $amt && ((int)$L[0]['debit'] + (int)$L[1]['debit']) === $amt) {
+                $pdo->prepare("DELETE FROM fin_journal_lines WHERE journal_id=?")->execute([$jids[0]]);
+                $pdo->prepare("DELETE FROM fin_journals WHERE id=?")->execute([$jids[0]]);
+                $pdo->prepare("UPDATE fin_transactions SET legacy=0 WHERE id=?")->execute([(int)$id]);
+                return;
+            }
+        }
+        foreach ($jids as $jid) $pdo->prepare("UPDATE fin_journals SET year=?, month=?, day=?, date_key=? WHERE id=?")->execute([$year, $month, $day, $dk, $jid]);
+        $pdo->prepare("UPDATE fin_transactions SET year=?, month=?, day=?, date_key=? WHERE legacy=1 AND legacy_ref=? AND id<>?")->execute([$year, $month, $day, $dk, $ref, (int)$id]);
+    } catch (PDOException $e) { /* بی‌صدا: ویرایش خودِ تراکنش ثبت شده است */ }
+}
 function fin_cat_allowed($pdo, $catId) {
     return true;   // واحد از پرداخت حذف شد: همهٔ سرفصل‌ها برای همه
     if (fin_all_units($pdo)) return true;
@@ -131,6 +154,7 @@ switch ($action) {
             $out['categories'] = $pdo->query("SELECT * FROM fin_categories ORDER BY sort_order, id")->fetchAll();
             $out['settings'] = $pdo->query("SELECT k, v FROM fin_settings")->fetchAll(PDO::FETCH_KEY_PAIR);
             try { $out['coa'] = $pdo->query("SELECT * FROM fin_coa ORDER BY code")->fetchAll(); } catch (PDOException $e) { $out['coa'] = []; }   // 0011
+            try { $out['coaOv'] = $pdo->query("SELECT code, name, detail FROM fin_coa_overrides")->fetchAll(); } catch (PDOException $e) { $out['coaOv'] = []; }   // 0132
             if ($all) {   // سندهای دستی (0012) — فقط برای کسی که همهٔ واحدها را می‌بیند
                 try {
                     $out['journals'] = $pdo->query("SELECT * FROM fin_journals ORDER BY date_key, id")->fetchAll();
@@ -193,7 +217,7 @@ switch ($action) {
             if (!$chequeOnly) {
                 need($pdo, $old['kind'] . '.edit');
                 if ($kind !== $old['kind']) need($pdo, "$kind.create");
-                if ((int)$old['created_by'] && (int)$old['created_by'] !== (int)$_SESSION['user_id']) { need($pdo, 'finScope.others'); need_scope($pdo, $old['kind'], $old['created_by']); }
+                need_scope($pdo, $old['kind'], $old['created_by']);
             }
             if ($old['unit_id'] !== null && !fin_all_units($pdo) && (int)$old['unit_id'] !== fin_my_unit($pdo)) fail('این سند مربوط به واحد دیگری است', 403);
         } else need($pdo, "$kind.create");
@@ -244,6 +268,7 @@ switch ($action) {
                     $st = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_transactions WHERE year=? AND id<>?"); $st->execute([$year, $id]);
                     $pdo->prepare("UPDATE fin_transactions SET doc_no=? WHERE id=?")->execute([(int)$st->fetchColumn(), $id]);
                 }
+                if (!empty($old['legacy'])) fin_legacy_txn_sync($pdo, $old, $id, $dk, $year, $in['month'], fa2en($in['day']), $person);
                 if ($kind !== 'transfer') doc_approval_touch($pdo, 'fin_transactions', $id, $kind === 'receipt' ? 'receipt' : 'payment', false);
                 fin_txn_link_purchase($pdo, $id, $kind, $in);
                 fin_txn_cc($pdo, $id, $in, $kind);
@@ -320,7 +345,7 @@ switch ($action) {
         $old = $st->fetch();
         if (!$old) reply(['ok' => true]);
         need($pdo, $old['kind'] . '.delete');
-        if ((int)$old['created_by'] && (int)$old['created_by'] !== (int)$_SESSION['user_id']) { need($pdo, 'finScope.others'); need_scope($pdo, $old['kind'], $old['created_by']); }
+        need_scope($pdo, $old['kind'], $old['created_by']);
         if ($old['unit_id'] !== null && !fin_all_units($pdo) && (int)$old['unit_id'] !== fin_my_unit($pdo)) fail('این سند مربوط به واحد دیگری است', 403);
         $lock = fin_lock_key($pdo);
         if ($lock && (int)$old['date_key'] <= $lock) fail('اسناد تا تاریخ قفل دوره بسته شده‌اند و قابل حذف نیستند');
@@ -554,6 +579,16 @@ switch ($action) {
         reply(['ok' => true]);
     }
     // ---------- درخت حساب‌ها (0011): گروه (۱ رقم) و کل (۲ رقم)؛ معین‌ها همان سرفصل‌ها هستند ----------
+    // نام و تفصیل‌پذیریِ حساب‌های معینِ ثابت (0132)
+    case 'fin_coa_ov_save': {
+        need($pdo, 'coa.edit');
+        $in = input(); $code = preg_replace('/\D/', '', fa2en((string)($in['code'] ?? ''))); if (strlen($code) < 3) fail('کد حساب نامعتبر است');
+        $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 160);
+        $detail = array_key_exists('detail', $in) && $in['detail'] !== null && $in['detail'] !== '' ? (empty($in['detail']) ? 0 : 1) : null;
+        try { $pdo->prepare("INSERT INTO fin_coa_overrides (code, name, detail) VALUES (?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name), detail=VALUES(detail)")->execute([$code, $name !== '' ? $name : null, $detail]); }
+        catch (PDOException $e) { fail('اول مایگریشن 0132 را از «تنظیمات › دیتابیس» اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
     case 'fin_coa_save': {
         need($pdo, 'coa.edit');
         $in = input();

@@ -1151,6 +1151,12 @@ async function saveSaleModal(asType){
     if(it.productId && isSerialProduct(it.productId) && docType!=='proforma' && serialSplit(it.serial).length!==Math.round(it.qty)){ alert(`ردیف ${faDigits(+row.getAttribute('data-idx')+1)}: کالای سریال‌دار است؛ برای ${faDigits(Math.round(it.qty))} عدد، همان تعداد سریال وارد کنید.`); return; }
     items.push({ productId: it.productId||null, productName: product? product.name : (it.productName.trim()||'محصول'), serial:it.serial.trim(), warrantyId: it.warrantyId ? +it.warrantyId : null, price:it.price, qty:it.qty, discount: it.discount||0, warehouseId: saleWhCol() && it.whId && product && product.isStock!==false ? it.whId : '' });
   }
+  /* فاکتور فروش: کالای تکراری تجمیع می‌شود (همان کالا، قیمت، تخفیف، گارانتی و انبار ← یک ردیف با جمع تعداد و سریال‌ها) */
+  { const by = new Map(), merged = []; let n = 0;
+    items.forEach(it=>{ if(!it.productId){ merged.push(it); return; }
+      const k = [it.productId, it.price, it.discount, it.warrantyId||'', it.warehouseId||''].join('|'), hit = by.get(k);
+      if(hit){ hit.qty += it.qty; hit.serial = [hit.serial, it.serial].filter(Boolean).join('\n'); n++; } else { by.set(k, it); merged.push(it); } });
+    if(n){ items.length = 0; items.push(...merged); showToast(`${fmtNum(n)} ردیف تکراری تجمیع شد`); } }
   if(!items.length){ alert('حداقل یک ردیف با مبلغ واحد معتبر وارد کنید.'); return; }
   /* فروش بیش از موجودی فقط هشدار می‌دهد */
   const wh = (document.getElementById('sale-wh')||{}).value || '';

@@ -162,7 +162,8 @@ function rptLegacyIdx(){
 function rptLegacySrc(e){
   const r = e.ref || {}; if(e.kind!=='manual' || !r.legacy) return null;
   const I = rptLegacyIdx(), d = toLatinDigits(r.description||'');
-  if(['receipt','payment','transfer'].includes(e.type)){ const t = I.txn.get(String(r.legacyRef || r.docNo)); if(t) return { kind:'txn', id:t.id }; }
+  /* سند چندطرفه (چند شخص در یک سند پرداخت/دریافت): تراکنش قدیمی جمع کل سند را بدون شخص دارد؛ ردیف شخص باید خود سند حسابداری را باز کند، نه جمع کل */
+  if(['receipt','payment','transfer'].includes(e.type)){ const t = I.txn.get(String(r.legacyRef || r.docNo)); if(t && (t.personId || e.type==='transfer')) return { kind:'txn', id:t.id }; }
   let m = d.match(/فاکتور (فروش|خرید)\s*#?\s*(?:شماره)?\s*([A-Za-z]?[\d-]+)/) || d.match(/فاکتور شماره\s*([\d-]+)/);
   if(m){ const no = m.length===3 ? m[2] : m[1], buy = m.length===3 ? m[1]==='خرید' : e.type==='purchase' || e.type==='purReturn';
     if(buy){ const p = I.pur.get(no + '|' + (e.type==='purReturn' ? 'r' : '')) || I.pur.get(no + '|'); if(p) return { kind:'purchase', id:p.id }; }

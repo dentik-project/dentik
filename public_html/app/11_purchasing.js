@@ -765,6 +765,12 @@ async function saveInvMove(){
     if(['opening','in','out'].includes(m.kind) && isSerialProduct(r.productId) && (r.serials||[]).length!==Math.round(r.qty)){ alert(`ردیف ${faDigits(i+1)}: کالای سریال‌دار است؛ برای ${faDigits(Math.round(r.qty))} عدد، همان تعداد سریال لازم است.`); return; }
     items.push({ productId:r.productId, qty:r.qty, unitCost:r.unitCost||0, serials:r.serials||[] });
   }
+  /* کالای سریال‌دار در سند انبار فقط یک ردیف دارد: ردیف‌های تکرارِ همان کالا یکی می‌شوند (تعداد و سریال‌ها جمع) */
+  { const seen = new Map(); let n = 0;
+    for(let i = 0; i<items.length; i++){ const it = items[i]; if(!isSerialProduct(it.productId)) continue;
+      const hit = seen.get(String(it.productId));
+      if(hit){ hit.qty = (hit.qty||0) + (it.qty||0); hit.serials = [...new Set([...(hit.serials||[]), ...(it.serials||[])])]; items.splice(i--, 1); n++; } else seen.set(String(it.productId), it); }
+    if(n){ const dup = items.find(it=>isSerialProduct(it.productId) && (it.serials||[]).length!==Math.round(it.qty)); if(dup){ alert('بعد از یکی‌کردن ردیف‌های تکراریِ کالای سریال‌دار، تعداد با شمار سریال‌ها نمی‌خواند؛ سریال‌ها را بررسی کنید.'); return; } showToast(`${fmtNum(n)} ردیف تکراریِ کالای سریال‌دار یکی شد`); } }
   if(!items.length){ alert('حداقل یک ردیف کالا وارد کنید.'); return; }
   const wh = imVal('im-wh');
   const body = { kind:m.kind, year:imVal('cal-date-year-invm'), month:imVal('cal-date-month-invm'), day, warehouseId:wh, toWarehouseId:imVal('im-towh')||'', reason:imVal('im-reason')||'', note:imVal('im-note')||'', ownerId:imVal('im-owner')||'', refDoc: ['in','out'].includes(m.kind) ? (m.refDoc||'') : '', items };

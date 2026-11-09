@@ -892,9 +892,10 @@ function toggleFeedbackDone(id){
   if(f.status==='done') setFeedbackStatus(id, 'in_progress'); else openResolveFeedbackModal(id);
 }
 function pageFeedbackAdmin(){
-  /* تب اول «همه»: همهٔ تیکت‌ها با هم؛ بعدش هر وضعیت */
-  const tabs = [['all', `همه <span style="color:var(--ink-faint);font-weight:600">(${fmtNum(FEEDBACK_LIST.length)})</span>`], ...Object.entries(FEEDBACK_STATUS).map(([status,title])=>[status, `${title} <span style="color:var(--ink-faint);font-weight:600">(${fmtNum(FEEDBACK_LIST.filter(f=>f.status===status).length)})</span>`])];
-  const activeTab = state.feedbackAdminTab || 'all';
+  /* تب اول «جاری»: همهٔ تیکت‌ها جز انجام‌شده و ردشده؛ بعدش هر وضعیت */
+  const isCur = f=>f.status!=='done' && f.status!=='cancelled';
+  const tabs = [['current', `جاری <span style="color:var(--ink-faint);font-weight:600">(${fmtNum(FEEDBACK_LIST.filter(isCur).length)})</span>`], ...Object.entries(FEEDBACK_STATUS).map(([status,title])=>[status, `${title} <span style="color:var(--ink-faint);font-weight:600">(${fmtNum(FEEDBACK_LIST.filter(f=>f.status===status).length)})</span>`])];
+  const activeTab = state.feedbackAdminTab || 'current';
   if(!state.fbAdminRangeMode){
     state.fbAdminRangeMode = 'year';
     const today = getCurrentPersianYMD();
@@ -902,7 +903,7 @@ function pageFeedbackAdmin(){
     state.fbAdminDateTo = {year:today.year, month:MONTHS[11], day:fmtNum(calendarMonthLength(MONTHS[11]))};
   }
   const from = state.fbAdminDateFrom, to = state.fbAdminDateTo;
-  const items = FEEDBACK_LIST.filter(f=>activeTab==='all' || f.status===activeTab)
+  const items = FEEDBACK_LIST.filter(f=>activeTab==='current' ? isCur(f) : f.status===activeTab)
     .filter(f=> !f.year || ((!from || compareYMD(f.year,f.month,f.day, from.year,from.month,from.day)>=0) && (!to || compareYMD(f.year,f.month,f.day, to.year,to.month,to.day)<=0)))
     .sort((a,b)=>(FB_PRI_RANK[b.priority||'medium'] - FB_PRI_RANK[a.priority||'medium']) || compareYMD(b.year,b.month,b.day, a.year,a.month,a.day));   /* اولویت زیاد اول، بعد تازه‌ترها */
   const dateOf = f => f.year? fmtDateShort(f.day,f.month,f.year) : '—';
