@@ -29,11 +29,13 @@ function rptPersonItemsLedgerHtml(pid){
   rows.push({ isOpen:true, no:'', typ:'مانده اول دوره', what:D.openDoc ? 'شامل سند افتتاحیه' : '', qty:'', debit:Math.max(0, D.open), credit:Math.max(0, -D.open), key:P.a });
   D.rows.forEach(r=>{ const e = r.e, T = Math.round(r.debit - r.credit), typ = PL_TYPE[e.type] || 'سند', no = e.num || '', ref = e.ref || {};
     const push = (what, qty, amt, extra) => rows.push(Object.assign({ e, no, typ, what, qty, debit:amt>0 ? amt : 0, credit:amt<0 ? -amt : 0, key:e.key }, extra||{}));
-    let items = [];
-    if(e.kind==='sale' && !ref.warranty && ref.id){ const cfg = saleCfgOf(ref), sg = T<0 ? -1 : 1;
-      items = saleItemsFor(ref.id).map(i=>[i.productName || (invProduct(i.productId)||{}).name || 'کالا', Math.abs(i.qty||0), sg*Math.round(Math.abs(saleLineCalc ? (saleLineCalc(i, cfg).base||0) : (i.qty*i.price)))]); }
-    else if(e.kind==='purchase' && ref.id){ const sg = T<0 ? -1 : 1;
-      items = invItemsOf(ref.id).map(i=>[i.kind==='stock' ? ((invProduct(i.productId)||{}).name || 'کالا') : catShort((finCat(i.catId)||{}).name || 'هزینه'), Math.abs(i.qty||0), sg*Math.round(Math.abs(invGross(i)))]); }
+    let items = [], sref = null, pref = null;
+    if(e.kind==='sale') sref = ref; else if(e.kind==='purchase') pref = ref;
+    else if(e.kind==='manual' && ref.legacy){ const L = rptLegacySrc(e, pid); if(L && L.kind==='sale') sref = saleById(L.id); else if(L && L.kind==='purchase') pref = (INV.purchases||[]).find(x=>x.id===L.id); }   /* فاکتور منتقل‌شده: اقلام از خود فاکتور */
+    if(sref && !sref.warranty && sref.id){ const cfg = saleCfgOf(sref), sg = T<0 ? -1 : 1;
+      items = saleItemsFor(sref.id).map(i=>[i.productName || (invProduct(i.productId)||{}).name || 'کالا', Math.abs(i.qty||0), sg*Math.round(Math.abs(saleLineCalc ? (saleLineCalc(i, cfg).base||0) : (i.qty*i.price)))]); }
+    else if(pref && pref.id){ const sg = T<0 ? -1 : 1;
+      items = invItemsOf(pref.id).map(i=>[i.kind==='stock' ? ((invProduct(i.productId)||{}).name || 'کالا') : catShort((finCat(i.catId)||{}).name || 'هزینه'), Math.abs(i.qty||0), sg*Math.round(Math.abs(invGross(i)))]); }
     if(items.length){ items.forEach(([w, q, a])=>push(w, q, a)); const rest = T - items.reduce((t, x)=>t + x[2], 0); if(rest) push('تخفیف، مالیات و تعدیل', '', rest); }
     else push(e.desc || typ, '', T); });
   let run = 0; rows.forEach(r=>{ run += r.debit - r.credit; r.bal = run; });

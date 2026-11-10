@@ -119,7 +119,7 @@ function rptIncomeTaxHtml(){
   ];
   const ed = perm('finSettings.edit');
   const rateTool = ed ? `<label class="pg-ctl dt-right" style="gap:6px">نرخ ٪<input class="num" style="width:48px;border:0;background:transparent" value="${faDigits(rate)}" onchange="finSaveSettings({ incomeTaxRate: toLatinDigits(this.value).replace(/[^0-9.]/g,'') })"/></label>` : '';
-  return pageShell({ title:'مالیات بر عملکرد', tools:`${rptYearPick('rptItYear')}${rateTool}`, body:`${rptKpis([dbKpi('سود قبل از مالیات', fmtToman(year.pbt), `سال ${y}`), dbKpi('مالیات برآوردی', fmtToman(year.tax), `نرخ ${faDigits(rate)}٪`), dbKpi('سود پس از مالیات', fmtToman(year.net), '')])}
+  return pageShell({ title:'مالیات بر عملکرد', tools:`${rptYearPick('rptItYear')}${rateTool}`, body:`${rptModeSegHtml()}${rptKpis([dbKpi('سود قبل از مالیات', fmtToman(year.pbt), `سال ${y}`), dbKpi('مالیات برآوردی', fmtToman(year.tax), `نرخ ${faDigits(rate)}٪`), dbKpi('سود پس از مالیات', fmtToman(year.net), '')])}
     ${dentikTable('rptIncomeTax', { cols, list:rows, totals:true, paging:false, emptyText:'' })}
     ${rptNote('برآورد مالیات بر عملکرد از سود قبل از مالیات دفاتر همین نرم‌افزار (نرخ پیش‌فرض ۲۵٪ مالیات شرکت‌ها؛ قابل تغییر). معافیت‌ها، هزینه‌های غیرقابل‌قبول و تعدیلات مالیاتی در نظر گرفته نشده‌اند.')}` });
 }

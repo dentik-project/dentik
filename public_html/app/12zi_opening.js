@@ -48,6 +48,14 @@ function openingStockCheck(Y){
   const led = openingLinesFor(Y).filter(l=>String(l.code)==='1150').reduce((t, l)=>t + l.debit - l.credit, 0);
   return { led:Math.round(led), inv:Math.round(inv), diff:Math.round(led - inv) };
 }
+/* کنترل پیوند: هر سند حسابداریِ منتقل‌شده از نرم‌افزار قبلی که فاکتور/دریافت/پرداخت اصلی‌اش پیدا نشود با کلیک «سند دستی» باز می‌کند و اقلام ندارد */
+function legacyLinkCheck(){
+  const kinds = { sale:'فاکتور فروش', saleReturn:'برگشت از فروش', purchase:'فاکتور خرید', purReturn:'برگشت از خرید', receipt:'دریافت', payment:'پرداخت' }, st = {}, miss = [];
+  rptLedger().entries.forEach(e=>{ if(e.kind!=='manual' || !e.ref || !e.ref.legacy || !kinds[e.type]) return;
+    const r = st[e.type] || (st[e.type] = { n:0, ok:0 }); r.n++;
+    if(rptLegacySrc(e)) r.ok++; else miss.push(e); });
+  return { st, kinds, miss };
+}
 function openingPageHtml(){
   const ys = openingYears();
   const rows = ys.map(y=>{ const j = openJournalOf(y), n = j ? (j.lines||[]).length : 0, tot = j ? j.lines.reduce((t, l)=>t + (+l.debit||0), 0) : 0;
@@ -56,6 +64,10 @@ function openingPageHtml(){
   return pageShell({ title:'افتتاحیه', body:`
     <div class="card card-pad" style="padding:0"><table class="ln-tbl"><thead><tr><th>سال مالی</th><th>سند افتتاحیه</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="fin-dim" style="padding:20px">هنوز سندی نیست.</td></tr>'}</tbody></table></div>
     <div class="card card-pad" style="padding:0;margin-top:14px"><table class="ln-tbl"><thead><tr><th>سال مالی</th><th>موجودی کالا در دفتر (۱۱۵۰)</th><th>ارزش موجودی انبار</th><th>اختلاف</th></tr></thead><tbody>${ys.map(y=>{ const c = openingStockCheck(y); return c ? `<tr><td class="num">${faDigits(y)} (پایان ${faDigits(y-1)})</td><td>${rptMoney(c.led)}</td><td>${rptMoney(c.inv)}</td><td>${c.diff ? `<span class="st-pill st-r">${rptMoney(c.diff)}</span>` : '<span class="st-pill st-g">یکی است</span>'}</td></tr>` : ''; }).join('')}</tbody></table></div>
+${(()=>{ const C = legacyLinkCheck(), rows = Object.keys(C.st).map(k=>`<tr><td>${C.kinds[k]}</td><td class="num">${fmtNum(C.st[k].n)}</td><td class="num">${fmtNum(C.st[k].ok)}</td><td>${C.st[k].n-C.st[k].ok ? `<span class="st-pill st-r">${fmtNum(C.st[k].n - C.st[k].ok)}</span>` : '<span class="st-pill st-g">همه پیوند شده</span>'}</td></tr>`).join('');
+      const lst = C.miss.slice(0, 40).map(e=>`<tr class="fin-ledger-row" onclick="openFinJournal(${e.ref.id})"><td class="num">${rptDate(e.key)}</td><td>${C.kinds[e.type]}</td><td>${faDigits(e.num||'')}</td><td>${[...new Set(e.lines.filter(l=>l.pid).map(l=>rptPersonName(l.pid)))].slice(0, 3).join('، ')}</td><td class="num">${fmtMoney(e.lines.reduce((t, l)=>t + l.debit, 0))}</td><td>${String(e.desc||'').replace(/</g, '&lt;').slice(0, 70)}</td></tr>`).join('');
+      return `<div class="card card-pad" style="padding:0;margin-top:14px"><div style="padding:12px 16px;font-weight:600">پیوند اسناد حسابداری منتقل‌شده به سند اصلی</div><table class="ln-tbl"><thead><tr><th>نوع</th><th>تعداد در دفتر</th><th>پیوندشده</th><th>بدون سند اصلی</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="fin-dim" style="padding:16px">سند منتقل‌شده‌ای نیست.</td></tr>'}</tbody></table>
+      ${lst ? `<div style="padding:12px 16px;font-size:12px" class="fin-dim">نمونهٔ اسناد بدون پیوند (حداکثر ۴۰؛ روی هر ردیف بزنید تا سند حسابداری باز شود):</div><table class="ln-tbl"><thead><tr><th>تاریخ</th><th>نوع</th><th>شماره</th><th>شخص</th><th>مبلغ</th><th>شرح</th></tr></thead><tbody>${lst}</tbody></table>` : ''}</div>`; })()}
     <div class="tf-note">سند افتتاحیه روز اول هر سال مالی، مانده‌های دائمی (دارایی‌ها، بدهی‌ها، سرمایه) را به تفکیک حساب و شخص می‌آورد و قابل ویرایش است؛ سود و زیان سال قبل در «سود (زیان) انباشته» می‌نشیند. دفتر برای هر سند افتتاحیه یک «سند اختتامیه» خودکار در پایان سال قبل می‌سازد؛ در گزارش‌های همان سال قبل دیده نمی‌شود. اگر بعد از ساخت، سندی در سال‌های قبل عوض شود، مانده‌ها با افتتاحیه فرق می‌کنند؛ «ساخت دوبارهٔ خودکار» را بزنید. موجودی اول دورهٔ کالا جدا و از «سند انبار › موجودی اول دوره» می‌آید.</div>` });
 }
 (function(){ const T = DOMAINS.acct && DOMAINS.acct.tabs; if(T) T.push(['opening', 'افتتاحیه', ()=>seeAny('journal') && FIN.allUnits, 'finance', ()=>finReady(openingPageHtml)]); })();

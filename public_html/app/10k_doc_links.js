@@ -157,7 +157,14 @@ function rptLegacyIdx(){
   SALES.forEach(s=>{ if(s.legacyRef) sale.set(s.legacyRef.replace(/^D/, ''), s); });
   (INV.purchases||[]).forEach(p=>{ if(p.legacy && p.legacyRef && !pur.has(p.legacyRef + '|' + (p.docType==='return' ? 'r' : ''))) pur.set(p.legacyRef + '|' + (p.docType==='return' ? 'r' : ''), p); });
   (FIN.txns||[]).forEach(t=>{ if(t.legacy && t.legacyRef){ if(!txn.has(String(t.legacyRef))) txn.set(String(t.legacyRef), t); if(t.personId && !txn.has(t.legacyRef + '|' + t.personId)) txn.set(t.legacyRef + '|' + t.personId, t); } });
-  return (RPT_LEG = { sig, sale, pur, txn });
+  /* پیوند دوم برای فاکتورهای قدیمی که شمارهٔ فاکتور در شرح سندشان نیست: همان شخص + همان مبلغ (+ همان تاریخ یا حداکثر ۴۵ روز فاصله) */
+  const saleSig = new Map(), purSig = new Map(), saleAmt = new Map(), purAmt = new Map();
+  const addTo = (m, k, v) => { const a = m.get(k); if(a) a.push(v); else m.set(k, [v]); };
+  SALES.forEach(s=>{ if(!s.legacy || s.docType==='proforma') return; const amt = Math.round(Math.abs(saleTotal(s.id))), c = +s.customerId; if(!c || !amt) return;
+    const k = finKey(s.year, s.month, s.day); addTo(saleSig, c + '|' + k + '|' + amt, s); addTo(saleAmt, c + '|' + amt, { d:s, k }); });
+  (INV.purchases||[]).forEach(p=>{ if(!p.legacy) return; const amt = Math.round(Math.abs(invPurchaseTotal(p.id))), c = +p.supplierId; if(!c || !amt) return;
+    addTo(purSig, c + '|' + p.key + '|' + amt, p); addTo(purAmt, c + '|' + amt, { d:p, k:p.key }); });
+  return (RPT_LEG = { sig, sale, pur, txn, saleSig, purSig, saleAmt, purAmt });
 }
 function rptLegacySrc(e, pid){
   const r = e.ref || {}; if(e.kind!=='manual' || !r.legacy) return null;
@@ -168,6 +175,14 @@ function rptLegacySrc(e, pid){
   if(m){ const no = m.length===3 ? m[2] : m[1], buy = m.length===3 ? m[1]==='خرید' : e.type==='purchase' || e.type==='purReturn';
     if(buy){ const p = I.pur.get(no + '|' + (e.type==='purReturn' ? 'r' : '')) || I.pur.get(no + '|'); if(p) return { kind:'purchase', id:p.id }; }
     else { const s = I.sale.get(no); if(s && ['sale','saleReturn'].includes(e.type)) return { kind:'sale', id:s.id }; } }
+  /* پیوند با شخص + مبلغ + تاریخ (وقتی شمارهٔ فاکتور در شرح سند نیامده) */
+  if(['sale','saleReturn','purchase','purReturn'].includes(e.type)){
+    const buy = e.type==='purchase' || e.type==='purReturn', code = buy ? '2110' : '1130', sigM = buy ? I.purSig : I.saleSig, amtM = buy ? I.purAmt : I.saleAmt, kind = buy ? 'purchase' : 'sale';
+    const ls = (e.lines||[]).filter(l=>l.pid && String(l.code)===code && (!pid || +l.pid===+pid));
+    for(const l of ls){ const amt = Math.round(Math.abs(l.debit - l.credit)); if(!amt) continue;
+      const hit = sigM.get(l.pid + '|' + e.key + '|' + amt); if(hit && hit.length===1) return { kind, id:hit[0].id };
+      const near = (amtM.get(l.pid + '|' + amt) || []).filter(x=>{ const a = typeof rnKeyDay==='function' ? rnKeyDay(x.k) : null, b = typeof rnKeyDay==='function' ? rnKeyDay(e.key) : null; return a!==null && b!==null && Math.abs(a - b) <= 45; });
+      if(near.length===1) return { kind, id:near[0].d.id }; } }
   return null;
 }
 function rptEntryOpen(e, pid){

@@ -68,7 +68,7 @@ function rptVatHtml(){
     rptMoneyCol('pBase', 'خرید مشمول', r=>r.pBase), rptMoneyCol('pTax', 'اعتبار مالیات خرید', r=>r.pTax),
     rptMoneyCol('net', 'خالص قابل پرداخت', r=>r.sTax - r.pTax),
   ];
-  return pageShell({ title:'مالیات بر ارزش افزوده', tools:rptYearPick('rptVatYear'), body:`${dentikTable('rptVat', { cols, list:Q, totals:true, paging:false, emptyText:'' })}
+  return pageShell({ title:'مالیات بر ارزش افزوده', tools:rptYearPick('rptVatYear'), body:`${rptModeSegHtml()}${dentikTable('rptVat', { cols, list:Q, totals:true, paging:false, emptyText:'' })}
     ${rptNote('مشمول = ردیف‌هایی که مالیات دارند (مبلغ پس از تخفیف). خالص مثبت = بدهی مالیاتی فصل، منفی = اعتبار قابل انتقال. نرخ پیش‌فرض از تنظیمات مالی؛ مبلغ مالیات هر فاکتور همان مبلغ ثبت‌شده است.')}` });
 }
 /* بودجه در برابر عملکرد: انباشته از ابتدای سال تا پایان ماه انتخابی */
@@ -422,7 +422,7 @@ Object.assign(RPT_ITEM, {
   bottleneck:['bottleneck','گلوگاه فرایندها', ()=>perm('process.view'), ()=>rptBottleneckHtml()],
 });
 /* نام‌های کوتاه در زیرتب‌ها (عنوان تب اصلی موضوع را می‌گوید) */
-const RPT_LABELS = { accReview:'گردش حساب (دفتر کل)',
+const RPT_LABELS = { accReview:'دفتر کل',
   tasks:'تسک', okr:'هدف', runs:'فرایند', bottleneck:'گلوگاه',
   stockAt:'موجودی', stock:'گردش کالا', dead:'کالای راکد', countDiff:'انبارگردانی', abc:'تحلیل ABC',
   funnel:'قیف فروش', surveys:'نظرسنجی', newRepeat:'تکرار خرید',

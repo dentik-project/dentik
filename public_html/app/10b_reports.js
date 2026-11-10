@@ -46,8 +46,10 @@ function rptNote(t){ return `<div class="tf-note" style="margin-bottom:10px">${t
 /* فیلترهای حالت/سطح (inv-mode) از نوار ابزار جدا و به‌صورت نوار شیشه‌ای تمام‌عرض بالای جدول می‌آیند */
 /* گزارش ادغام‌شده (مثل «تحلیل فروش»): نوار حالت و عنوان را بالای گزارشِ حالت انتخاب‌شده می‌گذارد */
 let RPT_MODE_BAR = '', RPT_MODE_TITLE = '';
+/* گزارش‌هایی که pageShell را مستقیم می‌سازند (ابزارشان انتخاب سال است) نوار حالت ادغام را با این می‌گیرند */
+function rptModeSegHtml(){ if(!RPT_MODE_BAR) return ''; const segs = []; String(RPT_MODE_BAR).replace(/<div class="inv-mode[^"]*">[\s\S]*?<\/div>/g, m=>{ segs.push(m.replace(/ dt-right| fin-budmode/g, '')); return ''; }); return segs.length ? `<div class="rpt-seg">${segs.join('')}</div>` : ''; }
 function rptShell(title, body, extraTools){
-  if(RPT_MODE_BAR){ extraTools = RPT_MODE_BAR + (extraTools||''); } if(RPT_MODE_TITLE) title = RPT_MODE_TITLE;
+  if(RPT_MODE_BAR){ extraTools = RPT_MODE_BAR + (extraTools||''); } if(RPT_MODE_TITLE && !state.rptDrill) title = RPT_MODE_TITLE;
   /* هر جزئیات یا ریز گزارش (rptDrill) دکمهٔ بازگشت دارد، حتی اگر خود گزارش نگذاشته باشد */
   let backBar = '';
   if(state.rptDrill){ extraTools = String(extraTools||'').replace(/<button type="button" class="back-btn"[\s\S]*?<\/button>/g, ''); if(HUB_CTX){ HUB_CTX.crumbBack = true; if(HUB_CTX.crumb) HUB_CTX.crumbLast = title; } else backBar = `<div class="back-bar">${rptBack()}</div>`; }
@@ -335,7 +337,7 @@ function rptAccountsReviewHtml(){
     { id:'name', label:'حساب', align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name, cell:r=>r.name },
     rptMoneyCol('open', 'مانده ابتدای بازه', r=>r.open), rptMoneyCol('debit', 'بدهکار', r=>r.debit), rptMoneyCol('credit', 'بستانکار', r=>r.credit), rptMoneyCol('close', 'مانده پایان بازه', r=>r.close),
   ];
-  return rptShell('گردش حساب (دفتر کل)', `${rptNote('روی هر حساب بزنید تا ریز گردش آن با ماندهٔ جاری باز شود. مانده مثبت = بدهکار، منفی = بستانکار.')}
+  return rptShell('دفتر کل', `${rptNote('روی هر حساب بزنید تا ریز گردش آن با ماندهٔ جاری باز شود. مانده مثبت = بدهکار، منفی = بستانکار.')}
     ${dentikTable('rptAccReview', { cols, list, totals:true, emptyText:'حسابی گردش ندارد', rowClick:r=>`rptDrill('acc','${r.id.replace(/'/g,"\\'")}')` })}`);
 }
 function rptBalanceSheetHtml(){
@@ -437,10 +439,11 @@ function rptPersonLedgerHtml(pid, back){
   return rptShell(`گردش حساب — ${rptPersonName(pid)}`, `${rptNote(`مانده اول دوره (با سند افتتاحیه): ${rptMoney(Math.abs(D.open))} ${D.open>0?'بدهکار':D.open<0?'بستانکار':''} — مانده پایان بازه: ${rptMoney(Math.abs(D.close))} ${D.close>0?'بدهکار':D.close<0?'بستانکار':''}. هر ردیف یک سند است (فاکتور، برگشت، دریافت، پرداخت)؛ روی هر ردیف بزنید تا خود سند باز شود.`)}
     ${dentikTable('rptPersonLedger', { cols, list, totals:true, paging:true, emptyText:'در این بازه گردشی نیست', rowClick:r=>r.isOpen ? `rptOpenRowClick(${pid})` : rptEntryOpen(r.e, pid) })}`, rptBack(back||'بازگشت'));
 }
+let RPT_CASH_KINDS = null;   /* حالت‌های «گردش حساب»: فقط این نوع حساب‌ها (null = همه) */
 function rptCashFlowHtml(){
   const P = rptPeriod(), d = state.rptDrill;
-  const accs = (FIN.accounts||[]).map(acc=>{ const L = rptLedger().lines.filter(l=>l.accId===acc.id);
-    const open = rptSum(L.filter(l=>rptIsOpen(l, P.a)), l=>l.debit - l.credit), inn = rptSum(L.filter(l=>!rptIsOpen(l, P.a) && l.entry.key>=P.a && l.entry.key<=P.b), l=>l.debit), out = rptSum(L.filter(l=>l.entry.key>=P.a && l.entry.key<=P.b), l=>l.credit);
+  const accs = (FIN.accounts||[]).filter(a=>!RPT_CASH_KINDS || RPT_CASH_KINDS.includes(a.kind)).map(acc=>{ const L = rptLedger().lines.filter(l=>l.accId===acc.id);
+    const open = rptSum(L.filter(l=>rptIsOpen(l, P.a)), l=>l.debit - l.credit), inn = rptSum(L.filter(l=>!rptIsOpen(l, P.a) && l.entry.key>=P.a && l.entry.key<=P.b), l=>l.debit), out = rptSum(L.filter(l=>!rptIsOpen(l, P.a) && l.entry.key>=P.a && l.entry.key<=P.b), l=>l.credit);
     return { acc, L, open, inn, out, close: open + inn - out }; });
   if(d && d.rep==='cash'){
     const r = accs.find(x=>x.acc.id===+d.id); if(!r){ state.rptDrill = null; return rptCashFlowHtml(); }
@@ -459,7 +462,7 @@ function rptCashFlowHtml(){
     { id:'kind', label:'نوع', sort:r=>r.acc.kind, text:r=>mkLabel(FIN_ACC_KINDS_ALL, r.acc.kind), cell:r=>mkLabel(FIN_ACC_KINDS_ALL, r.acc.kind) },
     rptMoneyCol('open', 'مانده ابتدای بازه', r=>r.open), rptMoneyCol('in', 'ورود', r=>r.inn), rptMoneyCol('out', 'خروج', r=>r.out), rptMoneyCol('close', 'مانده پایان بازه', r=>r.close),
   ];
-  return rptShell('گردش حساب‌ها', `${rptNote('حساب‌های بانک، صندوق و تنخواه. فقط اسناد انجام‌شده؛ روی هر حساب بزنید تا ریز گردش باز شود.')}
+  return rptShell('گردش حساب', `${rptNote('حساب‌های بانک، صندوق، کارتخوان و تنخواه. فقط اسناد انجام‌شده؛ روی هر حساب بزنید تا ریز گردش باز شود.')}
     ${dentikTable('rptCashFlow', { cols, list:accs, totals:true, emptyText:'حسابی تعریف نشده', rowClick:r=>`rptDrill('cash',${r.acc.id})` })}`);
 }
 /* مرکز هزینه = واحد کسب‌وکار */
@@ -712,7 +715,7 @@ function pageRptGroup(g){
   if(state.rptDrillGroup!==g+':'+cur[0]){ state.rptDrill = null; state.rptDrillGroup = g+':'+cur[0]; }
   RPT_MEMO = null;
   if(HUB_CTX){ const gl = (typeof RPT_LAYOUT!=='undefined' && RPT_LAYOUT.find(x=>x[0]===g)||[])[1]; HUB_CTX.crumb = [gl||'', cur[1]].filter(Boolean); }
-  if(HUB_CTX) HUB_CTX.subTabs = items.map(([id, label])=>`<button class="chip-filter ${cur[0]===id?'active':''}" onclick="setRptSub('${g}','${id}')">${label}</button>`).join('');
+  if(HUB_CTX) HUB_CTX.subTabs = items.length < 2 ? '' : items.map(([id, label])=>`<button class="chip-filter ${cur[0]===id?'active':''}" onclick="setRptSub('${g}','${id}')">${label}</button>`).join('');
   return cur[3]();
 }
 
