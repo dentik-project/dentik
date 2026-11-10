@@ -773,16 +773,27 @@ function hrRptPayroll(){
     hrMoneyCol('bonus', 'پاداش', r=>r.bonus), hrMoneyCol('advance', 'کسر مساعده', r=>r.advance), hrMoneyCol('net', 'خالص پرداختی', r=>r.net), hrMoneyCol('cost', 'هزینهٔ کل', r=>r.cost)],
     list:hrRptEmpRows(), totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote('فقط ماه‌های تأییدشده («تأیید ماه» در منابع انسانی › حقوق). هزینهٔ کل = حقوق + پورسانت + پاداش.'));
 }
+/* حضور و غیاب (حضور + غیبت و تأخیر در یک جدول): روز کاری از شیفت هر نفر تا امروز؛ «ثبت‌نشده» = روز کاری بی هیچ ثبت حضور، مرخصی یا غیبت */
 function hrRptAttendance(){
-  return rptShell('حضور و غیاب به تفکیک کارمند', dentikTable('hrRptAtt', { cols:[...hrNameCols(), hrNumCol('present', 'حضور (روز)', r=>r.present), hrNumCol('remote', 'دورکاری', r=>r.remote), hrNumCol('mission', 'مأموریت', r=>r.mission),
-    hrNumCol('absent', 'غیبت', r=>r.absent), hrNumCol('late', 'تأخیر (بار)', r=>r.late), hrNumCol('lateMin', 'جمع تأخیر', r=>r.lateMin, hrDur), hrNumCol('workMin', 'جمع کارکرد', r=>r.workMin, hrDur)],
-    list:hrRptEmpRows(), totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote(`تأخیر = ورود بعد از شروع شیفت همان روز در روزهای «حاضر». کارکرد از ساعت ورود تا خروج.`));
+  const P = rptPeriod(), t = getCurrentPersianYMD(), today = finKey(t.year, t.month, t.day), last = Math.min(P.b, today);
+  const keys = []; for(let k = Math.max(P.a, 10000101); k<=last && keys.length<400; k = hrKeyNext(k)) keys.push(k);
+  const rows = hrRptEmpRows().map(r=>{ const e = r.e, A = HR.attendance.filter(a=>a.employeeId===e.id && a.key>=P.a && a.key<=last);
+    const work = keys.filter(k=>{ const sh = hrShiftFor(e.id, k); return !sh.off && hrKeyWd(k)!==6; }).length, here = r.present + r.remote + r.mission, leave = A.filter(a=>a.kind==='leave').length;
+    return Object.assign({}, r, { work, here, leave, missing:Math.max(0, work - here - leave - r.absent) }); });
+  const cols = [...hrNameCols(), hrNumCol('work', 'روز کاری', r=>r.work), hrNumCol('present', 'حضور', r=>r.present), hrNumCol('remote', 'دورکاری', r=>r.remote), hrNumCol('mission', 'مأموریت', r=>r.mission),
+    hrNumCol('leave', 'مرخصی', r=>r.leave), hrNumCol('absent', 'غیبت', r=>r.absent), hrNumCol('missing', 'ثبت‌نشده', r=>r.missing), rnPctCol('ar', 'نرخ غیبت', r=>r.absent, r=>r.work),
+    hrNumCol('late', 'تأخیر (بار)', r=>r.late), rnPctCol('lr', 'نرخ تأخیر', r=>r.late, r=>r.here), hrNumCol('lateMin', 'جمع تأخیر', r=>r.lateMin, hrDur), hrNumCol('workMin', 'جمع کارکرد', r=>r.workMin, hrDur)];
+  return rptShell('حضور و غیاب', dentikTable('hrRptAtt', { cols, list:rows, totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote('روز کاری = روزهای بازه (تا امروز) که طبق شیفت هر نفر تعطیل نیست. تأخیر = ورود بعد از شروع شیفت همان روز در روزهای «حاضر». کارکرد از ساعت ورود تا خروج. نرخ تأخیر نسبت به روزهای حضور (حاضر، دورکاری، مأموریت) است.'));
 }
+/* مرخصی (مرخصی + مانده مرخصی در یک جدول): ستون‌های بازه (مرخصی‌های تأییدشده با شروع در بازه) و ستون‌های سال (استحقاق و مانده تا پایان سال) */
 function hrRptLeaves(){
-  return rptShell('مرخصی به تفکیک کارمند', dentikTable('hrRptLeave', { cols:[...hrNameCols(), hrNumCol('annual', 'استحقاقی و ساعتی (روز)', r=>r.annual, hrDays), hrNumCol('sick', 'استعلاجی', r=>r.sick, hrDays),
-    hrNumCol('unpaid', 'بدون حقوق', r=>r.unpaid, hrDays), { id:'lateDed', label:'کسر کار بابت تأخیرات', sort:r=>r.lateDays, text:r=>r.lateDays ? hrDurDays(r.lateDays) : '', cell:r=>r.lateDays ? hrDurDays(r.lateDays) : '—' },
-    { id:'balance', label:'مانده استحقاقی تا پایان سال', sort:r=>r.balance, text:r=>hrDurDays(r.balance), cell:r=>hrDurDays(r.balance) }, { id:'sickLeft', label:'مانده استعلاجی', sort:r=>r.sickLeft, text:r=>hrDurDays(r.sickLeft), cell:r=>hrDurDays(r.sickLeft) }],
-    list:hrRptEmpRows(), totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote(`مرخصی‌های تأییدشده با تاریخ شروع در بازه. مانده = ${hrDays(+(HR.settings.leavePerMonth||2.5))} روز برای هر ماه سال (تا پایان سال) منهای استحقاقی استفاده‌شده و منهای کسر کار بابت تأخیر ورود و تعجیل خروج؛ استعلاجی سالی ${hrDays(hrSickPerYear())} روز و جداست (بدون انتقال به سال بعد).`));
+  const rows = hrRptEmpRows().map(r=>Object.assign({}, r, { b:hrLeaveBalance(r.e) }));
+  const cols = [...hrNameCols(), hrNumCol('annual', 'استحقاقی و ساعتی در بازه (روز)', r=>r.annual, hrDays), hrNumCol('sick', 'استعلاجی در بازه', r=>r.sick, hrDays), hrNumCol('unpaid', 'بدون حقوق', r=>r.unpaid, hrDays),
+    rnNum('ent', 'استحقاق تا پایان سال', r=>r.b.earned, hrDays), rnNum('used', 'استفاده‌شده در سال', r=>r.b.used, hrDays),
+    { id:'lateDed', label:'کسر کار بابت تأخیرات', sort:r=>r.b.lateDays, text:r=>r.b.lateDays ? hrDurDays(r.b.lateDays) : '', cell:r=>r.b.lateDays ? hrDurDays(r.b.lateDays) : '—', total:L=>hrDurDays(rptSum(L, r=>r.b.lateDays)) },
+    { id:'balance', label:'مانده استحقاقی', sort:r=>r.b.left, text:r=>hrDurDays(r.b.left), cell:r=>stPill(hrDurDays(r.b.left), r.b.left<0 ? 'r' : r.b.left<=2 ? 'a' : 'g') },
+    { id:'sickLeft', label:'مانده استعلاجی', sort:r=>r.b.sickLeft, text:r=>hrDurDays(r.b.sickLeft), cell:r=>stPill(hrDurDays(r.b.sickLeft), r.b.sickLeft<0 ? 'r' : 'g') }];
+  return rptShell('مرخصی', dentikTable('hrRptLeave', { cols, list:rows, totals:true, emptyText:'کارمندی ثبت نشده' }) + rptNote(`ستون‌های «در بازه» مرخصی‌های تأییدشده با تاریخ شروع در بازه‌اند. استحقاق = ${hrDays(+(HR.settings.leavePerMonth||2.5))} روز برای هر ماه تا پایان سال؛ مانده = استحقاق منهای استفاده‌شده و منهای کسر کار بابت تأخیر ورود و تعجیل خروج (از ابتدای سال تا امروز). استعلاجی سالی ${hrDays(hrSickPerYear())} روز است، جدا از استحقاقی، و به سال بعد منتقل نمی‌شود.`));
 }
 function hrRptBonus(){
   const D = hrRptData(), per = HR.bonusPeriods.filter(p=>{ const k = finKey(p.year, p.toMonth||p.fromMonth, '۱'); return k>=D.P.a - 100 && k<=D.P.b; });

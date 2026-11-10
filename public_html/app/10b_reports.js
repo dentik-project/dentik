@@ -56,8 +56,9 @@ function rptShell(title, body, extraTools){
   const segs = []; extraTools = String(extraTools||'').replace(/<div class="inv-mode[^"]*">[\s\S]*?<\/div>/g, m=>{ segs.push(m.replace(/ dt-right| fin-budmode/g, '')); return ''; });
   const bar = segs.length ? `<div class="rpt-seg">${segs.join('')}</div>` : '';
   /* نوار حالت/سطح: زیر کارت‌های خود گزارش و بالای جدول */
-  let inner = backBar + bar + body;
-  if(bar && body.indexOf('db-kpis')>=0){ const t = document.createElement('template'); t.innerHTML = body; const k = t.content.querySelector('.db-kpis'); if(k){ k.insertAdjacentHTML('afterend', bar); inner = backBar + t.innerHTML; } }
+  /* نوار حالت دقیقاً به بالای جدول می‌چسبد (کارت‌ها، چیپ‌ها و … بالای نوار می‌مانند) */
+  let inner = backBar + body;
+  if(bar){ const m = /<div class="(?:dt-wrap|xlsx-wrap)[ "]/.exec(body); inner = m ? backBar + body.slice(0, m.index) + bar + body.slice(m.index) : backBar + bar + body; }
   return pageShell({ title, tools:rptTools(extraTools), body:inner });
 }
 function rptDrill(rep, id){ state.rptDrill = { rep, id }; render(); }
