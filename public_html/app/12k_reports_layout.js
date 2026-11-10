@@ -3,17 +3,17 @@
    گزارش‌های هر تب به ترتیب اهمیت (داشبورد اول) و با نام کامل (مثلاً «به تفکیک کارشناس»). هر گزارش بالای جدولش کارت شاخص دارد؛
    گزارشی که خودش کارت ندارد، از جمع ستون‌های جدولش کارت می‌گیرد. «شخص» و «محصول» دو تب تازه‌اند (report.person / report.product، 0046). */
 const RPT_LAYOUT = [
-  ['perf', 'عملیات', [['dash','داشبورد'], ['tasks','وضعیت تسک‌ها'], ['onTime','تسک‌های به‌موقع'], ['okr','پیشرفت اهداف'], ['runs','اجرای فرایندها'], ['bottleneck','گلوگاه فرایندها'], ['referrals','ارجاع']]],
-  ['mkt', 'بازاریابی', [['mkDash','داشبورد'], ['mkOverall','گزارش جامع بازاریابی'], ['mkCampaigns','بازده کمپین‌ها'], ['mkAds','بازده تبلیغات'], ['mkChannels','مشتری به تفکیک کانال جذب'], ['mkCostCat','هزینه به تفکیک دسته']]],
-  ['site', 'ارتباط', [['site','بازدید و فرم‌های سایت'], ['chat','عملکرد چت بات'], ['siteLeads','فرصت‌ها و فروش سایت']]],
-  ['crm', 'فرصت', [['funnel','قیف فروش'], ['forecast','پیش‌بینی فروش'], ['stageConv','نرخ تبدیل مراحل'], ['lost','دلایل از دست رفتن فرصت'], ['speed','سرعت پیگیری لید'], ['surveys','نتایج نظرسنجی'], ['nps','روند رضایت (NPS)']]],
+  ['perf', 'عملیات', [['dash','داشبورد'], ['tasks','گردش تسک‌ها'], ['onTime','تسک‌های به‌موقع'], ['referrals','ارجاع'], ['runs','گردش فرایندها'], ['bottleneck','گلوگاه فرایندها'], ['okr','گردش اهداف']]],
+  ['mkt', 'بازاریابی', [['mkDash','داشبورد'], ['mkOverall','گردش بازاریابی'], ['mkCampaigns','بازده کمپین‌ها'], ['mkAds','بازده تبلیغات'], ['mkChannels','مشتری به تفکیک کانال جذب'], ['mkCostCat','هزینه به تفکیک دسته']]],
+  ['site', 'ارتباط', [['site','گزارش سایت'], ['siteLeads','فرصت‌ها و فروش سایت'], ['chat','گردش چت بات']]],
+  ['crm', 'فرصت', [['funnel','گردش فرصت‌ها'], ['forecast','پیش‌بینی فروش'], ['stageConv','نرخ تبدیل مراحل'], ['lost','دلایل از دست رفتن فرصت'], ['speed','سرعت پیگیری لید'], ['surveys','رضایت مشتری'], ['nps','روند رضایت (NPS)']]],
   ['purchase', 'خرید', [['dash','داشبورد'], ['purProduct','به تفکیک کالا'], ['purSupplier','به تفکیک تأمین‌کننده'], ['purInvoice','به تفکیک فاکتور'], ['purPrice','روند قیمت خرید']]],
   ['sales', 'فروش', [['dash','داشبورد'], ['byProduct','به تفکیک کالا'], ['byExpert','به تفکیک کارشناس'], ['byCustomer','به تفکیک مشتری'], ['byInvoice','به تفکیک فاکتور'], ['discounts','تخفیف‌ها']]],
   ['services', 'خدمات', [['dash','داشبورد'], ['byProduct','به تفکیک خدمت'], ['byExpert','به تفکیک کارشناس'], ['byCustomer','به تفکیک مشتری'], ['byInvoice','به تفکیک فاکتور'], ['stageChart','به تفکیک مراحل']]],
   ['treasury', 'مالی', [['dash','داشبورد'], ['debtors','گردش اشخاص'], ['cash','گردش حساب'], ['expenses','گردش هزینه'], ['wcTurn','گردش سرمایه'], ['pettyRep','گردش تنخواه'], ['budget','گردش بودجه'], ['forecast','پیش‌بینی نقدینگی']]],
   ['statements', 'حسابداری', [['dash','داشبورد'], ['pl','سود و زیان'], ['balance','ترازنامه'], ['trial','تراز آزمایشی'], ['journal','دفتر روزنامه'], ['accReview','دفتر کل'], ['cashStmt','جریان وجوه نقد'], ['ratios','نسبت مالی'], ['breakEven','سر به سر'], ['vat','ارزش افزوده'], ['incomeTax','مالیات بر عملکرد']]],
   ['hr', 'منابع انسانی', [['dash','داشبورد'], ['attendance','حضور و غیاب'], ['leaves','مرخصی'], ['payroll','حقوق و دستمزد'], ['staffCost','هزینهٔ نیروی انسانی'], ['bonus','پاداش']]],
-  ['person', 'شخص', [['newRepeat','مشتری جدید و تکراری'], ['rfm','ارزش مشتریان (RFM)'], ['clv','ارزش طول عمر مشتری'], ['cohort','ماندگاری مشتری (کوهورت)']]],
+  ['person', 'شخص', [['newRepeat','تحلیل مشتری'], ['rfm','ارزش مشتریان (RFM)'], ['clv','ارزش طول عمر مشتری'], ['cohort','ماندگاری مشتری (کوهورت)']]],
   ['stock', 'انبار', [['dash','داشبورد'], ['stockAt','موجودی تعدادی'], ['stockValue','موجودی مبلغی'], ['stockWh','موجودی به تفکیک انبار'], ['stock','گردش کالا'], ['cardex','کاردکس کالا'], ['dio','سرعت گردش کالا'], ['reorder','نقطهٔ سفارش کالا'], ['dead','کالای راکد'], ['countDiff','انبارگردانی']]],
   ['product', 'محصول', [['dash','داشبورد'], ['profit','سود به تفکیک کالا'], ['marginCat','سود به تفکیک دسته'], ['svcProfit','سود خدمات'], ['abc','تحلیل ABC کالا']]],
 ];
@@ -122,13 +122,24 @@ RPT_ITEM.stageChart = ['stageChart', 'فرم‌ها به تفکیک مراحل',
     const html = m => m[3] ? m[3](by) : by[m[0]][3]();
     const fn = ()=>{ const avail = modes.filter(okOf); if(!avail.length) return '';
       const cur = rptMode(spec.key, avail);
-      RPT_MODE_BAR = rptModeHtml(spec.key, avail.map(m=>[m[0], m[1]])).replace(/;render\(\)/g, ';state.rptDrill=null;render()'); RPT_MODE_TITLE = spec.title;
-      try{ return html(avail.find(m=>m[0]===cur)); }finally{ RPT_MODE_BAR = ''; RPT_MODE_TITLE = ''; } };
+      RPT_MODE_BAR = avail.length>1 ? rptModeHtml(spec.key, avail.map(m=>[m[0], m[1]])).replace(/;render\(\)/g, ';state.rptDrill=null;render()') : ''; RPT_MODE_TITLE = spec.title; RPT_MODE_USED = false;
+      try{ let h = html(avail.find(m=>m[0]===cur));
+        /* گزارشی که از rptShell/rptModeSegHtml نگذشته (صفحهٔ خودساخته): نوار حالت را دقیقاً بالای اولین جدول می‌گذاریم */
+        if(RPT_MODE_BAR && !RPT_MODE_USED){ const bar = rptModeSegHtmlOf(RPT_MODE_BAR), m = /<div class="(?:dt-wrap|xlsx-wrap)[ "]/.exec(h); if(bar) h = m ? h.slice(0, m.index) + bar + h.slice(m.index) : bar + h; }
+        return h;
+      }finally{ RPT_MODE_BAR = ''; RPT_MODE_TITLE = ''; RPT_MODE_USED = false; } };
     const gone = new Set([...(spec.modes.flatMap(m=>m[2] || [m[0]])), ...(spec.drop||[])]);
     const rm = it=>!gone.has(it[0]), mergedItem = [spec.id, spec.title, ()=>modes.some(okOf), fn];
     if(S!==G){ S.items = S.items.filter(rm); const rest = G.items.filter(it=>it[0]!==spec.id), i = rest.findIndex(it=>it[0]===spec.after); rest.splice(i>=0 ? i+1 : rest.length, 0, mergedItem); G.items = rest; return; }
     const at = Math.max(0, G.items.findIndex(it=>gone.has(it[0]))), rest = G.items.filter(rm), before = G.items.slice(0, at).filter(rm).length;   /* جای گزارش ادغام‌شده = جای اولین گزارش منبعش */
     rest.splice(before, 0, mergedItem); G.items = rest; };
+  merge('perf', { id:'tasks', title:'گردش تسک‌ها', key:'rptTaskMode', modes:[['tasks','وضعیت'], ['onTime','به‌موقع'], ['referrals','ارجاع']] });
+  merge('perf', { id:'runs', title:'گردش فرایندها', key:'rptRunMode', modes:[['runs','اجرا'], ['bottleneck','گلوگاه']] });
+  merge('mkt', { id:'mkTurnover', title:'گردش بازاریابی', key:'rptMkMode', modes:[['mkOverall','جامع'], ['mkCampaigns','کمپین'], ['mkAds','تبلیغات'], ['mkChannels','کانال جذب'], ['mkCostCat','هزینه']] });
+  merge('site', { id:'site', title:'گزارش سایت', key:'rptSiteMode', modes:[['site','بازدید و فرم'], ['siteLeads','فرصت و فروش']] });
+  merge('crm', { id:'funnel', title:'گردش فرصت‌ها', key:'rptOppMode', modes:[['funnel','قیف'], ['stageConv','تبدیل مراحل'], ['forecast','پیش‌بینی'], ['lost','ازدست‌رفته'], ['speed','سرعت پیگیری']] });
+  merge('crm', { id:'surveys', title:'رضایت مشتری', key:'rptSatMode', modes:[['surveys','نظرسنجی'], ['nps','NPS']] });
+  merge('person', { id:'newRepeat', title:'تحلیل مشتری', key:'rptCustMode', modes:[['newRepeat','جدید و تکراری'], ['rfm','RFM'], ['clv','ارزش طول عمر'], ['cohort','کوهورت']] });
   merge('sales', { id:'turnover', title:'گردش فروش', key:'rptSalesMode', modes:[['byProduct','کالا'], ['byExpert','کارشناس'], ['byCustomer','مشتری'], ['byInvoice','فاکتور'], ['discounts','تخفیف']] });
   merge('services', { id:'turnover', title:'گردش خدمات', key:'rptSvcModeBar', modes:[['byProduct','خدمت'], ['byExpert','کارشناس'], ['byCustomer','مشتری'], ['byInvoice','فاکتور'], ['stageChart','مرحله']] });
   merge('purchase', { id:'turnover', title:'گردش خرید', key:'rptPurModeBar', modes:[['purProduct','کالا'], ['purSupplier','تأمین‌کننده'], ['purInvoice','فاکتور']], drop:['purPrice'] });

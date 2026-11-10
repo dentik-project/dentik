@@ -1702,6 +1702,7 @@ html[data-look="glass"] .pv-card > .xlsx-wrap{ background:transparent !important
 .okr-kr{ padding-right:28px; color:var(--ink-soft); }
 .okr-tasks{ border:none; background:#F7F7F7; border-radius:20px; padding:3px 10px; cursor:pointer; font-family:inherit; font-size:11px; }
 /* داشبورد گزارش‌ها */
+.rd-wrap{ display:flex; flex-direction:column; gap:14px; }
 .rd-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:14px; }
 .rd-panel .settings-h{ margin-bottom:10px; }
 .rd-row{ display:grid; grid-template-columns:minmax(0,1fr) 110px auto; align-items:center; gap:10px; padding:5px 0; border-bottom:1px solid var(--dt-line, #EEE); font-size:12.5px; }

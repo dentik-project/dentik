@@ -621,7 +621,7 @@ function dbRptPanels(key, need){
   let r = null; RPT_DASH_RAW = true;
   try{ r = RPT_DASH[key] ? RPT_DASH[key]() : null; }catch(e){ r = null; } finally{ RPT_DASH_RAW = false; }
   if(!r || !r.panels) return '';
-  return `${r.tiles && r.tiles.length ? rptKpis(r.tiles) : ''}<div class="rd-grid">${r.panels.join('')}</div>`;
+  return `<div class="rd-wrap">${r.tiles && r.tiles.length ? rptKpis(r.tiles) : ''}<div class="rd-grid">${r.panels.join('')}</div></div>`;   /* .db-cell یک ردیف flex است: بدون یک پوشش، کارت‌ها و پنل‌ها کنار هم می‌افتادند */
 }
 function dashboardWidgetDefsAll(){
   const hrOk = typeof HR!=='undefined' && (canHrAny() || (HR.loaded && HR.ready && !!HR.me));

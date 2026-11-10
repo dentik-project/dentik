@@ -1,0 +1,67 @@
+-- بازبینی دسترسی گزارش‌ها پس از ادغام‌ها (۹۷ تا ۱۰۲): هر گزارش ادغام‌شده برای هر «حالت»ش همان کلید قبلی را نگه می‌دارد (کسی بیش از قبل نمی‌بیند)؛ عنوان‌ها به نام تازه تغییر می‌کنند.
+-- @allow-update
+-- ۱) گزارش‌هایی که کاملاً در گزارش دیگر ادغام یا حذف شده‌اند: نقشی که فقط آن‌ها را داشت، گزارش جایگزین را می‌گیرد تا دسترسی‌اش گم نشود.
+INSERT IGNORE INTO role_permissions (role_id, page_id, allowed) SELECT r.id, 'repHr.attendance', 1 FROM roles r WHERE r.id<>'admin' AND (EXISTS (SELECT 1 FROM role_permissions p WHERE p.role_id=r.id AND p.page_id='repHr.absence' AND p.allowed=1));
+INSERT IGNORE INTO role_permissions (role_id, page_id, allowed) SELECT r.id, 'repHr.leaves', 1 FROM roles r WHERE r.id<>'admin' AND (EXISTS (SELECT 1 FROM role_permissions p WHERE p.role_id=r.id AND p.page_id='repHr.leaveBal' AND p.allowed=1));
+INSERT IGNORE INTO role_permissions (role_id, page_id, allowed) SELECT r.id, 'repStock.stockAt', 1 FROM roles r WHERE r.id<>'admin' AND (EXISTS (SELECT 1 FROM role_permissions p WHERE p.role_id=r.id AND p.page_id='repStock.stock' AND p.allowed=1) OR EXISTS (SELECT 1 FROM role_permissions p WHERE p.role_id=r.id AND p.page_id='repStock.cardex' AND p.allowed=1));
+INSERT IGNORE INTO role_permissions (role_id, page_id, allowed) SELECT r.id, 'repPurchase.purProduct', 1 FROM roles r WHERE r.id<>'admin' AND (EXISTS (SELECT 1 FROM role_permissions p WHERE p.role_id=r.id AND p.page_id='repPurchase.purPrice' AND p.allowed=1));
+-- ۲) کلیدهای بی‌مصرف (داشبورد تب‌های گزارش که به داشبورد اصلی رفت، مرکز هزینه و واحد که برچیده شد، گزارش‌های ادغام‌شده) از فهرست دسترسی‌ها کنار می‌روند؛ ردیف نقش‌ها دست‌نخورده می‌ماند.
+UPDATE app_permissions SET active=0 WHERE perm_key IN ('repPerf.dash', 'repHr.dash', 'repMkt.mkDash', 'repPurchase.dash', 'repSales.dash', 'repServices.dash', 'repStatements.dash', 'repStock.dash', 'repTreasury.dash', 'repProduct.dash', 'repTreasury.personItems', 'repTreasury.costCenters', 'repTreasury.units', 'repHr.absence', 'repHr.leaveBal', 'repStock.stock', 'repStock.cardex', 'repPurchase.purPrice');
+-- ۳) عنوان‌ها
+UPDATE app_permissions SET label='گردش تسک‌ها › وضعیت' WHERE perm_key='repPerf.tasks';
+UPDATE app_permissions SET label='گردش تسک‌ها › به‌موقع' WHERE perm_key='repPerf.onTime';
+UPDATE app_permissions SET label='گردش تسک‌ها › ارجاع' WHERE perm_key='repPerf.referrals';
+UPDATE app_permissions SET label='گردش فرایندها › اجرا' WHERE perm_key='repPerf.runs';
+UPDATE app_permissions SET label='گردش فرایندها › گلوگاه' WHERE perm_key='repPerf.bottleneck';
+UPDATE app_permissions SET label='گردش اهداف' WHERE perm_key='repPerf.okr';
+UPDATE app_permissions SET label='گردش بازاریابی › جامع' WHERE perm_key='repMkt.mkOverall';
+UPDATE app_permissions SET label='گردش بازاریابی › کمپین' WHERE perm_key='repMkt.mkCampaigns';
+UPDATE app_permissions SET label='گردش بازاریابی › تبلیغات' WHERE perm_key='repMkt.mkAds';
+UPDATE app_permissions SET label='گردش بازاریابی › کانال جذب' WHERE perm_key='repMkt.mkChannels';
+UPDATE app_permissions SET label='گردش بازاریابی › هزینه' WHERE perm_key='repMkt.mkCostCat';
+UPDATE app_permissions SET label='گزارش سایت › بازدید و فرم' WHERE perm_key='repSite.site';
+UPDATE app_permissions SET label='گزارش سایت › فرصت و فروش' WHERE perm_key='repSite.siteLeads';
+UPDATE app_permissions SET label='گردش چت بات' WHERE perm_key='repSite.chat';
+UPDATE app_permissions SET label='گردش فرصت‌ها › قیف' WHERE perm_key='repCrm.funnel';
+UPDATE app_permissions SET label='گردش فرصت‌ها › تبدیل مراحل' WHERE perm_key='repCrm.stageConv';
+UPDATE app_permissions SET label='گردش فرصت‌ها › پیش‌بینی' WHERE perm_key='repCrm.forecast';
+UPDATE app_permissions SET label='گردش فرصت‌ها › ازدست‌رفته' WHERE perm_key='repCrm.lost';
+UPDATE app_permissions SET label='گردش فرصت‌ها › سرعت پیگیری' WHERE perm_key='repCrm.speed';
+UPDATE app_permissions SET label='رضایت مشتری › نظرسنجی' WHERE perm_key='repCrm.surveys';
+UPDATE app_permissions SET label='رضایت مشتری › NPS' WHERE perm_key='repCrm.nps';
+UPDATE app_permissions SET label='تحلیل مشتری › جدید و تکراری' WHERE perm_key='repPerson.newRepeat';
+UPDATE app_permissions SET label='تحلیل مشتری › RFM' WHERE perm_key='repPerson.rfm';
+UPDATE app_permissions SET label='تحلیل مشتری › ارزش طول عمر' WHERE perm_key='repPerson.clv';
+UPDATE app_permissions SET label='تحلیل مشتری › کوهورت' WHERE perm_key='repPerson.cohort';
+UPDATE app_permissions SET label='گردش فروش › کالا' WHERE perm_key='repSales.byProduct';
+UPDATE app_permissions SET label='گردش فروش › کارشناس' WHERE perm_key='repSales.byExpert';
+UPDATE app_permissions SET label='گردش فروش › مشتری' WHERE perm_key='repSales.byCustomer';
+UPDATE app_permissions SET label='گردش فروش › فاکتور' WHERE perm_key='repSales.byInvoice';
+UPDATE app_permissions SET label='گردش فروش › تخفیف' WHERE perm_key='repSales.discounts';
+UPDATE app_permissions SET label='گردش خدمات › خدمت' WHERE perm_key='repServices.byProduct';
+UPDATE app_permissions SET label='گردش خدمات › کارشناس' WHERE perm_key='repServices.byExpert';
+UPDATE app_permissions SET label='گردش خدمات › مشتری' WHERE perm_key='repServices.byCustomer';
+UPDATE app_permissions SET label='گردش خدمات › فاکتور' WHERE perm_key='repServices.byInvoice';
+UPDATE app_permissions SET label='گردش خدمات › مرحله' WHERE perm_key='repServices.stageChart';
+UPDATE app_permissions SET label='گردش خرید › کالا' WHERE perm_key='repPurchase.purProduct';
+UPDATE app_permissions SET label='گردش خرید › تأمین‌کننده' WHERE perm_key='repPurchase.purSupplier';
+UPDATE app_permissions SET label='گردش خرید › فاکتور' WHERE perm_key='repPurchase.purInvoice';
+UPDATE app_permissions SET label='گردش کالا › تعداد' WHERE perm_key='repStock.stockAt';
+UPDATE app_permissions SET label='گردش کالا › مبلغ' WHERE perm_key='repStock.stockValue';
+UPDATE app_permissions SET label='گردش کالا › انبار' WHERE perm_key='repStock.stockWh';
+UPDATE app_permissions SET label='گردش کالا › وضعیت: سرعت گردش' WHERE perm_key='repStock.dio';
+UPDATE app_permissions SET label='گردش کالا › وضعیت: نقطهٔ سفارش' WHERE perm_key='repStock.reorder';
+UPDATE app_permissions SET label='گردش کالا › وضعیت: کالای راکد' WHERE perm_key='repStock.dead';
+UPDATE app_permissions SET label='انبارگردانی' WHERE perm_key='repStock.countDiff';
+UPDATE app_permissions SET label='سود کالا › کالا' WHERE perm_key='repProduct.profit';
+UPDATE app_permissions SET label='سود کالا › دسته' WHERE perm_key='repProduct.marginCat';
+UPDATE app_permissions SET label='سود کالا › خدمات' WHERE perm_key='repProduct.svcProfit';
+UPDATE app_permissions SET label='تحلیل ABC کالا' WHERE perm_key='repProduct.abc';
+UPDATE app_permissions SET label='گردش حساب › بانک، صندوق، کارتخوان' WHERE perm_key='repTreasury.cash';
+UPDATE app_permissions SET label='گردش حساب › تنخواه' WHERE perm_key='repTreasury.pettyRep';
+UPDATE app_permissions SET label='گردش اشخاص' WHERE perm_key='repTreasury.debtors';
+UPDATE app_permissions SET label='مالیات › ارزش افزوده' WHERE perm_key='repStatements.vat';
+UPDATE app_permissions SET label='مالیات › عملکرد' WHERE perm_key='repStatements.incomeTax';
+UPDATE app_permissions SET label='دفتر کل' WHERE perm_key='repStatements.accReview';
+UPDATE app_permissions SET label='حضور و غیاب (با غیبت و تأخیر)' WHERE perm_key='repHr.attendance';
+UPDATE app_permissions SET label='مرخصی (با مانده مرخصی)' WHERE perm_key='repHr.leaves';

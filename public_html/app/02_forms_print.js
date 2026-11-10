@@ -1336,6 +1336,8 @@ let HUB_CTX = null;
 /* وضعیت مالی فاکتور: بدهکار (مشتری باید بپردازد) / بستانکار (بیش‌پرداخت) / تسویه */
 function saleFinState(s){ const st = salePayState(s); if(st==='warranty') return 'warranty'; if(st==='paid'){ try{ if(finSalePaid(s.id) > saleTotal(s.id) + 1) return 'credit'; }catch(e){} return 'settled'; } return 'debtor'; }
 function pageShell(o){
+  /* نوار حالتِ گزارش ادغام‌شده: اگر خود گزارش نگرفته باشد، همین‌جا دقیقاً بالای اولین جدول (یا بالای محتوا) می‌نشیند */
+  if(typeof RPT_MODE_BAR!=='undefined' && RPT_MODE_BAR && !RPT_MODE_USED && typeof o.body==='string'){ const bar = rptModeSegHtmlOf(RPT_MODE_BAR), m = /<div class="(?:dt-wrap|xlsx-wrap)[ "]/.exec(o.body); RPT_MODE_USED = true; if(bar) o = Object.assign({}, o, { body: m ? o.body.slice(0, m.index) + bar + o.body.slice(m.index) : bar + o.body }); }
   const h = HUB_CTX;
   const title = h ? h.title : o.title;
   /* تب‌های خودِ صفحه داخل یک حوزه: append = کنار تب‌های حوزه، hide = پنهان، sub = ردیف دوم */
