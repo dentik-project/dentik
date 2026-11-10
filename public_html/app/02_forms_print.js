@@ -1420,7 +1420,7 @@ function pageShell(o){
    چپ: جست‌وجو · فیلتر (همهٔ فیلترهای صفحه و ستون‌ها در یک پنل، با شمارهٔ فیلترهای فعال و برچسب زیر نوار) · ستون‌ها · ⋯ (پرینت و خروجی + بقیهٔ دکمه‌های صفحه) · صفحه‌بندی */
 const DT_RIGHT_SELECTS = ['runsProc','rptSeller','calView','finBudYear','finRepYear','mkChYear','mkRepYear','cuRepYear'];
 /* عنوان فیلترهای صفحه در پنل فیلتر (فیلترهای ستونی عنوان ستون را می‌گیرند) */
-const DT_FILTER_LABELS = { tasksScope:'تسک‌های', calScope:'تسک‌های', finUnit:'واحد', invWh:'انبار', rptWh:'انبار', actDept:'واحد', actOwner:'مسئول', meetDept:'واحد', auditUser:'کاربر' };
+const DT_FILTER_LABELS = { tasksScope:'تسک‌های', calScope:'تسک‌های', finUnit:'واحد', invWh:'انبار', rptWh:'انبار', rptStkWh:'انبار', actDept:'واحد', actOwner:'مسئول', meetDept:'واحد', auditUser:'کاربر' };
 function dtPlaceTools(body, tools, key){
   const fkey = key || 'page';   /* جدول بی‌کلید (مثل تقویم): پنل فیلتر با کلید «page» باز و بسته می‌شود */
   /* فیلترهای ستونی جدول اگر صفحه خودش در ابزارها نگذاشته */

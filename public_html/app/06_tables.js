@@ -300,12 +300,13 @@ function dtBulkRefresh(key){
   const all = document.getElementById('dt-selall-'+key), n = dtSelSet(key).size, full = dtAllSelected(key);
   if(all){ all.checked = full; all.indeterminate = n>0 && !full; }
 }
-function dtSelOne(key, el){ const s = dtSelSet(key), id = el.dataset.id; if(el.checked) s.add(id); else s.delete(id); const tr = el.closest('tr'); if(tr) tr.classList.toggle('dt-selrow', el.checked); dtBulkRefresh(key); }
+const DT_SELHOOK = {};   /* o.onSelect(Set) — جدولی که انتخاب ردیف‌هایش وضعیتِ صفحه است (مثل دفتر کل) */
+function dtSelOne(key, el){ const s = dtSelSet(key), id = el.dataset.id; if(el.checked) s.add(id); else s.delete(id); const tr = el.closest('tr'); if(tr) tr.classList.toggle('dt-selrow', el.checked); dtBulkRefresh(key); if(DT_SELHOOK[key]) DT_SELHOOK[key](s); }
 function dtSelAll(key, on){
   const s = dtSelSet(key), f = DT_SELKEY[key]; s.clear();
   if(on && f) (DT_FILTERED_LISTS[key]||[]).forEach(r=>s.add(String(f(r))));
   document.querySelectorAll(`#dt-src-${key} td.dt-sel input`).forEach(i=>{ i.checked = s.has(i.dataset.id); const tr = i.closest('tr'); if(tr) tr.classList.toggle('dt-selrow', i.checked); });
-  dtBulkRefresh(key);
+  dtBulkRefresh(key); if(DT_SELHOOK[key]) DT_SELHOOK[key](s);
 }
 function dtExportSelected(key){ const save = DT_FILTERED_LISTS[key]; DT_FILTERED_LISTS[key] = dtSelRows(key); try{ dtExportExcel(key); } finally { DT_FILTERED_LISTS[key] = save; } }
 /* حذف گروهی ردیف‌های انتخاب‌شده: o.bulkDelete = { action (رشته یا تابعِ ردیف)، body(ردیف)، after()، can() }؛ سرور برای هر ردیف دسترسی و قفل را جدا می‌سنجد */
@@ -490,6 +491,7 @@ function dentikTable(key, o){
   const selUseful = o.select===true || (o.bulkActions && o.bulkActions.length) || (o.cols||[]).some(c=>c.total);
   const selF = o.select===false || o.nested || !selUseful ? null : (o.rowKey || (r=>r && (r.id!==undefined && r.id!==null ? r.id : r.key!==undefined && r.key!==null ? r.key : (r._rk!==undefined ? r._rk : (r._rk = 'rk' + (++DT_RK_N))))));
   const selOn = !!selF && list.length>0 && list.slice(0, 50).every(r=>{ const v = selF(r); return v!==undefined && v!==null && v!==''; });
+  DT_SELHOOK[key] = o.onSelect || null;
   DT_SELKEY[key] = selOn ? selF : null; DT_BULK[key] = { actions:o.bulkActions, lockType:o.lockType, lockId:o.lockId, del:o.bulkDelete };
   const sel = dtSelSet(key);
   if(selOn && sel.size){ const ids = new Set(list.map(r=>String(selF(r)))); [...sel].forEach(id=>{ if(!ids.has(id)) sel.delete(id); }); } else if(!selOn) sel.clear();

@@ -32,8 +32,9 @@ function rptAccLevelsHtml(){
   if(d && (d.rep==='acc' || d.rep==='person')) return rptAccountsReviewHtml();
   const P = rptPeriod(), level = RV_LEVELS.some(x=>x[0]===state.rvLevel) ? state.rvLevel : 'kol', s = rvSel();
   const list = rvRows(level, P), q = id => String(id).replace(/'/g, "\\'"), on = r => (s[level]||[]).includes(String(r.id));
+  /* تیک ردیف‌های خود جدول همان «انتخاب» است (یک ستون تیک، نه دو تا): مجموعهٔ تیک‌ها = انتخاب‌های این سطح */
+  { const ss = dtSelSet('rptRv_'+level); ss.clear(); (s[level]||[]).forEach(v=>ss.add(String(v))); }
   const cols = [
-    { id:'sel', label:'', width:38, cell:r=>`<input type="checkbox" ${on(r) ? 'checked' : ''} onclick="event.stopPropagation();rvTog('${level}','${q(r.id)}')"/>` },
     ...(level==='taf' ? [] : [{ id:'code', label:'کد', sort:r=>r.code, text:r=>r.code, cell:r=>`<span class="num">${faDigits(r.code)}</span>` }]),
     { id:'name', label:RV_LEVELS.find(x=>x[0]===level)[1], align:'right', strong:true, keepDigits:true, filter:true, sort:r=>r.name, text:r=>r.name,
       cell:r=>`${r.name}${level==='moin' ? ` <a class="rv-lnk" onclick="event.stopPropagation();rptDrill('acc','${q(r.id)}')">ریز گردش</a>` : level==='taf' ? ` <a class="rv-lnk" onclick="event.stopPropagation();rptDrill('person','${q(r.id)}')">ریز گردش</a>` : ''}` },
@@ -45,7 +46,7 @@ function rptAccLevelsHtml(){
   /* چهار دکمهٔ سطح: نوار شیشه‌ای تمام‌عرض بالای جدول (همان استایل فیلترهای حالت در گزارش‌ها) */
   const bar = `<div class="rpt-seg"><div class="inv-mode">${RV_LEVELS.map(([k, l])=>`<button type="button" class="${k===level ? 'on' : ''}" onclick="rvGo('${k}')">${l}${(s[k]||[]).length ? ` <i class="rv-n">${fmtNum(s[k].length)}</i>` : ''}</button>`).join('')}</div></div>`;
   return rptShell('دفتر کل', `<span data-nokpi hidden></span>${bar}${chips ? `<div class="rv-bar">${chips}<button type="button" class="rv-clr" onclick="rvClearAll()">همه را بردار</button></div>` : ''}
-    ${dentikTable('rptRv_'+level, { cols, list, totals:true, emptyText:'در این بازه و با این انتخاب‌ها حسابی گردش ندارد', rowClick:r=>`rvTog('${level}','${q(r.id)}')` })}
+    ${dentikTable('rptRv_'+level, { cols, list, totals:true, emptyText:'در این بازه و با این انتخاب‌ها حسابی گردش ندارد', select:true, rowKey:r=>r.id, onSelect:ss=>{ rvSel()[level] = [...ss]; render(); }, rowClick:r=>`rvTog('${level}','${q(r.id)}')` })}
     ${rptNote('ردیف‌ها را تیک بزنید (از هر سطح چندتا هم می‌شود)؛ سطح‌های دیگر خودکار فقط ردیف‌های مرتبط با انتخاب‌ها را نشان می‌دهند. هر تب فقط ردیف‌های همان سطح را دارد. مانده‌ها از ابتدا تا پایان بازه و گردش‌ها مربوط به همین بازه‌اند.')}`);
 }
 /* گزارش تنخواه در گزارش‌های مالی */

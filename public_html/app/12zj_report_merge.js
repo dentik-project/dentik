@@ -1,9 +1,12 @@
-/* ======================= گردش کالا: وضعیت «سلامت» (سرعت گردش + راکد + نقطهٔ سفارش در یک جدول) ======================= */
+/* ======================= گردش کالا: وضعیت «وضعیت» (سرعت گردش + راکد + نقطهٔ سفارش در یک جدول) ======================= */
 function rptStockHealthHtml(){
   const P = rptPeriod(), { st } = invCompute(), today = finTodayNum(), costOk = perm('product.cost');
   const days = Math.max(1, (rnKeyDay(P.b) ?? today) - (rnKeyDay(P.a) ?? today) + 1);
-  const valAt = (s, k) => { const L = s.rows.filter(e=>e.key<=k); const e = L[L.length-1]; return e ? Math.max(0, e.balance)*e.unit : 0; };
-  const rows = invStockProducts().map(p=>{ const s = st[p.id] || { qty:0, rows:[] }; const upto = s.rows.filter(e=>e.key<=P.b), last = upto[upto.length-1], qty = last ? last.balance : 0;
+  const valAt = (s, k) => { const L = s.rows.filter(e=>e.key<=k); const e = L[L.length-1]; return e ? Math.max(0, bal(e))*e.unit : 0; };
+  const allWhs = WAREHOUSES.length ? WAREHOUSES : [{ id:whMain(), name:'انبار اصلی' }], selWh = whMany() ? +state.rptStkWh || 0 : 0;
+  const whTool = whMany() ? pgSelectHtml('rptStkWh', [['','همهٔ انبارها'], ...allWhs.map(w=>[String(w.id), w.name])], selWh ? String(selWh) : '', "state.rptStkWh='%V%';render()") : '';
+  const bal = e => selWh ? e.whBalance : e.balance;   /* با انتخاب انبار فقط گردش و مانده همان انبار */
+  const rows = invStockProducts().map(p=>{ const s0 = st[p.id] || { qty:0, rows:[] }, s = selWh ? { rows:s0.rows.filter(e=>e.wh===selWh) } : s0; const upto = s.rows.filter(e=>e.key<=P.b), last = upto[upto.length-1], qty = last ? bal(last) : 0;
     const sales = s.rows.filter(e=>e.type==='sale'), inP = sales.filter(e=>e.key>=P.a && e.key<=P.b);
     const sold = inP.reduce((t, e)=>t - e.qty, 0), cogs = inP.reduce((t, e)=>t + (-e.qty)*e.unitCost, 0), avgInv = (valAt(s, P.a - 1) + valAt(s, P.b)) / 2;
     const turn = avgInv ? cogs/avgInv : null, dio = turn ? days/turn : null;
@@ -25,5 +28,5 @@ function rptStockHealthHtml(){
     { id:'last', label:'آخرین فروش', sort:r=>r.lastSale, text:r=>r.lastSale ? rptDate(r.lastSale) : 'هرگز', cell:r=>r.lastSale ? `<span class="num">${rptDate(r.lastSale)}</span>` : '<span class="fin-dim">هرگز</span>' },
   ];
   return rptShell('گردش کالا', `${dentikTable('rptStockHealth', { cols, list:rows.sort((a, b)=>order.indexOf(a.status) - order.indexOf(b.status)), emptyText:'کالای انباری نیست', rowClick:r=>`openInvCardex(${r.p.id})` })}
-    ${rptNote('سلامت هر کالا: گردش = بهای فروش‌رفتهٔ بازه ÷ میانگین ارزش موجودی؛ روزهای موجودی = روزهای بازه ÷ گردش؛ فروش روزانه = میانگین ۹۰ روز گذشته؛ نقطهٔ سفارش = فروش روزانه × زمان تأمین + حداقل موجودی (زمان تأمینِ خالی = ۱۴ روز). «راکد»: موجودی دارد ولی در بازه نفروخته. روی هر ردیف بزنید تا گردش و کاردکس همان کالا باز شود.')}`);
+    ${rptNote('وضعیت هر کالا: گردش = بهای فروش‌رفتهٔ بازه ÷ میانگین ارزش موجودی؛ روزهای موجودی = روزهای بازه ÷ گردش؛ فروش روزانه = میانگین ۹۰ روز گذشته؛ نقطهٔ سفارش = فروش روزانه × زمان تأمین + حداقل موجودی (زمان تأمینِ خالی = ۱۴ روز). «راکد»: موجودی دارد ولی در بازه نفروخته. روی هر ردیف بزنید تا گردش و کاردکس همان کالا باز شود.')}`, whTool);
 }

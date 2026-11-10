@@ -131,9 +131,11 @@ RPT_ITEM.stageChart = ['stageChart', 'فرم‌ها به تفکیک مراحل',
   merge('sales', { id:'turnover', title:'گردش فروش', key:'rptSalesMode', modes:[['byProduct','کالا'], ['byExpert','کارشناس'], ['byCustomer','مشتری'], ['byInvoice','فاکتور'], ['discounts','تخفیف']] });
   merge('services', { id:'turnover', title:'گردش خدمات', key:'rptSvcModeBar', modes:[['byProduct','خدمت'], ['byExpert','کارشناس'], ['byCustomer','مشتری'], ['byInvoice','فاکتور'], ['stageChart','مرحله']] });
   merge('purchase', { id:'turnover', title:'گردش خرید', key:'rptPurModeBar', modes:[['purProduct','کالا'], ['purSupplier','تأمین‌کننده'], ['purInvoice','فاکتور']], drop:['purPrice'] });
-  merge('stock', { id:'turnover', title:'گردش کالا', key:'rptStockModeBar', modes:[['stockAt','تعداد'], ['stockValue','مبلغ'], ['stockWh','انبار'], ['health','سلامت', ['dio','reorder','dead'], ()=>rptStockHealthHtml()]], drop:['stock','cardex'] });
+  merge('stock', { id:'turnover', title:'گردش کالا', key:'rptStockModeBar', modes:[['stockAt','تعداد'], ['stockValue','مبلغ'], ['health','وضعیت', ['dio','reorder','dead'], ()=>rptStockHealthHtml()]], drop:['stock','cardex','stockWh'] });
   const cashMode = kinds => by => { RPT_CASH_KINDS = kinds; try{ return by.cash[3](); }finally{ RPT_CASH_KINDS = null; } };
   merge('treasury', { id:'cash', title:'گردش حساب', key:'rptCashMode', modes:[['all','همه',['cash'], cashMode(null)], ['bank','بانک',['cash'], cashMode(['bank'])], ['cashbox','صندوق',['cash'], cashMode(['cash'])], ['pos','کارتخوان',['cash'], cashMode(['pos'])], ['petty','تنخواه',['pettyRep'], by=>by.pettyRep[3]()]] });
+  merge('hr', { id:'attendance', title:'حضور و غیاب', key:'rptAttMode', modes:[['attendance','حضور'], ['absence','غیبت و تأخیر']] });
+  merge('hr', { id:'leaves', title:'مرخصی', key:'rptLeaveMode', modes:[['leaves','مرخصی'], ['leaveBal','مانده']] });
   merge('statements', { id:'tax', title:'مالیات', key:'rptTaxMode', modes:[['vat','ارزش افزوده'], ['incomeTax','عملکرد']] });
   const finTab = g => g==='treasury' || g==='statements';
   DOMAINS.reports.tabs = RPT_LAYOUT.map(([g, label])=>{
