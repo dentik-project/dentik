@@ -429,7 +429,7 @@ const RPT_LABELS = { accReview:'گردش حساب (دفتر کل)',
   mkOverall:'خلاصه', mkCampaigns:'کمپین', mkAds:'تبلیغات', mkChannels:'کانال',
   purInvoice:'فاکتور', purProduct:'کالا', purSupplier:'تأمین‌کننده',
   overall:'خلاصه', byInvoice:'فاکتور', byProduct:'کالا', profit:'سود کالا', byCustomer:'مشتری', byExpert:'کارشناس', seller:'فروشنده', byExpert:'فروشنده', discounts:'تخفیف',
-  cash:'گردش وجه', debtors:'بدهکار و بستانکار', personItems:'مرور اشخاص', forecast:'پیش‌بینی نقدینگی', wcTurn:'گردش سرمایه',
+  cash:'گردش وجه', debtors:'گردش اشخاص', personItems:'مرور اشخاص', forecast:'پیش‌بینی نقدینگی', wcTurn:'گردش سرمایه',
   pl:'سود و زیان', balance:'ترازنامه', cashStmt:'جریان وجوه نقد', trial:'تراز آزمایشی', journal:'دفتر روزنامه', accounts:'دفتر کل',
   expenses:'هزینه', units:'واحد', budget:'بودجه', incomeTax:'مالیات عملکرد', vat:'ارزش افزوده' };
 /* تب اصلی: [id, عنوان, گزارش‌ها, شرط تب, صفحهٔ دادهٔ آن] — بقیهٔ گزارش‌های قبلی فعلاً برداشته شده‌اند */
