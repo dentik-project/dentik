@@ -283,7 +283,7 @@ function saleInvoiceHtml(id, m){
   const tn = 'style="padding:7px 8px;border-bottom:1px solid #e5e5e5;font-size:12px;text-align:left;white-space:nowrap;vertical-align:top"';
   const table = `<table style="width:100%;border-collapse:collapse;margin:6px 0 4px"><thead><tr><th ${th}>ردیف</th><th ${th}>شرح کالا / خدمات</th><th ${th}>تعداد</th><th ${th}>مبلغ واحد</th>${cfg.discOn?`<th ${th}>تخفیف</th>`:''}${cfg.taxOn?`<th ${th}>مالیات و عوارض</th>`:''}<th ${th}>مبلغ کل (تومان)</th></tr></thead>
     <tbody>${items.map((i, n)=>{ const k = saleLineCalc(i, cfg), w = warrantyById(i.warrantyId);
-      const sub = sh.serial ? [i.serial ? `سریال: ${coEsc(i.serial)}` : '', w ? `گارانتی: ${coEsc(w.title)}` : ''].filter(Boolean).join(' · ') : '';
+      const sub = sh.serial ? [i.serial ? `سریال: ${coEsc(i.serial)}` : '', i.warrantyCover ? 'مشمول گارانتی' : ''].filter(Boolean).join(' · ') : (i.warrantyCover ? 'مشمول گارانتی' : '');   /* نوع گارانتی روی فاکتور نمی‌آید */
       return `<tr><td ${td}>${faDigits(n+1)}</td><td ${td}><div style="font-weight:600">${coEsc(i.productName)}</div>${sub ? `<div style="color:#777;font-size:11px">${sub}</div>` : ''}</td>
         <td ${tn}>${fmtNum(Math.abs(i.qty))}</td><td ${tn}>${fmtMoney(i.price)}</td>${cfg.discOn?`<td ${tn}>${fmtMoney(Math.abs(k.disc))}</td>`:''}${cfg.taxOn?`<td ${tn}>${fmtMoney(Math.abs(k.tax))}</td>`:''}<td ${tn}>${fmtMoney(Math.abs(k.base - k.disc + k.tax))}</td></tr>`; }).join('')}</tbody></table>`;
   const tr = (l, v, b) => `<tr><td style="padding:4px 8px;color:${b?'#111':'#666'};font-size:12px">${l}</td><td style="padding:4px 8px;text-align:left;font-size:${b?'13.5':'12'}px;${b?'font-weight:800':''}">${fmtMoney(Math.abs(v))}</td></tr>`;

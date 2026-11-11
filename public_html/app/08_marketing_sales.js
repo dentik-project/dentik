@@ -710,7 +710,7 @@ function openSaleModal(customerId, editId, viewOnly, opts){
   state.saleModalCustomerOverride = null;
   state.saleModalProductReasonOverride = null;
   state.saleModalWhyUsOverride = null;
-  state.saleModalNoteOverride = null;
+  state.saleModalNoteOverride = null; state.saleWarPerson = undefined;
   if(editId){
     const sale = saleById(editId);
     state.saleModalCustomerId = sale ? sale.customerId : null;
@@ -823,7 +823,7 @@ function syncSaleItemsFromDom(){
   if(wuEl) state.saleModalWhyUsOverride = wuEl.value;
   const noteEl = document.getElementById('sale-note');
   if(noteEl) state.saleModalNoteOverride = noteEl.value;
-  const waEl = document.getElementById('sale-war-acc'); if(waEl) state.saleWarAcc = waEl.value;
+  const wpEl = document.getElementById('cc-war-id'); if(wpEl) state.saleWarPerson = wpEl.value;
   SALE_SYNCED = true;
 }
 function addSaleLine(){ syncSaleItemsFromDom(); state.saleLineItems.push(emptySaleLine()); render(); }
@@ -1068,17 +1068,20 @@ function saleWarrantyCardHtml(items){
   const sale = state.saleModalEditId ? saleById(state.saleModalEditId) : null, wtext = saleWarrantyField(lines, sale);
   return `<div class="field sa-warfield"><label>گارانتی</label><div class="tf-static sa-wartxt" id="sale-warranty-text">${wtext ? mkEsc(wtext) : '<span class="fin-dim">نوع گارانتی را انتخاب کنید.</span>'}</div></div>`;
 }
-/* حساب پرداخت هزینهٔ گارانتی: وقتی دست‌کم یک ردیف «مشمول گارانتی» تیک خورده؛ حساب را کاربر انتخاب می‌کند (هیچ‌وقت خودکار نیست) */
-function saleCoverAccHtml(items){
+/* بهای تمام‌شدهٔ ردیف مشمول گارانتی: کالای انباری = بهای میانگین انبار (همان بهای فروش‌رفته)، غیر انباری (خدمت) = «قیمت خرید» محصول × تعداد */
+function saleCoverRowCost(si, cogs){
+  const pr = si.productId ? invProduct(si.productId) : null;
+  if(pr && pr.isStock!==false) return Math.round((cogs||invCompute().cogs)[si.id] || 0);
+  return Math.round((pr ? (+pr.buyPrice||0) : 0) * Math.abs(+si.qty||0));
+}
+/* شخص هزینهٔ گارانتی (تعمیرکار): وقتی دست‌کم یک ردیف «مشمول گارانتی» تیک خورده؛ هزینه روی «هزینه گارانتی» با تفصیلی همین شخص می‌نشیند، پرداخت واقعی ثبت نمی‌شود */
+function saleCoverPersonHtml(items){
   if(!saleCovCol()) return '';
   const cov = (items||[]).filter(it=>it.warrantyCover && (+it.price||0) > 0); if(!cov.length) return '';
-  if(typeof finEnsure==='function') finEnsure();
-  const total = cov.reduce((t, it)=>{ const g = saleGross(it), d = Math.min(g, +it.discount||0); return t + g - d; }, 0);
-  const sale = state.saleModalEditId ? saleById(state.saleModalEditId) : null, cur = String(state.saleWarAcc!==undefined && state.saleWarAcc!==null ? state.saleWarAcc : (sale && sale.warrantyAcc ? sale.warrantyAcc : ''));
-  const accs = FIN.loaded ? FIN.accounts.filter(a=>a.active && a.kind!=='petty') : [];
-  return `<div class="field sa-covacc"><label>حساب پرداخت هزینهٔ گارانتی <span class="fin-dim">— ${fmtMoney(total)} تومان</span></label>
-    ${FIN.loaded ? `<select id="sale-war-acc"><option value="">انتخاب حساب…</option>${accs.map(a=>`<option value="${a.id}" ${String(a.id)===cur ? 'selected' : ''}>${mkEsc(a.name)}</option>`).join('')}</select>` : '<div class="fin-dim">در حال دریافت حساب‌ها…</div>'}
-    <div class="tf-note">جمع ردیف‌های «مشمول گارانتی» به‌صورت یک سند پرداخت با سرفصل «هزینه گارانتی» ثبت می‌شود (در «مالی › پرداخت‌ها» دیده می‌شود) و بدهی مشتری نیست.</div></div>`;
+  const sale = state.saleModalEditId ? saleById(state.saleModalEditId) : null, cur = state.saleWarPerson!==undefined && state.saleWarPerson!==null ? state.saleWarPerson : (sale && sale.warrantyPerson ? sale.warrantyPerson : '');
+  const cogs = invCompute().cogs, cost = cov.reduce((t, it)=>{ const pr = it.productId ? invProduct(it.productId) : null; return t + (pr && pr.isStock!==false ? 0 : Math.round((pr ? (+pr.buyPrice||0) : 0) * (+it.qty||0))); }, 0);
+  return `<div class="field sa-covacc"><label>شخص هزینهٔ گارانتی (تعمیرکار) <span class="fin-req">*</span></label>${customerComboHtml('war', cur)}
+    <div class="tf-note">هزینهٔ ردیف‌های «مشمول گارانتی» به بهای تمام‌شده (کالای انباری: بهای انبار؛ خدمت: قیمت خرید محصول) روی «هزینه گارانتی» با تفصیلی این شخص ثبت می‌شود. پرداخت واقعی نیست؛ برای خدمات، بدهیِ شرکت به همین شخص می‌ماند تا بعداً با یک پرداخت معمولی تسویه شود. مبلغ فروش ردیف برای مشتری صفر می‌شود ولی قیمت واحد روی فاکتور می‌ماند.</div></div>`;
 }
 function saleInvoiceTableHtml(items, head){
   const adj = state.saleAdj || {}, sum = saleSums(saleSpread(items), saleAdjCfg());
@@ -1101,7 +1104,7 @@ function saleInvoiceTableHtml(items, head){
           <tr class="ip-words"><td colspan="2" id="sale-sum-words">${moneyWords(sum.payable)}</td></tr></table>
       </div></div>
     <div class="field ip-note"><label>توضیحات</label><textarea id="sale-note" rows="2">${String(head.note || '').replace(/</g,'&lt;')}</textarea></div>
-    ${saleWarrantyCardHtml(items)}${saleCoverAccHtml(items)}
+    ${saleWarrantyCardHtml(items)}${saleCoverPersonHtml(items)}
     ${head.actions||''}`;
 }
 /* ===== انتخابگر استاندارد مشتری؛ جست‌وجوپذیر، فقط نام — هر جا فیلد مشتری لازم باشد از همین استفاده شود ===== */
@@ -1229,8 +1232,8 @@ async function saveSaleModal(asType){
       if(hit){ hit.qty += it.qty; hit.serial = [hit.serial, it.serial].filter(Boolean).join('\n'); n++; } else { by.set(k, it); merged.push(it); } });
     if(n){ items.length = 0; items.push(...merged); showToast(`${fmtNum(n)} ردیف تکراری تجمیع شد`); } }
   if(!items.length){ alert('حداقل یک ردیف با مبلغ واحد معتبر وارد کنید.'); return; }
-  const warAcc = (document.getElementById('sale-war-acc')||{}).value || '';
-  if(items.some(i=>i.warrantyCover) && docType==='invoice' && !warAcc){ alert('برای ردیف‌های «مشمول گارانتی»، حساب پرداخت هزینهٔ گارانتی را انتخاب کنید.'); return; }
+  const warPerson = (document.getElementById('cc-war-id')||{}).value || '';
+  if(items.some(i=>i.warrantyCover) && docType==='invoice' && !warPerson){ alert('برای ردیف‌های «مشمول گارانتی»، شخص هزینهٔ گارانتی (تعمیرکار) را انتخاب کنید.'); return; }
   /* فروش بیش از موجودی فقط هشدار می‌دهد */
   const wh = (document.getElementById('sale-wh')||{}).value || '';
   const short = [], need = {};
@@ -1260,7 +1263,7 @@ async function saveSaleModal(asType){
       discountMode: adj.disc ? 'amount' : '',
       taxMode: adj.tax ? 'amount' : '',
       items: saleSpread(items),
-      docType, refId: state.saleRefId || null, stockMove, isService: !!state.saleService, warranty: !!state.saleWarranty, warrantyAcc: warAcc || null,
+      docType, refId: state.saleRefId || null, stockMove, isService: !!state.saleService, warranty: !!state.saleWarranty, warrantyPerson: warPerson || null,
     };
     if(wh) body.warehouseId = wh;
     if(state.saleModalEditId) body.id = state.saleModalEditId;

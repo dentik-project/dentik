@@ -15,7 +15,7 @@ const RPT_LAYOUT = [
   ['hr', 'منابع انسانی', [['dash','داشبورد'], ['attendance','حضور و غیاب'], ['leaves','مرخصی'], ['payroll','حقوق و دستمزد'], ['staffCost','هزینهٔ نیروی انسانی'], ['bonus','پاداش']]],
   ['person', 'شخص', [['newRepeat','تحلیل مشتری'], ['rfm','ارزش مشتریان (RFM)'], ['clv','ارزش طول عمر مشتری'], ['cohort','ماندگاری مشتری (کوهورت)']]],
   ['stock', 'انبار', [['dash','داشبورد'], ['stockAt','موجودی تعدادی'], ['stockValue','موجودی مبلغی'], ['stockWh','موجودی به تفکیک انبار'], ['stock','گردش کالا'], ['cardex','کاردکس کالا'], ['dio','سرعت گردش کالا'], ['reorder','نقطهٔ سفارش کالا'], ['dead','کالای راکد'], ['countDiff','انبارگردانی']]],
-  ['product', 'محصول', [['dash','داشبورد'], ['profit','سود به تفکیک کالا'], ['marginCat','سود به تفکیک دسته'], ['svcProfit','سود خدمات'], ['abc','تحلیل ABC کالا']]],
+  ['product', 'محصول', [['dash','داشبورد'], ['profit','سود به تفکیک کالا'], ['marginCat','سود به تفکیک دسته'], ['svcProfit','سود خدمات'], ['warranty','هزینه گارانتی'], ['abc','تحلیل ABC کالا']]],
 ];
 /* کارت شاخص برای گزارشی که خودش کارت ندارد: تعداد ردیف و جمع ستون‌های جدول (تا چهار کارت) */
 function rptAutoKpis(html){
@@ -146,7 +146,7 @@ RPT_ITEM.stageChart = ['stageChart', 'فرم‌ها به تفکیک مراحل',
   merge('stock', { id:'turnover', title:'گردش کالا', key:'rptStockModeBar', modes:[['stockAt','تعداد'], ['stockValue','مبلغ'], ['stockWh','انبار'], ['health','وضعیت', ['dio','reorder','dead'], ()=>rptStockHealthHtml()]], drop:['stock','cardex'] });
   const cashMode = kinds => by => { RPT_CASH_KINDS = kinds; try{ return by.cash[3](); }finally{ RPT_CASH_KINDS = null; } };
   merge('treasury', { id:'cash', title:'گردش حساب', key:'rptCashMode', modes:[['all','همه',['cash'], cashMode(null)], ['bank','بانک',['cash'], cashMode(['bank'])], ['cashbox','صندوق',['cash'], cashMode(['cash'])], ['pos','کارتخوان',['cash'], cashMode(['pos'])], ['petty','تنخواه',['pettyRep'], by=>by.pettyRep[3]()]] });
-  merge('statements', { from:'product', after:'pl', id:'productProfit', title:'سود کالا', key:'rptProfitMode', modes:[['profit','کالا'], ['marginCat','دسته'], ['svcProfit','خدمات']] });
+  merge('statements', { from:'product', after:'pl', id:'productProfit', title:'سود کالا', key:'rptProfitMode', modes:[['profit','کالا'], ['marginCat','دسته'], ['svcProfit','خدمات'], ['warranty','گارانتی']] });
   merge('statements', { id:'tax', title:'مالیات', key:'rptTaxMode', modes:[['vat','ارزش افزوده'], ['incomeTax','عملکرد']] });
   const finTab = g => g==='treasury' || g==='statements';
   DOMAINS.reports.tabs = RPT_LAYOUT.map(([g, label])=>{

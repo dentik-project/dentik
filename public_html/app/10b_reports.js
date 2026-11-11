@@ -74,7 +74,7 @@ function rptSaleLines(a, b){
     const k = finKey(s.year, s.month, s.day); if(k<a || k>b || !rptSvcOk(s)) return;
     const cfg = saleCfgOf(s);
     saleItemsFor(s.id).forEach(si=>{ const c = saleLineCalc(si, cfg); const pr = invProductForItem(si);
-      out.push({ s, si, k, qty:+si.qty||0, gross:c.base, disc:c.disc, net:c.base - c.disc, tax:c.tax, total:c.total, cost:cogs[si.id]||0, stock: !!(pr && pr.isStock!==false),
+      out.push({ s, si, k, qty:+si.qty||0, gross:c.base, disc:c.disc, net:c.base - c.disc, tax:c.tax, total:c.total, cost: si.warrantyCover ? 0 : (cogs[si.id]||0), stock: !!(pr && pr.isStock!==false),
         pkey: pr ? 'p'+pr.id : si.productId ? 'p'+si.productId : 'n'+(si.productName||''), pname: (pr||{}).name || si.productName || '—' }); });
   });
   return out;
@@ -115,8 +115,12 @@ function rptLedger(){
     }
     const L = [ ln(RPT_ACC.ar, `${RPT_ACC.ar[1]} — ${pname}`, m.payable, 0, { pid:+s.customerId }), ln(salesAcc, null, 0, rev) ];
     if(m.tax) L.push(ln(RPT_ACC.vatOut, null, 0, m.tax));
-    const c = items.reduce((t, si)=>t + (cogs[si.id]||0), 0);
+    /* بهای فروش‌رفته فقط برای ردیف‌های عادی؛ ردیف «مشمول گارانتی» بهای تمام‌شده‌اش هزینهٔ گارانتی است (تفصیلی = شخص تعمیرکار): کالای انباری از موجودی، خدمت به بدهی همان شخص (پرداخت واقعی نیست) */
+    const c = items.reduce((t, si)=>t + (si.warrantyCover ? 0 : (cogs[si.id]||0)), 0);
     if(c){ L.push(ln(RPT_ACC.cogs, null, c, 0)); L.push(ln(RPT_ACC.stock, null, 0, c)); }
+    { let wst = 0, wsv = 0; items.forEach(si=>{ if(!si.warrantyCover || s.docType!=='invoice') return; const v = saleCoverRowCost(si, cogs), pr = si.productId ? invProduct(si.productId) : null; if(pr && pr.isStock!==false) wst += v; else wsv += v; });
+      if(wst + wsv){ const wp = s.warrantyPerson ? { pid:+s.warrantyPerson } : {}, wn = s.warrantyPerson ? personLabel(custById(+s.warrantyPerson)) : '';
+        L.push(ln(RPT_ACC.warranty, null, wst + wsv, 0, wp)); if(wst) L.push(ln(RPT_ACC.stock, null, 0, wst)); if(wsv) L.push(ln(RPT_ACC.ap, wn ? `${RPT_ACC.ap[1]} — ${wn}` : null, 0, wsv, wp)); } }
     E.push({ key:finKey(s.year, s.month, s.day), doc:`${s.docType==='return' ? 'برگشت از فروش' : 'فروش'} ${faDigits(saleNo(s))}`, desc:pname, kind:'sale', ref:s, lines:L });
   });
   /* خرید */

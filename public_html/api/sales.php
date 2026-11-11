@@ -15,33 +15,6 @@ function cfb_mirror_sale(PDO $pdo, int $saleId, $custId, $y, $m, $d, $pr, $wu) {
 // ستون person_roles (0120): تا مایگریشن اجرا نشده فهرست اشخاص مثل قبل کار می‌کند
 function cust_has_roles($pdo) { static $has = null; if ($has === null) { try { $has = (bool)$pdo->query("SHOW COLUMNS FROM customers LIKE 'person_roles'")->fetch(); } catch (PDOException $e) { $has = false; } } return $has; }
 
-/* هزینهٔ گارانتی ردیف‌های «مشمول گارانتی» یک فاکتور خدمات = یک سند «پرداخت» با سرفصل «هزینه گارانتی» (در فهرست پرداخت‌ها دیده می‌شود).
-   $sum = جمع مبلغ ردیف‌های مشمول (پس از تخفیف)؛ صفر = سند قبلی (اگر باز است) حذف می‌شود. حساب پرداخت را کاربر انتخاب می‌کند. */
-function sale_warranty_payment(PDO $pdo, int $saleId, int $sum, int $accId, string $y, string $m, string $d, string $names): void {
-    $st = $pdo->prepare("SELECT id, locked_at, reconciled, amount, account_id FROM fin_transactions WHERE warranty_sale_id=? ORDER BY id LIMIT 1"); $st->execute([$saleId]); $ex = $st->fetch();
-    if ($sum <= 0) {
-        if ($ex) { if (!empty($ex['locked_at']) || !empty($ex['reconciled'])) throw new DentikUserError('سند پرداخت هزینهٔ گارانتی این فاکتور قفل یا تطبیق‌شده است؛ اول قفلش را باز کنید'); $pdo->prepare("DELETE FROM fin_transactions WHERE id=?")->execute([$ex['id']]); }
-        return;
-    }
-    if ($accId <= 0) throw new DentikUserError('حساب پرداخت هزینهٔ گارانتی را انتخاب کنید');
-    $q = $pdo->prepare("SELECT id, unit_id FROM fin_accounts WHERE id=? AND active=1"); $q->execute([$accId]); $acc = $q->fetch();
-    if (!$acc) throw new DentikUserError('حساب پرداخت هزینهٔ گارانتی معتبر نیست');
-    $cat = (int)$pdo->query("SELECT id FROM fin_categories WHERE type='expense' AND name LIKE '%گارانتی%' ORDER BY (parent_id IS NULL) DESC, id LIMIT 1")->fetchColumn();
-    if (!$cat) { $pdo->exec("INSERT INTO fin_categories (name, type, code, sort_order, active) VALUES ('هزینه گارانتی', 'expense', '6120', 6120, 1)"); $cat = (int)$pdo->lastInsertId(); }
-    $y = fa2en($y); $dd = fa2en($d); $dk = fin_date_key($y, $m, $dd);
-    $no = $pdo->prepare("SELECT invoice_no FROM sales WHERE id=?"); $no->execute([$saleId]); $inv = (int)$no->fetchColumn();
-    $note = mb_substr('هزینهٔ گارانتی — فاکتور ' . ($inv ?: $saleId) . ': ' . $names, 0, 480);
-    if ($ex) {
-        $same = (int)$ex['amount'] === $sum && (int)$ex['account_id'] === (int)$acc['id'];
-        if (!empty($ex['locked_at']) || !empty($ex['reconciled'])) { if (!$same) throw new DentikUserError('سند پرداخت هزینهٔ گارانتی این فاکتور قفل یا تطبیق‌شده است؛ برای تغییر مبلغ اول قفلش را باز کنید'); return; }
-        $pdo->prepare("UPDATE fin_transactions SET amount=?, account_id=?, category_id=?, unit_id=?, year=?, month=?, day=?, date_key=?, note=? WHERE id=?")
-            ->execute([$sum, (int)$acc['id'], $cat, $acc['unit_id'] ?: null, $y, $m, $dd, $dk, $note, $ex['id']]);
-        return;
-    }
-    $n = $pdo->prepare("SELECT COALESCE(MAX(doc_no),0)+1 FROM fin_transactions WHERE year=?"); $n->execute([$y]);
-    $pdo->prepare("INSERT INTO fin_transactions (kind, year, month, day, date_key, amount, account_id, category_id, unit_id, method, status, note, doc_no, created_by, warranty_sale_id) VALUES ('payment',?,?,?,?,?,?,?,?,'transfer','done',?,?,?,?)")
-        ->execute([$y, $m, $dd, $dk, $sum, (int)$acc['id'], $cat, $acc['unit_id'] ?: null, $note, (int)$n->fetchColumn(), $_SESSION['user_id'] ?? null, $saleId]);
-}
 switch ($action) {
     // ---------- CUSTOMERS (مشتریان) ----------
     case 'customers_list': {
@@ -355,9 +328,10 @@ switch ($action) {
                 } else $total += $sign * ($base - $disc + $tax);
                 $names[] = $item['productName'];
             }
-            $wacc = !empty($in['warrantyAcc']) ? (int)$in['warrantyAcc'] : 0;
-            try { $pdo->prepare("UPDATE sales SET warranty_acc=? WHERE id=?")->execute([$covSum > 0 ? $wacc : null, $saleId]); } catch (PDOException $e) {}
-            if ($docType !== 'proforma') sale_warranty_payment($pdo, $saleId, (int)$covSum, $wacc, (string)$in['year'], (string)$in['month'], (string)$in['day'], implode('، ', $covNames));
+            // ردیف‌های مشمول گارانتی: هزینه‌شان (بهای تمام‌شده) در حسابداری روی «هزینه گارانتی» با تفصیلی همین شخص (تعمیرکار) می‌نشیند؛ پرداخت واقعی نیست
+            $wper = !empty($in['warrantyPerson']) ? (int)$in['warrantyPerson'] : 0;
+            if ($covSum > 0 && $docType === 'invoice' && !$wper) throw new DentikUserError('برای ردیف‌های «مشمول گارانتی»، شخصِ هزینهٔ گارانتی (تعمیرکار) را انتخاب کنید');
+            try { $pdo->prepare("UPDATE sales SET warranty_person=? WHERE id=?")->execute([$covSum > 0 ? $wper : null, $saleId]); } catch (PDOException $e) {}
             if ($docType === 'proforma') {
                 $pdo->prepare("DELETE FROM customer_purchases WHERE sale_id=?")->execute([$saleId]);
             } elseif (empty($in['id'])) {
