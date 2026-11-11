@@ -647,7 +647,7 @@ function purchasesFromSales(){
 async function loadSales(){
   try{
     const [salesRows, itemRows] = await Promise.all([api('sales_list'), api('sale_items_list')]);
-    const all = salesRows.map(s=>({ _v: s._v===undefined ? 1 : +s._v, docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, approval:s.approval||'approved', warranty:+s.warranty===1, warrantyPerson: s.warranty_person ? +s.warranty_person : 0, id:+s.id, customerId:+s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
+    const all = salesRows.map(s=>({ _v: s._v===undefined ? 1 : +s._v, docType: ['proforma','return'].includes(s.doc_type) ? s.doc_type : 'invoice', refId: s.ref_id ? +s.ref_id : 0, approval:s.approval||'approved', refUnit: s.ref_unit||'', warranty:+s.warranty===1, warrantyPerson: s.warranty_person ? +s.warranty_person : 0, id:+s.id, customerId:+s.customer_id, customerName:s.customer_name||'', ownerId: s.owner_user_id? String(s.owner_user_id) : '', ownerName:s.owner_name||'', year:s.year, month:s.month, day:s.day, productReason:s.product_reason||'', whyUsReason:s.why_us_reason||'', discountMode:s.discount_mode||'', taxMode:s.tax_mode||'', note:s.note||'', invoiceNo: +s.invoice_no||0, warehouseId: s.warehouse_id ? +s.warehouse_id : 0,
       legacy: +s.legacy===1, isService: s.is_service===null||s.is_service===undefined ? null : +s.is_service===1, lockedAt: s.locked_at||'', acctOk: s.acct_ok_at||'', lockedBy: s.locked_by ? String(s.locked_by) : '', createdBy: s.created_by ? String(s.created_by) : '', createdAt: s.created_at || '', legacyRef: s.legacy_ref||'', legacyPaid: s.legacy_paid===null||s.legacy_paid===undefined ? null : +s.legacy_paid, printMeta: s.print_meta||'', stockMove: s.stock_move===undefined||s.stock_move===null ? true : +s.stock_move===1 }));
     /* پیش‌فاکتورها جدا نگه داشته می‌شوند تا هیچ محاسبه‌ای (انبار، حساب‌ها، گزارش‌ها) آن‌ها را نبیند؛ برگشت‌ها تعداد منفی دارند و در SALES می‌مانند */
     SALES = all.filter(s=>s.docType!=='proforma'); PROFORMAS = all.filter(s=>s.docType==='proforma');
@@ -667,6 +667,9 @@ async function deleteSale(id){
 }
 /* نوع فاکتور: فروش کالا، خدمات (همهٔ ردیف‌ها خدمت) یا گارانتی (هزینهٔ گارانتی شرکت؛ بدهی طرف حساب نیست) */
 const SALE_KIND_LABEL = { goods:'کالا', service:'خدمات', warranty:'گارانتی' };
+/* «مرجع» فاکتور = واحدی که فاکتور از آنجا آمده (جای «نوع فروش» قبلی): واحد فروش، واحد خدمات، واحد آموزش. فاکتور قدیمی بدون مقدار ذخیره‌شده از همان قاعدهٔ قبلی (کالا/خدمات) حساب می‌شود */
+const SALE_REF_LABEL = { sales:'واحد فروش', service:'واحد خدمات', training:'واحد آموزش' };
+const saleRefOf = s => (s && SALE_REF_LABEL[s.refUnit]) ? s.refUnit : (typeof saleIsService==='function' && (s && (s.warranty || saleIsService(s))) ? 'service' : 'sales');
 const saleKindOf = s => s.warranty ? 'warranty' : (typeof saleIsService==='function' && saleIsService(s) ? 'service' : 'goods');
 function salePayState(s){ if(s.warranty) return 'warranty'; const t = saleTotal(s.id), p = finSalePaid(s.id); return p >= t ? 'paid' : p > 0 ? 'part' : 'due'; }
 /* فهرست فاکتورهای فروش یا پیش‌فاکتورها (تب‌های «فاکتور»)؛ برگشت‌ها در تب «بازگشت» */
@@ -709,7 +712,7 @@ function pageSales(docType){
   const cols = [
     { id:'no', label:'شماره', width:70, sort:s=>+saleNo(s), filter:true, text:s=>String(saleNo(s)), cell:s=>`<span class="num">${s.docType==='proforma' ? '—' : faDigits(saleNo(s))}</span>${s.lockedAt ? `<span class="dt-lock" title="تأیید و قفل‌شده">${DOC_ICO.lock}</span>` : ''}` },
     { id:'date', label:'تاریخ', width:110, range:'date', sort:s=>finKey(s.year,s.month,s.day), text:s=>fmtDateShort(s.day,s.month,s.year), cell:s=>fmtDateShort(s.day,s.month,s.year) },
-    { id:'kind', label:'نوع فروش', width:100, filter:'select', options:[['all','همه'],['goods','کالا'],['service','خدمات'],['warranty','گارانتی']], match:(s,v)=>saleKindOf(s)===v, sort:s=>saleKindOf(s), text:s=>SALE_KIND_LABEL[saleKindOf(s)], cell:s=>saleKindOf(s)==='warranty' ? stPill('گارانتی','b') : SALE_KIND_LABEL[saleKindOf(s)] },
+    { id:'kind', label:'مرجع', width:100, filter:'select', options:[['all','همه'],['sales','واحد فروش'],['service','واحد خدمات'],['training','واحد آموزش']], match:(s,v)=>saleRefOf(s)===v, sort:s=>saleRefOf(s), text:s=>SALE_REF_LABEL[saleRefOf(s)], cell:s=>SALE_REF_LABEL[saleRefOf(s)] },
     { id:'customer', label:'مشتری', width:150, sort:s=>s.customerName, filter:true, strong:true, text:s=>s.customerName||'', cell:s=>customerLinkHtml(s.customerId, s.customerName) },
     { id:'owner', label:'کارشناس', width:120, sort:s=>s.ownerName, filter:true, text:s=>s.ownerName||'', cell:s=>s.ownerName||'—' },
     { id:'wh', label:'انبار', filter:true, text:s=>saleKindOf(s)==='goods' ? whName(s.warehouseId) : '', cell:s=>saleKindOf(s)==='goods' ? whName(s.warehouseId) : '—' },

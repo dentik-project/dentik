@@ -714,10 +714,10 @@ function openSaleModal(customerId, editId, viewOnly, opts){
   if(editId){
     const sale = saleById(editId);
     state.saleModalCustomerId = sale ? sale.customerId : null;
-    state.saleDocType = sale ? sale.docType : 'invoice'; state.saleRefId = sale ? sale.refId : 0; state.saleService = saleIsService(sale); state.saleWarranty = !!(sale && sale.warranty);
+    state.saleDocType = sale ? sale.docType : 'invoice'; state.saleRefId = sale ? sale.refId : 0; state.saleService = saleIsService(sale); state.saleWarranty = !!(sale && sale.warranty); state.saleRef = sale ? saleRefOf(sale) : 'sales';
     if(sale) saleFormFromSale(sale);
   } else {
-    state.saleDocType = (opts && opts.docType) || 'invoice'; state.saleRefId = (opts && opts.refId) || 0; state.saleService = !!(opts && opts.service); state.saleWarranty = !!(opts && opts.warranty); if(state.saleWarranty) state.saleService = true;
+    state.saleDocType = (opts && opts.docType) || 'invoice'; state.saleRefId = (opts && opts.refId) || 0; state.saleService = !!(opts && opts.service); state.saleWarranty = !!(opts && opts.warranty); if(state.saleWarranty) state.saleService = true; state.saleRef = state.saleService ? ((opts && opts.ref) || 'service') : 'sales';   /* پیش‌فرض: از «فروش» واحد فروش، از «خدمات» واحد خدمات */
     state.saleAdj = { disc:false, tax:false, taxPct:null };
     state.saleLineItems = padSaleLines([]);
   }
@@ -942,7 +942,7 @@ function saleWarrantyTick(idx){
 /* «هزینه گارانتی» بودنِ ردیف فاکتور خدمات */
 function saleCoverTick(idx){ syncSaleItemsFromDom(); const it = state.saleLineItems[idx]; if(!it) return; it.warrantyCover = !it.warrantyCover; SF_DIRTY.closeSaleModal = true; if(typeof finEnsure==='function') finEnsure(); render(); }
 const saleWarCol = () => (state.saleDocType||'invoice')==='invoice' && !state.saleWarranty;   /* ستون «کارت گارانتی»: فاکتور فروش و خدمات */
-const saleCovCol = () => (state.saleDocType||'invoice')==='invoice' && !!state.saleService && !state.saleWarranty;
+const saleCovCol = () => (state.saleDocType||'invoice')==='invoice' && (state.saleRef||'sales')==='service' && !state.saleWarranty;
 function selectProductForLine(idx, productId){
   syncSaleItemsFromDom();
   const p = PRODUCTS.find(x=>String(x.id)===String(productId));
@@ -1181,7 +1181,7 @@ function saleModalHtml(){
         date: `<label>تاریخ</label>${calendarPopupHtml('sale', saleDate.year, saleDate.month, saleDate.day)}`,
         customer: `<label>مشتری</label>${preselected && (state.saleModalViewOnly || (editSaleObj && editSaleObj.lockedAt)) ? `<div class="tf-static" style="font-weight:700"><a class="cust-link" title="پروفایل مشتری" onclick="event.stopPropagation();openCustomerProfile(${preselected.id})">${preselected.name}</a>${preselected.phone?' — '+faDigits(preselected.phone):''}</div>` : customerComboHtml('sale', state.saleModalCustomerOverride || state.saleModalCustomerId || '')}`,
         /* نوع فاکتور: از «فروش» پیش‌فرض فاکتور فروش، از «خدمات» فاکتور خدمات؛ کاربر می‌تواند عوضش کند */
-        kind: dt==='invoice' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>نوع فروش</label><div class="seg2 sale-kind doc-kind"><button type="button" class="${!state.saleService?'on':''}" onclick="setSaleKind(false)">کالا</button><button type="button" class="${state.saleService && !state.saleWarranty?'on':''}" onclick="setSaleKind(true)">خدمات</button>${state.saleWarranty ? `<button type="button" class="on" title="فاکتور گارانتیِ قدیمی (کل فاکتور)؛ در فاکتور جدید، ردیف را «مشمول گارانتی» کنید" onclick="setSaleKind('warranty')">گارانتی</button>` : ''}</div>` : '',
+        kind: dt==='invoice' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>مرجع</label><div class="seg2 sale-kind doc-kind">${Object.entries(SALE_REF_LABEL).map(([k, l])=>`<button type="button" class="${(state.saleRef||'sales')===k ? 'on' : ''}" onclick="setSaleRef('${k}')">${l}</button>`).join('')}</div>` : '',
         legal: !(editSaleObj && editSaleObj.lockedAt) ? `<label>نوع فاکتور</label><div class="seg2 doc-kind"><button type="button" class="${!(state.saleAdj||{}).tax?'on':''}" title="بدون ارزش افزوده" onclick="saleSetLegal(false)">حقیقی</button><button type="button" class="${(state.saleAdj||{}).tax?'on':''}" title="مالیات ۱۰٪ خودکار روشن می‌شود" onclick="saleSetLegal(true)">حقوقی</button></div>` : '',
         voucher: dt!=='proforma' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>سند انبار</label><div class="sale-vch">${invTogHtml(state.saleStockMove===true, 'toggleSaleStock()', 'فعال/غیرفعال کردن صدور سند انبار خودکار')}</div>` : '',
         owner: `<label>کارشناس</label><select id="sale-owner"><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(defaultOwnerId)===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select>`,
@@ -1191,6 +1191,8 @@ function saleModalHtml(){
       ${docMetaFieldsHtml('sale', editSaleObj, '', false)}
       <div data-print="محصولات" style="display:none">${spread.filter(it=>it.productId||it.productName).map((it,n)=>{ const p = PRODUCTS.find(x=>String(x.id)===String(it.productId)); const c = saleLineCalc(it, cfg); return `${faDigits(n+1)}. ${(p&&p.name)||it.productName||'—'}${it.serial? ' — '+it.serial : ''} — ${fmtNum(it.qty||1)} × ${fmtMoney(it.price||0)}${c.disc? ' — تخفیف '+fmtMoney(c.disc) : ''}${c.tax? ' — مالیات '+fmtMoney(c.tax) : ''} = ${fmtMoney(c.total)}`; }).join('<br>')}<br>مجموع: ${fmtMoney(sum.gross)}${cfg.discOn? '<br>تخفیف: '+fmtMoney(sum.disc) : ''}${cfg.taxOn? '<br>مالیات: '+fmtMoney(sum.tax) : ''}<br><b>مبلغ نهایی: ${fmtMoney(sum.payable)}</b>${(state.saleModalNoteOverride||(editSaleObj&&editSaleObj.note))? '<br>توضیحات: '+String(state.saleModalNoteOverride||editSaleObj.note).replace(/</g,'&lt;') : ''}</div>` });
 }
+/* مرجع فاکتور: واحد فروش (کالا)، واحد خدمات یا واحد آموزش؛ فروش = فاکتور کالا، خدمات و آموزش = فاکتور خدماتی (بدون مجوز «کالا») */
+function setSaleRef(r){ if(!SALE_REF_LABEL[r] || (state.saleRef||'sales')===r) return; state.saleRef = r; state.saleService = r!=='sales'; if(r==='sales') state.saleWarranty = false; if(SF_DIRTY) SF_DIRTY.closeSaleModal = true; render(); }
 function setSaleKind(v){ const w = v==='warranty', svc = w || !!v; if(!!state.saleService===svc && !!state.saleWarranty===w) return; state.saleService = svc; state.saleWarranty = w; if(SF_DIRTY) SF_DIRTY.closeSaleModal = true; render(); }
 async function saveSaleModal(asType){
   { const cur = state.saleModalEditId ? saleById(state.saleModalEditId) : null;
@@ -1251,7 +1253,7 @@ async function saveSaleModal(asType){
       discountMode: adj.disc ? 'amount' : '',
       taxMode: adj.tax ? 'amount' : '',
       items: saleSpread(items),
-      docType, refId: state.saleRefId || null, stockMove, isService: !!state.saleService, warranty: !!state.saleWarranty,
+      docType, refId: state.saleRefId || null, stockMove, isService: !!state.saleService, refUnit: state.saleRef || (state.saleService ? 'service' : 'sales'), warranty: !!state.saleWarranty,
     };
     if(wh) body.warehouseId = wh;
     if(state.saleModalEditId) body.id = state.saleModalEditId;

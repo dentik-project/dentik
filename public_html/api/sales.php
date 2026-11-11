@@ -283,6 +283,7 @@ switch ($action) {
             if (array_key_exists('stockMove', $in)) { try { $pdo->prepare("UPDATE sales SET stock_move=? WHERE id=?")->execute([empty($in['stockMove']) ? 0 : 1, $saleId]); } catch (PDOException $e) {} }
             // فاکتور خدمات (0039): با ردیف لوازم جانبی هم «خدمات» می‌ماند؛ ثبت‌کننده فقط بار اول
             if (array_key_exists('isService', $in)) { try { $pdo->prepare("UPDATE sales SET is_service=? WHERE id=?")->execute([empty($in['isService']) ? 0 : 1, $saleId]); } catch (PDOException $e) {} }
+            if (array_key_exists('refUnit', $in)) { try { $pdo->prepare("UPDATE sales SET ref_unit=? WHERE id=?")->execute([in_array($in['refUnit'], ['sales', 'service', 'training'], true) ? $in['refUnit'] : null, $saleId]); } catch (PDOException $e) {} }
             if (array_key_exists('warranty', $in)) { try { $pdo->prepare("UPDATE sales SET warranty=? WHERE id=?")->execute([empty($in['warranty']) ? 0 : 1, $saleId]); } catch (PDOException $e) {} }
             doc_approval_touch($pdo, 'sales', $saleId, sale_entity($docType, !empty($in['isService'])), empty($in['id']));
             if (empty($in['id'])) { try { $pdo->prepare("UPDATE sales SET created_by=? WHERE id=?")->execute([(int)$_SESSION['user_id'], $saleId]); } catch (PDOException $e) {} }
