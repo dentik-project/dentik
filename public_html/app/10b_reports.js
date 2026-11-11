@@ -67,7 +67,7 @@ function rptGoPerson(id){ openPartyLedger(id); }
 
 /* ---- فروش: یک ردیف برای هر قلم فاکتور ---- */
 /* گزارش‌های تب «فروش» فقط فاکتورهای کالا، تب «خدمات» فقط فاکتورهای خدمات؛ بقیه (سود و زیان، …) همه */
-const rptSvcOk = s => !state.rptSvcMode || (state.rptSvcMode==='svc') === saleIsService(s);
+const rptSvcOk = s => RPT_REF ? saleRefOf(s)===RPT_REF : (!state.rptSvcMode || (state.rptSvcMode==='svc') === saleIsService(s));   /* با فیلتر «مرجع»، خودِ مرجع تعیین می‌کند (نه تفکیک کالا/خدمات گروه گزارش) */
 function rptSaleLines(a, b){
   const { cogs } = invCompute(), out = [];
   SALES.forEach(s=>{
@@ -713,7 +713,12 @@ const RPT_GROUPS = {
 };
 function rptGroupVisible(g){ return RPT_GROUPS[g].items.some(it=>it[2]()); }
 function setRptSub(g, id){ state[RPT_GROUPS[g].key] = id; state.rptDrill = null; render(); }
+let RPT_REF_ON = false;
 function pageRptGroup(g){
+  RPT_REF_ON = RPT_REF_GROUPS.includes(g); RPT_REF = RPT_REF_ON ? (state.rptRef||'') : '';
+  try{ return pageRptGroup0(g); }finally{ RPT_REF = ''; RPT_REF_ON = false; }
+}
+function pageRptGroup0(g){
   state.rptSvcMode = g==='services' ? 'svc' : g==='sales' ? 'goods' : null;
   const G = RPT_GROUPS[g], items = G.items.filter(it=>it[2]());
   let cur = items.find(it=>it[0]===state[G.key]) || items[0];
@@ -739,7 +744,7 @@ function rptSellerFullHtml(){
   const sum = (A, f) => A.reduce((s, l)=>s + (f(l)||0), 0);
   const net = sum(inv, l=>l.net), retAmt = -sum(ret, l=>l.net) || 0, disc = sum(inv, l=>l.disc), invIds = new Set(inv.map(l=>l.s.id)), custs = new Set(inv.map(l=>l.s.customerId));
   /* مشتری جدید: اولین فاکتورش (در کل) همین بازه و با همین کارشناس */
-  const firstSale = {}; SALES.filter(s=>s.docType==='invoice').forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(!firstSale[s.customerId] || k < firstSale[s.customerId].k) firstSale[s.customerId] = { k, s }; });
+  const firstSale = {}; SALES.filter(s=>s.docType==='invoice' && rptRefOk(s)).forEach(s=>{ const k = finKey(s.year, s.month, s.day); if(!firstSale[s.customerId] || k < firstSale[s.customerId].k) firstSale[s.customerId] = { k, s }; });
   const newCust = [...custs].filter(c=>{ const k = custFirstKey(c); return k && k===(firstSale[c]||{}).k && k>=P.a && k<=P.b && String(firstSale[c].s.ownerId)===sid; }).length;
   const inP = o => { const d = finKey(o.year, o.month, o.day); return d>=P.a && d<=P.b; };
   const opps = (MK.leads||[]).filter(o=>String(o.ownerId)===sid && inP(o)), won = opps.filter(o=>o.status==='won').length, lost = opps.filter(o=>o.status==='lost').length;

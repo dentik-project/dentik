@@ -642,7 +642,7 @@ const saleById = id => saleIdx().byId.get(+id) || null;
 let SALES_LOADED = false;
 /* هر فاکتور فروش یک «خرید» مشتری: مبلغ پس از تخفیف و مالیات (saleTotal)، نام کالاها */
 function purchasesFromSales(){
-  return SALES.map(s=>({ id:s.id, saleId:s.id, customerId:s.customerId, amount:saleTotal(s.id), product:saleItemsFor(s.id).map(i=>i.productName).join('، '), year:s.year, month:s.month, day:s.day }));
+  return SALES.map(s=>({ ref:saleRefOf(s), id:s.id, saleId:s.id, customerId:s.customerId, amount:saleTotal(s.id), product:saleItemsFor(s.id).map(i=>i.productName).join('، '), year:s.year, month:s.month, day:s.day }));
 }
 async function loadSales(){
   try{
@@ -668,6 +668,10 @@ async function deleteSale(id){
 /* نوع فاکتور: فروش کالا، خدمات (همهٔ ردیف‌ها خدمت) یا گارانتی (هزینهٔ گارانتی شرکت؛ بدهی طرف حساب نیست) */
 const SALE_KIND_LABEL = { goods:'کالا', service:'خدمات', warranty:'گارانتی' };
 /* «مرجع» فاکتور = واحدی که فاکتور از آنجا آمده (جای «نوع فروش» قبلی): واحد فروش، واحد خدمات، واحد آموزش. فاکتور قدیمی بدون مقدار ذخیره‌شده از همان قاعدهٔ قبلی (کالا/خدمات) حساب می‌شود */
+/* فیلتر «مرجع» گزارش‌های فروش، خدمات، بازاریابی، قیف فروش و تحلیل مشتری: فقط در همان رندرِ گزارش روشن است (RPT_REF) تا صفحه‌های دیگر (پروفایل مشتری، داشبورد) تغییر نکنند */
+let RPT_REF = '';
+const rptRefOk = s => !RPT_REF || saleRefOf(s)===RPT_REF;
+const RPT_REF_GROUPS = ['sales','services','mkt','crm','person'];
 const SALE_REF_LABEL = { sales:'واحد فروش', service:'واحد خدمات', training:'واحد آموزش' };
 const saleRefOf = s => (s && SALE_REF_LABEL[s.refUnit]) ? s.refUnit : (typeof saleIsService==='function' && (s && (s.warranty || saleIsService(s))) ? 'service' : 'sales');
 const saleKindOf = s => s.warranty ? 'warranty' : (typeof saleIsService==='function' && saleIsService(s) ? 'service' : 'goods');
@@ -1351,6 +1355,7 @@ function pageShell(o){
   /* تنظیمات › جدول‌ها: «دکمهٔ افزودن» و «انتخاب حالت نمایش» برای جدول(های) همین صفحه قابل خاموش‌کردن‌اند */
   const keys = [...String(o.body||'').matchAll(/id="dt-src-([\w-]+)"/g)].map(m=>m[1]).concat(o.tableKey ? [o.tableKey] : []);
   let tools = plusify(o.tools||'');
+  if(typeof RPT_REF_ON!=='undefined' && RPT_REF_ON && !/rptRef/.test(tools)) tools += pgSelectHtml('rptRef', [['', 'همه'], ...Object.entries(SALE_REF_LABEL)], state.rptRef||'', "state.rptRef='%V%';render()");
   /* جدولِ تکِ هر صفحه (گزارش‌ها، حسابداری، انبار، …) همیشه جست‌وجو دارد، حتی اگر خود صفحه کادرش را نگذاشته باشد */
   { const uk = [...new Set(keys)]; if(uk.length===1 && DT_COLS[uk[0]] && !/pg-search/.test(tools)) tools += dtSearchBoxHtml(uk[0], DT_COLS[uk[0]]); }
   if(keys.some(k=>tableCfg(k,'add',true)===false)) tools = tools.replace(/<button class="btn-add"[^>]*>[\s\S]*?<\/button>/g, '');
@@ -1425,7 +1430,7 @@ function pageShell(o){
    چپ: جست‌وجو · فیلتر (همهٔ فیلترهای صفحه و ستون‌ها در یک پنل، با شمارهٔ فیلترهای فعال و برچسب زیر نوار) · ستون‌ها · ⋯ (پرینت و خروجی + بقیهٔ دکمه‌های صفحه) · صفحه‌بندی */
 const DT_RIGHT_SELECTS = ['runsProc','rptSeller','calView','finBudYear','finRepYear','mkChYear','mkRepYear','cuRepYear'];
 /* عنوان فیلترهای صفحه در پنل فیلتر (فیلترهای ستونی عنوان ستون را می‌گیرند) */
-const DT_FILTER_LABELS = { tasksScope:'تسک‌های', calScope:'تسک‌های', finUnit:'واحد', invWh:'انبار', rptWh:'انبار', rptStkWh:'انبار', actDept:'واحد', actOwner:'مسئول', meetDept:'واحد', auditUser:'کاربر' };
+const DT_FILTER_LABELS = { tasksScope:'تسک‌های', calScope:'تسک‌های', finUnit:'واحد', invWh:'انبار', rptWh:'انبار', rptRef:'مرجع', rptStkWh:'انبار', actDept:'واحد', actOwner:'مسئول', meetDept:'واحد', auditUser:'کاربر' };
 function dtPlaceTools(body, tools, key){
   const fkey = key || 'page';   /* جدول بی‌کلید (مثل تقویم): پنل فیلتر با کلید «page» باز و بسته می‌شود */
   /* فیلترهای ستونی جدول اگر صفحه خودش در ابزارها نگذاشته */

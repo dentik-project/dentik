@@ -240,7 +240,7 @@ function rptSalesByCustomerHtml(){
 /* روند ماهانهٔ فروش و مقایسه با همان ماه سال قبل */
 function rptDiscountsHtml(){
   const P = rptPeriod();
-  const all = SALES.filter(s=>{ const k = finKey(s.year, s.month, s.day); return k>=P.a && k<=P.b; }).map(s=>({ s, k:finKey(s.year, s.month, s.day), m:saleSums(saleItemsFor(s.id), saleCfgOf(s)) }));
+  const all = SALES.filter(s=>{ const k = finKey(s.year, s.month, s.day); return k>=P.a && k<=P.b && rptRefOk(s); }).map(s=>({ s, k:finKey(s.year, s.month, s.day), m:saleSums(saleItemsFor(s.id), saleCfgOf(s)) }));
   const list = all.filter(r=>r.m.disc>0), gross = rptSum(all, r=>r.m.gross), disc = rptSum(list, r=>r.m.disc);
   const cols = [
     { id:'no', label:'شماره', sort:r=>+saleNo(r.s), text:r=>saleNo(r.s), cell:r=>`<span class="num">${faDigits(saleNo(r.s))}</span>` },
@@ -260,7 +260,7 @@ function rptNewRepeatHtml(){
   const y = rptYear('rptNrYear'), yk = parseFa(y), first = {};
   Object.assign(first, custFirstBuy());   /* اولین فاکتور کالا؛ مشتری بدون آن قدیمی است */
   const M = MONTHS.map((mo, i)=>({ mo, i, buyers:new Set(), nw:new Set(), revN:0, revR:0 })), yearB = new Set(), yearN = new Set();
-  SALES.forEach(s=>{ if(parseFa(s.year)!==yk) return; const i = MONTHS.indexOf(s.month); if(i<0) return; const r = M[i], mk = Math.floor(first[s.customerId]/100), isNew = mk===yk*100 + i+1, v = saleTotal(s.id);
+  SALES.forEach(s=>{ if(parseFa(s.year)!==yk || !rptRefOk(s)) return; const i = MONTHS.indexOf(s.month); if(i<0) return; const r = M[i], mk = Math.floor(first[s.customerId]/100), isNew = mk===yk*100 + i+1, v = saleTotal(s.id);
     r.buyers.add(s.customerId); yearB.add(s.customerId); if(isNew){ r.nw.add(s.customerId); yearN.add(s.customerId); r.revN += v; } else r.revR += v; });
   const rep = r => r.buyers.size - r.nw.size;
   const cols = [

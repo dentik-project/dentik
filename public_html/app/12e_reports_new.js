@@ -437,7 +437,7 @@ function rptSiteLeadsHtml(){
   const P = rptPeriod(), inP = o=>{ const k = finKey(o.year, o.month, o.day); return k>=P.a && k<=P.b; };
   const L = MK.leads.filter(o=>/^سایت/.test(o.sourceDetail||'') && inP(o));
   const kindOf = o => /چت/.test(o.sourceDetail) ? 'چت آنلاین' : /فرم:/.test(o.sourceDetail) ? 'فرم‌ساز' : 'فرم مشاوره';
-  const byCust = {}; SALES.filter(x=>x.docType==='invoice').forEach(x=>{ (byCust[x.customerId] = byCust[x.customerId] || []).push(x); });
+  const byCust = {}; SALES.filter(x=>x.docType==='invoice' && rptRefOk(x)).forEach(x=>{ (byCust[x.customerId] = byCust[x.customerId] || []).push(x); });
   const rev = o => o.customerId ? rptSum((byCust[o.customerId]||[]).filter(x=>finKey(x.year, x.month, x.day) >= finKey(o.year, o.month, o.day)), x=>saleTotal(x.id)) : 0;
   const mk = () => ({ n:0, open:0, won:0, lost:0, revenue:0, buyers:0 });
   const add = (r, o) => { r.n++; r[o.status==='won' ? 'won' : o.status==='lost' ? 'lost' : 'open']++; const v = o.status==='won' ? rev(o) : 0; r.revenue += v; if(v>0) r.buyers++; };

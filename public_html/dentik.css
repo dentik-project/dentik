@@ -4130,3 +4130,4 @@ input[id^="hps-"]{ height:32px; border:0 !important; border-radius:8px; backgrou
 .lnp-opt{ display:flex; justify-content:space-between; gap:8px; width:100%; text-align:right; padding:8px 10px; border:none; background:none; border-radius:8px; cursor:pointer; font-family:inherit; font-size:12.5px; } .lnp-opt:hover{ background:#F4F4F2; }
 @media (max-width:760px){ .lnp{ flex-direction:column; } .lnp-list{ width:100%; } }
 .lnp-opt .ln-kind{ flex:none; align-self:center; }
+.inv-tog:disabled{ opacity:.35; cursor:not-allowed; }

@@ -343,8 +343,8 @@ function invPurchaseFormHtml(){
     <td>${r.kind==='stock' && r.productId && isSerialProduct(r.productId) ? serialCellHtml('ip', i, r, isRet ? 'out' : 'in', ro, p ? 'pr:'+p.id : '')
       : `<input id="ip-${i}-desc" class="inv-in" data-no-value-restore ${dis} value="${String(r.description||'').replace(/"/g,'&quot;')}" placeholder="—"/>`}</td>
     ${rowWh ? `<td>${r.kind==='stock' ? whSelectHtml(`ip-${i}-wh`, r.whId || hdrWh, `class="inv-in" data-no-value-restore ${dis}`) : ''}</td>` : ''}
-    <td><input id="ip-${i}-qty" class="inv-in num ip-qty" data-no-value-restore inputmode="decimal" ${dis} value="${r.qty? faDigits(r.qty) : ''}" oninput="faDigitsInput(this);invRecalc()"/></td>
     <td>${money(i, 'cost', r.unitCost)}</td>
+    <td><input id="ip-${i}-qty" class="inv-in num ip-qty" data-no-value-restore inputmode="decimal" ${dis} value="${r.qty? faDigits(r.qty) : ''}" oninput="faDigitsInput(this);invRecalc()"/></td>
     ${adj.disc ? `<td>${money(i, 'disc', r.discount)}</td>` : ''}
     <td class="num ip-total" id="ip-${i}-total">${fmtMoney(invGross(r) - (adj.disc ? Math.min(invGross(r), +r.discount||0) : 0)) || ''}</td>
     <td>${ro ? '' : `<button type="button" class="ip-del" title="حذف ردیف" onclick="invRowDel(${i})">×</button>`}</td>
@@ -372,7 +372,7 @@ function invPurchaseFormHtml(){
     ${ref ? `<div class="tf-note tf-keep" style="margin-bottom:10px">برگشت از <a class="cust-link" onclick="openInvPurchase(${ref.id})">خرید ${faDigits(ref.docNo)}</a> — تعداد کالاهای برگشتی را وارد کنید؛ کالاها از انبار خارج می‌شوند و مبلغ از بدهی به تأمین‌کننده کم می‌شود.</div>` : ''}
     <div class="ip-head ip-head3 ip-head-pur ip-inl">
       <div class="field" style="order:5"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
-      ${!ro ? `<div class="field" style="order:4"><label>نوع فاکتور</label><div class="seg2 doc-kind"><button type="button" class="${!(state.invAdj||{}).tax?'on':''}" title="بدون ارزش افزوده" onclick="invSetLegal(false)">حقیقی</button><button type="button" class="${(state.invAdj||{}).tax?'on':''}" title="مالیات ۱۰٪ خودکار روشن می‌شود" onclick="invSetLegal(true)">حقوقی</button></div></div>` : ''}
+      ${!ro ? `<div class="field" style="order:4"><label>نوع فاکتور</label><select id="ip-legal" onchange="invSetLegal(this.value==='legal')"><option value="real" ${!(state.invAdj||{}).tax?'selected':''}>حقیقی</option><option value="legal" ${(state.invAdj||{}).tax?'selected':''}>حقوقی</option></select></div>` : ''}
       <div class="field" style="order:1"><label>شمارهٔ فاکتور</label>${!ro && perm('purchaseInvoice.number') ? latinNumInputHtml('ip-no', p ? p.docNo : '', 'text', faDigits(nextPurchaseNo())) : `<div class="tf-static num">${p ? faDigits(p.docNo) : faDigits(nextPurchaseNo())}</div>`}</div>
       <div class="field" style="order:2"><label>تاریخ</label>${calendarPopupHtml('invp', d.year, d.month, d.day)}</div>
       <div class="field" style="order:6"><label>کارشناس</label><select id="ip-owner" ${dis}><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(p ? (p.ownerId||'') : (state.authUser ? state.authUser.id : ''))===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select></div>
@@ -380,7 +380,7 @@ function invPurchaseFormHtml(){
       <input type="hidden" id="ip-wh" value="${hdrWh}"/><input type="hidden" id="ip-unit" value="${curUnit||''}"/>
     </div>
     <div class="field" data-print="اقلام"><div class="ip-wrap"><table class="ip-table ip-t2 ${adj.disc ? 'ip-hasdisc' : ''}">
-      <thead><tr><th>#</th><th${kd}>نوع</th><th>${showKind ? 'کالا / سرفصل' : 'کالا'}</th><th>شرح / سریال</th>${rowWh ? '<th>انبار</th>' : ''}<th>تعداد</th><th>مبلغ واحد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
+      <thead><tr><th>#</th><th${kd}>نوع</th><th>${showKind ? 'کالا / سرفصل' : 'کالا'}</th><th>شرح / سریال</th>${rowWh ? '<th>انبار</th>' : ''}<th>مبلغ واحد</th><th>تعداد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
       <tbody>${rows.map(rowHtml).join('')}</tbody></table></div>
       <div class="ip-foot">
         ${ro ? '<span></span>' : `<button type="button" class="inv-add" onclick="invRowAdd()">+ افزودن ردیف</button>`}

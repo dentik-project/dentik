@@ -190,7 +190,7 @@ function mkMetrics(a, b, f, ctx){
     return (!f.channelId || s.channelId===String(f.channelId)) && (!f.campaignId || s.campaignId===String(f.campaignId)); };
   const buyersInR = new Set();
   SALES.forEach(s=>{
-    const d = ctx.saleDay[s.id]; if(!inR(d) || !match(s.customerId)) return;
+    const d = ctx.saleDay[s.id]; if(!inR(d) || !match(s.customerId) || !rptRefOk(s)) return;
     m.revenue += saleTotal(s.id); m.invoices++; buyersInR.add(s.customerId);
   });
   buyersInR.forEach(cid=>{ m.buyers++; const fd = ctx.firstDay[cid]; if(inR(fd)) m.newCustomers++; if(fd===undefined || fd<a || ctx.saleCountIn(cid, a, b)>1) m.repeatBuyers++; });
@@ -211,6 +211,7 @@ function mkMetrics(a, b, f, ctx){
 function mkCtx(){
   const saleDay = {}, firstDay = {}, saleCount = {}, byCust = {};
   SALES.forEach(s=>{
+    if(!rptRefOk(s)) return;
     const d = mkDayNum(s.year, s.month, s.day); saleDay[s.id] = d;
     saleCount[s.customerId] = (saleCount[s.customerId]||0) + 1;
     (byCust[s.customerId] = byCust[s.customerId] || []).push(d);
