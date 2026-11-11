@@ -397,6 +397,8 @@ function saleCfgOf(sale){
 /* برگشت از فروش تعداد منفی دارد: محاسبه روی مقدار مثبت و نتیجه با علامت منفی (تخفیف و مالیات به‌صورت مقدار مثبت ذخیره می‌شوند) */
 function saleLineCalc(it, cfg){
   const sg = (+it.qty||0) < 0 ? -1 : 1;
+  /* ردیف «مشمول گارانتی» (فاکتور خدمات): مبلغ، تخفیف، مالیات و جمعش صفر است — نه فروش حساب می‌شود نه بدهی مشتری؛ هزینه‌اش جدا یک سند پرداخت است (cover = مبلغ ردیف) */
+  if(it.warrantyCover){ const b0 = Math.max(0, Math.round((+it.price||0) * Math.abs(+it.qty||0))), d0 = Math.min(b0, Math.abs(+it.discount||0)); return { base:0, disc:0, tax:0, total:0, cover:b0 - d0 }; }
   const base = Math.max(0, Math.round((+it.price||0) * Math.abs(+it.qty||0)));
   const dv = Math.abs(+it.discount||0), tv = Math.abs(+it.tax||0);
   const disc = !cfg.discOn ? 0 : Math.min(base, Math.round(cfg.discPct ? base*Math.min(dv,100)/100 : dv));
@@ -670,7 +672,7 @@ async function deleteCustomer(id){
   try{ await deleteCustomerApi(id); await loadCustomers(); render(); }
   catch(e){ alert(e.message || 'خطا در حذف'); }
 }
-function emptySaleLine(){ return { productId:'', productName:'', serial:'', warrantyId:'', price:0, qty:1, discount:0, tax:0 }; }
+function emptySaleLine(){ return { productId:'', productName:'', serial:'', warrantyId:'', warrantyCover:false, price:0, qty:1, discount:0, tax:0 }; }
 const saleLineEmpty = l => !l || (!l.productId && !(+l.price) && !String(l.serial||'').trim());
 /* همیشه دقیقاً یک ردیف خالی ته فاکتور هست: با پر شدن آخرین ردیف، ردیف خالی تازه خودکار اضافه می‌شود */
 function padSaleLines(items){ const a = items.slice(); if(!a.length || !saleLineEmpty(a[a.length-1])) a.push(emptySaleLine()); return a; }
@@ -680,7 +682,7 @@ function saleFormFromSale(sale){
   const items = saleItemsFor(sale.id), cfg0 = saleCfgOf(sale), calc = items.map(i=>saleLineCalc(i, cfg0));
   const T = Math.abs(calc.reduce((a,c)=>a+c.tax, 0)), B = Math.abs(calc.reduce((a,c)=>a+c.base-c.disc, 0));
   state.saleAdj = { disc:cfg0.discOn, tax:cfg0.taxOn, taxPct: cfg0.taxOn ? (B ? Math.round(T/B*10000)/100 : null) : null };
-  state.saleLineItems = padSaleLines(items.map((i, n)=>({productId:i.productId?String(i.productId):'', productName:i.productName||'', serial:i.serial||'', warrantyId:i.warrantyId||'', whId:i.whId||0, price:i.price, qty:Math.abs(i.qty), discount:Math.abs(calc[n].disc)})));
+  state.saleLineItems = padSaleLines(items.map((i, n)=>({productId:i.productId?String(i.productId):'', productName:i.productName||'', serial:i.serial||'', warrantyId:i.warrantyId||'', warrantyCover:!!i.warrantyCover, whId:i.whId||0, price:i.price, qty:Math.abs(i.qty), discount:Math.abs(calc[n].disc)})));
 }
 /* برگشت از فروش: فرم تازه با همان مشتری، کارشناس و ردیف‌های فاکتور اصلی؛ تعداد هر ردیف قابل کم کردن است */
 /* پیش‌فاکتور تازه با همان مشتری، اقلام، تخفیف و مالیات فاکتور (تاریخ امروز) */
@@ -782,7 +784,8 @@ function readSaleLine(idx){
     productId: g('productid') ? g('productid').value : '',
     productName: g('search') ? g('search').value : '',
     serial: g('serial') ? g('serial').value : '',
-    warrantyId: g('war') ? g('war').value : (((state.saleLineItems||[])[idx]||{}).warrantyId||''),
+    warrantyId: ((state.saleLineItems||[])[idx]||{}).warrantyId || '',
+    warrantyCover: !!((state.saleLineItems||[])[idx]||{}).warrantyCover,
     price: moneyOut((g('price')||{}).value||'0'),
     qty: parseFa((g('qty')||{}).value||'1')||1,
     discount: g('disc') ? moneyOut(g('disc').value) : undefined,
@@ -820,6 +823,7 @@ function syncSaleItemsFromDom(){
   if(wuEl) state.saleModalWhyUsOverride = wuEl.value;
   const noteEl = document.getElementById('sale-note');
   if(noteEl) state.saleModalNoteOverride = noteEl.value;
+  const waEl = document.getElementById('sale-war-acc'); if(waEl) state.saleWarAcc = waEl.value;
   SALE_SYNCED = true;
 }
 function addSaleLine(){ syncSaleItemsFromDom(); state.saleLineItems.push(emptySaleLine()); render(); }
@@ -855,7 +859,7 @@ function updateSaleTotal(){
   saleReadAdj();
   const idxs = saleRowEls().map(row=>+row.getAttribute('data-idx'));
   const sp = saleSpread(idxs.map(i=>{ const it = readSaleLine(i); if(it.discount===undefined) it.discount = 0; return it; }));
-  sp.forEach((it, n)=>{ const g = saleGross(it), out = document.getElementById(`sale-item-${idxs[n]}-total`); if(out) out.textContent = g ? fmtMoney(g - it.discount) : '—'; });
+  sp.forEach((it, n)=>{ const g = saleGross(it), out = document.getElementById(`sale-item-${idxs[n]}-total`); if(out) out.textContent = it.warrantyCover && g ? '۰' : g ? fmtMoney(g - it.discount) : '—'; });
   const sum = saleSums(sp, saleAdjCfg());
   docDiscShow('sale-all-disc', sum.disc, sum.gross);
   const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = fmtNum(v); };
@@ -884,22 +888,62 @@ function productComboListHtml(idx, query){
   return filtered.map(p=>{ const q = p.isStock!==false ? invAvailable(p.id) : null;
     return `<button type="button" onclick="selectProductForLine(${idx}, ${p.id})" style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px"><span>${p.name}</span>${q===null ? '' : `<span class="${q>0?'fin-dim':'fin-a-payment'}" style="font-size:11px">موجودی ${invQtyFmt(q)}</span>`}</button>`; }).join('') || `<div style="padding:8px 12px;color:var(--ink-faint);font-size:12px">یافت نشد</div>`;
 }
+/* فهرست محصول روی صفحه ثابت (fixed) و زیر فیلد باز می‌شود تا جدول اقلامِ اسکرول‌دار آن را نبُرد */
+function productComboPlace(idx){
+  const panel = document.getElementById(`sale-item-${idx}-combo`), inp = document.getElementById(`sale-item-${idx}-search`); if(!panel || !inp) return;
+  const r = inp.getBoundingClientRect(), w = Math.max(r.width, 280), left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
+  panel.style.cssText = `display:block;position:fixed;top:${Math.min(r.bottom + 2, innerHeight - 120)}px;left:${left}px;right:auto;width:${w}px;max-height:${Math.max(120, Math.min(260, innerHeight - r.bottom - 14))}px;z-index:6000`;
+}
 function showProductCombo(idx){
   document.querySelectorAll('[id^="sale-item-"][id$="-combo"]').forEach(el=>{ if(el.id!==`sale-item-${idx}-combo`) el.style.display='none'; });
   const panel = document.getElementById(`sale-item-${idx}-combo`);
-  if(panel){ panel.style.display='block'; const list=document.getElementById(`sale-item-${idx}-combo-list`); if(list) list.innerHTML = productComboListHtml(idx, ''); }
+  if(panel){ productComboPlace(idx); const list=document.getElementById(`sale-item-${idx}-combo-list`); if(list) list.innerHTML = productComboListHtml(idx, ''); }
 }
 function filterProductCombo(idx, query){
   const panel = document.getElementById(`sale-item-${idx}-combo`);
-  if(panel) panel.style.display='block';
+  if(panel) productComboPlace(idx);
   const list = document.getElementById(`sale-item-${idx}-combo-list`);
   if(list) list.innerHTML = productComboListHtml(idx, query);
 }
+/* عرض ستون‌های اقلام فاکتور (فروش، خرید، برگشت، پیش‌فاکتور): هر ستون به اندازهٔ بزرگ‌ترین متنِ داخلش؛ عرض کل جدول محدود نیست و اگر از فرم بزرگ‌تر شد اسکرول افقی می‌خورد */
+function ipFitAll(){ document.querySelectorAll('.ip-table.ip-sale, .ip-table.ip-t2').forEach(ipFitTable); }
+function ipFitTable(t){
+  if(!t.tHead || !t.tBodies[0]) return;
+  const cv = ipFitTable.cv || (ipFitTable.cv = document.createElement('canvas').getContext('2d')), tw = (txt, el)=>{ const cs = getComputedStyle(el); cv.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; return cv.measureText(String(txt||'')).width; };
+  const heads = [...t.tHead.rows[0].cells], rows = [...t.tBodies[0].rows];
+  heads.forEach((th, ci)=>{
+    if(ci===0 || ci===heads.length-1){ return; }   /* ردیف و حذف: عرض ثابت */
+    let w = tw(th.textContent.trim(), th) + 22;
+    rows.forEach(tr=>{ const td = tr.cells[ci]; if(!td) return; let cw = 0;
+      td.querySelectorAll('input:not([type=hidden]), select').forEach(c=>{
+        if(c.type==='checkbox'){ cw += 26; return; }
+        if(c.tagName==='SELECT'){ const o = c.options[c.selectedIndex]; cw += tw(o ? o.text : '', c) + 36; return; }
+        cw += tw(c.value || c.placeholder || '', c) + 26; });
+      if(!cw) cw = tw(td.textContent.trim(), td) + 14;
+      if(cw > w) w = cw; });
+    w = Math.ceil(Math.max(w, 52)); th.style.width = th.style.minWidth = w + 'px';
+  });
+}
+document.addEventListener('input', ev=>{ if(ev.target && ev.target.closest && ev.target.closest('.ip-table.ip-sale, .ip-table.ip-t2')) { cancelAnimationFrame(ipFitAll.raf); ipFitAll.raf = requestAnimationFrame(ipFitAll); } }, true);
+window.addEventListener('resize', ()=>{ document.querySelectorAll('.inv-combo').forEach(el=>{ el.style.display = 'none'; }); });
 /* گارانتی که روی ردیفی روشن می‌شود، توضیح پیش‌فرضش (شرایط گارانتی) یک بار به توضیحات فاکتور اضافه می‌شود */
 function saleWarrantyNote(w){ return String(w.terms || `گارانتی ${w.title}${w.months ? ` — ${fmtNum(w.months)} ماه` : ''}`).trim(); }
 /* متن گارانتی دیگر داخل «توضیحات» نمی‌رود؛ فیلد جدای «گارانتی» (تب گارانتی) آن را می‌سازد */
 function saleNoteAddWarranty(w){}
-function saleWarrantyPicked(sel){ syncSaleItemsFromDom(); render(); }
+function saleWarrantyPicked(sel){ syncSaleItemsFromDom(); SF_DIRTY.closeSaleModal = true; render(); }
+/* تیک «گارانتی» یک ردیف کالا: گارانتی پیش‌فرض دستهٔ همان کالا (مثلاً «سیستم برقی») روشن می‌شود؛ اگر دسته گارانتی نداشت، اولین گارانتی فعال. کارت گارانتی زیر توضیحات می‌آید و با «ثبت» در فهرست گارانتی‌ها ثبت می‌شود */
+function saleWarrantyTick(idx){
+  syncSaleItemsFromDom();
+  const it = state.saleLineItems[idx]; if(!it) return;
+  if(it.warrantyId) it.warrantyId = '';
+  else { warrantiesEnsure(); const dw = warrantyForProduct(it.productId);   /* فقط گارانتی پیش‌فرض دستهٔ همین کالا */
+    if(!dw) showToast('برای دستهٔ این کالا گارانتی پیش‌فرضی تعریف نشده؛ از «خدمات › گارانتی › انواع گارانتی» دسته را به یک گارانتی بدهید'); else it.warrantyId = String(dw.id); }
+  SF_DIRTY.closeSaleModal = true; render();
+}
+/* مشمول گارانتی بودنِ ردیف فاکتور خدمات */
+function saleCoverTick(idx){ syncSaleItemsFromDom(); const it = state.saleLineItems[idx]; if(!it) return; it.warrantyCover = !it.warrantyCover; SF_DIRTY.closeSaleModal = true; if(typeof finEnsure==='function') finEnsure(); render(); }
+const saleWarCol = () => (state.saleDocType||'invoice')==='invoice' && !state.saleService && !state.saleWarranty;
+const saleCovCol = () => (state.saleDocType||'invoice')==='invoice' && !!state.saleService && !state.saleWarranty;
 function selectProductForLine(idx, productId){
   syncSaleItemsFromDom();
   const p = PRODUCTS.find(x=>String(x.id)===String(productId));
@@ -915,9 +959,7 @@ function selectProductForLine(idx, productId){
       return;
     }
   }
-  const dw = warrantyForProduct(productId);   /* گارانتی پیش‌فرض دستهٔ کالا */
-  state.saleLineItems[idx] = { ...old, productId:String(productId), productName: p? p.name : '', price: p? p.price : 0, qty: old.qty||1, warrantyId: old.productId===String(productId) ? old.warrantyId : (dw ? String(dw.id) : '') };
-  if(dw && old.productId!==String(productId)) saleNoteAddWarranty(dw);
+  state.saleLineItems[idx] = { ...old, productId:String(productId), productName: p? p.name : '', price: p? p.price : 0, qty: old.qty||1, warrantyId: old.productId===String(productId) ? old.warrantyId : '', warrantyCover: old.productId===String(productId) ? !!old.warrantyCover : false };
   state.saleLineItems = padSaleLines(state.saleLineItems);
   render();
   setTimeout(()=>{ const n = document.getElementById(`sale-item-${idx}-serial`); if(n) n.focus(); }, 0);
@@ -943,10 +985,12 @@ function productComboRowHtml(idx, it){
         const ref = state.saleModalEditId ? 's:'+state.saleModalEditId : '', opts = ser ? serialsInStock(it.productId, ref) : [];
         return `<input id="sale-item-${idx}-serial" class="inv-in" data-no-value-restore type="text" autocomplete="off" ${ser ? `data-ser="${serEsc(JSON.stringify(opts))}" onfocus="serPickOpen(this)" oninput="serPickOpen(this)" onclick="serPickOpen(this)" placeholder="سریال (${fmtNum(opts.length)} موجود)" title="کالای سریال‌دار: سریال را از موجودی انتخاب کنید؛ برای چند عدد با ویرگول جدا کنید"` : 'placeholder="—"'} value="${it.serial?String(it.serial).replace(/"/g,'&quot;'):''}" onchange="saleMaybeAddRow(${idx})"/>`; })()}</td>
       ${saleWhCol() ? `<td>${(()=>{ const pr = invProduct(it.productId); return pr && pr.isStock!==false ? whSelectHtml(`sale-item-${idx}-wh`, it.whId || (document.getElementById('sale-wh')||{}).value || whLast(), `class="inv-in" data-no-value-restore`) : ''; })()}</td>` : ''}
+      ${saleWarCol() ? `<td class="c-war">${it.productId ? invTogHtml(!!it.warrantyId, `saleWarrantyTick(${idx})`, 'گارانتی کالا (گارانتی پیش‌فرض دستهٔ کالا)') : ''}</td>` : ''}
+      ${saleCovCol() ? `<td class="c-cov">${it.productId || it.price ? invTogHtml(!!it.warrantyCover, `saleCoverTick(${idx})`, 'مشمول گارانتی: مبلغ ردیف صفر می‌شود و هزینه‌اش به‌صورت پرداخت ثبت می‌شود') : ''}</td>` : ''}
       <td><input id="sale-item-${idx}-qty" class="inv-in num ip-qty" data-no-value-restore type="text" inputmode="numeric" placeholder="۱" value="${fmtNum(it.qty||1)}" ${money}/></td>
       <td><input id="sale-item-${idx}-price" class="inv-in num" data-no-value-restore type="text" inputmode="numeric" placeholder="—" value="${it.price?moneyIn(it.price):''}" ${money} onchange="saleMaybeAddRow(${idx})"/></td>
       ${discOn ? `<td><input id="sale-item-${idx}-disc" class="inv-in num" data-no-value-restore type="text" inputmode="numeric" placeholder="—" value="${it.discount ? moneyIn(it.discount) : ''}" ${money}/></td>` : ''}
-      <td class="num ip-total" id="sale-item-${idx}-total">${g? fmtMoney(g - d) : '<span class="fin-dim">—</span>'}</td>
+      <td class="num ip-total" id="sale-item-${idx}-total">${it.warrantyCover && g ? '<span class="fin-dim">۰</span>' : g? fmtMoney(g - d) : '<span class="fin-dim">—</span>'}</td>
       <td><button type="button" class="ip-del" title="حذف ردیف" onclick="removeSaleLine(${idx})">×</button></td>
     </tr>`;
 }
@@ -992,17 +1036,13 @@ function saleActionsHtml(sale, dt, items){
   if(dt==='proforma') return `${whHidden}<div class="sa-panel open" data-k="feedback" style="display:none">${saleFeedbackFieldsHtml(sale)}</div>`;
   const lines = (items||[]).map((it, idx)=>({ it, idx })).filter(x=>x.it.productId || x.it.productName);
   const recN = sale && FIN.loaded ? FIN.txns.filter(t=>t.kind==='receipt' && t.saleId===+sale.id).length : 0;
-  const has = { receipt: recN > 0, warranty: lines.some(x=>x.it.warrantyId), feedback: !!(sale && (sale.productReason || sale.whyUsReason)) };
+  const has = { receipt: recN > 0, feedback: !!(sale && (sale.productReason || sale.whyUsReason)) };
   const tabs = [ dt==='invoice' ? ['receipt', 'دریافت' + (recN ? ` (${fmtNum(recN)})` : ''), !sale ? 'اول فاکتور را ذخیره کنید' : ''] : null,
-    dt==='return' ? null : ['warranty', 'گارانتی', ''], ['feedback', 'بازخورد', ''] ].filter(Boolean);
+    ['feedback', 'بازخورد', ''] ].filter(Boolean);
   const a = tabs.some(t=>t[0]===state.saleAct && !t[2]) ? state.saleAct : (tabs.find(t=>!t[2]) || [null])[0];
   const survey = sale && dt==='invoice' && seeAny('survey') && typeof surveyProc==='function' && surveyProc() ? `<button type="button" class="sa-tab" onclick="startSurveyForSale(${sale.id})">نظرسنجی</button>` : '';
-  const wtext = saleWarrantyField(lines.map(x=>x.it), sale);
-  const war = lines.length ? `<div class="sa-list sa-war">${lines.map(x=>`<div class="sa-warrow"><span>${mkEsc((invProduct(x.it.productId)||{}).name || x.it.productName)}</span>${saleWarrantySelectHtml(x.idx, x.it)}</div>`).join('')}</div>
-      <div class="field sa-warfield"><label>گارانتی</label><div class="tf-static sa-wartxt" id="sale-warranty-text">${wtext ? mkEsc(wtext) : '<span class="fin-dim">برای هر کالا نوع گارانتی را انتخاب کنید تا متن و شرایطش اینجا بیاید.</span>'}</div></div>` : '<div class="sp-empty">اول کالاها را وارد کنید.</div>';
   return `${whHidden}<div class="sa-tabs">${tabs.map(([k, l, dis])=>`<button type="button" class="sa-tab ${a===k ? 'on' : ''} ${has[k] ? 'has' : ''}" ${dis ? `disabled title="${dis}"` : ''} onclick="saleAct('${k}')">${l}</button>`).join('')}${survey}</div>
     <div class="sa-panel ${a==='receipt'?'open':''}" data-k="receipt">${a==='receipt' && sale ? saleSplitRecHtml(sale) : ''}</div>
-    <div class="sa-panel ${a==='warranty'?'open':''}" data-k="warranty">${war}</div>
     <div class="sa-panel ${a==='feedback'?'open':''}" data-k="feedback">${saleFeedbackFieldsHtml(sale)}</div>`;
 }
 /* متن یکپارچهٔ فیلد «گارانتی» (فرم و پرینت): برای هر کالای گارانتی‌دار یک جمله، بعدش شرایط همان نوع گارانتی (هر نوع یک‌بار) */
@@ -1012,7 +1052,7 @@ function saleWarrantyField(its, sale){
   (its||[]).forEach(it=>{ const w = it.warrantyId ? warrantyById(it.warrantyId) : null; if(!w) return;
     const name = (invProduct(it.productId)||{}).name || it.productName || '', ser = String(it.serial||'').trim();
     out.push(`کالای ${name}${ser ? ` به شماره سریال ${ser}` : ''} از تاریخ ${d} به مدت ${fmtNum(w.months)} ماه دارای گارانتی می‌باشد.`);
-    if(w.terms && !seen.has(w.id)){ seen.add(w.id); terms.push(`شرایط ${w.title}:\n${w.terms}`); } });
+    if(w.terms && !seen.has(w.id)){ seen.add(w.id); terms.push(`شرایط گارانتی:\n${w.terms}`); } });
   return out.concat(terms).join('\n');
 }
 /* بازخورد = دلیل انتخاب محصول و دلیل انتخاب ما (Purchase drivers)؛ همیشه در DOM تا ثبت فاکتور آن‌ها را بخواند */
@@ -1020,6 +1060,25 @@ function saleFeedbackFieldsHtml(sale){
   const v = (ov, f) => String(ov!==null && ov!==undefined ? ov : (sale ? sale[f]||'' : '')).replace(/</g,'&lt;');
   return `<div class="sa-fb"><div class="field"><label>چرا این محصول را انتخاب کرد؟</label><textarea id="sale-product-reason" class="inv-in inv-ta" rows="2">${v(state.saleModalProductReasonOverride, 'productReason')}</textarea></div>
     <div class="field"><label>چرا از ما خرید کرد؟</label><textarea id="sale-why-us" class="inv-in inv-ta" rows="2">${v(state.saleModalWhyUsOverride, 'whyUsReason')}</textarea></div></div>`;
+}
+/* کارت گارانتی زیر توضیحات: فقط وقتی دست‌کم یک ردیف «گارانتی» تیک خورده؛ متنش (هر کالا یک جمله + شرایط) روی پرینت می‌آید و ردیف‌ها با «ثبت» در فهرست گارانتی‌ها ثبت می‌شوند */
+function saleWarrantyCardHtml(items){
+  if(!saleWarCol()) return '';
+  const lines = (items||[]).filter(it=>(it.productId || it.productName) && it.warrantyId); if(!lines.length) return '';
+  const sale = state.saleModalEditId ? saleById(state.saleModalEditId) : null, wtext = saleWarrantyField(lines, sale);
+  return `<div class="field sa-warfield"><label>گارانتی</label><div class="tf-static sa-wartxt" id="sale-warranty-text">${wtext ? mkEsc(wtext) : '<span class="fin-dim">نوع گارانتی را انتخاب کنید.</span>'}</div></div>`;
+}
+/* حساب پرداخت هزینهٔ گارانتی: وقتی دست‌کم یک ردیف «مشمول گارانتی» تیک خورده؛ حساب را کاربر انتخاب می‌کند (هیچ‌وقت خودکار نیست) */
+function saleCoverAccHtml(items){
+  if(!saleCovCol()) return '';
+  const cov = (items||[]).filter(it=>it.warrantyCover && (+it.price||0) > 0); if(!cov.length) return '';
+  if(typeof finEnsure==='function') finEnsure();
+  const total = cov.reduce((t, it)=>{ const g = saleGross(it), d = Math.min(g, +it.discount||0); return t + g - d; }, 0);
+  const sale = state.saleModalEditId ? saleById(state.saleModalEditId) : null, cur = String(state.saleWarAcc!==undefined && state.saleWarAcc!==null ? state.saleWarAcc : (sale && sale.warrantyAcc ? sale.warrantyAcc : ''));
+  const accs = FIN.loaded ? FIN.accounts.filter(a=>a.active && a.kind!=='petty') : [];
+  return `<div class="field sa-covacc"><label>حساب پرداخت هزینهٔ گارانتی <span class="fin-dim">— ${fmtMoney(total)} تومان</span></label>
+    ${FIN.loaded ? `<select id="sale-war-acc"><option value="">انتخاب حساب…</option>${accs.map(a=>`<option value="${a.id}" ${String(a.id)===cur ? 'selected' : ''}>${mkEsc(a.name)}</option>`).join('')}</select>` : '<div class="fin-dim">در حال دریافت حساب‌ها…</div>'}
+    <div class="tf-note">جمع ردیف‌های «مشمول گارانتی» به‌صورت یک سند پرداخت با سرفصل «هزینه گارانتی» ثبت می‌شود (در «مالی › پرداخت‌ها» دیده می‌شود) و بدهی مشتری نیست.</div></div>`;
 }
 function saleInvoiceTableHtml(items, head){
   const adj = state.saleAdj || {}, sum = saleSums(saleSpread(items), saleAdjCfg());
@@ -1029,7 +1088,7 @@ function saleInvoiceTableHtml(items, head){
       ${cells.map(([c, cls])=>`<div class="field ${cls||''}">${c}</div>`).join('')}
     </div>
     <div class="field"><div class="ip-wrap ip-sale-wrap"><table class="ip-table ip-sale ${adj.disc ? 'ip-hasdisc' : ''}">
-      <thead><tr><th class="c-no">#</th><th class="c-prod">محصول</th><th class="c-ser">شرح / سریال</th>${saleWhCol() ? '<th class="c-wh">انبار</th>' : ''}<th class="c-qty">تعداد</th><th class="c-price">مبلغ واحد</th>${adj.disc ? '<th class="c-disc">تخفیف</th>' : ''}<th class="c-tot">جمع</th><th class="c-x"></th></tr></thead>
+      <thead><tr><th class="c-no">#</th><th class="c-prod">محصول</th><th class="c-ser">شرح / سریال</th>${saleWhCol() ? '<th class="c-wh">انبار</th>' : ''}${saleWarCol() ? '<th class="c-war">گارانتی</th>' : ''}${saleCovCol() ? '<th class="c-cov">مشمول گارانتی</th>' : ''}<th class="c-qty">تعداد</th><th class="c-price">مبلغ واحد</th>${adj.disc ? '<th class="c-disc">تخفیف</th>' : ''}<th class="c-tot">جمع</th><th class="c-x"></th></tr></thead>
       <tbody id="sale-items-wrap">${items.map((it,idx)=>productComboRowHtml(idx, it)).join('')}</tbody></table></div>
       <div class="ip-foot">
         <button type="button" class="inv-add" onclick="addSaleLine()">+ افزودن ردیف</button>
@@ -1042,6 +1101,7 @@ function saleInvoiceTableHtml(items, head){
           <tr class="ip-words"><td colspan="2" id="sale-sum-words">${moneyWords(sum.payable)}</td></tr></table>
       </div></div>
     <div class="field ip-note"><label>توضیحات</label><textarea id="sale-note" rows="2">${String(head.note || '').replace(/</g,'&lt;')}</textarea></div>
+    ${saleWarrantyCardHtml(items)}${saleCoverAccHtml(items)}
     ${head.actions||''}`;
 }
 /* ===== انتخابگر استاندارد مشتری؛ جست‌وجوپذیر، فقط نام — هر جا فیلد مشتری لازم باشد از همین استفاده شود ===== */
@@ -1128,7 +1188,7 @@ function saleModalHtml(){
         date: `<label>تاریخ</label>${calendarPopupHtml('sale', saleDate.year, saleDate.month, saleDate.day)}`,
         customer: `<label>مشتری</label>${preselected && (state.saleModalViewOnly || (editSaleObj && editSaleObj.lockedAt)) ? `<div class="tf-static" style="font-weight:700"><a class="cust-link" title="پروفایل مشتری" onclick="event.stopPropagation();openCustomerProfile(${preselected.id})">${preselected.name}</a>${preselected.phone?' — '+faDigits(preselected.phone):''}</div>` : customerComboHtml('sale', state.saleModalCustomerOverride || state.saleModalCustomerId || '')}`,
         /* نوع فاکتور: از «فروش» پیش‌فرض فاکتور فروش، از «خدمات» فاکتور خدمات؛ کاربر می‌تواند عوضش کند */
-        kind: dt==='invoice' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>نوع فروش</label><div class="seg2 sale-kind doc-kind"><button type="button" class="${!state.saleService?'on':''}" onclick="setSaleKind(false)">کالا</button><button type="button" class="${state.saleService && !state.saleWarranty?'on':''}" onclick="setSaleKind(true)">خدمات</button><button type="button" class="${state.saleWarranty?'on':''}" title="هزینهٔ گارانتی شرکت؛ بدهی مشتری نمی‌شود" onclick="setSaleKind('warranty')">گارانتی</button></div>` : '',
+        kind: dt==='invoice' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>نوع فروش</label><div class="seg2 sale-kind doc-kind"><button type="button" class="${!state.saleService?'on':''}" onclick="setSaleKind(false)">کالا</button><button type="button" class="${state.saleService && !state.saleWarranty?'on':''}" onclick="setSaleKind(true)">خدمات</button>${state.saleWarranty ? `<button type="button" class="on" title="فاکتور گارانتیِ قدیمی (کل فاکتور)؛ در فاکتور جدید، ردیف را «مشمول گارانتی» کنید" onclick="setSaleKind('warranty')">گارانتی</button>` : ''}</div>` : '',
         legal: !(editSaleObj && editSaleObj.lockedAt) ? `<label>نوع فاکتور</label><div class="seg2 doc-kind"><button type="button" class="${!(state.saleAdj||{}).tax?'on':''}" title="بدون ارزش افزوده" onclick="saleSetLegal(false)">حقیقی</button><button type="button" class="${(state.saleAdj||{}).tax?'on':''}" title="مالیات ۱۰٪ خودکار روشن می‌شود" onclick="saleSetLegal(true)">حقوقی</button></div>` : '',
         voucher: dt!=='proforma' && !(editSaleObj && editSaleObj.lockedAt) ? `<label>سند انبار</label><div class="sale-vch">${invTogHtml(state.saleStockMove===true, 'toggleSaleStock()', 'فعال/غیرفعال کردن صدور سند انبار خودکار')}</div>` : '',
         owner: `<label>کارشناس</label><select id="sale-owner"><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(defaultOwnerId)===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select>`,
@@ -1160,15 +1220,17 @@ async function saveSaleModal(asType){
     const product = PRODUCTS.find(p=>String(p.id)===String(it.productId));
     if(!(it.price>0)){ if(it.productId || it.serial.trim()){ alert(`ردیف ${faDigits(+row.getAttribute('data-idx')+1)}: مبلغ واحد را وارد کنید.`); return; } continue; }
     if(it.productId && isSerialProduct(it.productId) && docType!=='proforma' && serialSplit(it.serial).length!==Math.round(it.qty)){ alert(`ردیف ${faDigits(+row.getAttribute('data-idx')+1)}: کالای سریال‌دار است؛ برای ${faDigits(Math.round(it.qty))} عدد، همان تعداد سریال وارد کنید.`); return; }
-    items.push({ productId: it.productId||null, productName: product? product.name : (it.productName.trim()||'محصول'), serial:it.serial.trim(), warrantyId: it.warrantyId ? +it.warrantyId : null, price:it.price, qty:it.qty, discount: it.discount||0, warehouseId: saleWhCol() && it.whId && product && product.isStock!==false ? it.whId : '' });
+    items.push({ productId: it.productId||null, productName: product? product.name : (it.productName.trim()||'محصول'), serial:it.serial.trim(), warrantyId: it.warrantyId ? +it.warrantyId : null, warrantyCover: saleCovCol() && !!it.warrantyCover, price:it.price, qty:it.qty, discount: it.discount||0, warehouseId: saleWhCol() && it.whId && product && product.isStock!==false ? it.whId : '' });
   }
   /* فاکتور فروش: کالای بدون سریالِ تکراری تجمیع می‌شود (همان کالا، قیمت، تخفیف، گارانتی و انبار)؛ کالای سریال‌دار هر ردیفش جدا می‌ماند */
   { const by = new Map(), merged = []; let n = 0;
     items.forEach(it=>{ if(!it.productId || isSerialProduct(it.productId)){ merged.push(it); return; }
-      const k = [it.productId, it.price, it.discount, it.warrantyId||'', it.warehouseId||''].join('|'), hit = by.get(k);
+      const k = [it.productId, it.price, it.discount, it.warrantyId||'', it.warrantyCover ? 1 : 0, it.warehouseId||''].join('|'), hit = by.get(k);
       if(hit){ hit.qty += it.qty; hit.serial = [hit.serial, it.serial].filter(Boolean).join('\n'); n++; } else { by.set(k, it); merged.push(it); } });
     if(n){ items.length = 0; items.push(...merged); showToast(`${fmtNum(n)} ردیف تکراری تجمیع شد`); } }
   if(!items.length){ alert('حداقل یک ردیف با مبلغ واحد معتبر وارد کنید.'); return; }
+  const warAcc = (document.getElementById('sale-war-acc')||{}).value || '';
+  if(items.some(i=>i.warrantyCover) && docType==='invoice' && !warAcc){ alert('برای ردیف‌های «مشمول گارانتی»، حساب پرداخت هزینهٔ گارانتی را انتخاب کنید.'); return; }
   /* فروش بیش از موجودی فقط هشدار می‌دهد */
   const wh = (document.getElementById('sale-wh')||{}).value || '';
   const short = [], need = {};
@@ -1198,7 +1260,7 @@ async function saveSaleModal(asType){
       discountMode: adj.disc ? 'amount' : '',
       taxMode: adj.tax ? 'amount' : '',
       items: saleSpread(items),
-      docType, refId: state.saleRefId || null, stockMove, isService: !!state.saleService, warranty: !!state.saleWarranty,
+      docType, refId: state.saleRefId || null, stockMove, isService: !!state.saleService, warranty: !!state.saleWarranty, warrantyAcc: warAcc || null,
     };
     if(wh) body.warehouseId = wh;
     if(state.saleModalEditId) body.id = state.saleModalEditId;

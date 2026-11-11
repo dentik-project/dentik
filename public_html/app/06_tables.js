@@ -803,7 +803,7 @@ function pgAlignSubtabs(){
 }
 function fiMarkAll(){ document.querySelectorAll('.tf-clean .field > label + textarea').forEach(fiMark); }
 function positionRowMenuPanels(){
-  fiMarkAll(); pgAlignSubtabs();
+  fiMarkAll(); pgAlignSubtabs(); if(typeof ipFitAll==='function') ipFitAll();
   document.querySelectorAll('body > .row-menu-panel').forEach(p=>p.remove());
   document.querySelectorAll('.row-menu-panel').forEach(panel=>{
     const btnId = panel.getAttribute('data-btn-id');

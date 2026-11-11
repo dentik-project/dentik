@@ -4103,3 +4103,30 @@ input[id^="hps-"]{ height:32px; border:0 !important; border-radius:8px; backgrou
 .ip-table.ip-sale td{ padding:4px 3px; } .ip-table.ip-sale .inv-in{ padding:8px 8px !important; font-size:12.5px !important; text-overflow:ellipsis; }
 .ip-table.ip-sale .ip-qty{ text-align:center !important; padding-inline:2px !important; }
 .ip-table.ip-sale td.ip-total{ text-align:center; font-size:12.5px; white-space:nowrap; }
+
+/* اقلام فاکتور (فروش، خرید، برگشت، پیش‌فاکتور): ستون‌ها به اندازهٔ بزرگ‌ترین متن (ipFitTable)، عرض جدول بی‌محدودیت و اسکرول افقی؛ فهرست محصول fixed است پس بریده نمی‌شود */
+.ip-wrap, .ip-wrap.ip-sale-wrap{ overflow-x:auto; }
+.ip-table.ip-sale, .ip-table.ip-t2{ table-layout:auto; width:max-content; min-width:100%; }
+.ip-table.ip-sale th.c-ser, .ip-table.ip-sale th.c-wh, .ip-table.ip-sale th.c-qty, .ip-table.ip-sale th.c-price, .ip-table.ip-sale th.c-disc, .ip-table.ip-sale th.c-tot{ width:auto; }
+.ip-table.ip-sale td, .ip-table.ip-t2 td{ white-space:nowrap; }
+.ip-table.ip-sale th.c-war, .ip-table.ip-sale th.c-cov{ text-align:center; } .ip-table.ip-sale td.c-war, .ip-table.ip-sale td.c-cov{ text-align:center; }
+.ip-table.ip-sale td.c-war .ip-war{ width:auto; min-width:90px; margin-top:3px; }
+.sa-war-cell{ display:inline-flex; align-items:center; justify-content:center; cursor:pointer; } .sa-war-cell input{ width:16px; height:16px; accent-color:#111; cursor:pointer; }
+.sa-covacc select{ width:100%; }
+
+/* آموزش › طراحی مسیر آموزش */
+.lnp{ display:flex; gap:18px; align-items:flex-start; }
+.lnp-list{ width:250px; flex:none; display:flex; flex-direction:column; gap:6px; }
+.lnp-lh{ font-size:12px; color:var(--ink-faint); font-weight:600; padding:0 4px 4px; }
+.lnp-pos{ display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:right; padding:10px 14px; border:1px solid var(--border); border-radius:12px; background:#fff; cursor:pointer; font-family:inherit; }
+.lnp-pos .lnp-pt{ font-size:13px; font-weight:600; } .lnp-pos .fin-dim{ font-size:11.5px; }
+.lnp-pos.on{ background:var(--ink); border-color:var(--ink); color:#fff; } .lnp-pos.on .fin-dim{ color:rgba(255,255,255,.7); }
+.lnp-main{ flex:1; min-width:0; background:#fff; border:1px solid var(--border); border-radius:14px; padding:16px 18px; }
+.lnp-head{ display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:12px; }
+.lnp-step{ cursor:default; } .lnp-grip{ color:var(--ink-faint); cursor:grab; padding:0 4px; letter-spacing:-2px; user-select:none; }
+.lnp-tools{ display:flex; align-items:center; gap:16px; margin-top:12px; } .lnp-copy select{ font-family:inherit; font-size:12px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:#fff; }
+.row-menu-panel.lnp-menu{ position:fixed; z-index:6000; width:340px; max-height:380px; overflow:auto; padding:8px; background:#fff; border-radius:12px; box-shadow:0 12px 30px rgba(0,0,0,.16); border:1px solid var(--border); }
+.lnp-kinds{ display:flex; gap:4px; margin-bottom:6px; } .lnp-kinds button{ flex:1; padding:5px 0; border:none; border-radius:8px; background:#F4F4F2; font-family:inherit; font-size:12px; cursor:pointer; } .lnp-kinds button.on{ background:var(--ink); color:#fff; }
+.lnp-opt{ display:flex; justify-content:space-between; gap:8px; width:100%; text-align:right; padding:8px 10px; border:none; background:none; border-radius:8px; cursor:pointer; font-family:inherit; font-size:12.5px; } .lnp-opt:hover{ background:#F4F4F2; }
+@media (max-width:760px){ .lnp{ flex-direction:column; } .lnp-list{ width:100%; } }
+.lnp-opt .ln-kind{ flex:none; align-self:center; }

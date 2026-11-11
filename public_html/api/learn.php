@@ -118,6 +118,33 @@ switch ($action) {
         try { $rows = $pdo->query("SELECT * FROM trn_modules WHERE kind IN ('skill','strategy','protocol') ORDER BY title")->fetchAll(); } catch (PDOException $e) { $rows = []; }
         reply(['docs' => array_map('ln_doc_out', $rows)]);
     }
+    // ---------- طراحی مسیر آموزش هر سمت (تب «طراحی مسیر آموزش») ----------
+    case 'ln_paths': {
+        need($pdo, 'trainingPath.view');
+        $pos = []; foreach ($pdo->query("SELECT p.id, p.title, p.parent_id, p.learn_path, (SELECT COUNT(*) FROM hr_employees e WHERE e.position_id=p.id AND e.active=1) AS emps FROM hr_positions p ORDER BY p.sort_order, p.id")->fetchAll() as $r)
+            $pos[] = ['id' => (int)$r['id'], 'title' => $r['title'], 'parentId' => (int)$r['parent_id'], 'emps' => (int)$r['emps'], 'path' => ln_ids($r['learn_path'] ?? '')];
+        $items = [];
+        try { foreach ($pdo->query("SELECT id, title, kind, active FROM trn_modules WHERE kind IN ('skill','strategy') ORDER BY title")->fetchAll() as $m) $items[] = ['key' => 'm' . $m['id'], 'title' => $m['title'], 'kind' => $m['kind'], 'active' => (int)$m['active']]; } catch (PDOException $e) {}
+        try { foreach ($pdo->query("SELECT id, title FROM protocols ORDER BY title")->fetchAll() as $m) $items[] = ['key' => 'p' . $m['id'], 'title' => $m['title'], 'kind' => 'protocol', 'active' => 1]; } catch (PDOException $e) {}
+        reply(['positions' => $pos, 'items' => $items]);
+    }
+    case 'ln_path_save': {
+        need($pdo, 'trainingPath.edit');
+        $in = input(); $id = (int)($in['id'] ?? 0);
+        $st = $pdo->prepare("SELECT id, skill_ids, protocol_ids, strategy_ids FROM hr_positions WHERE id=?"); $st->execute([$id]); $p = $st->fetch(); if (!$p) fail('سمت پیدا نشد', 404);
+        $keys = array_values(array_unique(array_filter(array_map(fn($x) => trim((string)$x), (array)($in['path'] ?? [])), fn($x) => preg_match('/^[mp]\d+$/', $x))));
+        $sk = ln_ids($p['skill_ids'] ?? ''); $pr = ln_ids($p['protocol_ids'] ?? ''); $stg = ln_ids($p['strategy_ids'] ?? '');
+        $ok = [];
+        foreach ($keys as $k) {
+            $item = ln_item($pdo, $k); if (!$item) continue;   // سند یا پروتکل حذف‌شده
+            $ok[] = $k; $n = substr($k, 1);
+            if ($k[0] === 'p') { if (!in_array($n, $pr, true)) $pr[] = $n; }
+            elseif ($item['kind'] === 'skill') { if (!in_array($n, $sk, true)) $sk[] = $n; }
+            else { if (!in_array($n, $stg, true)) $stg[] = $n; }
+        }
+        $pdo->prepare("UPDATE hr_positions SET learn_path=?, skill_ids=?, protocol_ids=?, strategy_ids=? WHERE id=?")->execute([implode(',', array_slice($ok, 0, 200)), implode(',', $sk), implode(',', $pr), implode(',', $stg), $id]);
+        reply(['ok' => true, 'path' => $ok]);
+    }
     case 'ln_doc': {
         $id = (int)($_GET['id'] ?? 0); $pid = (int)($_GET['protocolId'] ?? 0);
         if (!(has_cap($pdo, 'training.view') || has_cap($pdo, 'trainingCourse.view'))) fail('دسترسی ندارید', 403);
