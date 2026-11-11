@@ -4131,3 +4131,18 @@ input[id^="hps-"]{ height:32px; border:0 !important; border-radius:8px; backgrou
 @media (max-width:760px){ .lnp{ flex-direction:column; } .lnp-list{ width:100%; } }
 .lnp-opt .ln-kind{ flex:none; align-self:center; }
 .inv-tog:disabled{ opacity:.35; cursor:not-allowed; }
+
+/* سربرگ فاکتور: ردیف کوتاه (هر فیلد به اندازهٔ بزرگ‌ترین متنش، ipxFit) + ردیف مشتری و کارشناس */
+.ipx-head{ display:flex; flex-direction:column; gap:14px; margin-bottom:6px; }
+.ipx-fit{ display:flex; flex-wrap:wrap; gap:12px 14px; align-items:flex-start; }
+.ipx-fit > .field{ flex:none; width:auto; min-width:0; }
+.ipx-wide{ display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:12px 14px; align-items:start; }
+.ipx-head label{ font-size:12px; }
+.ipx-head input, .ipx-head select, .ipx-head .tf-static, .ipx-head .pg-ctl{ font-size:var(--inl-fs) !important; font-family:inherit; }
+.ipx-fit input.latin-num, .ipx-fit select{ box-sizing:border-box; }
+.ipx-fit .tf-static{ min-height:40px; height:40px; display:flex; align-items:center; white-space:nowrap; padding-top:0; padding-bottom:0; }
+.ipx-fit .cal-wrap{ width:auto; }
+.ipx-fit .sale-vch{ height:40px; display:flex; align-items:center; }
+@media (max-width:800px){ .ipx-wide{ grid-template-columns:1fr; } }
+/* دور «دریافت‌ها و بازخورد» فاکتور: حاشیهٔ مینیمال */
+.sa-box{ border:1px solid var(--border); border-radius:14px; padding:10px 16px 14px; margin-top:8px; background:#fff; }

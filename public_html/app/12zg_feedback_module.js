@@ -32,8 +32,8 @@ function cfbFormHtml(){
     onSave: can ? 'saveCfb()' : null, onClose:'closeCfb', onDelete: isEdit && perm('cfeedback.delete') ? `deleteCfb(${r.id})` : null, body:`
     <div class="sf-row"><div class="field"><label>مشتری</label>${customerComboHtml('cfb', CFB.pickCust||'')}</div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('cfb', y, m, d)}</div></div>
-    <div class="field"><label>چرا این محصول را انتخاب کرد؟</label><textarea id="cfb-pr" rows="3" class="inv-in inv-ta">${cfbEsc(r&&r.product_reason)}</textarea></div>
-    <div class="field"><label>چرا از ما خرید کرد؟</label><textarea id="cfb-wu" rows="3" class="inv-in inv-ta">${cfbEsc(r&&r.why_us_reason)}</textarea></div>
+    <div class="field"><label>دلیل انتخاب محصول</label><textarea id="cfb-pr" rows="3" placeholder="چرا این محصول را انتخاب کردین؟" class="inv-in inv-ta">${cfbEsc(r&&r.product_reason)}</textarea></div>
+    <div class="field"><label>دلیل انتخاب ما</label><textarea id="cfb-wu" rows="3" placeholder="چی شد که به ما اعتماد کردین؟" class="inv-in inv-ta">${cfbEsc(r&&r.why_us_reason)}</textarea></div>
     <div class="field"><label>توضیح</label><input id="cfb-note" value="${cfbEsc(r&&r.note)}"/></div>` });
 }
 async function saveCfb(){
