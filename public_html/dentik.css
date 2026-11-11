@@ -4146,3 +4146,9 @@ input[id^="hps-"]{ height:32px; border:0 !important; border-radius:8px; backgrou
 @media (max-width:800px){ .ipx-r{ grid-template-columns:1fr 1fr; } .ipx-s2{ grid-column:span 2; } }
 /* دور «دریافت‌ها و بازخورد» فاکتور: حاشیهٔ مینیمال */
 .sa-tabs ~ .sa-panel.open, .sa-panel[data-k="receipt"].open{ border:1px solid var(--border); border-radius:14px; padding:14px 16px 16px; margin-top:8px; background:#fff; }   /* فقط خود بخش (زیر تب‌ها) قاب دارد، نه عنوان تب‌ها */
+
+/* دکمه‌های مینیمال سربرگ فاکتور (مرجع، نوع فاکتور): کوچک‌تر و سبک‌تر از seg2 معمولی */
+.ipx-head .seg-min{ display:flex; width:100%; height:40px; padding:3px; box-sizing:border-box; }
+.ipx-head .seg-min button{ flex:1; min-width:0; padding:0 4px !important; font-size:11.5px !important; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ipx-head .seg-min button.on{ font-weight:600; }
+.ipx-s2{ grid-column:auto; }

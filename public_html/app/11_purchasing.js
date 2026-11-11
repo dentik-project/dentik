@@ -374,10 +374,10 @@ function invPurchaseFormHtml(){
       <div class="ipx-r ipx-r1">
       <div class="field"><label>شمارهٔ فاکتور</label>${!ro && perm('purchaseInvoice.number') ? latinNumInputHtml('ip-no', p ? p.docNo : '', 'text', faDigits(nextPurchaseNo())) : `<div class="tf-static num">${p ? faDigits(p.docNo) : faDigits(nextPurchaseNo())}</div>`}</div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('invp', d.year, d.month, d.day)}</div>
-      ${!ro ? `<div class="field"><label>نوع فاکتور</label><select id="ip-legal" onchange="invSetLegal(this.value==='legal')"><option value="real" ${!(state.invAdj||{}).tax?'selected':''}>حقیقی</option><option value="legal" ${(state.invAdj||{}).tax?'selected':''}>حقوقی</option></select></div>` : ''}
+      ${!ro ? `<div class="field"><label>نوع فاکتور</label><div class="seg2 seg-min doc-kind"><button type="button" class="${!(state.invAdj||{}).tax?'on':''}" title="بدون ارزش افزوده" onclick="invSetLegal(false)">حقیقی</button><button type="button" class="${(state.invAdj||{}).tax?'on':''}" title="مالیات ۱۰٪ خودکار روشن می‌شود" onclick="invSetLegal(true)">حقوقی</button></div></div>` : ''}
       </div>
       <div class="ipx-r ipx-r2">
-      <div class="field ipx-s2"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
+      <div class="field"><label>تأمین‌کننده</label>${ro ? `<div class="tf-static">${p && p.supplierId ? customerLinkHtml(p.supplierId) : '—'}</div>` : customerComboHtml('inv', state.invSupplier||'')}</div>
       <div class="field"><label>کارشناس</label><select id="ip-owner" ${dis}><option value="">—</option>${APP_USERS.map(u=>`<option value="${u.id}" ${String(p ? (p.ownerId||'') : (state.authUser ? state.authUser.id : ''))===String(u.id)?'selected':''}>${u.fullName}</option>`).join('')}</select></div>
       <div class="field ipx-vch"><label>سند انبار</label><div class="sale-vch">${ro ? `<span class="fin-dim">${stockOn ? 'فعال' : 'غیرفعال'}</span>` : invTogHtml(stockOn, 'invToggleStock()', 'فعال/غیرفعال کردن صدور سند انبار خودکار')}</div></div>
       </div>
