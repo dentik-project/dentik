@@ -26,7 +26,7 @@ function whSelectHtml(id, cur, attrs, excludeId){
   const list = WAREHOUSES.filter(w=>(w.active || w.id===+cur) && w.id!==+excludeId);
   return `<select id="${id}" ${attrs||''}>${list.map(w=>`<option value="${w.id}" ${+cur===w.id?'selected':''}>${w.name}</option>`).join('')}</select>`;
 }
-const INV_KINDS = { opening:'موجودی اول دوره', in:'ورود', out:'خروج', transfer:'انتقال', count:'انبارگردانی', adjust:'اصلاح موجودی' };
+const INV_KINDS = { warranty:'خروج گارانتی', opening:'موجودی اول دوره', in:'ورود', out:'خروج', transfer:'انتقال', count:'انبارگردانی', adjust:'اصلاح موجودی' };
 const INV_REASONS = { internal:'مصرف داخلی', sample:'نمونه و هدیه', waste:'ضایعات' };
 async function loadInvData(){
   try{
@@ -104,7 +104,7 @@ function invCompute(){
   });
   INV.items.filter(i=>i.kind==='stock').forEach(i=>{ const p = invPurchase(i.purchaseId); if(!p || p.stockMove===false) return; ev.push({ pid:i.productId, key:p.key, ord:1, qty:i.qty, cost: i.qty ? invLineNet(i)/i.qty : 0, wh:whOf(i.whId || p.whId), type:'purchase', ref:p, item:i }); });
   SALE_ITEMS.forEach(si=>{ const pr = invProductForItem(si); if(!pr || pr.isStock===false) return; const s = saleById(si.saleId); if(!s || s.docType==='proforma' || s.stockMove===false) return;   /* فروش بدون حواله موجودی را تکان نمی‌دهد */
-    ev.push({ pid:+pr.id, key:finKey(s.year, s.month, s.day), ord:3, qty:-(+si.qty||0), wh:whOf(si.whId || s.warehouseId), type:'sale', ref:s, item:si }); });
+    ev.push({ pid:+pr.id, key:finKey(s.year, s.month, s.day), ord:3, qty:-(+si.qty||0), wh:whOf(si.whId || s.warehouseId), type: si.warrantyCover && s.docType==='invoice' ? 'warranty' : 'sale', ref:s, item:si }); });   /* ردیف «هزینه گارانتی»: سند انبار از نوع گارانتی (فروش حساب نمی‌شود) */
   ev.sort((a,b)=>a.key-b.key || a.ord-b.ord || (a.ref.id||0)-(b.ref.id||0) || (a.toSide?1:0)-(b.toSide?1:0));
   /* روش بهای تمام‌شده (حسابداری › تنظیمات): «last» = آخرین قیمت خرید (پیش‌فرض، به خاطر تورم)، «avg» = میانگین موزون.
      s.avg همیشه میانگین موزون است (برای نمایش)؛ s.unit بهایی است که خروج‌ها و ارزش موجودی با آن حساب می‌شوند. */
@@ -119,10 +119,10 @@ function invCompute(){
       if(e.type!=='sale' && e.cost) s.last = e.cost;   /* آخرین قیمت خرید / ورود با بها */
       s.unit = lastMode ? (s.last || s.avg) : s.avg;
       e.unitCost = cost; s.lastIn = e;
-      if(e.type==='sale') cogs[e.item.id] = -Math.round(e.qty*cost);   /* برگشت از فروش: بهای تمام‌شده برمی‌گردد */
+      if(e.type==='sale' || e.type==='warranty') cogs[e.item.id] = -Math.round(e.qty*cost);   /* برگشت از فروش: بهای تمام‌شده برمی‌گردد */
     } else {
       e.unitCost = s.unit;
-      if(e.type==='sale') cogs[e.item.id] = Math.round(-e.qty*s.unit);
+      if(e.type==='sale' || e.type==='warranty') cogs[e.item.id] = Math.round(-e.qty*s.unit);
     }
     s.qty += e.qty; s.wh[e.wh] = (s.wh[e.wh]||0) + e.qty;
     e.balance = s.qty; e.whBalance = s.wh[e.wh]; e.avg = s.avg; e.unit = s.unit; e.last = s.last; s.rows.push(e);
@@ -575,12 +575,13 @@ function closeInvCardex(){ state.invCardex = null; render(); }
 function invEventLabel(e){
   if(e.type==='purchase') return `خرید ${faDigits(e.ref.docNo)} — ${invSupplierName(e.ref)}`;
   if(e.type==='sale') return `فروش ${faDigits(saleNo(e.ref))} — ${e.ref.customerName||''}`;
+  if(e.type==='warranty') return `خروج گارانتی ${faDigits(saleNo(e.ref))} — ${e.ref.customerName||''}`;
   const a = e.ref, no = a.docNo ? ` ${faDigits(a.docNo)}` : '';
   const extra = a.kind==='out' && a.reason ? ` (${INV_REASONS[a.reason]||a.reason})` : a.kind==='transfer' ? ` (${whName(a.whId)} ← ${whName(a.toWhId)})` : '';
   return `${INV_KINDS[a.kind]||'اصلاح موجودی'}${no}${extra}${a.note ? ' — '+a.note : ''}`;
 }
 /* کاردکس: هر ردیف سند انبار خودش را باز می‌کند (برای خرید و فروش، سند انبار خودکار همان فاکتور؛ فاکتور از «سندهای مرتبط» آن) */
-function invEventOpen(e){ return e.type==='purchase' ? `openInvAutoDoc('p',${e.ref.id})` : e.type==='sale' ? `openInvAutoDoc('s',${e.ref.id})` : `openInvMove('${invDocKey(e.ref)}')`; }
+function invEventOpen(e){ return e.type==='purchase' ? `openInvAutoDoc('p',${e.ref.id})` : e.type==='sale' ? `openInvAutoDoc('s',${e.ref.id})` : e.type==='warranty' ? `openInvAutoDoc('w',${e.ref.id})` : `openInvMove('${invDocKey(e.ref)}')`; }
 function invCardexFormHtml(){
   if(!state.invCardex) return '';
   const p = invProduct(state.invCardex); if(!p){ state.invCardex = null; return ''; }

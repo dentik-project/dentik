@@ -10,7 +10,7 @@ function docPartyName(pid){ return pid ? personLabel(custById(+pid)) : ''; }
 function docStockOf(ref){ if(!INV.loaded) return []; const seen = {}; return INV.adjust.filter(a=>a.refDoc===ref).filter(a=>{ const k = invDocKey(a); if(seen[k]) return false; return seen[k] = true; }); }
 function docRelated(type, o){
   /* سند خودکار انبار: سندهای مرتبط همان فاکتور + خود فاکتور */
-  if(type==='auto') return o.src==='s' ? docRelated('sale', saleById(o.id)).filter(r=>!/خودکار/.test(r.label)).concat([{ grp:'فاکتور', label:'فاکتور فروش', date:'', amount:null, open:`openSaleModal(null, ${o.id})` }])
+  if(type==='auto') return o.src!=='p' ? docRelated('sale', saleById(o.id)).filter(r=>!/خودکار/.test(r.label)).concat([{ grp:'فاکتور', label:'فاکتور فروش', date:'', amount:null, open:`openSaleModal(null, ${o.id})` }])
     : docRelated('purchase', invPurchase(o.id)).filter(r=>!/خودکار/.test(r.label)).concat([{ grp:'فاکتور', label:'فاکتور خرید', date:'', amount:null, open:`openInvPurchase(${o.id})` }]);
   const R = [], add = (grp, label, date, amount, open, note) => R.push({ grp, label, date, amount, open, note:note||'' });
   const txnRow = t => add('دریافت و پرداخت', `${finKindLabel(t.kind)} ${faDigits(t.docNo)}${t.method==='cheque' ? ' — چک' + (t.chequeNo ? ' ' + faDigits(t.chequeNo) : '') : ''}`, docDate(t), t.amount, `openFinTxn(${t.id})`, chqStatusLabel(t));
@@ -19,8 +19,10 @@ function docRelated(type, o){
   const stockRows = ref => docStockOf(ref).forEach(a=>add('انبار', `سند انبار ${INV_KINDS[a.kind]||''}${a.docNo ? ' ' + faDigits(a.docNo) : ''}`, docDate(a), null, `openInvMove('${invDocKey(a)}')`));
   if(type==='sale'){
     if(FIN.loaded) FIN.txns.filter(t=>t.saleId===o.id).forEach(txnRow);
-    if(saleItemsFor(o.id).some(i=>{ const p = invProduct(i.productId); return p && p.isStock!==false; }) && o.stockMove!==false)
-      add('انبار', `سند انبار ${o.docType==='return' ? 'ورود' : 'خروج'} (خودکار)`, docDate(o), null, `openInvAutoDoc('s',${o.id})`);
+    { const stk = saleItemsFor(o.id).filter(i=>{ const p = invProduct(i.productId); return p && p.isStock!==false; });
+      if(o.stockMove!==false){
+        if(stk.some(i=>!(i.warrantyCover && o.docType==='invoice'))) add('انبار', `سند انبار ${o.docType==='return' ? 'ورود' : 'خروج'} (خودکار)`, docDate(o), null, `openInvAutoDoc('s',${o.id})`);
+        if(o.docType==='invoice' && stk.some(i=>i.warrantyCover)) add('انبار', 'سند انبار خروج گارانتی (خودکار)', docDate(o), null, `openInvAutoDoc('w',${o.id})`); } }
     stockRows('s:' + o.id);
     if(o.refId){ const r = saleById(o.refId); if(r) add('فاکتور', `فاکتور اصلی ${faDigits(saleNo(r))}`, docDate(r), saleTotal(r.id), `openSaleModal(null, ${r.id})`); }
     SALES.filter(s=>s.docType==='return' && s.refId===o.id).forEach(s=>add('فاکتور', `برگشت از فروش ${faDigits(saleNo(s))}`, docDate(s), saleTotal(s.id), `openSaleModal(null, ${s.id})`));
@@ -128,15 +130,15 @@ function openInvAutoDoc(src, id){ invEnsure(); state.invAutoDoc = { src, id:+id 
 function closeInvAutoDoc(){ state.invAutoDoc = null; render(); }
 function invAutoDocHtml(){
   const a = state.invAutoDoc; if(!a) return '';
-  const s = a.src==='s' ? saleById(a.id) : null, p = a.src==='p' ? invPurchase(a.id) : null, o = s || p;
+  const s = a.src==='s' || a.src==='w' ? saleById(a.id) : null, p = a.src==='p' ? invPurchase(a.id) : null, o = s || p, warOnly = a.src==='w';
   if(!o){ state.invAutoDoc = null; return ''; }
   const isOut = s ? s.docType!=='return' : p.docType==='return';
-  const rows = s ? saleItemsFor(s.id).filter(i=>{ const pr = invProduct(i.productId); return pr && pr.isStock!==false; }).map(i=>({ pid:+i.productId, name:(invProduct(i.productId)||{}).name || i.productName, qty:Math.abs(+i.qty||0) }))
+  const rows = s ? saleItemsFor(s.id).filter(i=>{ const pr = invProduct(i.productId); return pr && pr.isStock!==false && (s.docType!=='invoice' || !!i.warrantyCover===warOnly); }).map(i=>({ pid:+i.productId, name:(invProduct(i.productId)||{}).name || i.productName, qty:Math.abs(+i.qty||0) }))
     : invItemsOf(p.id).filter(i=>i.kind==='stock').map(i=>({ pid:i.productId, name:(invProduct(i.productId)||{}).name || '', qty:Math.abs(i.qty) }));
   const wh = whName(s ? s.warehouseId : p.whId);
   const ref = s ? `${s.docType==='return' ? 'برگشت از فروش' : 'فاکتور فروش'} ${faDigits(saleNo(s))}` : `${p.docType==='return' ? 'برگشت از خرید' : 'فاکتور خرید'} ${faDigits(p.docNo)}`;
   const party = s ? (s.customerName || docPartyName(s.customerId)) : invSupplierName(p);
-  return stdFormHtml({ entity:`سند انبار ${isOut ? 'خروج' : 'ورود'}`, isEdit:true, name:ref, width:720, readOnly:true, z:1250, onClose:'closeInvAutoDoc', formKey:'invAutoDoc',
+  return stdFormHtml({ entity:`سند انبار ${warOnly ? 'خروج گارانتی' : isOut ? 'خروج' : 'ورود'}`, isEdit:true, name:ref, width:720, readOnly:true, z:1250, onClose:'closeInvAutoDoc', formKey:'invAutoDoc',
     links: docLinksHtml('auto', Object.assign({ id:o.id }, { src:a.src })), body:`
     <div class="ip-head ip-3"><div class="field"><label>تاریخ</label><div class="tf-static num">${docDate(o)}</div></div>
       <div class="field"><label>انبار</label><div class="tf-static">${wh||'—'}</div></div>

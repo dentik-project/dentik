@@ -115,12 +115,12 @@ function rptLedger(){
     }
     const L = [ ln(RPT_ACC.ar, `${RPT_ACC.ar[1]} — ${pname}`, m.payable, 0, { pid:+s.customerId }), ln(salesAcc, null, 0, rev) ];
     if(m.tax) L.push(ln(RPT_ACC.vatOut, null, 0, m.tax));
-    /* بهای فروش‌رفته فقط برای ردیف‌های عادی؛ ردیف «مشمول گارانتی» بهای تمام‌شده‌اش هزینهٔ گارانتی است (تفصیلی = شخص تعمیرکار): کالای انباری از موجودی، خدمت به بدهی همان شخص (پرداخت واقعی نیست) */
+    /* بهای فروش‌رفته فقط برای ردیف‌های عادی؛ ردیف «هزینه گارانتی» یک سند جدا می‌گیرد: بدهکار «هزینه گارانتی»، بستانکار موجودی (کالای انباری) یا «خدمات داخل گارانتی» (خدمت)؛ پرداخت نیست و فروش حساب نمی‌شود */
     const c = items.reduce((t, si)=>t + (si.warrantyCover ? 0 : (cogs[si.id]||0)), 0);
     if(c){ L.push(ln(RPT_ACC.cogs, null, c, 0)); L.push(ln(RPT_ACC.stock, null, 0, c)); }
     { let wst = 0, wsv = 0; items.forEach(si=>{ if(!si.warrantyCover || s.docType!=='invoice') return; const v = saleCoverRowCost(si, cogs), pr = si.productId ? invProduct(si.productId) : null; if(pr && pr.isStock!==false) wst += v; else wsv += v; });
-      if(wst + wsv){ const wp = s.warrantyPerson ? { pid:+s.warrantyPerson } : {}, wn = s.warrantyPerson ? personLabel(custById(+s.warrantyPerson)) : '';
-        L.push(ln(RPT_ACC.warranty, null, wst + wsv, 0, wp)); if(wst) L.push(ln(RPT_ACC.stock, null, 0, wst)); if(wsv) L.push(ln(RPT_ACC.ap, wn ? `${RPT_ACC.ap[1]} — ${wn}` : null, 0, wsv, wp)); } }
+      if(wst + wsv){ const WL = [ ln(RPT_ACC.warranty, null, wst + wsv, 0) ]; if(wst) WL.push(ln(RPT_ACC.stock, null, 0, wst)); if(wsv) WL.push(ln(RPT_ACC.warrantySvc, null, 0, wsv));
+        E.push({ key:finKey(s.year, s.month, s.day), doc:`هزینه گارانتی ${faDigits(saleNo(s))}`, desc:pname, kind:'sale', ref:s, lines:WL }); } }
     E.push({ key:finKey(s.year, s.month, s.day), doc:`${s.docType==='return' ? 'برگشت از فروش' : 'فروش'} ${faDigits(saleNo(s))}`, desc:pname, kind:'sale', ref:s, lines:L });
   });
   /* خرید */
@@ -531,7 +531,7 @@ function rptStockFlowHtml(){
     const before = rows.filter(e=>e.key<P.a), inP = rows.filter(e=>e.key>=P.a && e.key<=P.b);
     const open = before.length ? bal(before[before.length-1]) : 0, last = inP.length ? inP[inP.length-1] : (before[before.length-1] || null);
     return { inP, open, inQ:rptSum(inP.filter(e=>e.qty>0), e=>e.qty), outQ:-rptSum(inP.filter(e=>e.qty<0), e=>e.qty), close: last ? bal(last) : 0, avg: last ? last.avg : 0, unit: last ? last.unit : 0 }; };
-  const typeLabel = e => e.type==='purchase' ? 'خرید' : e.type==='sale' ? 'فروش' : (INV_KINDS[e.type] || e.type);
+  const typeLabel = e => e.type==='purchase' ? 'خرید' : e.type==='sale' ? 'فروش' : e.type==='warranty' ? 'خروج گارانتی' : (INV_KINDS[e.type] || e.type);
   const whPick = whMany() ? pgSelectHtml('rptWh', [['','همهٔ انبارها'], ...WAREHOUSES.map(w=>[String(w.id), w.name])], wh ? String(wh) : '', "state.rptWh='%V%';render()") : '';
   if(d && d.rep==='stock'){
     const pr = invProduct(d.id) || { name:'' }, f = flow(+d.id);

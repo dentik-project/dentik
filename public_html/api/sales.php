@@ -328,10 +328,6 @@ switch ($action) {
                 } else $total += $sign * ($base - $disc + $tax);
                 $names[] = $item['productName'];
             }
-            // ردیف‌های مشمول گارانتی: هزینه‌شان (بهای تمام‌شده) در حسابداری روی «هزینه گارانتی» با تفصیلی همین شخص (تعمیرکار) می‌نشیند؛ پرداخت واقعی نیست
-            $wper = !empty($in['warrantyPerson']) ? (int)$in['warrantyPerson'] : 0;
-            if ($covSum > 0 && $docType === 'invoice' && !$wper) throw new DentikUserError('برای ردیف‌های «مشمول گارانتی»، شخصِ هزینهٔ گارانتی (تعمیرکار) را انتخاب کنید');
-            try { $pdo->prepare("UPDATE sales SET warranty_person=? WHERE id=?")->execute([$covSum > 0 ? $wper : null, $saleId]); } catch (PDOException $e) {}
             if ($docType === 'proforma') {
                 $pdo->prepare("DELETE FROM customer_purchases WHERE sale_id=?")->execute([$saleId]);
             } elseif (empty($in['id'])) {
