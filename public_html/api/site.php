@@ -167,7 +167,7 @@ switch ($action) {
     }
     // ---- فرم‌ساز ----
     case 'site_form_defs_list': {
-        need($pdo, ['siteSettings.view', 'siteForm.view']);
+        need($pdo, 'formBuilder.view');
         try {
             try { $rows = $pdo->query("SELECT id, code, name, fields, settings, active, created_at, updated_at FROM site_form_defs ORDER BY (code='consult') DESC, id")->fetchAll(); }
             catch (PDOException $e0) { site_forms_ensure($pdo); $rows = $pdo->query("SELECT id, code, name, fields, settings, active, created_at, updated_at FROM site_form_defs ORDER BY (code='consult') DESC, id")->fetchAll(); }
@@ -177,8 +177,8 @@ switch ($action) {
         } catch (PDOException $e) { reply(['ready' => false]); }
     }
     case 'site_form_def_save': {
-        need($pdo, 'siteSettings.edit');
         $in = input(); $id = (int)($in['id'] ?? 0);
+        need($pdo, $id ? 'formBuilder.edit' : 'formBuilder.create');
         $name = site_clean($in['name'] ?? '', 150); if ($name === '') fail('نام فرم را بنویسید');
         $fields = site_form_clean_fields($in['fields'] ?? []);
         if (!$fields) fail('دست‌کم یک فیلد لازم است');
@@ -193,7 +193,7 @@ switch ($action) {
         reply(['ok' => true, 'id' => (int)$pdo->lastInsertId(), 'code' => $code]);
     }
     case 'site_form_def_delete': {
-        need($pdo, 'siteSettings.edit');
+        need($pdo, 'formBuilder.delete');
         $in = input(); $id = (int)($in['id'] ?? 0);
         $st = $pdo->prepare("SELECT settings FROM site_form_defs WHERE id=?"); $st->execute([$id]); $cur = $st->fetch(); if (!$cur) fail('فرم پیدا نشد', 404);
         if (!empty((json_decode((string)$cur['settings'], true) ?: [])['builtin'])) fail('فرم پیش‌فرض حذف نمی‌شود؛ می‌توانید آن را غیرفعال کنید');
@@ -222,7 +222,7 @@ switch ($action) {
         reply(['ok' => true]);
     }
     case 'site_settings_get': {
-        need($pdo, ['siteSettings.view', 'siteChat.view']);
+        need($pdo, ['siteSettings.view', 'siteChat.view', 'formBuilder.view']);
         $c = site_cfg($pdo); if (!has_cap($pdo, 'siteSettings.edit')) { unset($c['key']); unset($c['webhookToken']); }
         reply($c);
     }

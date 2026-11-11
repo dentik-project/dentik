@@ -94,6 +94,7 @@ M = [
     dict(view='site|site__chat', reply='site__chat', lead='site__chat', delete='site__settings'), [('reply', 'پاسخ به گفتگو'), ('lead', 'تبدیل گفتگو به فرصت')]),
   E('siteForm', 'فرم‌های سایت', 'view excel delete', 'ارتباطات › سایت › فرم‌ها', 'site_forms', dict(view='site', excel='site', delete='site__settings')),
   E('siteSettings', 'تنظیمات و نصب سایت', 'view edit', 'ارتباطات › سایت › تنظیمات؛ تنظیمات › ارتباطات', 'app_settings', dict(view='site', edit='site__settings')),
+  E('formBuilder', 'فرم‌ساز', 'view create edit delete', 'تنظیمات › ارتباط › فرم‌ساز', 'site_form_defs', dict(view='site', create='site__settings', edit='site__settings', delete='site__settings')),
   E('smsMessage', 'پیامک', 'view', 'ارتباطات › پیامک؛ پروفایل شخص', 'sms_log',
     dict(view='sms|sms__send', send='sms__send', birthday='sms__send|marketingLab__manage'), [('send', 'ارسال پیامک (گروهی و تکی)'), ('birthday', 'تبریک تولد (متن و ارسال)')]),
   E('smsSettings', 'تنظیمات پنل پیامک', 'view edit', 'ارتباطات › پیامک › تنظیمات؛ تنظیمات › ارتباطات', 'app_settings',

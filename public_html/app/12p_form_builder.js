@@ -21,16 +21,16 @@ function pageFormBuilder(){
   if(FB.defs===null){ fbLoad(); return pageShell({ title:'فرم‌ساز', body:'<div class="tf-note">در حال دریافت…</div>' }); }
   if(FB.draft) return fbEditorHtml();
   if(FB.notReady) return pageShell({ title:'فرم‌ساز', body:'<div class="tf-note">اول «به‌روزرسانی دیتابیس» را اجرا کنید (مایگریشن ۰۰۵۶).</div>' });
-  const ed = perm('siteSettings.edit');
+  const ed = perm('formBuilder.edit'), cr = perm('formBuilder.create'), del = perm('formBuilder.delete');
   const cols = [
     { id:'name', label:'فرم', align:'right', strong:true, filter:true, sort:d=>d.name, text:d=>d.name, cell:d=>`${fbEsc(d.name)}${d.settings && d.settings.builtin ? ' <span class="st-pill st-b">پیش‌فرض</span>' : ''}` },
     { id:'fields', label:'فیلدها', text:d=>(d.fields||[]).length, cell:d=>`<span class="num">${fmtNum((d.fields||[]).length)}</span>` },
     { id:'subs', label:'پاسخ‌ها', sort:d=>d.submissions, text:d=>d.submissions, cell:d=>`<span class="num">${fmtNum(d.submissions)}</span>` },
     { id:'code', label:'کد', text:d=>d.code, cell:d=>`<span class="num" dir="ltr">${fbEsc(d.code)}</span>` },
     { id:'active', label:'وضعیت', filter:'select', options:[['all','همه'],['on','فعال'],['off','غیرفعال']], match:(d, v)=>(d.active ? 'on' : 'off')===v, text:d=>d.active ? 'فعال' : 'غیرفعال', cell:d=>d.active ? '<span class="st-pill st-g">فعال</span>' : '<span class="st-pill st-n">غیرفعال</span>' },
-    { id:'acts', label:'', noSort:true, text:()=>'', cell:d=>`<span class="fb-acts" onclick="event.stopPropagation()"><button type="button" class="sc-act" onclick="fbEdit(${d.id})">${ed ? 'ویرایش' : 'مشاهده'}</button><button type="button" class="sc-act" onclick="fbShowCode(${d.id})">کد</button>${ed ? `<button type="button" class="sc-act" onclick="fbDup(${d.id})">تکثیر</button>${d.settings && d.settings.builtin ? '' : `<button type="button" class="sc-act" onclick="fbDelete(${d.id})">حذف</button>`}` : ''}</span>` },
+    { id:'acts', label:'', noSort:true, text:()=>'', cell:d=>`<span class="fb-acts" onclick="event.stopPropagation()"><button type="button" class="sc-act" onclick="fbEdit(${d.id})">${ed ? 'ویرایش' : 'مشاهده'}</button><button type="button" class="sc-act" onclick="fbShowCode(${d.id})">کد</button>${cr ? `<button type="button" class="sc-act" onclick="fbDup(${d.id})">تکثیر</button>` : ''}${del && !(d.settings && d.settings.builtin) ? `<button type="button" class="sc-act" onclick="fbDelete(${d.id})">حذف</button>` : ''}</span>` },
   ];
-  return pageShell({ title:'فرم‌ساز', tableKey:'siteFormDefs', tools: `${ed ? '<button class="btn" onclick="fbNew()">+ فرم</button>' : ''}${dtSearchBoxHtml('siteFormDefs', cols)}`, body:`
+  return pageShell({ title:'فرم‌ساز', tableKey:'siteFormDefs', tools: `${cr ? '<button class="btn" onclick="fbNew()">+ فرم</button>' : ''}${dtSearchBoxHtml('siteFormDefs', cols)}`, body:`
     ${dentikTable('siteFormDefs', { cols, list:FB.defs, emptyText:'فرمی ساخته نشده', rowClick:d=>`fbEdit(${d.id})` })}
     <div class="tf-note">هر فرم یک کد دارد؛ آن را در هر جای سایت بگذارید. پاسخ‌ها در «ارتباطات › سایت › فرم‌ها» می‌آیند و اگر فرم فیلد موبایل داشته باشد، شخص و فرصت تازه (منشأ «سایت») ساخته می‌شود.</div>` });
 }
@@ -103,7 +103,7 @@ function fbFieldHtml(f, i, n){
 }
 function fbEditorHtml(){
   setTimeout(fbPreviewNow, 40);
-  const d = FB.draft, S = d.settings, ed = perm('siteSettings.edit'), dis = ed ? '' : 'disabled';
+  const d = FB.draft, S = d.settings, ed = perm(d.id ? 'formBuilder.edit' : 'formBuilder.create'), dis = ed ? '' : 'disabled';
   const sf = (label, k, ph) => `<div class="field"><label>${label}</label><input ${dis} value="${fbEsc(S[k])}" placeholder="${ph||''}" oninput="fbSetS('${k}', this.value)"/></div>`;
   return pageShell({ title:'فرم‌ساز', body:`<div class="fb-wrap tf-clean">
     <div class="fb-top"><button type="button" class="sc-act" onclick="fbBack()">← فرم‌ها</button>

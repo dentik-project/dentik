@@ -430,7 +430,7 @@ function settingsGroups(){
     ['comm','ارتباط', [
       ['sms','پیامک', perm('smsSettings.view'), ()=>smsSettingsHtml()],
       ['site','سایت', perm('siteSettings.view'), ()=>pageSiteInstall()],
-      ['builder','فرم‌ساز', perm('siteSettings.view') || perm('siteForm.view'), ()=>pageFormBuilder()]]],
+      ['builder','فرم‌ساز', perm('formBuilder.view'), ()=>pageFormBuilder()]]],
     ['acct','حسابداری', [
       ['finance','مالی و حسابداری', perm('finSettings.view'), ()=>{ finEnsure(); return finReady(finSettingsOtherHtml); }]]],
     ['hr','منابع انسانی', [
