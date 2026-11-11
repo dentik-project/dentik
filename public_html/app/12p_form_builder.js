@@ -30,7 +30,7 @@ function pageFormBuilder(){
     { id:'active', label:'وضعیت', filter:'select', options:[['all','همه'],['on','فعال'],['off','غیرفعال']], match:(d, v)=>(d.active ? 'on' : 'off')===v, text:d=>d.active ? 'فعال' : 'غیرفعال', cell:d=>d.active ? '<span class="st-pill st-g">فعال</span>' : '<span class="st-pill st-n">غیرفعال</span>' },
     { id:'acts', label:'', noSort:true, text:()=>'', cell:d=>`<span class="fb-acts" onclick="event.stopPropagation()"><button type="button" class="sc-act" onclick="fbEdit(${d.id})">${ed ? 'ویرایش' : 'مشاهده'}</button><button type="button" class="sc-act" onclick="fbShowCode(${d.id})">کد</button>${ed ? `<button type="button" class="sc-act" onclick="fbDup(${d.id})">تکثیر</button>${d.settings && d.settings.builtin ? '' : `<button type="button" class="sc-act" onclick="fbDelete(${d.id})">حذف</button>`}` : ''}</span>` },
   ];
-  return pageShell({ title:'فرم‌ساز', tableKey:'siteFormDefs', tools: `${ed ? '<button type="button" class="sc-act sc-act-main" onclick="fbNew()">+ فرم تازه</button>' : ''}${dtSearchBoxHtml('siteFormDefs', cols)}`, body:`
+  return pageShell({ title:'فرم‌ساز', tableKey:'siteFormDefs', tools: `${ed ? '<button class="btn" onclick="fbNew()">+ فرم</button>' : ''}${dtSearchBoxHtml('siteFormDefs', cols)}`, body:`
     ${dentikTable('siteFormDefs', { cols, list:FB.defs, emptyText:'فرمی ساخته نشده', rowClick:d=>`fbEdit(${d.id})` })}
     <div class="tf-note">هر فرم یک کد دارد؛ آن را در هر جای سایت بگذارید. پاسخ‌ها در «ارتباطات › سایت › فرم‌ها» می‌آیند و اگر فرم فیلد موبایل داشته باشد، شخص و فرصت تازه (منشأ «سایت») ساخته می‌شود.</div>` });
 }

@@ -55,7 +55,8 @@ function siteBadgeLoop(){
     try{ const r = await api('site_unread'); const n = +r.n||0;
       if(n > SITE.unread && n){ showToast(`${fmtNum(n)} پیام تازه از چت بات`); siteDing(); }
       const changed = n!==SITE.unread; SITE.unread = n;
-      if(pageIs('site')){ if((state.siteTab||'chats')==='chats'){ await siteLoadChats(); if(state.siteChat) await siteLoadMsgs(state.siteChat); if(!sitePatch()) render(); } }   /* روی فرم‌ساز و تب‌های دیگر صفحه دوباره ساخته نمی‌شود */
+      if(pageIs('site')){ if(state.siteTab==='forms' && !state.siteFormView){ SITE.formsAt = 0; render(); }
+        if((state.siteTab||'chats')==='chats'){ await siteLoadChats(); if(state.siteChat) await siteLoadMsgs(state.siteChat); if(!sitePatch()) render(); } }   /* روی فرم‌ساز و تب‌های دیگر صفحه دوباره ساخته نمی‌شود */
       else if(changed) render();
     }catch(e){}
   };
@@ -175,8 +176,10 @@ async function siteChatLead(id, btn){
 
 /* ---- فرم‌ها ---- */
 function pageSiteForms(){
-  if(!SITE.forms){ api('site_forms_list').then(r=>{ SITE.forms = (r||[]).map(f=>({ ...f, id:+f.id, leadId:+f.lead_id||0, customerId:+f.customer_id||0, key:+f.day_key||0 })); render(); }).catch(()=>{ SITE.forms = []; render(); });
-    return pageShell({ title:'فرم‌های سایت', body:'<div class="tf-note">در حال دریافت…</div>' }); }
+  /* پاسخ‌های تازه‌ای که از هر جای بیرون از دنتیک (سایت، وردپرس، iframe، وبهوک) رسیده‌اند: فهرست هر ۱۵ ثانیه و با هر ورود دوباره خوانده می‌شود */
+  if(!SITE.forms || (!SITE.formsBusy && Date.now() - (SITE.formsAt||0) > 15000)){ SITE.formsBusy = true;
+    api('site_forms_list').then(r=>{ SITE.forms = (r||[]).map(f=>({ ...f, id:+f.id, leadId:+f.lead_id||0, customerId:+f.customer_id||0, key:+f.day_key||0 })); SITE.formsAt = Date.now(); SITE.formsBusy = false; render(); }).catch(()=>{ if(!SITE.forms) SITE.forms = []; SITE.formsAt = Date.now(); SITE.formsBusy = false; render(); });
+    if(!SITE.forms) return pageShell({ title:'فرم‌های سایت', body:'<div class="tf-note">در حال دریافت…</div>' }); }
   const kindL = k => k==='chat' ? 'سایت - چت آنلاین' : k==='webhook' ? 'سایت - فرم مشاوره' : k==='custom' ? 'سایت - فرم‌ساز' : 'سایت - فرم مشاوره';
   const cols = [
     { id:'date', label:'زمان', sort:f=>f.id, text:f=>f.created_at, cell:f=>{ const t = isoToFaDateTime(f.created_at); return `<span class="num">${t.date} ${t.time||''}</span>`; } },
@@ -189,8 +192,8 @@ function pageSiteForms(){
     { id:'page', label:'صفحه', text:f=>decodeURIComponentSafe(f.page||''), cell:f=>f.page ? `<a href="${siteEsc(f.page)}" target="_blank" rel="noopener" class="sc-page" onclick="event.stopPropagation()">${siteEsc(decodeURIComponentSafe(f.page).replace(/^https?:\/\/[^/]+/, '') || '/')}</a>` : '—' },
     { id:'opp', label:'فرصت', text:f=>f.leadId||'', cell:f=>f.leadId ? `<a class="cust-link" onclick="event.stopPropagation();siteOpenLead(${f.leadId})">باز کردن</a>` : '—' },
   ];
-  return pageShell({ title:'فرم‌های سایت', tableKey:'siteForms', tools:`<button class="icon-only-btn" title="تازه کردن" onclick="SITE.forms=null;render()">${ICO.refresh||'↺'}</button>${dtSearchBoxHtml('siteForms', cols)}`, body:`
-    ${dentikTable('siteForms', { cols, list:SITE.forms, select:perm('siteForm.delete') ? true : undefined, bulkDelete: perm('siteForm.delete') ? { action:'site_form_delete', body:f=>({ id:f.id }), can:()=>perm('siteForm.delete'), after:async()=>{ SITE.forms = null; } } : undefined, emptyText:'هنوز فرمی از سایت نرسیده', rowClick:f=>f.leadId ? `siteOpenLead(${f.leadId})` : null })}
+  return pageShell({ title:'فرم‌های سایت', tableKey:'siteForms', tools:`<button class="icon-only-btn" title="تازه کردن" onclick="SITE.formsAt=0;render()">${ICO.refresh||'↺'}</button>${dtSearchBoxHtml('siteForms', cols)}`, body:`
+    ${dentikTable('siteForms', { cols, list:SITE.forms, select:perm('siteForm.delete') ? true : undefined, bulkDelete: perm('siteForm.delete') ? { action:'site_form_delete', body:f=>({ id:f.id }), can:()=>perm('siteForm.delete'), after:async()=>{ SITE.forms = null; } } : undefined, emptyText:'هنوز فرمی از سایت نرسیده', rowClick:f=>`siteFormView(${f.id})` })}
     <div class="tf-note">هر فرم یک لید (شخص) و یک فرصت در «فروش › فرصت» با مرحلهٔ «مشاوره» و یک اقدام «تماس» برای امروز می‌سازد؛ اگر همان شماره در ۳۰ روز اخیر فرصت باز از سایت داشته باشد، فقط یادداشت به همان فرصت اضافه می‌شود.</div>` });
 }
 
@@ -324,3 +327,19 @@ DOMAINS.site = { title:'سایت', key:'siteTab', setter:'setSiteTab', pre:()=>{
 ]};
 HUB_TAB_KEY.site = 'siteTab';
 DOMAINS.reports.tabs.splice(Math.max(0, DOMAINS.reports.tabs.findIndex(t=>t[0]==='crm') + 1), 0, ['site','ارتباط', ()=>perm('report.site'), 'site', ()=>pageSiteReport()]);
+
+/* جزئیات یک پاسخ فرم (همهٔ فیلدها، منشأ، صفحه و فرصت): برای فرمی که شماره‌ای نداشته و فرصتی نساخته هم قابل دیدن است */
+function siteFormView(id){ state.siteFormView = +id; render(); }
+function siteFormViewClose(){ state.siteFormView = null; render(); }
+function siteFormViewHtml(){
+  const f = state.siteFormView && (SITE.forms||[]).find(x=>x.id===state.siteFormView); if(!f) return '';
+  const t = isoToFaDateTime(f.created_at), a = siteAnswers(f);
+  const kindL = f.kind==='chat' ? 'سایت - چت آنلاین' : f.kind==='webhook' ? 'سایت - فرم مشاوره' : f.kind==='custom' ? 'سایت - فرم‌ساز' : 'سایت - فرم مشاوره';
+  const row = (l, v) => `<div class="field"><label>${l}</label><div class="tf-static">${v || '—'}</div></div>`;
+  return stdFormHtml({ entity:'پاسخ فرم', isEdit:true, name:f.form_name || kindL, width:560, readOnly:true, z:1350, onClose:'siteFormViewClose', body:`
+    ${row('زمان', `<span class="num">${t.date} ${t.time||''}</span>`)}${row('منشأ', kindL)}${f.form_name ? row('فرم', siteEsc(f.form_name)) : ''}
+    ${!a.length && f.name ? row('نام', f.customerId ? customerLinkHtml(f.customerId, f.name) : siteEsc(f.name)) : ''}${!a.length && f.mobile ? row('موبایل', `<span class="num" dir="ltr">${faDigits(f.mobile)}</span>`) : ''}
+    ${a.length ? a.map(r=>row(siteEsc(r.label||''), siteEsc(r.value||''))).join('') : (f.product ? row('کالای مورد نظر', siteEsc(f.product)) : '')}
+    ${f.page ? row('صفحه', `<a href="${siteEsc(f.page)}" target="_blank" rel="noopener" class="sc-page">${siteEsc(decodeURIComponentSafe(f.page))}</a>`) : ''}
+    ${f.leadId ? `<div class="field"><a class="cust-link" onclick="siteFormViewClose();siteOpenLead(${f.leadId})">باز کردن فرصت</a></div>` : '<div class="tf-note">برای این پاسخ فرصتی ساخته نشده (فرم شمارهٔ موبایل ندارد یا «ساخت فرصت» خاموش است).</div>'}` });
+}
