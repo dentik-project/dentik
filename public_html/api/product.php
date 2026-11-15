@@ -493,7 +493,7 @@ switch ($action) {
             $qty = abs(round((float)fa2en($it['qty'] ?? 0), 2));
             $cost = (int)($it['unitCost'] ?? 0);
             if ($qty <= 0 || $cost < 0) continue;
-            $pid = $kind === 'stock' ? (int)($it['productId'] ?? 0) : null;
+            $pid = $kind === 'stock' || ($kind === 'expense' && ($it['subKind'] ?? '') === 'service') ? (int)($it['productId'] ?? 0) ?: null : null;   // ردیف خدمتِ محصولی هم شناسهٔ محصول را نگه می‌دارد (موجودی را تکان نمی‌دهد: همهٔ پرس‌وجوهای انبار kind='stock' می‌خواهند)
             $cid = $kind === 'expense' ? (int)($it['categoryId'] ?? 0) : null;
             if ($kind === 'stock' && !$pid) fail('برای هر ردیف کالا، کالا را انتخاب کنید');
             if ($kind === 'expense' && !$cid) fail('برای هر ردیف هزینه، سرفصل را انتخاب کنید');

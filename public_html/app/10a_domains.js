@@ -216,19 +216,20 @@ function pageRunsTab(){
 /* ---- گزارش‌ها › بازاریابی: گزارش بازاریابی و قیف فروش ---- */
 /* ---- محصول › دسته‌بندی ---- */
 function pageProductCategoriesTab(){
-  const kind = state.catKind==='service' ? 'service' : 'stock', kl = { stock:'کالا', service:'خدمات', both:'هر دو' };
-  const list = catsOfKind(kind);
-  const n = c => PRODUCTS.filter(p=>p.category===c.name && (kind==='service' ? p.isStock===false : p.isStock!==false)).length;
+  /* یک جدول: «نوع محصول» (کالا / خدمات) سرتیتر هر بخش و دسته‌بندی‌های همان نوع زیرش؛ فرم «+ دسته‌بندی» نوع را انتخاب می‌کند */
+  const GL = { stock:'کالا', service:'خدمات' }, list = [];
+  PRODUCT_CATEGORIES.forEach(c=>{ if(c.kind==='both' || c.kind==='stock') list.push({ c, grp:'stock' }); if(c.kind==='both' || c.kind==='service') list.push({ c, grp:'service' }); });
+  const cnt = new Map(); PRODUCTS.forEach(p=>{ const k = (p.isStock===false ? 's' : 'g') + '|' + p.category; cnt.set(k, (cnt.get(k)||0) + 1); });
+  const n = r => cnt.get((r.grp==='service' ? 's' : 'g') + '|' + r.c.name) || 0;
   const cols = [
-    { id:'code', label:'کد', sort:c=>+c.code||0, text:c=>c.code||'', cell:c=>c.code ? `<span class="num">${faDigits(c.code)}</span>` : '—' },
-    { id:'name', label:'عنوان', strong:true, sort:c=>c.name, filter:true, text:c=>c.name, cell:c=>c.name },
-    { id:'kind', label:'نوع', text:c=>kl[c.kind]||'', cell:c=>c.kind==='both' ? stPill('هر دو','a') : '' , defaultHidden:true },
-    { id:'count', label:kind==='service' ? 'تعداد خدمت' : 'تعداد کالا', sort:n, text:n, cell:c=>fmtNum(n(c)) },
+    { id:'grp', label:'نوع محصول', filter:'select', options:[['all','همه'],['stock','کالا'],['service','خدمات']], match:(r, v)=>r.grp===v, sort:r=>r.grp, text:r=>GL[r.grp], cell:r=>stPill(GL[r.grp], r.grp==='stock' ? 'b' : 'g') },
+    { id:'code', label:'کد', sort:r=>+r.c.code||0, text:r=>r.c.code||'', cell:r=>r.c.code ? `<span class="num">${faDigits(r.c.code)}</span>` : '—' },
+    { id:'name', label:'دسته‌بندی', align:'right', strong:true, sort:r=>r.c.name, filter:true, text:r=>r.c.name, cell:r=>r.c.name },
+    { id:'count', label:'تعداد محصول', sort:n, text:n, cell:r=>fmtNum(n(r)) },
   ];
   const canEdit = perm('product.edit') || perm('product.create');
-  const seg = `<div class="inv-mode dt-right"><button type="button" class="${kind==='stock'?'on':''}" onclick="state.catKind='stock';render()">دسته‌های کالا</button><button type="button" class="${kind==='service'?'on':''}" onclick="state.catKind='service';render()">دسته‌های خدمات</button></div>`;
-  return pageShell({ title:'دسته‌بندی', tableKey:'productCategories', tools:`${seg}${dtSearchBoxHtml('productCategories', cols)}${canEdit ? `<button class="btn" onclick="openSimpleForm('category')">+ دسته‌بندی ${kl[kind]}</button>` : ''}`, body:
-    dentikTable('productCategories', { cols, list, emptyText:`برای ${kl[kind]} دسته‌بندی‌ای تعریف نشده`, rowClick: canEdit ? c=>`openSimpleForm('category',${c.id})` : null }) });
+  return pageShell({ title:'دسته‌بندی', tableKey:'productCategories', tools:`${dtSearchBoxHtml('productCategories', cols)}${canEdit ? `<button class="btn" onclick="openSimpleForm('category')">+ دسته‌بندی</button>` : ''}`, body:
+    dentikTable('productCategories', { cols, list, select:false, groups:[{ label:'کالا', test:r=>r.grp==='stock' }, { label:'خدمات', test:r=>r.grp==='service' }], emptyText:'هنوز دسته‌بندی‌ای تعریف نشده', rowClick: canEdit ? r=>`openSimpleForm('category',${r.c.id})` : null }) });
 }
 /* برچسب رنگی کوچک برای وضعیت‌ها و نوع‌ها: g سبز، a کهربایی، r قرمز، b آبی، n خنثی */
 function stPill(text, tone){ return `<span class="st-pill st-${tone||'n'}">${text}</span>`; }

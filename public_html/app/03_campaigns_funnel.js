@@ -538,7 +538,7 @@ const SIMPLE_ENTITIES = {
     read: ()=>({ isAcquisition: document.getElementById('sf-acq').checked }),
     save: async (id, d)=>{ await saveMktChannelApi(Object.assign(id? {id} : {}, { name:d.name, isAcquisition:d.isAcquisition })); await loadMktChannels(); } },
   category: { entity:'دسته‌بندی', plural:'دسته‌بندی‌ها', list:()=>PRODUCT_CATEGORIES, placeholder:'مثلاً: ایمپلنت', del:'deleteProductCategory',
-    extra: c=>{ const k = c ? c.kind : (state.catKind || 'stock'); return `<div class="field"><label>نوع محصول</label><select id="sf-catkind"><option value="stock" ${k==='stock'?'selected':''}>کالا</option><option value="service" ${k==='service'?'selected':''}>خدمات</option><option value="both" ${k==='both'?'selected':''}>هر دو</option></select><div class="de-hint" style="margin:0">این دسته فقط در فرم و جدول همین نوع محصول دیده می‌شود.</div></div>`; },
+    extra: c=>{ const k = c ? c.kind : 'stock'; return `<div class="field"><label>نوع محصول</label><select id="sf-catkind"><option value="stock" ${k==='stock'?'selected':''}>کالا</option><option value="service" ${k==='service'?'selected':''}>خدمات</option>${k==='both' ? '<option value="both" selected>کالا و خدمات (قدیمی)</option>' : ''}</select><div class="de-hint" style="margin:0">دسته‌بندی زیرمجموعهٔ همین نوع محصول است و فقط در فرم و جدول همین نوع دیده می‌شود.</div></div>`; },
     read: ()=>({ kind:(document.getElementById('sf-catkind')||{}).value || 'stock' }),
     save: async (id, d)=>{ await saveProductCategoryApi(id? {id, name:d.name, kind:d.kind} : {name:d.name, kind:d.kind}); await Promise.all([loadProductCategories(), loadProducts()]); } },
   adType: { entity:'روش تبلیغ', plural:'روش‌های تبلیغات', list:()=>AD_TYPES_LIST, placeholder:'مثلاً: استوری اینستاگرام', del:'deleteAdType',

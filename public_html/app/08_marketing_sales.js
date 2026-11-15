@@ -926,10 +926,14 @@ function ipFitTable(t){
     if(ci===0 || ci===heads.length-1){ return; }   /* ردیف و حذف: عرض ثابت */
     let w = tw(th.textContent.trim(), th) + 22;
     rows.forEach(tr=>{ const td = tr.cells[ci]; if(!td) return; let cw = 0;
+      const stack = td.hasAttribute('data-stack'); let mx = 0;
       td.querySelectorAll('input:not([type=hidden]), select').forEach(c=>{
-        if(c.type==='checkbox'){ cw += 26; return; }
-        if(c.tagName==='SELECT'){ const o = c.options[c.selectedIndex]; cw += tw(o ? o.text : '', c) + 36; return; }
-        cw += tw(c.value || c.placeholder || '', c) + 26; });
+        let v;
+        if(c.type==='checkbox') v = 26;
+        else if(c.tagName==='SELECT'){ const o = c.options[c.selectedIndex]; v = tw(o ? o.text : '', c) + 36; }
+        else v = tw(c.value || c.placeholder || '', c) + 26;
+        if(stack) mx = Math.max(mx, v); else cw += v; });
+      if(stack) cw = mx;   /* سلولی که کنترل‌هایش زیر هم‌اند: بزرگ‌ترینِ آن‌ها، نه جمع */
       if(!cw) cw = tw(td.textContent.trim(), td) + 14;
       if(cw > w) w = cw; });
     w = Math.ceil(Math.max(w, 52)); th.style.width = th.style.minWidth = w + 'px';

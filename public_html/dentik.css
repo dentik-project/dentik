@@ -4152,3 +4152,4 @@ input[id^="hps-"]{ height:32px; border:0 !important; border-radius:8px; backgrou
 .ipx-head .seg-min button{ flex:1; min-width:0; padding:0 4px !important; font-size:11.5px !important; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ipx-head .seg-min button.on{ font-weight:600; }
 .ipx-s2{ grid-column:auto; }
+.ip-table td[data-stack]{ white-space:normal; } .ip-table td[data-stack] > select, .ip-table td[data-stack] > input{ display:block; width:100%; margin-bottom:3px; }

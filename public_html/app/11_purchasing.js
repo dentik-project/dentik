@@ -85,6 +85,10 @@ function invProductForItem(si){
   return k ? INV_NAME_MAP.get(k) || null : null;
 }
 const invStockProducts = () => PRODUCTS.filter(p=>p.isStock!==false);   /* همهٔ کالاهای انباری (گزارش‌ها و موجودی) */
+/* محصولات قابل خرید در فاکتور خرید: کالا و خدمات (خدمتِ محصولی ردیف هزینه می‌شود و موجودی را تکان نمی‌دهد) */
+const invPurchaseProducts = () => { const keep = new Set((state.invRows||[]).map(r=>String(r.productId||''))); return PRODUCTS.filter(p=>p.active!==false || keep.has(String(p.id))); };
+/* سرفصل هزینهٔ پیش‌فرض یک خدمت: سرفصلی که نامش با دستهٔ محصول بخواند، وگرنه خالی (کاربر انتخاب می‌کند) */
+function invServiceDefaultCat(pr){ const cats = finCatTree(['expense'], true).map(x=>x.c), name = String((pr||{}).category||'').trim(); return (name && cats.find(c=>String(c.name).includes(name))) || null; }
 const invPickProducts = () => { const keep = new Set([...(state.invRows||[]), ...((state.invMove||{}).rows||[])].map(r=>String(r.productId||''))); return PRODUCTS.filter(p=>p.isStock!==false && (p.active!==false || keep.has(String(p.id)))); };   /* کالای غیرفعالی که همین الان در ردیف‌های فرمِ باز هست می‌ماند تا ویرایش سند قدیمی خالی نشود */   /* فهرست انتخاب در فرم‌ها: فقط کالای فعال */
 function invQtyFmt(q){ return (Math.round(q*100)/100).toLocaleString('fa-IR'); }
 
@@ -281,7 +285,11 @@ function setPurKind(k){ invHarvest(); state.invKindDef = k; (state.invRows||[]).
 function invRowAdd(){ invHarvest(); state.invRows.push(invEmptyRow()); SF_DIRTY.closeInvPurchase = true; render(); }
 function invRowDel(i){ invHarvest(); state.invRows.splice(i, 1); if(!state.invRows.length) state.invRows.push(invEmptyRow()); SF_DIRTY.closeInvPurchase = true; render(); }
 function invRowRefresh(){ invHarvest(); render(); }
-function invPickProduct(i, el){ invHarvest(); const r = state.invRows[i]; if(r && el.value && !r.unitCost){ const st = invStockOf(el.value); if(st.avg) r.unitCost = Math.round(st.avg); } render(); }
+function invPickProduct(i, el){ invHarvest(); const r = state.invRows[i];
+  if(r && el.value){ const pr = PRODUCTS.find(x=>String(x.id)===String(el.value));
+    if(pr && pr.isStock===false){ r.kind = 'service'; if(!r.catId){ const c = invServiceDefaultCat(pr); if(c) r.catId = String(c.id); } if(!r.unitCost && pr.buyPrice) r.unitCost = pr.buyPrice; }   /* خدمت: ردیف هزینه (موجودی تغییر نمی‌کند) */
+    else { r.kind = 'stock'; r.catId = ''; if(!r.unitCost){ const st = invStockOf(el.value); if(st.avg) r.unitCost = Math.round(st.avg); } } }
+  render(); }
 function invMoneyInput(el){ const v = parseFa(el.value); el.value = v ? fmtNum(v) : ''; invRecalc(); }
 function invRecalc(){
   invReadDom();
@@ -327,20 +335,20 @@ function invPurchaseFormHtml(){
   const pre = state.invPrefill, isRet = state.invDocType==='return', ref = state.invRefId ? invPurchase(state.invRefId) : null;
   const curUnit = invAllUnits() ? (v('ip-unit')!==undefined ? +v('ip-unit') : (p ? p.unitId : pre ? pre.unitId : (invMyUnit() || +state.finUnit))) : invMyUnit();
   const curYear = v('cal-date-year-invp') || d.year, curMonth = v('cal-date-month-invp') || d.month;
-  const products = invPickProducts();
+  const products = invPurchaseProducts();
   const expCats = finCatTree(['expense'], true);
   const t = invTotals(invSpread(rows)), adj = state.invAdj || {};
   /* انبار هر ردیف (چند انبار): پیش‌فرض همان انبار فاکتور */
   const stockOn = state.invStockMove!==false, rowWh = whMany() && stockOn, hdrWh = v('ip-wh') || (p ? whOf(p.whId) : pre ? whOf(pre.whId) : whLast());
   const money = (i, f, val) => `<input id="ip-${i}-${f}" class="inv-in num" data-no-value-restore inputmode="numeric" ${dis} value="${val? moneyIn(val) : ''}" placeholder="—" oninput="invMoneyInput(this)"/>`;
-  const showKind = rows.some(r=>r.kind!=='stock'), kd = showKind ? '' : ' style="display:none"';   /* «نوع» ردیف فقط برای فاکتورهای قدیمیِ هزینه/خدمات دیده می‌شود */
+  const showKind = rows.some(r=>r.kind==='expense' || (r.kind==='service' && !r.productId)), kd = showKind ? '' : ' style="display:none"';   /* «نوع» ردیف فقط برای فاکتورهای قدیمیِ هزینه/خدمات دیده می‌شود */
   const rowHtml = (r, i) => `<tr>
     <td class="num ip-n">${faDigits(i+1)}</td>
     <td${kd}><select id="ip-${i}-kind" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="stock" ${r.kind==='stock'?'selected':''}>کالا</option><option value="service" ${r.kind==='service'?'selected':''}>خدمات</option><option value="expense" ${r.kind==='expense'?'selected':''}>هزینه</option></select></td>
-    <td>${r.kind==='stock'
-      ? `<select id="ip-${i}-product" class="inv-in" data-no-value-restore ${dis} onchange="invPickProduct(${i}, this)"><option value="">انتخاب کالا</option>${products.map(x=>`<option value="${x.id}" ${String(r.productId)===String(x.id)?'selected':''}>${x.name}</option>`).join('')}</select>`
+    <td>${r.kind==='stock' || (r.kind==='service' && r.productId)
+      ? `<select id="ip-${i}-product" class="inv-in" data-no-value-restore ${dis} onchange="invPickProduct(${i}, this)"><option value="">انتخاب محصول</option>${(()=>{ const opt = x=>`<option value="${x.id}" ${String(r.productId)===String(x.id)?'selected':''}>${x.name}</option>`, g = products.filter(x=>x.isStock!==false), sv = products.filter(x=>x.isStock===false); return sv.length ? `<optgroup label="کالا">${g.map(opt).join('')}</optgroup><optgroup label="خدمات">${sv.map(opt).join('')}</optgroup>` : g.map(opt).join(''); })()}</select>`
       : `<select id="ip-${i}-cat" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()"><option value="">انتخاب سرفصل</option>${expCats.map(x=>`<option value="${x.c.id}" ${String(r.catId)===String(x.c.id)?'selected':''}>${x.depth?'— ':''}${x.c.name}</option>`).join('')}</select>`}</td>
-    <td>${r.kind==='stock' && r.productId && isSerialProduct(r.productId) ? serialCellHtml('ip', i, r, isRet ? 'out' : 'in', ro, p ? 'pr:'+p.id : '')
+    <td ${r.kind==='service' && r.productId ? 'data-stack="1"' : ''}>${r.kind==='service' && r.productId ? `<select id="ip-${i}-cat" class="inv-in" data-no-value-restore ${dis} onchange="invRowRefresh()" title="سرفصل هزینهٔ این خدمت"><option value="">سرفصل هزینه…</option>${expCats.map(x=>`<option value="${x.c.id}" ${String(r.catId)===String(x.c.id)?'selected':''}>${x.depth?'— ':''}${x.c.name}</option>`).join('')}</select>` : ''}${r.kind==='stock' && r.productId && isSerialProduct(r.productId) ? serialCellHtml('ip', i, r, isRet ? 'out' : 'in', ro, p ? 'pr:'+p.id : '')
       : `<input id="ip-${i}-desc" class="inv-in" data-no-value-restore ${dis} value="${String(r.description||'').replace(/"/g,'&quot;')}" placeholder="—"/>`}</td>
     ${rowWh ? `<td>${r.kind==='stock' ? whSelectHtml(`ip-${i}-wh`, r.whId || hdrWh, `class="inv-in" data-no-value-restore ${dis}`) : ''}</td>` : ''}
     <td>${money(i, 'cost', r.unitCost)}</td>
@@ -384,7 +392,7 @@ function invPurchaseFormHtml(){
       <input type="hidden" id="ip-wh" value="${hdrWh}"/><input type="hidden" id="ip-unit" value="${curUnit||''}"/>
     </div>
     <div class="field" data-print="اقلام"><div class="ip-wrap"><table class="ip-table ip-t2 ${adj.disc ? 'ip-hasdisc' : ''}">
-      <thead><tr><th>#</th><th${kd}>نوع</th><th>${showKind ? 'کالا / سرفصل' : 'کالا'}</th><th>شرح / سریال</th>${rowWh ? '<th>انبار</th>' : ''}<th>مبلغ واحد</th><th>تعداد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
+      <thead><tr><th>#</th><th${kd}>نوع</th><th>${showKind ? 'محصول / سرفصل' : 'محصول'}</th><th>شرح / سریال</th>${rowWh ? '<th>انبار</th>' : ''}<th>مبلغ واحد</th><th>تعداد</th>${adj.disc ? '<th>تخفیف</th>' : ''}<th>جمع</th><th></th></tr></thead>
       <tbody>${rows.map(rowHtml).join('')}</tbody></table></div>
       <div class="ip-foot">
         ${ro ? '<span></span>' : `<button type="button" class="inv-add" onclick="invRowAdd()">+ افزودن ردیف</button>`}
@@ -483,7 +491,7 @@ async function saveInvPurchase(){
   for(const [i, r] of invSpread(state.invRows).entries()){
     const empty = !r.productId && !r.catId && !r.unitCost && !r.description;
     if(empty) continue;
-    if(r.kind==='stock' && !r.productId){ alert(`ردیف ${faDigits(i+1)}: کالا را انتخاب کنید.`); return; }
+    if(r.kind==='stock' && !r.productId){ alert(`ردیف ${faDigits(i+1)}: محصول را انتخاب کنید.`); return; }
     if(r.kind!=='stock' && !r.catId){ alert(`ردیف ${faDigits(i+1)}: سرفصل هزینه را انتخاب کنید.`); return; }
     if(!(r.qty>0)){ alert(`ردیف ${faDigits(i+1)}: تعداد را وارد کنید.`); return; }
     if(r.kind==='stock' && isSerialProduct(r.productId) && (r.serials||[]).length!==Math.round(r.qty)){ alert(`ردیف ${faDigits(i+1)}: کالای سریال‌دار است؛ برای ${faDigits(Math.round(r.qty))} عدد، همان تعداد سریال لازم است (یا «ساخت خودکار»).`); return; }
@@ -628,7 +636,7 @@ function invMoveLines(){
   const L = [], pname = id => (invProduct(id)||{}).name || '';
   INV.adjust.forEach(a=>{
     const doc = `${INV_KINDS[a.kind]||'اصلاح موجودی'}${a.docNo ? ' '+faDigits(a.docNo) : ''}`, inc = a.qty>=0;
-    L.push({ kind:a.kind, key:a.key, d:a, item:pname(a.productId),
+    L.push({ note:a.note||'', kind:a.kind, key:a.key, d:a, item:pname(a.productId),
       from: a.kind==='transfer' || !inc ? whName(a.whId) : '',
       to: a.kind==='transfer' ? whName(a.toWhId) : inc ? whName(a.whId) : '',
       doc: a.kind==='out' && a.reason ? `${doc} (${INV_REASONS[a.reason]||''})` : a.kind==='count' ? `${doc} (شمارش ${invQtyFmt(a.counted||0)})` : doc,
@@ -648,10 +656,11 @@ function invMovesHtml(){
   const cols = [
     { id:'date', label:'تاریخ', width:100, sort:r=>r.key, text:r=>fmtDateShort(r.d.day, r.d.month, r.d.year), cell:r=>`<span class="num">${fmtDateShort(r.d.day, r.d.month, r.d.year)}</span>` },
     { id:'kind', label:'نوع', filter:'select', options:[['all','همهٔ انواع'], ...Object.entries(INV_KINDS).filter(([k])=>k!=='adjust' || INV.adjust.some(a=>a.kind==='adjust')), ['purchase','خرید'], ['sale','فروش']], match:(r,v)=>r.kind===v, text:kindLabel, cell:r=>stPill(kindLabel(r), INV_MOVE_TONE[r.kind]) },
-    { id:'item', label:'کالا', strong:true, keepDigits:true, sort:r=>r.item, text:r=>r.item, cell:r=>r.item||'—' },
+    { id:'item', label:'محصول', strong:true, keepDigits:true, sort:r=>r.item, text:r=>r.item, cell:r=>r.item||'—' },
     { id:'from', label:'از انبار', text:r=>r.from, cell:r=>r.from||'—' },
     { id:'to', label:'به انبار', text:r=>r.to, cell:r=>r.to||'—' },
     { id:'doc', label:'سند مرجع', keepDigits:true, text:r=>r.doc, cell:r=>`<span class="fin-dim">${r.doc}</span>` },
+    { id:'note', label:'شرح', align:'right', keepDigits:true, ellipsis:true, filter:true, text:r=>r.note||'', cell:r=>r.note ? String(r.note).replace(/</g,'&lt;') : '—' },
     { id:'qty', label:'مقدار', sort:r=>r.qty, text:r=>r.qty, cell:r=>`<b class="num" dir="ltr">${qtyTxt(r)}</b>` },
   ];
   return pageShell({ title:'گردش', tableKey:'invMoves', tools:`${dateFilterDropdownHtml('inv')}${dtToolsHtml('invMoves', cols)}${invMoveKinds().length ? `<button class="btn" onclick="addMenuOpen(event,'stock')">+ سند انبار</button>` : ''}`,
@@ -734,7 +743,7 @@ function invMoveFormHtml(){
     const diff = count && r.counted!=='' && r.counted!==null && r.counted!==undefined ? r.counted - sys : null;
     return `<tr>
     <td class="num ip-n">${faDigits(i+1)}</td>
-    <td><select id="im-${i}-product" class="inv-in" data-no-value-restore ${dis} onchange="imRefresh()"><option value="">انتخاب کالا</option>${products.map(x=>`<option value="${x.id}" ${String(r.productId)===String(x.id)?'selected':''}>${x.name}</option>`).join('')}</select></td>
+    <td><select id="im-${i}-product" class="inv-in" data-no-value-restore ${dis} onchange="imRefresh()"><option value="">انتخاب محصول</option>${products.map(x=>`<option value="${x.id}" ${String(r.productId)===String(x.id)?'selected':''}>${x.name}</option>`).join('')}</select></td>
     ${count ? `<td class="num" id="im-${i}-sys" data-q="${sys}">${r.productId ? invQtyFmt(sys) : ''}</td>
       <td><input id="im-${i}-counted" class="inv-in num ip-qty" data-no-value-restore inputmode="decimal" ${dis} value="${r.counted!=='' && r.counted!==null && r.counted!==undefined ? faDigits(r.counted) : ''}" placeholder="—" oninput="faDigitsInput(this);imRecalc()"/></td>
       <td class="num" id="im-${i}-diff">${diff===null ? '' : `<b class="num ${diff<0?'fin-a-payment':diff>0?'fin-a-receipt':'fin-dim'}">${diff>0?'+':diff<0?'−':''}${invQtyFmt(Math.abs(diff))}</b>`}</td>`
