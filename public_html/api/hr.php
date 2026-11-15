@@ -53,6 +53,32 @@ function hr_sync_role($pdo, $empId) {
 function hr_in_list($ids) { return $ids === null ? '' : ($ids ? ' WHERE employee_id IN (' . implode(',', array_map('intval', $ids)) . ')' : ' WHERE 0'); }
 function hr_date3($in, $p) { if ($p === '') return [fa2en((string)($in['year'] ?? $in['Year'] ?? '')), (string)($in['month'] ?? $in['Month'] ?? ''), fa2en((string)($in['day'] ?? $in['Day'] ?? ''))]; return [fa2en((string)($in[$p.'Year'] ?? '')), (string)($in[$p.'Month'] ?? ''), fa2en((string)($in[$p.'Day'] ?? ''))]; }
 
+
+/* آی‌پی اینترنت شرکت: هر خط می‌تواند «آی‌پی دقیق»، «بلوک CIDR» (مثل 5.62.10.0/24 یا 2a01:db8:1::/64)، «ستاره‌دار» (5.62.10.*) یا «نام دامنه» (DDNS شرکت، هر بار دوباره تفسیر می‌شود) باشد.
+   با «$loose» هر آی‌پی ساده هم به بلوک شبکه‌اش (IPv4: /24، IPv6: /64) باز می‌شود تا تغییر آی‌پی پویای اینترنت یا جابه‌جایی بین IPv4 و IPv6 ورود را رد نکند. */
+function hr_ip_bin($ip) { $b = @inet_pton((string)$ip); return $b === false ? null : $b; }
+function hr_ip_in_cidr($ip, $net, $bits) {
+    $a = hr_ip_bin($ip); $b = hr_ip_bin($net); if ($a === null || $b === null || strlen($a) !== strlen($b)) return false;
+    $bits = max(0, min($bits, strlen($a) * 8)); $full = intdiv($bits, 8); $rem = $bits % 8;
+    if ($full && substr($a, 0, $full) !== substr($b, 0, $full)) return false;
+    if ($rem) { $mask = (0xFF << (8 - $rem)) & 0xFF; if ((ord($a[$full]) & $mask) !== (ord($b[$full]) & $mask)) return false; }
+    return true;
+}
+function hr_ip_allowed($ip, array $rules, $loose = false) {
+    $ip = trim((string)$ip); if ($ip === '' || hr_ip_bin($ip) === null) return false;
+    if (strpos($ip, '::ffff:') === 0 && hr_ip_bin(substr($ip, 7)) !== null) $ip = substr($ip, 7);   // IPv4 که به شکل IPv6 دیده می‌شود
+    foreach ($rules as $r) {
+        $r = trim((string)$r); if ($r === '') continue;
+        if (strpos($r, '/') !== false) { [$net, $bits] = explode('/', $r, 2); if (hr_ip_in_cidr($ip, $net, (int)$bits)) return true; continue; }
+        if (strpos($r, '*') !== false) { $pre = rtrim(substr($r, 0, strpos($r, '*')), '.:'); if ($pre !== '' && strpos($ip, $pre) === 0) return true; continue; }
+        if (hr_ip_bin($r) !== null) { if ($r === $ip || hr_ip_bin($r) === hr_ip_bin($ip)) return true; if ($loose) { $v6 = strpos($r, ':') !== false; if (hr_ip_in_cidr($ip, $r, $v6 ? 64 : 24)) return true; } continue; }
+        if (preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/i', $r)) {   // نام دامنه (DDNS)
+            $ips = @gethostbynamel($r) ?: []; try { foreach ((array)@dns_get_record($r, DNS_AAAA) as $d) if (!empty($d['ipv6'])) $ips[] = $d['ipv6']; } catch (Throwable $e) {}
+            foreach ($ips as $x) { if (hr_ip_bin($x) === hr_ip_bin($ip)) return true; if ($loose && hr_ip_in_cidr($ip, $x, strpos($x, ':') !== false ? 64 : 24)) return true; }
+        }
+    }
+    return false;
+}
 switch ($action) {
     case 'hr_data': {
         require_login();
@@ -200,12 +226,12 @@ switch ($action) {
         require_login();
         $me = hr_me($pdo); if (!$me) fail('پروندهٔ کارمندی شما ثبت نشده است');
         // فقط از اینترنت شرکت (0026): کارمند حضوری فقط از آی‌پی‌های ثبت‌شده؛ دورکار و ترکیبی از هر جا (بیرون از شرکت = دورکاری)
-        $set = $pdo->query("SELECT k, v FROM hr_settings WHERE k IN ('officeIps','ipRestrict')")->fetchAll(PDO::FETCH_KEY_PAIR);
+        $set = $pdo->query("SELECT k, v FROM hr_settings WHERE k IN ('officeIps','ipRestrict','ipLoose')")->fetchAll(PDO::FETCH_KEY_PAIR);
         $ip = $_SERVER['REMOTE_ADDR'] ?? '';
         $ips = array_values(array_filter(array_map('trim', preg_split('/[\s,،]+/u', (string)($set['officeIps'] ?? '')))));
-        $inOffice = !$ips || in_array($ip, $ips, true);
+        $inOffice = !$ips || hr_ip_allowed($ip, $ips, !empty($set['ipLoose']));
         $mode = $me['work_mode'] ?? 'onsite';
-        if (!empty($set['ipRestrict']) && $ips && !$inOffice && !in_array($mode, ['remote', 'hybrid'], true)) fail('ورود و خروج فقط از اینترنت شرکت ثبت می‌شود (آی‌پی شما: ' . $ip . ')');
+        if (!empty($set['ipRestrict']) && $ips && !$inOffice && !in_array($mode, ['remote', 'hybrid'], true)) fail('ورود و خروج فقط از اینترنت شرکت ثبت می‌شود (آی‌پی شما: ' . $ip . '). اگر در شرکت هستید، مدیر منابع انسانی در «منابع انسانی › تنظیمات › ورود و خروج» همین آی‌پی را اضافه کند یا «پذیرش شبکهٔ هم‌بلوک» را روشن کند.');
         $t = getCurrentPersianYMD_server(); $dk = fin_date_key($t[0], $t[1], $t[2]); $now = (new DateTime('now', new DateTimeZone('Asia/Tehran')))->format('H:i');
         $st = $pdo->prepare("SELECT * FROM hr_attendance WHERE employee_id=? AND date_key=?"); $st->execute([(int)$me['id'], $dk]); $row = $st->fetch();
         if (!$row) {
@@ -497,7 +523,7 @@ switch ($action) {
     case 'hr_settings_save': {
         need($pdo, 'hrSettings.edit');
         $in = input(); $st = $pdo->prepare("INSERT INTO hr_settings (k, v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)");
-        foreach (['leavePerMonth', 'sickPerYear', 'workStart', 'workEnd', 'defaultShiftId', 'bonusWeights', 'officeIps', 'ipRestrict'] as $k) if (array_key_exists($k, $in)) $st->execute([$k, is_array($in[$k]) ? json_encode($in[$k]) : mb_substr(fa2en((string)$in[$k]), 0, 500)]);
+        foreach (['leavePerMonth', 'sickPerYear', 'workStart', 'workEnd', 'defaultShiftId', 'bonusWeights', 'officeIps', 'ipRestrict', 'ipLoose'] as $k) if (array_key_exists($k, $in)) $st->execute([$k, is_array($in[$k]) ? json_encode($in[$k]) : mb_substr(fa2en((string)$in[$k]), 0, 500)]);
         reply(['ok' => true]);
     }
     // ---------- بانک رزومه (0041) ----------

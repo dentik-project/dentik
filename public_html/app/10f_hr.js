@@ -429,9 +429,10 @@ function hrSettingsHtml(){
           <div class="field"><label>شیفت پیش‌فرض</label>${hrSel('hrs-defshift', [['', '— انتخاب شیفت —']].concat((HR.shifts||[]).filter(x=>!x.off).map(x=>[x.id, hrShiftLabel(x)])), s.defaultShiftId||'')}</div></div>
         <div class="st-d" style="margin:8px 0 0">شیفت پیش‌فرض برای کسی است که الگوی هفتگی و شیفت سمت ندارد.</div></div>
       <div class="st-sec"><div class="st-h">ورود و خروج</div>
-        <div class="st-d">آی‌پی اینترنت شرکت؛ هر خط یک آی‌پی.</div>
+        <div class="st-d">آی‌پی اینترنت شرکت؛ هر خط یکی: آی‌پی دقیق (۵.۱۲۰.۳۳.۱۰)، بلوک (۵.۱۲۰.۳۳.۰/۲۴ یا بلوک IPv6 با /۶۴)، با ستاره (۵.۱۲۰.۳۳.*) یا نام دامنهٔ DDNS شرکت. اگر آی‌پی اینترنت شرکت مدام عوض می‌شود، «پذیرش شبکهٔ هم‌بلوک» را روشن کنید یا از DDNS استفاده کنید.</div>
         <div class="field"><label>آی‌پی اینترنت شرکت</label><div class="st-inline"><textarea id="hrs-ips" class="num" style="height:44px;min-height:44px;direction:ltr;text-align:left" placeholder="مثلاً 5.120.33.10">${hrQ(String(s.officeIps||'').split(/[\s,،]+/).filter(Boolean).join('\n'))}</textarea>
           <button type="button" class="btn secondary" style="white-space:nowrap" onclick="hrAddMyIp()">+ آی‌پی همین الان</button></div></div>
+        <label class="ts-row" style="margin:12px 0 0 !important"><input type="checkbox" id="hrs-iploose" ${s.ipLoose==='1' ? 'checked' : ''}/><span>پذیرش شبکهٔ هم‌بلوک: با تغییر جزئی آی‌پی اینترنت (آخرین بخش IPv4، یا جابه‌جایی IPv6) ورود و خروج رد نشود</span></label>
         <label class="ts-row" style="margin:12px 0 0 !important"><input type="checkbox" id="hrs-iprestrict" ${s.ipRestrict==='1' ? 'checked' : ''}/><span>کارمندان «حضوری» فقط از همین اینترنت ورود و خروج بزنند (دورکار و ترکیبی از هر جا؛ بیرون از شرکت «دورکاری» ثبت می‌شود)</span></label></div>
       <div class="st-sec"><div class="st-h">وزن شاخص‌های پاداش</div>
         <div class="st-d">پیش‌فرض دوره‌های تازهٔ پاداش؛ جمعشان لازم نیست ۱۰۰ باشد.</div>
@@ -443,9 +444,9 @@ function hrSettingsHtml(){
 async function hrSettingsSave(){
   const v = id => toLatinDigits((document.getElementById(id)||{}).value||'').trim();
   const bonusWeights = {}; HR_METRICS.forEach(([k])=>{ bonusWeights[k] = +v('hrs-w-'+k)||0; });
-  const officeIps = v('hrs-ips').split(/[\s,،]+/).filter(Boolean).join(','), ipRestrict = (document.getElementById('hrs-iprestrict')||{}).checked ? '1' : '';
+  const officeIps = v('hrs-ips').split(/[\s,،]+/).filter(Boolean).join(','), ipRestrict = (document.getElementById('hrs-iprestrict')||{}).checked ? '1' : '', ipLoose = (document.getElementById('hrs-iploose')||{}).checked ? '1' : '';
   if(ipRestrict && !officeIps){ alert('برای محدود کردن ورود و خروج، اول آی‌پی اینترنت شرکت را وارد کنید.'); return; }
-  try{ await api('hr_settings_save', {method:'POST', body:{ leavePerMonth:v('hrs-leave'), sickPerYear:v('hrs-sick'), defaultShiftId:v('hrs-defshift'), bonusWeights, officeIps, ipRestrict }}); await loadHrData(); showToast('ثبت شد'); render(); }
+  try{ await api('hr_settings_save', {method:'POST', body:{ leavePerMonth:v('hrs-leave'), sickPerYear:v('hrs-sick'), defaultShiftId:v('hrs-defshift'), bonusWeights, officeIps, ipRestrict, ipLoose }}); await loadHrData(); showToast('ثبت شد'); render(); }
   catch(e){ alert(e.message||'خطا در ثبت'); }
 }
 
