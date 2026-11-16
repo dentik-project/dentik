@@ -4153,3 +4153,7 @@ input[id^="hps-"]{ height:32px; border:0 !important; border-radius:8px; backgrou
 .ipx-head .seg-min button.on{ font-weight:600; }
 .ipx-s2{ grid-column:auto; }
 .ip-table td[data-stack]{ white-space:normal; } .ip-table td[data-stack] > select, .ip-table td[data-stack] > input{ display:block; width:100%; margin-bottom:3px; }
+
+/* مانده حساب شخص کنار نامش (انتخابگر سندهای مالی) */
+.cc-bal{ display:inline-block; margin-inline-start:8px; font-size:11px; font-weight:500; padding:1px 8px; border-radius:20px; background:#F2F2EF; color:var(--ink-soft,#555); white-space:nowrap; }
+.cc-bal-d{ color:#1A7F4B; background:#E8F5EE; } .cc-bal-c{ color:#B45309; background:#FEF3E2; }

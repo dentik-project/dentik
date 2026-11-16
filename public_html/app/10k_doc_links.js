@@ -3,7 +3,7 @@
    • سندهای مرتبط: فهرست کشویی همهٔ سندهای وصل به همین سند (دریافت‌ها، سند انبار، برگشتی‌ها، دفتر طرف حساب، …)؛ با کلیک همان سند باز می‌شود
    • کپی: فرم تازه با همان طرف حساب و ردیف‌ها (تاریخ امروز)
    • قفل: سند تأییدشدهٔ مدیر مالی دیگر تغییر یا حذف نمی‌شود (دسترسی «تأیید و قفل اسناد»؛ قفل در سرور هم بررسی می‌شود) */
-const DOC_CLOSE = { sale:'closeSaleModal', purchase:'closeInvPurchase', txn:'closeFinTxn', journal:'closeFinJournal', stock:'closeInvMove', auto:'closeInvAutoDoc' };
+const DOC_CLOSE = { acct:'closeAcctDocView', sale:'closeSaleModal', purchase:'closeInvPurchase', txn:'closeFinTxn', journal:'closeFinJournal', stock:'closeInvMove', auto:'closeInvAutoDoc' };
 const docDate = o => o && o.year ? fmtDateShort(o.day, o.month, o.year) : '';
 function docPartyName(pid){ return pid ? personLabel(custById(+pid)) : ''; }
 /* سندهای انبار دستیِ وصل به یک فاکتور (ref_doc = s:id یا p:id) */
@@ -13,6 +13,17 @@ function docRelated(type, o){
   if(type==='auto') return o.src!=='p' ? docRelated('sale', saleById(o.id)).filter(r=>!/خودکار/.test(r.label)).concat([{ grp:'فاکتور', label:'فاکتور فروش', date:'', amount:null, open:`openSaleModal(null, ${o.id})` }])
     : docRelated('purchase', invPurchase(o.id)).filter(r=>!/خودکار/.test(r.label)).concat([{ grp:'فاکتور', label:'فاکتور خرید', date:'', amount:null, open:`openInvPurchase(${o.id})` }]);
   const R = [], add = (grp, label, date, amount, open, note) => R.push({ grp, label, date, amount, open, note:note||'' });
+  /* سند حسابداری (خودکار) همین سند: داخل «اسناد» می‌آید، نه جدا */
+  if(['sale','purchase','txn'].includes(type)) docAcctEntries(type, o).forEach(e=>add('سند حسابداری', `${e.title}${e.num ? ' ' + e.num : ''}`, rptDate(e.key), e.lines.reduce((s, l)=>s + l.debit, 0), `acctDocOpen(${e.no})`));
+  /* خود سند حسابداری (روکش یا سند دستی): سند اصلی و اسناد مرتبطِ آن */
+  if(type==='acct'){
+    const st = acctSourceType(o), lg = o.kind==='manual' && o.ref && o.ref.legacy ? rptLegacySrc(o) : null;
+    const open = rptEntryOpen(o); if(open) add('سند اصلی', `${o.title.replace(/^سند /, '')}${o.num ? ' ' + o.num : ''}`, rptDate(o.key), null, open);
+    const src = lg ? (lg.kind==='sale' ? saleById(lg.id) : lg.kind==='purchase' ? invPurchase(lg.id) : (FIN.txns||[]).find(t=>t.id===lg.id)) : (st && st!=='stock' && st!=='journal' ? o.ref : null), srcType = lg ? (lg.kind==='txn' ? 'txn' : lg.kind) : st;
+    if(src && srcType && srcType!=='journal') docRelated(srcType, src).filter(r=>r.grp!=='سند حسابداری').forEach(r=>R.push(r));
+    if(o.kind==='manual') [...new Set((o.lines||[]).map(l=>+l.pid).filter(Boolean))].slice(0, 6).forEach(pid=>add('طرف حساب', `دفتر حساب ${docPartyName(pid)}`, '', null, `openPartyLedger(${pid})`));
+    return R;
+  }
   const txnRow = t => add('دریافت و پرداخت', `${finKindLabel(t.kind)} ${faDigits(t.docNo)}${t.method==='cheque' ? ' — چک' + (t.chequeNo ? ' ' + faDigits(t.chequeNo) : '') : ''}`, docDate(t), t.amount, `openFinTxn(${t.id})`, chqStatusLabel(t));
   /* کاردکس کالاهای یک سند: با انتخاب هر کالا، همهٔ گردشش باز می‌شود */
   const cardexRows = ids => { if(!perm('stock.view')) return; [...new Set(ids.map(Number).filter(Boolean))].forEach(pid=>{ const pr = invProduct(pid); if(pr && pr.isStock!==false) add('کاردکس کالا', pr.name, '', null, `openInvCardex(${pid})`); }); };

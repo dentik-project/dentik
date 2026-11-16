@@ -1120,13 +1120,20 @@ function saleInvoiceTableHtml(items, head){
 /* ===== انتخابگر استاندارد مشتری؛ جست‌وجوپذیر، فقط نام — هر جا فیلد مشتری لازم باشد از همین استفاده شود ===== */
 /* بعد از انتخاب از فهرست اشخاص: CC_ON_PICK[prefix](id) */
 const CC_ON_PICK = {};
+/* مانده حساب شخص کنار نامش (هم در فهرست انتخاب، هم بعد از انتخاب): فقط انتخابگرهای سندهای مالی (دریافت، پرداخت، چک) */
+const CC_BAL = new Set(['fin']);
+function ccBalHtml(pid){
+  if(typeof FIN==='undefined' || !FIN.loaded || typeof finPersonBalance!=='function') return '';
+  const b = Math.round(finPersonBalance(pid)); if(!b) return '';
+  return `<span class="cc-bal ${b>0 ? 'cc-bal-d' : 'cc-bal-c'}">مانده ${fmtMoney(Math.abs(b))} ${b>0 ? 'بدهکار' : 'بستانکار'}</span>`;
+}
 function customerComboListHtml(prefix, query){
   /* فقط ۶۰ نتیجهٔ اول ساخته می‌شود (قبلاً هر بار همهٔ ده‌ها هزار شخص ساخته می‌شد و فرم فاکتور کند بود) */
   const toks = srchTokens(query), out = [];
   for(const c of CUSTOMERS){ if(c.mergedInto) continue; if(!toks.length || srchMatchRow(c, ['name','company','phone'], toks)){ out.push(c); if(out.length >= 60) break; } }
   const more = toks.length ? '' : `<div style="padding:8px 12px;font-size:11.5px;color:var(--ink-faint)">برای پیدا کردن بقیه، نام یا موبایل را تایپ کنید</div>`;
   const filtered = out;
-  return (filtered.length ? '' : `<div style="padding:8px 12px;font-size:12px;color:var(--ink-faint)">پیدا نشد</div>`) + filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.company ? `${c.company} <span class="fin-dim">(${c.name})</span>` : c.name}${c.phone ? ` <span class="cc-ph-r num">${faDigits(c.phone)}</span>` : ''}</button>`).join('') + (filtered.length ? more : '');
+  return (filtered.length ? '' : `<div style="padding:8px 12px;font-size:12px;color:var(--ink-faint)">پیدا نشد</div>`) + filtered.map(c=>`<button type="button" onclick="selectCustomerForCombo('${prefix}',${c.id})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12px">${c.company ? `${c.company} <span class="fin-dim">(${c.name})</span>` : c.name}${c.phone ? ` <span class="cc-ph-r num">${faDigits(c.phone)}</span>` : ''}${CC_BAL.has(prefix) ? ccBalHtml(c.id) : ''}</button>`).join('') + (filtered.length ? more : '');
 }
 let CC_TIMER = 0;
 /* با هر حرف فهرست ساخته نشود: ۱۲۰ میلی‌ثانیه بعد از آخرین حرف */
@@ -1148,7 +1155,7 @@ function selectCustomerForCombo(prefix, customerId){
   const panel = document.getElementById(`cc-${prefix}-combo`);
   if(idEl) idEl.value = customerId;
   if(searchEl){ searchEl.value = c ? personLabel(c) : ''; }
-  const prof = document.getElementById(`cc-${prefix}-profile`); if(prof){ prof.style.display = c ? 'block' : 'none'; prof.textContent = c ? personLabel(c) : ''; }
+  const prof = document.getElementById(`cc-${prefix}-profile`); if(prof){ prof.style.display = c ? 'block' : 'none'; prof.innerHTML = c ? String(personLabel(c)).replace(/</g, '&lt;') + (CC_BAL.has(prefix) ? ccBalHtml(c.id) : '') : ''; }
   const ph = document.getElementById(`cc-${prefix}-ph`); if(ph) ph.textContent = c && c.phone ? faDigits(c.phone) : '';
   if(panel) panel.style.display = 'none';
   if(CC_ON_PICK[prefix]) CC_ON_PICK[prefix](customerId);
@@ -1162,7 +1169,7 @@ function customerComboHtml(prefix, selectedCustomerId){
       oninput="filterCustomerCombo('${prefix}', this.value)"
       autocomplete="off" style="width:100%;${fieldStyle};padding-left:14px"/>
     <span class="cc-ph num" id="cc-${prefix}-ph">${c && c.phone ? faDigits(c.phone) : ''}</span>
-    <a class="cc-profile" id="cc-${prefix}-profile" title="باز کردن پروفایل" style="display:${c?'block':'none'}" onclick="event.stopPropagation();openCustomerProfile(+document.getElementById('cc-${prefix}-id').value)">${c ? String(personLabel(c)).replace(/</g,'&lt;') : ''}</a>
+    <a class="cc-profile" id="cc-${prefix}-profile" title="باز کردن پروفایل" style="display:${c?'block':'none'}" onclick="event.stopPropagation();openCustomerProfile(+document.getElementById('cc-${prefix}-id').value)">${c ? String(personLabel(c)).replace(/</g,'&lt;') + (CC_BAL.has(prefix) ? ccBalHtml(c.id) : '') : ''}</a>
     <div id="cc-${prefix}-combo" style="display:none;position:absolute;top:100%;right:0;left:0;margin-top:2px;background:#fff;border:1px solid rgba(0,0,0,.16);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.14);z-index:50;max-height:220px;overflow-y:auto">
       <button type="button" onclick="openCustomerModal(${prefix==='sale'?'true':'false'})" style="display:block;width:100%;text-align:right;padding:8px 12px;background:#FBFBFB;border:none;border-bottom:1px solid var(--border);cursor:pointer;font-family:inherit;font-size:12px;font-weight:700">+ افزودن مشتری</button>
       <div id="cc-${prefix}-combo-list">${customerComboListHtml(prefix, '')}</div>

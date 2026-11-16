@@ -284,7 +284,7 @@ function acctDocViewHtml(){
   const open = rptEntryOpen(e), qa = t => String(t).replace(/"/g, '&quot;');
   const d = e.lines.reduce((t, l)=>t + l.debit, 0), c = e.lines.reduce((t, l)=>t + l.credit, 0);
   const canJr = e.kind==='manual' && e.ref && e.ref.id;
-  return stdFormHtml({ entity:`${e.title}${e.num ? ' ' + e.num : ''}`, isEdit:true, name:rptDate(e.key), width:760, readOnly:true, noRecActs:false, onClose:'closeAcctDocView',
+  return stdFormHtml({ entity:`${e.title}${e.num ? ' ' + e.num : ''}`, isEdit:true, name:rptDate(e.key), width:760, readOnly:true, noRecActs:false, onClose:'closeAcctDocView', links:docLinksHtml('acct', e),
     actions:[ open ? { ico:ICO.doc, label:'باز کردن سند اصلی (برای ویرایش)', js:open, ord:20 } : null, canJr ? { ico:ICO.edit, label:'سند حسابداری دستی', js:`openFinJournal(${e.ref.id})`, ord:22 } : null ],
     body:`${e.desc ? `<div class="field"><label>شرح</label><div class="tf-static">${e.desc}</div></div>` : ''}
       <div class="field" data-print="ردیف‌های سند"><table class="fin-jr"><thead><tr><th>کد</th><th>حساب</th><th>تفصیلی</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>

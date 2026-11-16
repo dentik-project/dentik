@@ -33,7 +33,7 @@ async function openingBuild(Y){
   const lines = openingLinesFor(Y);
   if(!lines.length){ alert(`در ${faDigits(Y-1)} مانده‌ای برای انتقال نیست.`); return; }
   const d = lines.reduce((t, l)=>t + l.debit, 0), c = lines.reduce((t, l)=>t + l.credit, 0);
-  if(d!==c){ alert(`دفتر تا پایان ${faDigits(Y-1)} متوازن نیست (اختلاف ${fmtMoney(Math.abs(d-c))}); اول سندهای نامتوازن را اصلاح کنید.`); return; }
+  if(d!==c){ if(await dkConfirm(`دفتر تا پایان ${faDigits(Y-1)} متوازن نیست (اختلاف ${fmtMoney(Math.abs(d-c))}). اول سندهای نامتوازن باید اصلاح شوند؛ فهرستشان را ببینید؟`)) discGoUnbalanced(); return; }
   if(!await dkConfirm(old ? `سند افتتاحیهٔ ${faDigits(Y)} دوباره از مانده‌های پایان ${faDigits(Y-1)} ساخته می‌شود و ویرایش‌های دستی روی آن از بین می‌رود. ادامه؟` : `سند افتتاحیهٔ ${faDigits(Y)} با ${fmtNum(lines.length)} ردیف از مانده‌های پایان ${faDigits(Y-1)} ساخته می‌شود. ادامه؟`)) return;
   try{
     if(old) await api('fin_journal_delete', { method:'POST', body:{ id:old.id } });
@@ -62,7 +62,8 @@ function openingPageHtml(){
   const rows = ys.map(y=>{ const j = openJournalOf(y), n = j ? (j.lines||[]).length : 0, tot = j ? j.lines.reduce((t, l)=>t + (+l.debit||0), 0) : 0;
     return `<tr><td class="num"><b>${faDigits(y)}</b></td><td>${j ? `<a class="cust-link" onclick="openFinJournal(${j.id})">سند ${faDigits(j.docNo)} — ${fmtNum(n)} ردیف · جمع ${fmtMoney(tot)}</a>` : '<span class="st-pill st-a">ساخته نشده</span>'}</td>
       <td>${perm('journal.create') ? `<button class="btn ${j ? 'secondary' : ''} small" onclick="openingBuild(${y})">${j ? 'ساخت دوبارهٔ خودکار' : `ساخت از مانده‌های پایان ${faDigits(y-1)}`}</button>` : ''}</td></tr>`; }).join('');
-  return pageShell({ title:'افتتاحیه', body:`
+  const unb = (()=>{ try{ return rptLedger().entries.filter(e=>e.lines.length && e.lines.reduce((x, l)=>x + l.debit, 0)!==e.lines.reduce((x, l)=>x + l.credit, 0)).length; }catch(z){ return 0; } })();
+  return pageShell({ title:'افتتاحیه', tools:`<button class="btn secondary" onclick="discGoUnbalanced()" title="سندهایی که جمع بدهکار و بستانکارشان برابر نیست">سندهای نامتوازن${unb ? ` (${fmtNum(unb)})` : ''}</button>`, body:`
     <div class="card card-pad" style="padding:0"><table class="ln-tbl"><thead><tr><th>سال مالی</th><th>سند افتتاحیه</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="fin-dim" style="padding:20px">هنوز سندی نیست.</td></tr>'}</tbody></table></div>
     <div class="card card-pad" style="padding:0;margin-top:14px"><table class="ln-tbl"><thead><tr><th>سال مالی</th><th>موجودی کالا در دفتر (۱۱۵۰)</th><th>ارزش موجودی انبار</th><th>اختلاف</th></tr></thead><tbody>${ys.map(y=>{ const c = openingStockCheck(y); return c ? `<tr><td class="num">${faDigits(y)} (پایان ${faDigits(y-1)})</td><td>${rptMoney(c.led)}</td><td>${rptMoney(c.inv)}</td><td>${c.diff ? `<span class="st-pill st-r">${rptMoney(c.diff)}</span>` : '<span class="st-pill st-g">یکی است</span>'}</td></tr>` : ''; }).join('')}</tbody></table></div>
 ${(()=>{ const C = legacyLinkCheck(), rows = Object.keys(C.st).map(k=>`<tr><td>${C.kinds[k]}</td><td class="num">${fmtNum(C.st[k].n)}</td><td class="num">${fmtNum(C.st[k].ok)}</td><td>${C.st[k].n-C.st[k].ok ? `<span class="st-pill st-r">${fmtNum(C.st[k].n - C.st[k].ok)}</span>` : '<span class="st-pill st-g">همه پیوند شده</span>'}</td><td class="num">${C.st[k].zero ? fmtNum(C.st[k].zero) : '—'}</td></tr>`).join('');

@@ -188,6 +188,11 @@ function fjCodeOf(v){ v = String(v||'').trim(); if(!v) return ''; const leaves =
   const hit = leaves.find(a=>fjAccLabel(a)===v) || (d ? leaves.find(a=>a.code===d.slice(0, 4)) : null) || leaves.find(a=>a.name===v);
   return hit ? hit.code : ''; }
 function fjPersonOf(v){ v = String(v||'').trim(); if(!v) return ''; const c = CUSTOMERS.find(x=>x.name===v); return c ? c.id : ''; }
+/* با انتخاب حساب، فیلد شخص همان لحظه فعال یا غیرفعال می‌شود و تفصیلیِ ردیفِ تفصیل‌ناپذیر پاک می‌شود */
+function fjCodePicked(){ fjRead(); state.fjLines.forEach(l=>{ if(l.code && !fjDetailable(l.code)) l.personId = ''; }); render(); }
+/* مانده شخصِ انتخاب‌شده زیر فیلدش (بعد از انتخاب هم می‌ماند) */
+function fjBalHtml(pid){ if(!pid) return ''; const b = Math.round(finPersonBalance(+pid)); return b ? `مانده ${fmtMoney(Math.abs(b))} ${b>0 ? 'بدهکار' : 'بستانکار'}` : 'مانده صفر'; }
+function fjPersonPicked(inp){ const i = (inp.id.match(/fj-(\d+)-person/)||[])[1], el = document.getElementById(`fj-${i}-bal`); if(el) el.textContent = fjBalHtml(fjPersonOf(inp.value)); }
 function fjAdd(){ fjRead(); state.fjLines.push(fjEmptyLine()); render(); }
 function fjDel(i){ fjRead(); state.fjLines.splice(i, 1); if(state.fjLines.length<2) state.fjLines.push(fjEmptyLine()); render(); }
 function fjRecalc(){
@@ -206,7 +211,7 @@ function finJournalFormHtml(){
   const row = (l, i) => `<tr>
     <td class="num ip-n">${faDigits(i+1)}</td>
     <td><input id="fj-${i}-code" class="inv-in" data-no-value-restore data-lp="fjacc" autocomplete="off" onfocus="lpOpen(this)" oninput="lpOpen(this)" onclick="lpOpen(this)" placeholder="کد یا نام حساب معین" value="${(()=>{ const a = accs.find(x=>x.code===String(l.code)); return a ? fjAccLabel(a).replace(/"/g,'&quot;') : ''; })()}"/></td>
-    <td><input id="fj-${i}-person" class="inv-in" data-no-value-restore data-lp="fjperson" autocomplete="off" ${fjNoDetail(l.code) ? 'disabled title="این حساب تفصیل‌پذیر نیست"' : ''} onfocus="lpOpen(this)" oninput="lpOpen(this)" onclick="lpOpen(this)" placeholder="${fjDetailable(l.code) ? 'انتخاب تفصیلی (اجباری)' : '—'}" value="${(()=>{ const c = custByIdS(l.personId); return c ? c.name.replace(/"/g,'&quot;') : ''; })()}"/></td>
+    <td><input id="fj-${i}-person" class="inv-in" data-no-value-restore data-lp="fjperson" autocomplete="off" ${!l.code ? 'disabled title="اول حساب را انتخاب کنید"' : !fjDetailable(l.code) ? 'disabled title="این حساب تفصیل‌پذیر نیست"' : ''} onfocus="lpOpen(this)" oninput="lpOpen(this)" onclick="lpOpen(this)" placeholder="${!l.code ? 'اول حساب' : fjDetailable(l.code) ? 'انتخاب تفصیلی (اجباری)' : 'تفصیل‌پذیر نیست'}" value="${(()=>{ const c = custByIdS(l.personId); return c ? c.name.replace(/"/g,'&quot;') : ''; })()}"/><div id="fj-${i}-bal" class="fin-dim" style="font-size:11px;margin:2px 4px 0">${fjBalHtml(l.personId)}</div></td>
     <td><input id="fj-${i}-note" class="inv-in" data-no-value-restore value="${String(l.note||'').replace(/"/g,'&quot;')}" placeholder="—"/></td>
     <td>${money(i, 'debit', l.debit)}</td><td>${money(i, 'credit', l.credit)}</td>
     <td><button type="button" class="ip-del" title="حذف ردیف" onclick="fjDel(${i})">×</button></td></tr>`;
@@ -232,7 +237,7 @@ async function saveFinJournal(){
   if(bad>=0){ alert(`ردیف ${faDigits(bad+1)}: حساب معین را از فهرست انتخاب کنید.`); return; }
   const jOld = state.fjForm && state.fjForm!=='new' ? (FIN.journals||[]).find(x=>x.id===state.fjForm) : null;   /* سند منتقل‌شده از نرم‌افزار قبلی: تفصیلی‌های خالی قدیمی مانع ثبت اصلاح نمی‌شوند */
   if(!(jOld && (jOld.legacy || jOld.kind==='opening'))){ const md = state.fjLines.findIndex(l=>(l.debit || l.credit) && fjDetailable(l.code) && !l.personId); if(md>=0){ alert(`ردیف ${faDigits(md+1)}: حساب «${(coaLeaves().find(a=>a.code===state.fjLines[md].code)||{}).name || state.fjLines[md].code}» تفصیل‌پذیر است؛ تفصیلی (شخص) را انتخاب کنید.`); return; } }
-    { const bd = state.fjLines.findIndex(l=>l.personId && fjNoDetail(l.code)); if(bd>=0){ alert(`ردیف ${faDigits(bd+1)}: حساب «اسناد دریافتنی / پرداختنی» تفصیل‌پذیر نیست؛ شخص را از این ردیف بردارید.`); return; } }
+    { const bd = (jOld && (jOld.legacy || jOld.kind==='opening')) ? -1 : state.fjLines.findIndex(l=>l.personId && l.code && !fjDetailable(l.code)); if(bd>=0){ alert(`ردیف ${faDigits(bd+1)}: حساب «${(coaLeaves().find(a=>a.code===state.fjLines[bd].code)||{}).name || state.fjLines[bd].code}» تفصیل‌پذیر نیست؛ شخص را از این ردیف بردارید (یا در فرم سرفصل، «تفصیل‌پذیر» را روشن کنید).`); return; } }
   const lines = state.fjLines.filter(l=>l.code && (l.debit || l.credit)).map(l=>({ code:l.code, name:(leaves.find(a=>a.code===l.code)||{}).name || l.code, personId:l.personId||null, debit:+l.debit||0, credit:+l.credit||0, note:l.note }));
   if(lines.some(l=>l.debit && l.credit)){ alert('هر ردیف فقط بدهکار یا بستانکار است.'); return; }
   if(lines.length<2){ alert('سند حداقل دو ردیف با مبلغ دارد.'); return; }
