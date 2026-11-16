@@ -375,8 +375,9 @@ function rptPersons(a, b){
   const by = {};
   rptLedger().lines.forEach(l=>{ if(!l.pid) return; const k = l.entry.key; if(k>b) return;
     const r = by[l.pid] || (by[l.pid] = { id:l.pid, name:personLabel(custById(l.pid)) || '—', open:0, debit:0, credit:0 });
-    if(rptIsOpen(l, a)) r.open += l.debit - l.credit; else { r.debit += l.debit; r.credit += l.credit; } });
-  return Object.values(by).map(r=>Object.assign(r, { close: r.open + r.debit - r.credit }));
+    if(rptIsOpen(l, a)) r.open += l.debit - l.credit; else { const m = r._m || (r._m = new Map()), x = m.get(l.entry) || { d:0, c:0 }; x.d += l.debit; x.c += l.credit; m.set(l.entry, x); } });
+  /* هر سند برای هر شخص «خالص» می‌شود: یک سند فقط بدهکار یا فقط بستانکار است (مانده همان است) */
+  return Object.values(by).map(r=>{ (r._m ? [...r._m.values()] : []).forEach(x=>{ const n = x.d - x.c; if(n>0) r.debit += n; else r.credit -= n; }); delete r._m; return Object.assign(r, { close: r.open + r.debit - r.credit }); });
 }
 let RPT_NAME_IDX = null, RPT_NAME_N = -1;
 function rptPidByName(name){
@@ -414,6 +415,8 @@ function personDocRows(pid, a, b){
     if(e.type==='opening' || (a && e.key<a)){ open += v; priorN.add(e); if(e.type==='opening'){ openDoc += v; if(e.kind==='manual' && e.ref && e.ref.id) openJ.add(e.ref.id); } return; }
     let r = by.get(e); if(!r){ r = { e, debit:0, credit:0 }; by.set(e, r); } r.debit += l.debit; r.credit += l.credit; });
   let run = open;
+  /* یک سند برای یک شخص فقط یک سمت دارد: بدهکار و بستانکارِ همان سند (مثلاً سند چندردیفی دریافت) خالص می‌شود و جمع ناخالص در r.gross می‌ماند */
+  by.forEach(r=>{ if(r.debit>0 && r.credit>0){ r.gross = [r.debit, r.credit]; const n = r.debit - r.credit; r.debit = Math.max(0, n); r.credit = Math.max(0, -n); } });
   const rows = [...by.values()].sort((x, y)=>x.e.key-y.e.key || 0).map(r=>Object.assign(r, { bal:(run += r.debit - r.credit) }));
   return { open, openDoc, rows, close:run, openJ:[...openJ], priorN:priorN.size };
 }
@@ -438,7 +441,7 @@ function rptPersonLedgerHtml(pid, back){
     { id:'date', label:'تاریخ', range:'date', sort:r=>r.isOpen ? 0 : r.e.key, text:r=>r.isOpen ? '' : rptDate(r.e.key), cell:r=>r.isOpen ? '—' : `<span class="num">${rptDate(r.e.key)}</span>` },
     { id:'type', label:'نوع سند', filter:'select', options:[['all','همه'], ...[...new Set(list.map(typ))].map(x=>[x, x])], match:(r, v)=>typ(r)===v, sort:typ, text:typ, cell:r=>r.isOpen ? '<b>مانده اول دوره</b>' : typ(r) },
     { id:'no', label:'شماره', sort:r=>+toLatinDigits(r.e.num||'')||0, text:r=>r.e.num||'', cell:r=>r.e.num ? `<span class="num">${r.e.num}</span>` : '—' },
-    { id:'desc', label:'شرح', align:'right', keepDigits:true, filter:true, text:r=>r.e.desc||'', cell:r=>r.e.desc||'' },
+    { id:'desc', label:'شرح', align:'right', keepDigits:true, filter:true, text:r=>r.e.desc||'', cell:r=>`${r.e.desc||''}${r.gross ? ` <span class="fin-dim" title="بدهکار ${fmtMoney(r.gross[0])} و بستانکار ${fmtMoney(r.gross[1])} در همین سند">(خالص سند)</span>` : ''}` },
     rptMoneyCol('debit', 'بدهکار', r=>r.debit), rptMoneyCol('credit', 'بستانکار', r=>r.credit),
     { id:'bal', label:'مانده', text:r=>r.bal, cell:r=>`${rptMoney(Math.abs(r.bal))} <span class="fin-dim">${r.bal>0 ? 'بد' : r.bal<0 ? 'بس' : ''}</span>` },
   ];
