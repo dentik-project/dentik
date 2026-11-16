@@ -332,11 +332,21 @@ switch ($action) {
         } catch (Throwable $e) { $pdo->rollBack(); fail('ثبت نشد: ' . $e->getMessage(), 500); }
         reply(['ok' => true, 'added' => $added, 'skipped' => $skipped, 'products' => count($prods)]);
     }
+    // محل استقرار و توضیحات یک سریال (0145)
+    case 'serial_save': {
+        need($pdo, 'serial.edit');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('فقط POST', 405);
+        $in = input(); $id = (int)($in['id'] ?? 0); if (!$id) fail('سریال مشخص نیست');
+        $loc = mb_substr(trim((string)($in['location'] ?? '')), 0, 190); $note = mb_substr(trim((string)($in['note'] ?? '')), 0, 255);
+        try { $pdo->prepare("UPDATE product_serials SET location=?, note=? WHERE id=?")->execute([$loc === '' ? null : $loc, $note === '' ? null : $note, $id]); }
+        catch (PDOException $e) { fail('اول به‌روزرسانی دیتابیس 0145 را اجرا کنید', 500); }
+        reply(['ok' => true]);
+    }
     case 'serials_list': {
         require_login();
         try {
-            try { $rows = $pdo->query("SELECT id, product_id, serial, status, warehouse_id, note FROM product_serials ORDER BY id")->fetchAll(); }
-            catch (PDOException $e) { $rows = $pdo->query("SELECT id, product_id, serial, status, warehouse_id FROM product_serials ORDER BY id")->fetchAll(); }
+            try { $rows = $pdo->query("SELECT id, product_id, serial, status, warehouse_id, note, location FROM product_serials ORDER BY id")->fetchAll(); }
+            catch (PDOException $e) { try { $rows = $pdo->query("SELECT id, product_id, serial, status, warehouse_id, note FROM product_serials ORDER BY id")->fetchAll(); } catch (PDOException $e2) { $rows = $pdo->query("SELECT id, product_id, serial, status, warehouse_id FROM product_serials ORDER BY id")->fetchAll(); } }
             $moves = $pdo->query("SELECT serial_id, dir, ref, date_key, party_id FROM product_serial_moves ORDER BY date_key, id")->fetchAll();
         } catch (PDOException $e) { reply(['ready' => false, 'serials' => [], 'moves' => []]); }
         reply(['ready' => true, 'serials' => $rows, 'moves' => $moves]);

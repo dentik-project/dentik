@@ -170,7 +170,8 @@ function fjDetailNote(){
   return `<div class="tf-note tf-keep" style="margin-bottom:10px;color:#B45309">${fmtNum(v.length)} سند دستی روی حساب‌های «اسناد دریافتنی / پرداختنی» تفصیل (شخص) دارد؛ این حساب‌ها تفصیل‌پذیر نیستند و باید اصلاح شوند: ${v.slice(0, 30).map(j=>`<a class="cust-link" onclick="openFinJournal(${j.id})">سند ${faDigits(j.docNo||j.id)}</a>`).join('، ')}${v.length>30 ? ' …' : ''}</div>`;
 }
 const fjEmptyLine = () => ({ code:'', personId:'', debit:0, credit:0, note:'' });
-function openFinJournal(id){
+function openFinJournal(id, opt){
+  state.fjOpenY = (id==='new' && opt && opt.opening) ? +opt.opening : 0;
   const j = id==='new' ? null : (FIN.journals||[]).find(x=>x.id===+id); if(id!=='new' && !j) return;
   sfForgetInputs('closeFinJournal');
   state.fjForm = j ? j.id : 'new';
@@ -204,7 +205,7 @@ function finJournalFormHtml(){
   if(!state.fjForm) return '';
   const isEdit = state.fjForm!=='new', j = isEdit ? (FIN.journals||[]).find(x=>x.id===state.fjForm) : null;
   if(isEdit && !j){ state.fjForm = null; return ''; }
-  const t = getCurrentPersianYMD(), d = j ? { year:j.year, month:j.month, day:j.day } : t;
+  const t = getCurrentPersianYMD(), d = j ? { year:j.year, month:j.month, day:j.day } : (state.fjOpenY ? { year:faDigits(state.fjOpenY), month:MONTHS[0], day:'۱' } : t);
   const accs = coaLeaves(), money = (i, f, v) => `<input id="fj-${i}-${f}" class="inv-in num" data-no-value-restore inputmode="numeric" value="${v ? moneyIn(v) : ''}" placeholder="—" oninput="this.value=parseFa(this.value)?fmtNum(parseFa(this.value)):'';fjRecalc()"/>`;
   const lines = state.fjLines || [];
   const sumD = lines.reduce((s,l)=>s+(+l.debit||0), 0), sumC = lines.reduce((s,l)=>s+(+l.credit||0), 0);
@@ -219,7 +220,7 @@ function finJournalFormHtml(){
   return stdFormHtml({ entity: j ? `سند دستی ${faDigits(j.docNo)}` : 'سند دستی', isEdit, name:'', width:960, stayOpen:true, noPrint:true, formKey:'journal', recordId: j ? j.id : null, readOnly:fro,
     onSave: fro ? null : 'saveFinJournal()', onClose:'closeFinJournal', onDelete: j && !fro ? `deleteFinJournal(${j.id})` : null, links: j ? docLinksHtml('journal', j) : '', tools: j ? docToolsHtml('journal', j) : '', body:`
     ${fro ? `<div class="tf-note tf-keep">${docRoNote(j)}</div>` : ''}
-    <div class="ip-head ip-3"><div class="field"><label>شرح سند</label><input id="fj-desc" value="${String(j ? j.description : state.fjCopyDesc||'').replace(/"/g,'&quot;')}" placeholder="مثلاً: استهلاک ماهانه، سند اصلاحی"/></div>
+    <div class="ip-head ip-3"><div class="field"><label>شرح سند</label><input id="fj-desc" value="${String(j ? j.description : (state.fjOpenY ? `سند افتتاحیه سال ${faDigits(state.fjOpenY)}` : state.fjCopyDesc||'')).replace(/"/g,'&quot;')}" placeholder="مثلاً: استهلاک ماهانه، سند اصلاحی"/></div>
       <div class="field"><label>تاریخ</label>${calendarPopupHtml('finj', d.year, d.month, d.day)}</div><div></div></div>
     ${docMetaFieldsHtml('fj', j, fro ? 'disabled' : '')}
     <div class="field"><div class="ip-wrap"><table class="ip-table ip-fj"><thead><tr><th>#</th><th>حساب</th><th>شخص (تفصیلی)</th><th>شرح ردیف</th><th>بدهکار</th><th>بستانکار</th><th></th></tr></thead>
@@ -244,7 +245,7 @@ async function saveFinJournal(){
   const d = lines.reduce((s,l)=>s+l.debit, 0), c = lines.reduce((s,l)=>s+l.credit, 0);
   if(d!==c){ alert(`جمع بدهکار (${fmtMoney(d)}) و بستانکار (${fmtMoney(c)}) برابر نیست.`); return; }
   const body = { year:v('cal-date-year-finj'), month:v('cal-date-month-finj'), day, description:v('fj-desc'), ownerId:v('fj-owner'), lines };
-  if(state.fjForm!=='new') body.id = state.fjForm;
+  if(state.fjForm!=='new') body.id = state.fjForm; else if(state.fjOpenY){ const ex = openJournalOf(state.fjOpenY); if(ex){ alert(`برای ${faDigits(state.fjOpenY)} از قبل سند افتتاحیه (سند ${faDigits(ex.docNo)}) هست؛ همان را ویرایش کنید.`); return; } body.kind = 'opening'; }
   try{ const r = await api('fin_journal_save', {method:'POST', body}); await loadFinData(); RPT_MEMO = null; state.fjForm = r.id; sfForgetInputs('closeFinJournal'); showToast('سند ثبت شد'); render(); return true; }
   catch(e){ alert(e.message||'خطا در ثبت'); }
 }

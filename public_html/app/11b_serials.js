@@ -7,7 +7,7 @@ async function loadSerials(){
     const d = await api('serials_list');
     const moves = (d.moves||[]).map(m=>({ serialId:+m.serial_id, dir:m.dir, ref:m.ref, key:+m.date_key||0, partyId:+m.party_id||0 }));
     const by = {}; moves.forEach(m=>{ (by[m.serialId] = by[m.serialId] || []).push(m); });
-    SER.list = (d.serials||[]).map(s=>({ id:+s.id, productId:+s.product_id, serial:s.serial, status:s.status, whId:+s.warehouse_id||0, note:s.note||'', moves: by[+s.id] || [] }));
+    SER.list = (d.serials||[]).map(s=>({ id:+s.id, productId:+s.product_id, serial:s.serial, status:s.status, whId:+s.warehouse_id||0, note:s.note||'', location:s.location||'', moves: by[+s.id] || [] }));
     SER.byKey = {}; SER.list.forEach(s=>{ SER.byKey[`${s.productId}|${s.serial}`] = s; });
     SER.moves = moves;
   }catch(e){ SER.list = []; }
@@ -89,6 +89,7 @@ function pageSerialsTab(){
     { id:'product', label:'کالا', align:'right', keepDigits:true, filter:true, sort:prod, text:prod, cell:s=>serEsc(prod(s)) },
     { id:'status', label:'وضعیت', filter:'select', options:[['all','همه'],['in','در انبار'],['out','فروخته / خارج']], match:(s,v)=>s.status===v, text:s=>s.status==='in'?'در انبار':'خارج', cell:s=>s.status==='in' ? stPill('در انبار','g') : stPill('فروخته / خارج','n') },
     { id:'note', label:'توضیحات', align:'right', keepDigits:true, filter:true, defaultHidden:false, text:s=>s.note||'', cell:s=>serEsc(s.note)||'—' },
+    { id:'loc', label:'محل استقرار', align:'right', keepDigits:true, filter:true, text:s=>s.location||'', cell:s=>serEsc(s.location)||'—' },
     { id:'wh', label:'انبار', filter:true, text:s=>s.status==='in' ? whName(s.whId) : '', cell:s=>s.status==='in' ? (whName(s.whId)||'—') : '—' },
     { id:'in', label:'ورود', sort:s=>(first(s)||{}).key||0, text:s=>{ const m = first(s); return m ? serialRefInfo(m.ref).label : ''; }, cell:s=>{ const m = first(s); return m ? `${serialRefInfo(m.ref).label} <span class="fin-dim num">${serKeyDate(m.key)}</span>` : '<span class="fin-dim">قبل از سیستم</span>'; } },
     { id:'party', label:'تأمین‌کننده', filter:true, text:s=>serParty((first(s)||{}).partyId), cell:s=>serParty((first(s)||{}).partyId)||'—' },
@@ -103,15 +104,20 @@ function pageSerialsTab(){
     <div class="tf-note">با جست‌وجوی سریال، گردش کاملش (ورود، فروش، برگشت) را ببینید. سریالی که پیش از این سیستم در انبار بوده هنگام فروش ساخته می‌شود.</div>` });
 }
 function openSerial(id){ state.serialView = id; render(); }
+async function saveSerial(){
+  const s = SER.list.find(x=>x.id===state.serialView); if(!s) return;
+  try{ await api('serial_save', { method:'POST', body:{ id:s.id, location:(document.getElementById('ser-loc')||{}).value||'', note:(document.getElementById('ser-note')||{}).value||'' } });
+    await loadSerials(); showToast('ذخیره شد'); return true; }catch(e){ alert(e.message||'خطا در ذخیره'); }
+}
 function closeSerial(){ state.serialView = null; render(); }
 function serialViewHtml(){
   const s = state.serialView ? SER.list.find(x=>x.id===state.serialView) : null; if(!s) return '';
   const p = PRODUCTS.find(x=>+x.id===s.productId) || {};
   const rows = s.moves.map(m=>{ const r = serialRefInfo(m.ref);
     return `<tr><td class="num">${serKeyDate(m.key)}</td><td>${m.dir==='in' ? stPill('ورود','g') : stPill('خروج','n')}</td><td>${r.open ? `<a class="cust-link" onclick="stdFormClose('closeSerial').then(()=>${r.open})">${r.label}</a>` : r.label}</td><td>${serParty(m.partyId)||'—'}</td></tr>`; }).join('');
-  return stdFormHtml({ entity:'سریال', isEdit:true, name:s.serial, width:560, readOnly:true, onClose:'closeSerial', body:`
+  return stdFormHtml({ entity:'سریال', isEdit:true, name:s.serial, width:560, readOnly:!perm('serial.edit'), onSave:perm('serial.edit') ? 'saveSerial()' : null, noPrint:true, onClose:'closeSerial', body:`
     <div class="tf-static" style="margin-bottom:10px"><b>${serEsc(p.name||'')}</b> · ${s.status==='in' ? `در انبار ${whName(s.whId)||''}` : 'فروخته / خارج شده'}</div>
-    ${s.note ? `<div class="tf-static" style="margin-bottom:10px">${serEsc(s.note)}</div>` : ''}
+    ${perm('serial.edit') ? `<div class="field"><label>محل استقرار</label><input id="ser-loc" value="${serEsc(s.location)}" placeholder="مثلاً: مطب دکتر … — اتاق ۲"/></div><div class="field"><label>توضیحات</label><input id="ser-note" value="${serEsc(s.note)}"/></div>` : `${s.location ? `<div class="tf-static" style="margin-bottom:10px">محل استقرار: ${serEsc(s.location)}</div>` : ''}${s.note ? `<div class="tf-static" style="margin-bottom:10px">${serEsc(s.note)}</div>` : ''}`}
     <table class="fin-jr"><thead><tr><th>تاریخ</th><th>گردش</th><th>سند</th><th>طرف حساب</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="fin-dim">گردشی نیست</td></tr>'}</tbody></table>` });
 }
 

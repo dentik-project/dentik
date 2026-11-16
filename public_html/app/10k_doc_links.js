@@ -21,6 +21,7 @@ function docRelated(type, o){
     const open = rptEntryOpen(o); if(open) add('سند اصلی', `${o.title.replace(/^سند /, '')}${o.num ? ' ' + o.num : ''}`, rptDate(o.key), null, open);
     const src = lg ? (lg.kind==='sale' ? saleById(lg.id) : lg.kind==='purchase' ? invPurchase(lg.id) : (FIN.txns||[]).find(t=>t.id===lg.id)) : (st && st!=='stock' && st!=='journal' ? o.ref : null), srcType = lg ? (lg.kind==='txn' ? 'txn' : lg.kind) : st;
     if(src && srcType && srcType!=='journal') docRelated(srcType, src).filter(r=>r.grp!=='سند حسابداری').forEach(r=>R.push(r));
+    if(o.kind==='manual' && o.ref && o.ref.legacy && ['receipt','payment','transfer'].includes(o.type)){ ((rptLegacyIdx().txnAll.get(String(o.ref.legacyRef || o.ref.docNo))) || []).forEach(t=>add('دریافت و پرداخت', `${finKindLabel(t.kind)} ${faDigits(t.docNo)}${t.personId ? ' — ' + docPartyName(t.personId) : ''}${t.method==='cheque' ? ' — چک' + (t.chequeNo ? ' ' + faDigits(t.chequeNo) : '') : ''}`, docDate(t), t.amount, `openFinTxn(${t.id})`)); }
     if(o.kind==='manual') [...new Set((o.lines||[]).map(l=>+l.pid).filter(Boolean))].slice(0, 6).forEach(pid=>add('طرف حساب', `دفتر حساب ${docPartyName(pid)}`, '', null, `openPartyLedger(${pid})`));
     return R;
   }
@@ -166,10 +167,10 @@ let RPT_LEG = null;
 function rptLegacyIdx(){
   const sig = SALES.length + '|' + ((INV.purchases||[]).length) + '|' + ((FIN.txns||[]).length);
   if(RPT_LEG && RPT_LEG.sig===sig) return RPT_LEG;
-  const sale = new Map(), pur = new Map(), txn = new Map(), stk = new Map();
+  const sale = new Map(), pur = new Map(), txn = new Map(), stk = new Map(), txnAll = new Map();
   SALES.forEach(s=>{ if(s.legacyRef) sale.set(s.legacyRef.replace(/^D/, ''), s); });
   (INV.purchases||[]).forEach(p=>{ if(p.legacy && p.legacyRef && !pur.has(p.legacyRef + '|' + (p.docType==='return' ? 'r' : ''))) pur.set(p.legacyRef + '|' + (p.docType==='return' ? 'r' : ''), p); });
-  (FIN.txns||[]).forEach(t=>{ if(t.legacy && t.legacyRef){ if(!txn.has(String(t.legacyRef))) txn.set(String(t.legacyRef), t); if(t.personId && !txn.has(t.legacyRef + '|' + t.personId)) txn.set(t.legacyRef + '|' + t.personId, t); } });
+  (FIN.txns||[]).forEach(t=>{ if(t.legacy && t.legacyRef){ { const k = String(t.legacyRef); const a = txnAll.get(k); if(a) a.push(t); else txnAll.set(k, [t]); } if(!txn.has(String(t.legacyRef))) txn.set(String(t.legacyRef), t); if(t.personId && !txn.has(t.legacyRef + '|' + t.personId)) txn.set(t.legacyRef + '|' + t.personId, t); } });
   /* پیوند دوم برای فاکتورهای قدیمی که شمارهٔ فاکتور در شرح سندشان نیست: همان شخص + همان مبلغ (+ همان تاریخ یا حداکثر ۴۵ روز فاصله) */
   const saleSig = new Map(), purSig = new Map(), saleAmt = new Map(), purAmt = new Map();
   const addTo = (m, k, v) => { const a = m.get(k); if(a) a.push(v); else m.set(k, [v]); };
@@ -177,13 +178,15 @@ function rptLegacyIdx(){
     const k = finKey(s.year, s.month, s.day); addTo(saleSig, c + '|' + k + '|' + amt, s); addTo(saleAmt, c + '|' + amt, { d:s, k }); });
   (INV.purchases||[]).forEach(p=>{ if(!p.legacy) return; const amt = Math.round(Math.abs(invPurchaseTotal(p.id))), c = +p.supplierId; if(!c || !amt) return;
     addTo(purSig, c + '|' + p.key + '|' + amt, p); addTo(purAmt, c + '|' + amt, { d:p, k:p.key }); });
-  return (RPT_LEG = { sig, sale, pur, txn, saleSig, purSig, saleAmt, purAmt });
+  return (RPT_LEG = { sig, sale, pur, txn, txnAll, saleSig, purSig, saleAmt, purAmt });
 }
 function rptLegacySrc(e, pid){
   const r = e.ref || {}; if(e.kind!=='manual' || !r.legacy) return null;
   const I = rptLegacyIdx(), d = toLatinDigits(r.description||'');
   /* سند چندطرفه (چند شخص در یک سند پرداخت/دریافت): تراکنش قدیمی جمع کل سند را بدون شخص دارد؛ ردیف شخص باید خود سند حسابداری را باز کند، نه جمع کل */
-  if(['receipt','payment','transfer'].includes(e.type)){ const ref = String(r.legacyRef || r.docNo), t = (pid && I.txn.get(ref + '|' + pid)) || I.txn.get(ref); if(t && (t.personId || e.type==='transfer' || !pid)) return { kind:'txn', id:t.id }; }
+  if(['receipt','payment','transfer'].includes(e.type)){ const ref = String(r.legacyRef || r.docNo), all = I.txnAll.get(ref) || [], mine = pid ? all.filter(x=>+x.personId===+pid) : all;
+    if(mine.length>1 || (!pid && all.filter(x=>x.personId).length>1)) return null;   /* یک سند قدیمی با چند ردیف دریافت/پرداخت (مثلاً چند چک یا چند حساب) برای یک شخص: ردیف دفتر جمع همهٔ آن‌هاست؛ سند حسابداری کل را باز می‌کند و دریافت‌ها در «اسناد» می‌آیند */
+    const t = (pid && I.txn.get(ref + '|' + pid)) || I.txn.get(ref); if(t && (t.personId || e.type==='transfer' || !pid)) return { kind:'txn', id:t.id }; }
   let m = d.match(/فاکتور (فروش|خرید)\s*#?\s*(?:شماره)?\s*([A-Za-z]?[\d-]+)/) || d.match(/فاکتور شماره\s*([\d-]+)/);
   if(m){ const no = m.length===3 ? m[2] : m[1], buy = m.length===3 ? m[1]==='خرید' : e.type==='purchase' || e.type==='purReturn';
     if(buy){ const p = I.pur.get(no + '|' + (e.type==='purReturn' ? 'r' : '')) || I.pur.get(no + '|'); if(p) return { kind:'purchase', id:p.id }; }
