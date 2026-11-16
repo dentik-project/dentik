@@ -398,6 +398,30 @@ function doc_move_party($pdo, $kind, $docId, $oldId, $newId) {
         }
     } catch (PDOException $e) { /* ستون‌های قدیمی: بی‌صدا */ }
 }
+// فاکتور منتقل‌شده از نرم‌افزار قبلی سند حسابداری جدا و ذخیره‌شده دارد که با ویرایش/حذف فاکتور عقب می‌ماند.
+// ویرایش: سند قدیمی بازنشسته می‌شود و فاکتور «بومی» می‌شود (سندش از روی خود فاکتور ساخته می‌شود). حذف: سند قدیمی هم حذف می‌شود.
+// فقط وقتی دقیقاً یک سند قدیمیِ هم‌شماره و هم‌شخص پیدا شود (وگرنه دست نمی‌زند و در «مغایرت» می‌ماند).
+function doc_legacy_retire($pdo, $kind, $docId, $personId, $convert) {
+    $docId = (int)$docId; $personId = (int)$personId; if (!$docId || !$personId) return false;
+    try {
+        $tbl = $kind === 'sale' ? 'sales' : 'fin_purchases';
+        $st = $pdo->prepare("SELECT legacy, legacy_ref FROM $tbl WHERE id=?"); $st->execute([$docId]); $d = $st->fetch();
+        if (!$d || empty($d['legacy'])) return false;
+        $no = preg_replace('/^D/', '', (string)$d['legacy_ref']); if ($no === '') return false;
+        $code = $kind === 'sale' ? '1130' : '2110'; $word = $kind === 'sale' ? 'فروش' : 'خرید'; $like = '%' . $no . '%';
+        $js = $pdo->prepare("SELECT DISTINCT j.id, COALESCE(NULLIF(j.legacy_desc,''), j.description) AS d FROM fin_journals j JOIN fin_journal_lines l ON l.journal_id=j.id WHERE j.legacy=1 AND l.code=? AND l.person_id=? AND (j.description LIKE ? OR j.legacy_desc LIKE ?)");
+        $js->execute([$code, $personId, $like, $like]); $hit = [];
+        foreach ($js->fetchAll() as $j) {
+            $desc = fa2en((string)$j['d']);
+            if ((preg_match('/فاکتور\s*' . $word . '\s*#?\s*(?:شماره)?\s*([A-Za-z]?[\d-]+)/u', $desc, $m) || preg_match('/فاکتور\s*شماره\s*([\d-]+)/u', $desc, $m)) && $m[1] === $no) $hit[] = (int)$j['id'];
+        }
+        if (count($hit) !== 1) return false;
+        $pdo->prepare("DELETE FROM fin_journal_lines WHERE journal_id=?")->execute([$hit[0]]);
+        $pdo->prepare("DELETE FROM fin_journals WHERE id=?")->execute([$hit[0]]);
+        if ($convert) $pdo->prepare("UPDATE $tbl SET legacy=0 WHERE id=?")->execute([$docId]);
+        return true;
+    } catch (PDOException $e) { return false; }
+}
 function doc_approval_touch($pdo, $table, $id, $entity, $isNew) {
     if (!in_array($table, ['sales', 'fin_purchases', 'fin_transactions'], true) || !$id) return;
     try {

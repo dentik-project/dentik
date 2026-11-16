@@ -4,7 +4,7 @@
    تفاوت فاکتورِ منتقل‌شده با سند حسابداری قدیمی‌اش. کلیک روی هر ردیف سند مربوط را باز می‌کند و «اسناد» همان فرم، سندهای مرتبط را نشان می‌دهد. */
 const DISC_CATS = {
   unbalanced:['سند نامتوازن', 'r'], future:['تاریخ در آینده', 'r'], stockNoInv:['ورود انبار بدون فاکتور', 'a'], saleNoRcpt:['فاکتور فروش بدون دریافت', 'a'],
-  purNoPay:['فاکتور خرید بدون پرداخت', 'a'], overpaid:['دریافت بیش از فاکتور', 'r'], dupNo:['شمارهٔ تکراری', 'r'], negStock:['موجودی منفی', 'r'],
+  purNoPay:['فاکتور خرید بدون پرداخت', 'a'], overpaid:['دریافت بیش از فاکتور', 'r'], dupNo:['شمارهٔ تکراری', 'r'], dupDoc:['سند دریافت/پرداخت دوباره ثبت‌شده', 'r'], negStock:['موجودی منفی', 'r'],
   detail:['تفصیلی خلاف قاعدهٔ حساب', 'a'], chequeLate:['چک سررسیدگذشته', 'a'], legacyDiff:['فاکتور منتقل‌شده با سند قدیمی نمی‌خواند', 'a'], legacyOrphan:['سند قدیمی بدون فاکتور', 'a'], emptyInv:['فاکتور بدون مبلغ', 'a'],
 };
 function acctSourceType(e){ const k = e && e.kind; return k==='sale' ? 'sale' : k==='purchase' ? 'purchase' : ['receipt','payment','transfer'].includes(k) ? 'txn' : k==='manual' ? 'journal' : ['opening','adjust','count','in','out'].includes(k) ? 'stock' : ''; }
@@ -41,6 +41,11 @@ function discChecks(){
   });
   (INV.purchases||[]).forEach(p=>{ if(p.legacy || p.docType==='return') return; const tot = invPurchaseTotal(p.id); if(!tot) return;
     const pd = invPaid(p.id); if(pd.paid + pd.open <= 0 && today - p.key > 30) add('purNoPay', `فاکتور خرید ${faDigits(p.docNo)} — ${invSupplierName(p)} — بیش از ۳۰ روز بدون پرداخت`, p.key, tot, `openInvPurchase(${p.id})`); });
+  /* ۴.۵) همان دریافت/پرداخت با شمارهٔ دیگر: همان شخص، همان روز، همان نوع و همان مبالغ (مثلاً ۲۵۹۶ و ۲۶۱۶) */
+  { const byDoc = new Map(); (FIN.txns||[]).forEach(t=>{ if(!t.personId || !['receipt','payment'].includes(t.kind) || !t.amount) return; const k = t.kind + '|' + t.personId + '|' + t.key + '|' + t.docNo; (byDoc.get(k) || byDoc.set(k, []).get(k)).push(t); });
+    const sig = new Map(); byDoc.forEach(rows=>{ const t = rows[0], k = t.kind + '|' + t.personId + '|' + t.key + '|' + rows.map(r=>r.amount).sort((a, b)=>a - b).join(','); (sig.get(k) || sig.set(k, []).get(k)).push(rows); });
+    sig.forEach(a=>{ if(a.length<2) return; a.sort((x, y)=>x[0].docNo - y[0].docNo); const nos = a.map(r=>faDigits(r[0].docNo)).join(' و ');
+      a.slice(1).forEach(rows=>{ const t = rows[0]; add('dupDoc', `${finKindLabel(t.kind)} ${faDigits(t.docNo)} — ${docPartyName(t.personId)}: با همان تاریخ و مبالغِ سند ${faDigits(a[0][0].docNo)} (اسناد ${nos}) — احتمالاً دوباره ثبت شده`, t.key, rows.reduce((x, r)=>x + r.amount, 0), `openFinTxn(${t.id})`); }); }); }
   /* ۵) شمارهٔ تکراری */
   { const seen = new Map(); SALES.forEach(s=>{ if(s.legacy || s.docType==='proforma' || !s.invoiceNo) return; const k = s.invoiceNo; (seen.get(k) || seen.set(k, []).get(k)).push(s); });
     seen.forEach((a, no)=>{ if(a.length>1) a.forEach(s=>add('dupNo', `شمارهٔ فاکتور فروش ${faDigits(no)} برای ${fmtNum(a.length)} فاکتور تکرار شده — ${s.customerName||''}`, finKey(s.year, s.month, s.day), saleTotal(s.id), `openSaleModal(null, ${s.id})`)); });

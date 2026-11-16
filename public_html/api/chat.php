@@ -64,7 +64,7 @@ switch ($action) {
         $conv = (int)($_GET['conv'] ?? 0); $after = (int)($_GET['after'] ?? 0); $ver = (string)($_GET['ver'] ?? '');
         $pdo->prepare("INSERT INTO chat_presence (user_id, last_seen) VALUES (?, NOW()) ON DUPLICATE KEY UPDATE last_seen=NOW()")->execute([$uid]);
         if (mt_rand(1, 40) === 1) chat_purge($pdo);
-        $st = $pdo->prepare("SELECT c.id, c.type, c.title, c.last_msg_id, c.last_at, mm.last_read_id, mm.from_id,
+        $st = $pdo->prepare("SELECT c.id, c.type, c.title, c.created_by, c.last_msg_id, c.last_at, mm.last_read_id, mm.from_id,
               (SELECT COUNT(*) FROM chat_messages x WHERE x.conv_id=c.id AND x.id>GREATEST(mm.last_read_id, mm.from_id) AND x.user_id<>? AND x.deleted_at IS NULL AND x.kind<>'system') AS unread,
               lm.user_id AS lm_user, lm.kind AS lm_kind, lm.body AS lm_body, lm.deleted_at AS lm_del
             FROM chat_members mm JOIN chat_conversations c ON c.id=mm.conv_id LEFT JOIN chat_messages lm ON lm.id=c.last_msg_id
@@ -77,7 +77,7 @@ switch ($action) {
         foreach ($convs as $c) {
             $prev = $c['lm_del'] ? 'پیام پاک شد' : ($c['lm_kind'] === 'file' ? '📎 فایل' : mb_substr((string)$c['lm_body'], 0, 70));
             $list[] = ['id' => (int)$c['id'], 'type' => $c['type'], 'title' => $c['title'], 'last' => $prev, 'lastUser' => (int)$c['lm_user'], 'lastKind' => $c['lm_kind'], 'at' => $c['last_at'], 'unread' => (int)$c['unread'],
-                'members' => $members[(int)$c['id']] ?? [], 'lastMsg' => (int)$c['last_msg_id']];
+                'by' => (int)$c['created_by'], 'members' => $members[(int)$c['id']] ?? [], 'lastMsg' => (int)$c['last_msg_id']];
             $unread += (int)$c['unread'];
         }
         $listVer = md5(json_encode($list));
@@ -140,6 +140,17 @@ switch ($action) {
         }
         if ($names) chat_system_msg($pdo, $conv, chat_name($pdo, $uid) . ' اضافه کرد: ' . implode('، ', $names));
         reply(['ok' => true]);
+    }
+    // حذف عضو از گروه: سازندهٔ گروه یا مدیر
+    case 'chat_remove_member': {
+        require_login(); $uid = chat_uid(); $in = input(); $conv = (int)($in['convId'] ?? 0); $u = (int)($in['userId'] ?? 0); chat_member($pdo, $conv);
+        $st = $pdo->prepare("SELECT type, created_by FROM chat_conversations WHERE id=?"); $st->execute([$conv]); $c = $st->fetch();
+        if (!$c || $c['type'] !== 'group') fail('فقط از گروه می‌شود عضو حذف کرد');
+        if ((int)$c['created_by'] !== $uid && !is_admin_session()) fail('فقط سازندهٔ گروه یا مدیر می‌تواند عضو حذف کند');
+        if ($u === $uid) fail('برای رفتن خودتان «خروج از گروه» را بزنید');
+        $q = $pdo->prepare("SELECT COUNT(*) FROM chat_members WHERE conv_id=? AND user_id=? AND left_at IS NULL"); $q->execute([$conv, $u]); if (!(int)$q->fetchColumn()) fail('این کاربر عضو نیست');
+        $pdo->prepare("UPDATE chat_members SET left_at=NOW() WHERE conv_id=? AND user_id=?")->execute([$conv, $u]);
+        chat_system_msg($pdo, $conv, chat_name($pdo, $uid) . ' حذف کرد: ' . chat_name($pdo, $u)); reply(['ok' => true]);
     }
     case 'chat_rename': {
         require_login(); $in = input(); $conv = (int)($in['convId'] ?? 0); chat_member($pdo, $conv);

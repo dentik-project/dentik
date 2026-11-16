@@ -525,6 +525,7 @@ switch ($action) {
             if ($id) {
                 $vals[] = $id;
                 $os = $pdo->prepare("SELECT supplier_id FROM fin_purchases WHERE id=?"); $os->execute([$id]); $oldSup = (int)$os->fetchColumn();
+                doc_legacy_retire($pdo, 'purchase', $id, $oldSup, true);
                 doc_move_party($pdo, 'purchase', $id, $oldSup, $supplier);
                 $pdo->prepare("UPDATE fin_purchases SET supplier_id=?, unit_id=?, year=?, month=?, day=?, date_key=?, ref_no=?, note=?, file_path=?, file_name=? WHERE id=?")->execute($vals);
                 $pdo->prepare("DELETE FROM fin_purchase_items WHERE purchase_id=?")->execute([$id]);
@@ -566,6 +567,7 @@ switch ($action) {
         $dk = $st->fetchColumn();
         $lock = fin_lock_key($pdo);
         if ($dk !== false && $lock && (int)$dk <= $lock) fail('این فاکتور در دورهٔ قفل‌شده است و حذف نمی‌شود');
+        { $sp = $pdo->prepare("SELECT supplier_id FROM fin_purchases WHERE id=?"); $sp->execute([$pid]); doc_legacy_retire($pdo, 'purchase', $pid, (int)$sp->fetchColumn(), false); }
         $pdo->prepare("DELETE FROM fin_purchase_items WHERE purchase_id=?")->execute([$pid]);
         $pdo->prepare("DELETE FROM fin_purchases WHERE id=?")->execute([$pid]);
         foreach (['p:', 'pr:'] as $pre) serial_sync($pdo, $pre . $pid, 'in', 0, null, null, []);

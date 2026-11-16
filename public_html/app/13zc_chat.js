@@ -65,6 +65,7 @@ function chatRender(){
   if(v==='conv' && chatCur()) root.innerHTML = chatConvShell();
   else if(v==='new') root.innerHTML = chatPickHtml(false);
   else if(v==='add') root.innerHTML = chatPickHtml(true);
+  else if(v==='members' && chatCur()) root.innerHTML = chatMembersHtml();
   else { CHAT.view = 'list'; root.innerHTML = chatListHtml(); }
   if(CHAT.view==='conv'){ chatFillMsgs(true); chatBindComposer(); }
   chatBadges();
@@ -102,6 +103,18 @@ function chatPickHtml(addMode){
     <div class="dkc-s"><input type="search" placeholder="جست‌وجوی همکار…" aria-label="جست‌وجوی همکار" value="${chatE(CHAT.q)}" oninput="CHAT.q=this.value;chatPickFilter(${addMode})"/></div>
     <ul class="dkc-list" id="dkc-list">${rows || '<li class="dkc-empty">کسی پیدا نشد</li>'}</ul>${foot}`;
 }
+/* اعضای گروه: افزودن و حذف (حذف فقط برای سازندهٔ گروه یا مدیر) */
+function chatMembersHtml(){
+  const c = chatCur(), can = String(c.by)===chatMe() || (typeof state!=='undefined' && state.authUser && state.authUser.roleId==='admin');
+  const rows = (c.members||[]).map(id=>{ const u = (APP_USERS||[]).find(x=>String(x.id)===String(id)) || { fullName:'کاربر' };
+    return `<li><div class="dkc-ci">${chatAvatar(u.fullName, chatOnline(id), 36)}<span class="dkc-cb"><span class="dkc-cr"><b>${chatE(u.fullName)}${String(id)===String(c.by) ? ' <small>(سازنده)</small>' : ''}</b></span></span>${can && String(id)!==chatMe() ? `<button type="button" class="dkc-ib" title="حذف از گروه" aria-label="حذف از گروه" onclick="chatRemoveMember(${id})">✕</button>` : ''}</div></li>`; }).join('');
+  return `${chatHeadHtml('اعضای گروه', `${fmtNum((c.members||[]).length)} عضو`, 'conv', `<button type="button" class="dkc-ib" aria-label="افزودن همکار" title="افزودن همکار" onclick="CHAT.pick=new Set();CHAT.q='';chatShow('add')">＋</button>`)}<ul class="dkc-list">${rows}</ul>`;
+}
+async function chatRemoveMember(uid){ if(!await dkConfirm('این عضو از گروه حذف شود؟')) return; try{ await chatApi('chat_remove_member', {method:'POST', body:{ convId:CHAT.conv, userId:+uid }}); await chatSync(true); chatRender(); }catch(e){ showToast(e.message); } }
+/* ایموجی */
+const CHAT_EMOJI = '😀 😁 😂 🤣 😊 😍 😘 😎 🤔 😅 😢 😭 😡 👍 👎 👏 🙏 💪 🎉 ❤️ 🔥 ✅ ❌ ⭐ 👌 🤝 👋 🙌 😴 🤗 😉 🙂 😬 🤯 💯 ☕ 📌 📎 ⏰ 📞'.split(' ');
+function chatEmojiToggle(){ const b = document.getElementById('dkc-emo'); if(!b) return; b.hidden = !b.hidden; if(!b.hidden && !b.innerHTML) b.innerHTML = CHAT_EMOJI.map(e=>`<button type="button" onclick="chatEmojiPut('${e}')">${e}</button>`).join(''); }
+function chatEmojiPut(e){ const t = document.getElementById('dkc-in'); if(!t) return; const a = t.selectionStart==null ? t.value.length : t.selectionStart, z = t.selectionEnd==null ? a : t.selectionEnd; t.value = t.value.slice(0, a) + e + t.value.slice(z); t.focus(); t.selectionStart = t.selectionEnd = a + e.length; t.dispatchEvent(new Event('input')); }
 function chatPickFilter(addMode){ const ul = document.getElementById('dkc-list'); if(!ul) return; const tmp = document.createElement('div'); tmp.innerHTML = chatPickHtml(addMode); ul.innerHTML = tmp.querySelector('#dkc-list').innerHTML; }
 function chatPickToggle(id){ id = String(id); CHAT.pick.has(id) ? CHAT.pick.delete(id) : CHAT.pick.add(id); const keep = CHAT.q; chatRender(); CHAT.q = keep; }
 async function chatStartDirect(uid){ try{ const r = await chatApi('chat_open', {method:'POST', body:{ userId:+uid }}); await chatSync(true); chatOpenConv(r.id); }catch(e){ showToast(e.message); } }
@@ -117,13 +130,15 @@ function chatOpenConv(id){ CHAT.conv = +id; CHAT.msgs = []; CHAT.lastId = 0; CHA
 function chatConvShell(){
   const c = chatCur(), o = chatOther(c), isG = c.type==='group';
   const sub = isG ? `${fmtNum((c.members||[]).length)} عضو` : (chatOnline(o) ? 'آنلاین' : 'آفلاین');
-  const menu = CHAT.menu ? `<div class="dkc-menu" role="menu">${isG ? `<button type="button" role="menuitem" onclick="chatRenameGroup()">تغییر نام گروه</button><button type="button" role="menuitem" class="red" onclick="chatLeave()">خروج از گروه</button>` : `<button type="button" role="menuitem" class="red" onclick="chatLeave()">بستن این چت</button>`}</div>` : '';
+  const menu = CHAT.menu ? `<div class="dkc-menu" role="menu">${isG ? `<button type="button" role="menuitem" onclick="chatShow('members')">اعضای گروه</button><button type="button" role="menuitem" onclick="chatRenameGroup()">تغییر نام گروه</button><button type="button" role="menuitem" class="red" onclick="chatLeave()">خروج از گروه</button>` : `<button type="button" role="menuitem" class="red" onclick="chatLeave()">بستن این چت</button>`}</div>` : '';
   return `${chatHeadHtml(chatE(chatTitle(c)), `<span id="dkc-sub" class="${!isG && chatOnline(o) ? 'on' : ''}">${sub}</span>`, 'list', `<button type="button" class="dkc-ib" aria-label="افزودن همکار به چت" title="افزودن همکار" onclick="CHAT.pick=new Set();CHAT.q='';chatShow('add')">＋</button><span class="dkc-more-w"><button type="button" class="dkc-ib dkc-more" aria-label="گزینه‌ها" aria-haspopup="menu" aria-expanded="${CHAT.menu}" onclick="CHAT.menu=!CHAT.menu;chatRender()">⋮</button>${menu}</span>`)}
     <div class="dkc-msgs" id="dkc-msgs" role="log" aria-live="polite" aria-label="پیام‌ها" tabindex="0" onscroll="chatOnScroll()"></div>
     <button type="button" class="dkc-newb" id="dkc-newb" hidden onclick="chatScrollEnd(true)">پیام تازه ↓</button>
     <div class="dkc-typing" id="dkc-typing" aria-live="polite"></div>
+    <div class="dkc-emo" id="dkc-emo" hidden></div>
     <div class="dkc-comp"><button type="button" class="dkc-ib" aria-label="پیوست فایل" title="پیوست فایل (حداکثر ۱۰۰ مگابایت؛ بعد از دانلود از سرور پاک می‌شود)" onclick="document.getElementById('dkc-file').click()">📎</button>
       <input type="file" id="dkc-file" hidden onchange="if(this.files[0]) chatUpload(this.files[0]); this.value=''"/>
+      <button type="button" class="dkc-ib" aria-label="ایموجی" title="ایموجی" onclick="chatEmojiToggle()">😊</button>
       <textarea id="dkc-in" data-latin rows="1" maxlength="4000" placeholder="پیام بنویسید…" aria-label="متن پیام" enterkeyhint="send"></textarea>
       <button type="button" class="dkc-send" id="dkc-send" aria-label="ارسال" title="ارسال (Enter)" onclick="chatSend()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></div>
     <div class="dkc-up" id="dkc-up" hidden></div>`;

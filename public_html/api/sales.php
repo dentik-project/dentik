@@ -271,6 +271,7 @@ switch ($action) {
                 $stmt = $pdo->prepare("UPDATE sales SET customer_id=?, owner_user_id=?, year=?, month=?, day=?, product_reason=?, why_us_reason=? WHERE id=?");
                 $stmt->execute([(int)$in['customerId'], !empty($in['ownerId']) ? (int)$in['ownerId'] : null, $in['year'], $in['month'], $in['day'], $in['productReason'] ?? '', $in['whyUsReason'] ?? '', $saleId]);
                 $pdo->prepare("DELETE FROM sale_items WHERE sale_id=?")->execute([$saleId]);
+                doc_legacy_retire($pdo, 'sale', $saleId, $oldCust, true);   // فاکتور منتقل‌شده: سند قدیمی بازنشسته، سند از روی فاکتور ساخته می‌شود
                 doc_move_party($pdo, 'sale', $saleId, $oldCust, (int)$in['customerId']);   // دفتر شخص قبلی هم عوض شود
             } else {
                 $stmt = $pdo->prepare("INSERT INTO sales (customer_id, owner_user_id, year, month, day, product_reason, why_us_reason) VALUES (?,?,?,?,?,?,?)");
@@ -383,6 +384,7 @@ switch ($action) {
         // سند پرداخت هزینهٔ گارانتی همین فاکتور هم با آن حذف می‌شود (اگر قفل یا تطبیق‌شده باشد، حذف فاکتور مجاز نیست)
         try { $wt = $pdo->prepare("SELECT id, locked_at, reconciled FROM fin_transactions WHERE warranty_sale_id=?"); $wt->execute([(int)$in['id']]);
             foreach ($wt->fetchAll() as $w) { if (!empty($w['locked_at']) || !empty($w['reconciled'])) fail('سند پرداخت هزینهٔ گارانتی این فاکتور قفل یا تطبیق‌شده است؛ اول آن را باز کنید'); $pdo->prepare("DELETE FROM fin_transactions WHERE id=?")->execute([$w['id']]); } } catch (PDOException $e) {}
+        { $cs = $pdo->prepare("SELECT customer_id FROM sales WHERE id=?"); $cs->execute([(int)$in['id']]); doc_legacy_retire($pdo, 'sale', (int)$in['id'], (int)$cs->fetchColumn(), false); }   // سند حسابداری قدیمیِ فاکتور هم حذف شود
         $pdo->prepare("DELETE FROM customer_purchases WHERE sale_id=?")->execute([$in['id']]);
         foreach (['s:', 'sr:'] as $pre) serial_sync($pdo, $pre . (int)$in['id'], 'out', 0, null, null, []);
         $stmt = $pdo->prepare("DELETE FROM sales WHERE id=?");
