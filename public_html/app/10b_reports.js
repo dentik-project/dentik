@@ -409,22 +409,34 @@ function rptDebtorsHtml(){
    سند افتتاحیه همیشه «مانده اول دوره» است (ردیف اول)، نه یک گردش داخل بازه. کلیک = همان سند در همین‌جا */
 const PL_TYPE = { sale:'فاکتور فروش', saleReturn:'برگشت از فروش', purchase:'فاکتور خرید', purReturn:'برگشت از خرید', receipt:'دریافت', payment:'پرداخت', transfer:'انتقال', payroll:'حقوق', opening:'افتتاحیه', stock:'سند انبار', manual:'سند حسابداری' };
 function personDocRows(pid, a, b){
-  const by = new Map(), priorN = new Set(), openJ = new Set(); let open = 0, openDoc = 0;
+  const by = new Map(), priorN = new Set(), openJ = new Set(), priorV = new Map(); let open = 0, openDoc = 0;
   rptLedger().lines.forEach(l=>{ if(+l.pid!==+pid || l.entry.key>(b||99999999)) return;
     const e = l.entry, v = l.debit - l.credit;
-    if(e.type==='opening' || (a && e.key<a)){ open += v; priorN.add(e); if(e.type==='opening'){ openDoc += v; if(e.kind==='manual' && e.ref && e.ref.id) openJ.add(e.ref.id); } return; }
+    if(e.type==='opening' || (a && e.key<a)){ open += v; priorN.add(e); priorV.set(e, (priorV.get(e)||0) + v); if(e.type==='opening'){ openDoc += v; if(e.kind==='manual' && e.ref && e.ref.id) openJ.add(e.ref.id); } return; }
     let r = by.get(e); if(!r){ r = { e, debit:0, credit:0 }; by.set(e, r); } r.debit += l.debit; r.credit += l.credit; });
   let run = open;
   /* یک سند برای یک شخص فقط یک سمت دارد: بدهکار و بستانکارِ همان سند (مثلاً سند چندردیفی دریافت) خالص می‌شود و جمع ناخالص در r.gross می‌ماند */
   by.forEach(r=>{ if(r.debit>0 && r.credit>0){ r.gross = [r.debit, r.credit]; const n = r.debit - r.credit; r.debit = Math.max(0, n); r.credit = Math.max(0, -n); } });
   const rows = [...by.values()].sort((x, y)=>x.e.key-y.e.key || 0).map(r=>Object.assign(r, { bal:(run += r.debit - r.credit) }));
-  return { open, openDoc, rows, close:run, openJ:[...openJ], priorN:priorN.size };
+  return { open, openDoc, rows, close:run, openJ:[...openJ], priorN:priorN.size, prior:[...priorV.entries()].map(([e, v])=>({ e, v })).sort((x, y)=>x.e.key-y.e.key) };
 }
 /* ردیف «مانده اول دوره» در گردش حساب شخص: اگر سند افتتاحیه دارد همان سند (قابل اصلاح) باز می‌شود؛ وگرنه معلوم می‌شود مانده از کجا آمده یا سند افتتاحیه تازه ثبت می‌شود */
+function rptPriorDocsPopup(pid, prior, a){
+  const bg = document.createElement('div'); bg.className = 'dk-confirm-bg'; bg.setAttribute('role', 'dialog');
+  const box = document.createElement('div'); box.className = 'dk-confirm'; box.style.cssText = 'max-width:640px;width:92vw;max-height:80vh;overflow:auto';
+  const rows = prior.map((x, i)=>`<tr class="fin-ledger-row" data-i="${i}" style="cursor:pointer"><td class="num">${rptDate(x.e.key)}</td><td>${x.e.doc||''}</td><td>${faDigits(x.e.num||'')}</td><td class="num">${rptMoney(Math.abs(x.v))} <span class="fin-dim">${x.v>0 ? 'بد' : x.v<0 ? 'بس' : ''}</span></td></tr>`).join('');
+  box.innerHTML = `<div class="dk-confirm-t" style="margin-bottom:8px">اسنادی که مانده اول دوره (قبل از ${rptDate(a)}) از آن‌ها می‌آید — روی هر سند بزنید تا باز و ویرایش شود:</div><table class="ln-tbl"><thead><tr><th>تاریخ</th><th>سند</th><th>شماره</th><th>مبلغ برای این شخص</th></tr></thead><tbody>${rows}</tbody></table><div class="dk-confirm-b"><button type="button" class="btn secondary">بستن</button></div>`;
+  bg.appendChild(box); document.body.appendChild(bg);
+  const close = ()=>bg.remove();
+  bg.onclick = e=>{ if(e.target===bg) close(); }; box.querySelector('button').onclick = close;
+  box.querySelectorAll('tr[data-i]').forEach(tr=>{ tr.onclick = ()=>{ const x = prior[+tr.dataset.i], code = rptEntryOpen(x.e, pid); close(); if(code){ finEnsure(); invEnsure(); (new Function(code))(); } }; });
+}
 function rptOpenRowClick(pid){
   const P = rptPeriod(), D = personDocRows(pid, P.a, rptEndKey(P));
   if(D.openJ.length){ finEnsure(); openFinJournal(D.openJ[0]); return; }
-  if(Math.round(D.open)){ showToast(`این مانده مجموع ${fmtNum(D.priorN)} سند قبل از ${rptDate(P.a)} است (سند افتتاحیه جدا ندارد). برای ثبت سند افتتاحیهٔ دستی، از «حسابداری › سند حسابداری» یک سند تازه بزنید.`); return; }
+  /* مانده از سندهای قبل از بازه می‌آید: همان سندها (هرکدام قابل ویرایش) باز می‌شوند؛ یکی باشد مستقیم، چندتا باشد فهرست */
+  if(D.prior.length===1){ const x = rptEntryOpen(D.prior[0].e, pid); if(x){ finEnsure(); invEnsure(); (new Function(x))(); return; } }
+  if(D.prior.length>1){ rptPriorDocsPopup(pid, D.prior, P.a); return; }
   if(!perm('journal.create')){ showToast('برای این شخص مانده‌ای قبل از این بازه نیست.'); return; }
   finEnsure(); openFinJournal('new');
   state.fjCopyDesc = `سند افتتاحیه — ${rptPersonName(pid)}`;
